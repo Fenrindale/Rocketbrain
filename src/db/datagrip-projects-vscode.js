@@ -14,6 +14,7 @@ const commands = {
   open: 'rocketbrain.db.project.open',
   recent: 'rocketbrain.db.project.recent',
   attach: 'rocketbrain.db.project.attachDirectory',
+  detachDefault: 'rocketbrain.db.project.detachDefaultDirectory',
   noteClone: 'rocketbrain.db.project.noteClonedDirectory',
   openClone: 'rocketbrain.db.project.openClonedDirectory',
   mappings: 'rocketbrain.db.project.directoryMappings',
@@ -35,7 +36,7 @@ function localFolder(uri) {
   return uri;
 }
 
-function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGripMode = () => true,
+function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultProject, isDataGripMode = () => true,
   gitInit = directory => run('git', ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))) }) } = {}) {
   let disposed = false, busy = false;
@@ -78,7 +79,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
   async function choosePlacement() {
     const hasProject = Boolean(vscode.workspace.workspaceFolders?.length);
     const items = [
-      ...(hasProject ? [{ label: 'Attach', description: 'Add the folder to Files in this window', mode: 'attach' }] : []),
+      ...(hasProject || defaultProject ? [{ label: 'Attach', description: 'Add the folder to Files in this window', mode: 'attach' }] : []),
       { label: 'New Window', description: 'Keep the current project open', mode: 'newWindow' },
       { label: 'This Window', description: 'Close the current project and open the selected folder here', mode: 'thisWindow' }
     ];
@@ -95,7 +96,11 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
     await existingDirectory(uri);
     if (placement === 'attach') {
       const folders = vscode.workspace.workspaceFolders || [];
-      if (!folders.length) throw Error('Open a project before attaching another directory.');
+      if (!folders.length) {
+        if (!defaultProject) throw Error('Open a project before attaching another directory.');
+        const result = await defaultProject.attach(uri.fsPath);
+        return { state: result.state, uri: uri.toString() };
+      }
       const key = process.platform === 'win32' ? uri.fsPath.toLocaleLowerCase() : uri.fsPath;
       if (folders.some(folder => (process.platform === 'win32' ? folder.uri.fsPath.toLocaleLowerCase() : folder.uri.fsPath) === key)) {
         return { state: 'already-attached', uri: uri.toString() };
@@ -169,8 +174,29 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
     const chosen = await chooseDirectory('Attach Directory to Project',
       lastClonedDirectory && vscode.Uri.file(lastClonedDirectory));
     const result = chosen && await openProjectUri(chosen, 'attach');
-    if (result?.state === 'attached' || result?.state === 'already-attached') lastClonedDirectory = undefined;
+    if (result?.state === 'attached' || result?.state === 'attached-default' ||
+        result?.state === 'already-attached') lastClonedDirectory = undefined;
     return result;
+  }
+
+  async function detachDefaultDirectory(target) {
+    ready();
+    if (!defaultProject || vscode.workspace.workspaceFolders?.length) {
+      throw Error('Select a directory attached to the default project.');
+    }
+    const directory = target?.resourceUri?.fsPath;
+    if (target?.kind !== 'defaultAttachedRoot' || typeof directory !== 'string') {
+      throw Error('Select a directory attached to the default project.');
+    }
+    const project = await defaultProject.read();
+    if (!project.attachedDirectories.some(value => sameDirectory(value, directory))) {
+      throw Error('The selected directory is no longer attached to the default project.');
+    }
+    const answer = await vscode.window.showWarningMessage('Detach this directory from the default project? Its files will stay on disk.',
+      { modal: true }, 'Detach');
+    if (answer !== 'Detach') return { state: 'cancelled' };
+    ready();
+    return defaultProject.detach(directory);
   }
 
   async function clonedDirectory(input) {
@@ -367,13 +393,14 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
     busy = true;
     try {
       return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory,
+        detachDefault: detachDefaultDirectory,
         noteClone: noteClonedDirectory, openClone: openClonedDirectory, mappings: directoryMappings,
         mapGit: mapGitDirectory, enableGit: enableVersionControlIntegration })[name](...args);
     } catch (error) {
       if (!disposed) await vscode.window.showErrorMessage('DataGrip Project: ' + error.message);
     } finally { busy = false; }
   }));
-  return { newProject, openProject, recentProjects, attachDirectory, openProjectUri, recentUris,
+  return { newProject, openProject, recentProjects, attachDirectory, detachDefaultDirectory, openProjectUri, recentUris,
     noteClonedDirectory, openClonedDirectory, directoryMappings, mapGitDirectory,
     enableVersionControlIntegration,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };

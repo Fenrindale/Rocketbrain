@@ -268,7 +268,7 @@ const currentSourceProgress = {
   'IDEA-WF-SOURCE-IMPORT-001': { state: 'partial-source-wired-jdt-verified', evidence: ['src/java/existing-sources-create.js', 'src/java/project-import-vscode.js', 'desktop/workbench/rocketbrainTitlebar.ts', 'src/java/existing-sources-create.test.js', 'test/existing-sources-jdt.integration.test.js'] },
   'DG-FN-ORACLE-DEBUG-001': { state: 'partial-existing-source-unit-verified-live-unverified', evidence: ['src/db/oracle-debug/probe-workbench.js', 'test/oracle-probe-workbench.test.js', 'test/oracle-probe-session.test.js', 'test/oracle-probe-live.test.js'] },
   'DG-WF-DATASOURCES-001': { state: 'partial-source-wired', evidence: ['src/db/data-source-dialog-session.js', 'src/db/data-source-provider-catalog.js', 'src/db/jdbc-vscode.js', 'desktop/workbench/rocketbrainTitlebar.ts', 'test/data-source-dialog-session.test.js', 'test/postgresql-dialog-adapter.test.js'] },
-  'DG-WF-PROJECT-001': { state: 'partial-source-wired', evidence: ['src/db/datagrip-projects-vscode.js', 'src/db/datagrip-files-vscode.js', 'desktop/workbench/rocketbrainTitlebar.ts', 'test/datagrip-projects-vscode.test.js', 'test/datagrip-files-vscode.test.js'] },
+  'DG-WF-PROJECT-001': { state: 'partial-source-wired', evidence: ['src/db/datagrip-default-project.js', 'src/db/datagrip-projects-vscode.js', 'src/db/datagrip-files-vscode.js', 'desktop/workbench/rocketbrainTitlebar.ts', 'test/datagrip-default-project.test.js', 'test/datagrip-projects-vscode.test.js', 'test/datagrip-files-vscode.test.js'] },
 };
 for (const requirement of supplementalRequirements) {
   requirement.currentSourceProgress = currentSourceProgress[requirement.id];
