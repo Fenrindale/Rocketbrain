@@ -368,6 +368,15 @@ function registerCloneRepository(context, vscode, options = {}) {
     } catch { return failed('invalid-project', 'The cloned project folder does not contain a Git repository.'); }
     if (input?.trust) return failed('trust-managed-by-desktop', 'Project trust must be selected in the desktop clone dialog.');
     const newWindow = input?.openInNewWindow !== false;
+    if (input?.productMode === 'datagrip') {
+      const opened = await vscode.commands.executeCommand('rocketbrain.db.project.openClonedDirectory',
+        { path: target, openInNewWindow: newWindow, safeMode: input?.safeMode === true });
+      if (opened?.status === 'opening' || opened?.status === 'cancelled') return opened;
+      return failed('open-failed', 'The cloned directory could not be opened as a DataGrip project.');
+    }
+    if (input?.productMode && input.productMode !== 'intellij') {
+      return failed('invalid-mode', 'Choose a supported project mode.');
+    }
     if (input?.safeMode === true) {
       const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
         { forceNewWindow: newWindow });

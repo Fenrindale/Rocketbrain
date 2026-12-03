@@ -4027,6 +4027,90 @@ test('File New Project routes to the Database project creator in DataGrip mode',
   assert.equal(workbench.root.children.some(child => child.className === 'rb-clone-backdrop'), false);
 });
 
+test('DataGrip Clone leaves the current project untouched on No and opens a new DataGrip window on Yes', async () => {
+  const noted = [], opened = [], trust = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    externalCommands: {
+      'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+      'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sql-repo' }),
+      'rocketbrain.db.project.noteClonedDirectory': request => {
+        noted.push(request); return { status: 'noted' };
+      },
+      'rocketbrain.openClonedProject': request => {
+        opened.push(request); return { status: 'opening', model: 'datagrip', safeMode: request.safeMode };
+      },
+    },
+    trustService: {
+      async setUrisTrust(uris, trusted) { trust.push(['set', uris[0].fsPath, trusted]); },
+      async getUriTrustInfo(uri) { trust.push(['check', uri.fsPath]); return { uri, trusted: true }; },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const homeButtons = descendants(workbench.databaseHomeEditor).filter(element => element.tag === 'button')
+    .map(element => element.attributes.get('aria-label'));
+  assert.equal(homeButtons.includes('Clone Repository'), false, 'the observed Database Home has no Clone button');
+  const menu = workbench.menus.find(row => row.id?.id === 'RocketbrainVcsMenu' &&
+    row.item.command?.id === 'rocketbrain.desktop.cloneRepositoryDialog');
+  assert.ok(menu, 'the observed VCS menu owns the Clone entry');
+  async function clone() {
+    await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+    await flush();
+    const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+    const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+    field('URL').value = 'https://example.invalid/sql-repo.git'; field('URL').listeners.get('input')();
+    field('Clone into').value = 'C:\\Projects\\sql-repo'; field('Clone into').listeners.get('input')();
+    action('Clone').click(); await flush(); await flush();
+    assert.ok(action('Yes'));
+    return { dialog, action };
+  }
+  const first = await clone();
+  first.action('No').click();
+  assert.equal(descendants(workbench.root).includes(first.dialog), false);
+  assert.equal(noted.length, 1);
+  assert.deepEqual(opened, []);
+  assert.deepEqual(trust, []);
+  const declinedTrust = await clone();
+  declinedTrust.action('Yes').click();
+  declinedTrust.action("Don't Open").click();
+  assert.equal(descendants(workbench.root).includes(declinedTrust.dialog), false);
+  assert.deepEqual(opened, []);
+  assert.deepEqual(trust, []);
+  const second = await clone();
+  second.action('Yes').click();
+  second.action('Trust Project').click();
+  second.action('New Window').click();
+  await flush(); await flush();
+  assert.deepEqual(trust, [['set', 'C:\\Projects\\sql-repo', true],
+    ['check', 'C:\\Projects\\sql-repo']]);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].productMode, 'datagrip');
+  assert.equal(opened[0].openInNewWindow, true);
+  assert.equal(opened[0].safeMode, false);
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.java.openProject'), false);
+});
+
+test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes the result', async () => {
+  let mapped = false;
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', gitAvailable: true,
+      mappings: [{ path: 'C:\\Projects\\sql-repo', vcs: mapped ? 'Git' : '' }] }),
+    'rocketbrain.db.project.mapGitDirectory': () => { mapped = true; return { status: 'mapped' }; },
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  assert.ok(dialog);
+  const text = () => descendants(dialog).map(element => element.textContent);
+  assert.ok(text().includes('Version Control › Directory Mappings'));
+  assert.ok(text().includes('Not mapped'));
+  const add = descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Add');
+  add.click(); await flush(); await flush();
+  assert.ok(text().includes('Git'));
+  assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.db.project.mapGitDirectory').length, 1);
+});
+
 test('Clone opens a trusted project only after the native trust transition and effective check', async () => {
   let finishTrust;
   const trustTransition = new Promise(resolve => { finishTrust = resolve; });

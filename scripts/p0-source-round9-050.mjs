@@ -63,18 +63,18 @@ const decisions = [
     ['partial', 'Recent paths and last database mode persist; attached folder grouping and reopen policy are not modeled.']
   )),
   screen('034', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openCloneRepository', 'Shared Git/VCS Clone dialog can open in either mode.'),
-    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'cloneAuthenticate', 'Shared URL and account branches include Enterprise sign-in and target selection.'),
-    result: evidence('src/git/clone-vscode.js', 'openClonedProject', 'Hands the cloned folder to the Java project open route.')
-  }, 'Database Home has no Clone button; successful shared Clone opens a Java project path, with no DataGrip Files Attach/project or directory-mapping handoff.',
-  'Add the DataGrip Home Clone entry and mode-aware Clone to Attach/New Project/VCS mapping result, then compare the original.', gates(
-    ['partial', 'A shared Git/VCS command exists, but the Database Home main button is missing.'],
-    ['partial', 'Account and URL branches exist; DataGrip project/attach context is not represented.'],
-    ['partial', 'The shared Clone dialog is present, but post-clone choices are Java project trust/import choices.'],
-    ['partial', 'Clone cancel is handled; a DataGrip Attach/New Project cancel branch is absent.'],
-    ['partial', 'Git/auth failures are shown, but DataGrip project mapping failures have no path.'],
-    ['partial', 'The cloned folder goes to openClonedProject, not the DataGrip Files/project mapping route.'],
-    ['partial', 'Shared account state may persist; DataGrip attached Files/VCS mapping is not persisted.']
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openCloneRepository', 'Git/VCS and File > New open Clone in DataGrip mode; the observed Database Home has no Clone main button.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openCloneRepository', 'Clone Yes creates a DataGrip project; No/Don\'t Open keeps the current project, with later Files Attach and Settings Directory Mappings.'),
+    result: evidence('src/db/datagrip-projects-vscode.js', 'mapGitDirectory', 'Explicit Files Attach and Git API mapping are separate from clone; no Java importer is called in DataGrip mode.')
+  }, 'Mode-specific new project, explicit Files Attach and Git root Add are source wired, but the Directory Mappings table lacks Edit/Remove/Ignore transactions and installed parity is unpaired.',
+  'Observe installed DataGrip and Rocketbrain with the same owned repository; complete mapping transactions, restart behavior, error recovery and SQL file context.', gates(
+    ['bounded', 'Git/VCS and File > New Clone entries exist; actual DataGrip Home observation shows no central Clone button.'],
+    ['partial', 'Account and URL branches and current project context exist; plugin disablement and Enterprise edge cases are not paired.'],
+    ['partial', 'Shared Clone, trust and placement dialogs route to DataGrip project open; Files Attach and Directory Mappings have separate surfaces with limited controls.'],
+    ['bounded', 'Clone cancel, No/Don\'t Open, Attach cancel, mapping Add cancel and window selection preserve the current project in source tests.'],
+    ['partial', 'Git/auth, attach and mapping failures have bounded messages; original error recovery remains unpaired.'],
+    ['partial', 'DataGrip open avoids Java import; explicit Files Attach and Git API Add return states, without installed same-condition acceptance.'],
+    ['partial', 'Recent project mode persists; attached folder and Git mapping restart behavior is not installed-verified.']
   )),
   screen('035', 'partial', 3, {
     entry: evidence('desktop/keyboard-defaults.cjs', 'rocketbrain.java.workbench.runAnything', 'Binds double Ctrl in a trusted Java workspace.'),
@@ -182,17 +182,18 @@ const decisions = [
     ['partial', 'The installer may restart/reopen, but defer/channel/What-is-New state is not shown in the expected flow.']
   )),
   screen('043', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'vcsMenu', 'VCS menu currently exposes Get from Version Control.'),
-    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'branchWidget', 'Header and Version Control rail can display a Git branch/status context.')
-  }, 'No Enable Version Control Integration selector, Directory Mappings table or Unregistered roots prompt is registered; the VCS menu only exposes Clone.',
-  'Build explicit VCS enable/root mapping Settings dialogs and reconcile nested roots before comparing original.', gates(
-    ['partial', 'VCS menu and Version Control rail exist, but Enable Version Control Integration is absent.'],
-    ['host', 'Code OSS Git extension detects roots, without Rocketbrain mapping choices.'],
-    ['absent', 'No VCS selector, Directory Mappings table or Unregistered roots prompt exists.'],
-    ['absent', 'No mapping Add/Edit/Remove/Ignore Apply/Cancel transaction exists.'],
-    ['absent', 'No root mapping validation/error flow exists.'],
-    ['partial', 'A detected Git branch can appear, but no selected explicit mapping result can be confirmed.'],
-    ['absent', 'No persisted explicit directory-mapping policy exists.']
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openSettingsDialog', 'DataGrip Settings offers Version Control > Directory Mappings.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderDirectoryMappingsPage', 'Lists attached directories with Git, unregistered detected Git or unmapped state.'),
+    result: evidence('src/db/datagrip-projects-vscode.js', 'mapGitDirectory', 'Explicit Add calls the Code OSS Git API and records a validated project-local mapping.')
+  }, 'Directory Mappings lists paths and supports Git Add, but Enable Version Control Integration, Edit/Remove/Ignore, staged Apply/Cancel and Unregistered roots prompting are missing.',
+  'Observe original mapping transactions, implement Edit/Remove/Ignore and root conflict handling, then compare installed results and restart.', gates(
+    ['partial', 'Settings > Version Control > Directory Mappings exists in DataGrip mode; Enable Version Control Integration remains absent.'],
+    ['partial', 'Code OSS Git extension detects roots; Rocketbrain distinguishes detected from explicitly mapped roots.'],
+    ['partial', 'A mapping table and Add action exist; VCS selector and Unregistered roots prompt are absent.'],
+    ['partial', 'Git Add and picker Cancel exist, without Edit/Remove/Ignore or staged Apply/Cancel.'],
+    ['partial', 'Non-Git roots and unavailable Git integration produce errors; nested root conflicts remain unhandled.'],
+    ['partial', 'Explicit Git Add validates the repository root and updates the table; installed parity is unpaired.'],
+    ['partial', 'Explicit mapping paths are stored in project state; restart result is not installed-verified.']
   )),
   screen('044', 'partial', 3, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderHomeRecents', 'Home lists and filters recently opened projects.'),

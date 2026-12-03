@@ -1036,54 +1036,54 @@
         "result": "Cloned files and Git mapping belong to a new or existing DataGrip project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Database Home has no Clone button; successful shared Clone opens a Java project path, with no DataGrip Files Attach/project or directory-mapping handoff.",
-      "nextTask": "Add the DataGrip Home Clone entry and mode-aware Clone to Attach/New Project/VCS mapping result, then compare the original.",
+      "largestGap": "Mode-specific new project, explicit Files Attach and Git root Add are source wired, but the Directory Mappings table lacks Edit/Remove/Ignore transactions and installed parity is unpaired.",
+      "nextTask": "Observe installed DataGrip and Rocketbrain with the same owned repository; complete mapping transactions, restart behavior, error recovery and SQL file context.",
       "priority": 1,
       "currentSource": {
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "openCloneRepository",
-          "behavior": "Shared Git/VCS Clone dialog can open in either mode."
+          "behavior": "Git/VCS and File > New open Clone in DataGrip mode; the observed Database Home has no Clone main button."
         },
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "cloneAuthenticate",
-          "behavior": "Shared URL and account branches include Enterprise sign-in and target selection."
+          "symbol": "openCloneRepository",
+          "behavior": "Clone Yes creates a DataGrip project; No/Don't Open keeps the current project, with later Files Attach and Settings Directory Mappings."
         },
         "result": {
-          "path": "src/git/clone-vscode.js",
-          "symbol": "openClonedProject",
-          "behavior": "Hands the cloned folder to the Java project open route."
+          "path": "src/db/datagrip-projects-vscode.js",
+          "symbol": "mapGitDirectory",
+          "behavior": "Explicit Files Attach and Git API mapping are separate from clone; no Java importer is called in DataGrip mode."
         }
       },
       "sourceGateAudit": {
         "entry": {
-          "status": "partial",
-          "finding": "A shared Git/VCS command exists, but the Database Home main button is missing."
+          "status": "bounded",
+          "finding": "Git/VCS and File > New Clone entries exist; actual DataGrip Home observation shows no central Clone button."
         },
         "enablement": {
           "status": "partial",
-          "finding": "Account and URL branches exist; DataGrip project/attach context is not represented."
+          "finding": "Account and URL branches and current project context exist; plugin disablement and Enterprise edge cases are not paired."
         },
         "surface": {
           "status": "partial",
-          "finding": "The shared Clone dialog is present, but post-clone choices are Java project trust/import choices."
+          "finding": "Shared Clone, trust and placement dialogs route to DataGrip project open; Files Attach and Directory Mappings have separate surfaces with limited controls."
         },
         "inputCancel": {
-          "status": "partial",
-          "finding": "Clone cancel is handled; a DataGrip Attach/New Project cancel branch is absent."
+          "status": "bounded",
+          "finding": "Clone cancel, No/Don't Open, Attach cancel, mapping Add cancel and window selection preserve the current project in source tests."
         },
         "error": {
           "status": "partial",
-          "finding": "Git/auth failures are shown, but DataGrip project mapping failures have no path."
+          "finding": "Git/auth, attach and mapping failures have bounded messages; original error recovery remains unpaired."
         },
         "success": {
           "status": "partial",
-          "finding": "The cloned folder goes to openClonedProject, not the DataGrip Files/project mapping route."
+          "finding": "DataGrip open avoids Java import; explicit Files Attach and Git API Add return states, without installed same-condition acceptance."
         },
         "restart": {
           "status": "partial",
-          "finding": "Shared account state may persist; DataGrip attached Files/VCS mapping is not persisted."
+          "finding": "Recent project mode persists; attached folder and Git mapping restart behavior is not installed-verified."
         }
       },
       "hostEvidence": [],
@@ -1555,49 +1555,54 @@
         "result": "Correct repository roots and Git status appear"
       },
       "sourceStatus": "partial",
-      "largestGap": "No Enable Version Control Integration selector, Directory Mappings table or Unregistered roots prompt is registered; the VCS menu only exposes Clone.",
-      "nextTask": "Build explicit VCS enable/root mapping Settings dialogs and reconcile nested roots before comparing original.",
+      "largestGap": "Directory Mappings lists paths and supports Git Add, but Enable Version Control Integration, Edit/Remove/Ignore, staged Apply/Cancel and Unregistered roots prompting are missing.",
+      "nextTask": "Observe original mapping transactions, implement Edit/Remove/Ignore and root conflict handling, then compare installed results and restart.",
       "priority": 1,
       "currentSource": {
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "vcsMenu",
-          "behavior": "VCS menu currently exposes Get from Version Control."
+          "symbol": "openSettingsDialog",
+          "behavior": "DataGrip Settings offers Version Control > Directory Mappings."
+        },
+        "surface": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderDirectoryMappingsPage",
+          "behavior": "Lists attached directories with Git, unregistered detected Git or unmapped state."
         },
         "result": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "branchWidget",
-          "behavior": "Header and Version Control rail can display a Git branch/status context."
+          "path": "src/db/datagrip-projects-vscode.js",
+          "symbol": "mapGitDirectory",
+          "behavior": "Explicit Add calls the Code OSS Git API and records a validated project-local mapping."
         }
       },
       "sourceGateAudit": {
         "entry": {
           "status": "partial",
-          "finding": "VCS menu and Version Control rail exist, but Enable Version Control Integration is absent."
+          "finding": "Settings > Version Control > Directory Mappings exists in DataGrip mode; Enable Version Control Integration remains absent."
         },
         "enablement": {
-          "status": "host",
-          "finding": "Code OSS Git extension detects roots, without Rocketbrain mapping choices."
+          "status": "partial",
+          "finding": "Code OSS Git extension detects roots; Rocketbrain distinguishes detected from explicitly mapped roots."
         },
         "surface": {
-          "status": "absent",
-          "finding": "No VCS selector, Directory Mappings table or Unregistered roots prompt exists."
+          "status": "partial",
+          "finding": "A mapping table and Add action exist; VCS selector and Unregistered roots prompt are absent."
         },
         "inputCancel": {
-          "status": "absent",
-          "finding": "No mapping Add/Edit/Remove/Ignore Apply/Cancel transaction exists."
+          "status": "partial",
+          "finding": "Git Add and picker Cancel exist, without Edit/Remove/Ignore or staged Apply/Cancel."
         },
         "error": {
-          "status": "absent",
-          "finding": "No root mapping validation/error flow exists."
+          "status": "partial",
+          "finding": "Non-Git roots and unavailable Git integration produce errors; nested root conflicts remain unhandled."
         },
         "success": {
           "status": "partial",
-          "finding": "A detected Git branch can appear, but no selected explicit mapping result can be confirmed."
+          "finding": "Explicit Git Add validates the repository root and updates the table; installed parity is unpaired."
         },
         "restart": {
-          "status": "absent",
-          "finding": "No persisted explicit directory-mapping policy exists."
+          "status": "partial",
+          "finding": "Explicit mapping paths are stored in project state; restart result is not installed-verified."
         }
       },
       "hostEvidence": [],
