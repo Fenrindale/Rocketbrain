@@ -7,8 +7,9 @@ const path = require('node:path');
 const test = require('node:test');
 const zlib = require('node:zlib');
 const { parseGlobalCodeStyleXml, discoverJetBrainsProfiles, readProfileCodeStyle,
-  readCodeStylesFromZip } = require('../src/jetbrains-settings-profiles');
+  readCodeStylesFromZip, readKeymapsFromZip } = require('../src/jetbrains-settings-profiles');
 const { createJetBrainsCodeStyleImport } = require('../src/jetbrains-code-style-import');
+const { createJetBrainsKeymapImport } = require('../src/jetbrains-keymap-import');
 
 const xml = (tabs = false, width = 4) => Buffer.from(
   `<code_scheme name="Default" version="173"><option name="OTHER_INDENT_OPTIONS"><value>` +
@@ -192,4 +193,32 @@ test('settings ZIP rejects traversal, duplicates, links, encryption, and bad CRC
   ]) {
     await assert.rejects(readCodeStylesFromZip(zip(entries)));
   }
+});
+
+test('settings ZIP isolates one custom keymap and rejects ambiguous or unsafe archives', async () => {
+  const keymap = '<keymap version="1" name="Custom" parent="$default"><action id="RecentFiles"><keyboard-shortcut first-keystroke="ctrl alt e" /></action></keymap>';
+  const selected = await readKeymapsFromZip(zip([
+    { name: 'options/other.xml', data: '<private>ignored</private>' },
+    { name: 'keymaps/Custom.xml', data: keymap, deflated: true },
+  ]));
+  assert.equal(selected.name, 'Custom.xml');
+  assert.equal(selected.bytes.toString(), keymap);
+  for (const entries of [
+    [{ name: 'keymaps/One.xml', data: keymap }, { name: 'keymaps/Two.xml', data: keymap }],
+    [{ name: '../keymaps/Custom.xml', data: keymap }],
+    [{ name: 'keymaps/Custom.xml', data: keymap, badCrc: true }],
+    [{ name: 'keymaps/Custom.xml', data: keymap, mode: 0xA000 }],
+  ]) await assert.rejects(readKeymapsFromZip(zip(entries)));
+});
+
+test('exported keymap ZIP preview is read-only and rejects a changed archive', async t => {
+  const root = await tempRoot(t);
+  const file = path.join(root, 'settings.zip');
+  const keymap = key => `<keymap version="1" name="Custom" parent="$default"><action id="RecentFiles"><keyboard-shortcut first-keystroke="${key}" /></action></keymap>`;
+  await fs.writeFile(file, zip([{ name: 'keymaps/Custom.xml', data: keymap('ctrl alt e') }]));
+  const importer = createJetBrainsKeymapImport({ window: { showOpenDialog: async () => [{ fsPath: file }] } });
+  const preview = await importer.chooseArchiveAndPreview();
+  assert.deepEqual(preview.entries.map(entry => [entry.command, entry.key]), [['rocketbrain.recentFiles', 'ctrl+alt+e']]);
+  await fs.writeFile(file, zip([{ name: 'keymaps/Custom.xml', data: keymap('ctrl shift e') }]));
+  await assert.rejects(importer.validate(preview.token), /changed after the preview/u);
 });
