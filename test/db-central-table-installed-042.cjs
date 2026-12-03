@@ -243,7 +243,8 @@ async function main() {
     const resultOutput = await surfaceFrame(browser, 'output');
     await resultOutput.locator('#database-output-tabs').waitFor({ state: 'visible', timeout: 30000 });
     const resultsBefore = await resultOutput.locator('#tabs [role="tab"]').count();
-    const sqlEditor = page.locator('.editor-instance:visible .view-line').filter({ hasText: /^SELECT \*/ }).first();
+    const sqlEditor = page.locator('[id="workbench.parts.editor"] .monaco-editor:visible .view-line')
+      .filter({ hasText: /SELECT\s+\*/i }).first();
     await sqlEditor.waitFor({ timeout: 15000 });
     await sqlEditor.click();
     await page.keyboard.press('Control+Enter');
