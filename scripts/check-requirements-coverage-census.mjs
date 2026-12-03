@@ -300,8 +300,11 @@ const p2DocumentedConnectionTypes = new Map([
   ['Apache Hive', ['default', 'url-only']],
   ['ClickHouse', ['default', 'url-only']],
   ['CockroachDB', ['default', 'url-only']],
+  ['Couchbase Query Service', ['default', 'url-only']],
+  ['Exasol', ['default', 'url-only']],
+  ['Greenplum', ['default', 'url-only']],
 ]);
-assert.equal(p2DocumentedConnectionTypes.size, 4);
+assert.equal(p2DocumentedConnectionTypes.size, 7);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
@@ -316,6 +319,7 @@ const p1DocumentedPorts = new Map([
 const p2DocumentedPorts = new Map([
   ['Apache Cassandra', 9042], ['Apache Hive', 10000],
   ['ClickHouse', 8123], ['CockroachDB', 26257],
+  ['Couchbase Query Service', 11210], ['Exasol', null], ['Greenplum', 5432],
 ]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
@@ -543,6 +547,28 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.authenticationByConnectionType.default.includes('pgpass'));
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('Advanced options')));
   }
+  if (contract.provider === 'Couchbase Query Service') {
+    assert.equal(contract.priority, 'P2');
+    assert.ok(detail.connectionTypes[0].fields.includes('Default bucket'));
+    assert.ok(detail.documentationConfidence.bucketUrlNaming.startsWith('ambiguous:'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('data editing is not supported')));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('not Couchbase Analytics')));
+  }
+  if (contract.provider === 'Exasol') {
+    assert.equal(contract.priority, 'P2');
+    assert.equal(detail.defaultPort, null);
+    assert.ok(detail.documentationConfidence.defaultPort.startsWith('unknown:'));
+    assert.ok(detail.urlExamples.includes('jdbc:exa:127.0.0.1:8563'));
+    assert.deepEqual(detail.connectionTypes[0].fields, ['Host', 'Port', 'URL']);
+  }
+  if (contract.provider === 'Greenplum') {
+    assert.equal(contract.priority, 'P2');
+    assert.deepEqual(detail.authenticationByConnectionType.default,
+      ['pgpass', 'User & Password', 'No auth']);
+    assert.ok(detail.documentationConfidence.kerberosPath.includes('not listed as an Authentication menu item'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('gsslib=sspi')));
+    assert.ok(detail.urlExamples.includes('jdbc:postgresql://127.0.0.1:5432/myDatabase'));
+  }
   if (contract.provider === 'Amazon DynamoDB') {
     assert.ok(detail.documentationConfidence.urlOnlyProfileVisibility.startsWith('ambiguous:'));
     assert.ok(detail.conditionalFieldsByAuthentication['AWS Profile'].includes('Profile'));
@@ -609,7 +635,8 @@ for (const [index, contract] of connectionContracts.entries()) {
   }
   if (['Amazon DocumentDB', 'Amazon DynamoDB', 'Amazon Redshift',
     'Apache Cassandra', 'Apache Derby', 'Apache Hive', 'ClickHouse',
-    'CockroachDB', 'Google BigQuery', 'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
+    'CockroachDB', 'Couchbase Query Service', 'Exasol', 'Greenplum',
+    'Google BigQuery', 'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
     assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
       detail.connectionTypes.map((branch) => branch.key));
     assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
@@ -649,7 +676,7 @@ assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(p1BranchAcceptanceCases, 31,
   'P1 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p2BranchAcceptanceCases, 8,
+assert.equal(p2BranchAcceptanceCases, 14,
   'P2 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
