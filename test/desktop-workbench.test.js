@@ -5180,7 +5180,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   key('Escape');
   assert.ok(text().includes('Visual Studio Code'));
   await click('JetBrains IDEs');
-  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.v1'), false);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
   await click('Back');
   await click('Visual Studio Code');
   assert.ok(text().some(value => value.includes('No Visual Studio Code settings profile was found')));
@@ -5189,7 +5189,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   assert.ok(text().includes('Open Settings'));
   await click('Open Settings');
   assert.equal(workbench.firstRun, undefined);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.root.children.find(child => child.className === 'rb-workbench-style').inert, undefined);
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog'));
   assert.equal(workbench.homeEditor.hidden, false);
@@ -5227,15 +5227,15 @@ test('first-run Visual Studio Code settings have a review step before applicatio
   assert.equal(applied, false);
   assert.ok(text().some(value => value.startsWith('editor.fontSize: 15')));
   assert.ok(text().includes('Keybindings are left out.'));
-  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.v1'), false);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
   await click('Import Editor Settings');
   assert.equal(applied, true);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
   assert.ok(workbench.events.some(event => event[0] === 'info' && event[1].includes('1 editor settings')));
 });
 
-test('DataGrip first-run Skip Import exposes its Database Explorer', async () => {
+test('DataGrip first-run Skip Import exposes a virtual default project and Database Explorer', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
   await flush();
@@ -5245,8 +5245,93 @@ test('DataGrip first-run Skip Import exposes its Database Explorer', async () =>
   skip.click();
   await flush();
   assert.equal(workbench.firstRun, undefined);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(workbench.header.children[0].children[0].attributes.get('aria-label'), 'default');
+  assert.equal(workbench.databaseHomeEditor.attributes.get('aria-label'), 'Welcome to DataGrip');
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+});
+
+test('first-run choices are independent for Java and DataGrip and survive a mode switch and restart', async () => {
+  const profileStorage = new Map();
+  const skip = workbench => {
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Skip Import').click();
+  };
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  skip(workbench); await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+  workbench.button('Database Mode').click(); await flush();
+  assert.ok(workbench.firstRun, 'a fresh DataGrip mode offers its own settings choice');
+  skip(workbench); await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(workbench.header.children[0].children[0].attributes.get('aria-label'), 'default');
+  workbench.button('Java Mode').click(); await flush();
+  assert.equal(workbench.firstRun, undefined);
+  const reopened = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.equal(reopened.firstRun, undefined);
+  assert.equal(reopened.header.children[0].children[0].attributes.get('aria-label'), 'default');
+
+  const databaseFirstStorage = new Map();
+  const databaseFirst = createWorkbench('datagrip', false, 0, [],
+    { profileStorage: databaseFirstStorage, firstRun: true });
+  await flush();
+  skip(databaseFirst); await flush();
+  databaseFirst.button('Java Mode').click(); await flush();
+  assert.ok(databaseFirst.firstRun, 'Java retains its own first-run choice after DataGrip completion');
+});
+
+test('a completed legacy first-run choice keeps both modes ready after upgrade', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.v1', 'true']]);
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.equal(workbench.firstRun, undefined);
+  workbench.button('Database Mode').click(); await flush();
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(workbench.header.children[0].children[0].attributes.get('aria-label'), 'default');
+});
+
+test('a first-run choice stays open if its profile completion cannot be saved', async () => {
+  const profileStorage = new Map();
+  const errors = [];
+  profileStorage.set = (key, value) => {
+    if (key === 'rocketbrain.workbench.firstRunComplete.database.v1') throw Error('write failed');
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: message => errors.push(message) });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Skip Import').click();
+  await flush();
+  assert.ok(workbench.firstRun);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+  assert.ok(errors.some(message => message.includes('could not be saved')));
+});
+
+test('a delayed settings source response cannot change the other mode first-run dialog', async () => {
+  const profileStorage = new Map();
+  let finishSources;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => new Promise(resolve => { finishSources = resolve; }),
+    } });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const choice = label => descendants(workbench.firstRun)
+    .find(item => item.tag === 'button' && item.textContent === label);
+  choice('Visual Studio Code').click(); await flush();
+  assert.ok(finishSources);
+  workbench.button('Database Mode').click(); await flush();
+  assert.ok(choice('Skip Import'));
+  finishSources([{ id: 'old-source', label: 'Old Java profile' }]);
+  await flush();
+  assert.equal(descendants(workbench.firstRun).some(item => item.textContent === 'Old Java profile'), false);
+  choice('Skip Import').click(); await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
 });
 
 test('Java custom Terminal and Structure return after the first Database default layout', async () => {
