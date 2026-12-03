@@ -11,6 +11,9 @@ const run = promisify(execFile);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const decode = bytes => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 const fullHash = /^[0-9a-f]{40,64}$/;
+const samePath = (left, right) => process.platform === 'win32'
+  ? path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase()
+  : path.resolve(left) === path.resolve(right);
 const maxCommits = 120;
 const maxRefs = 500;
 
@@ -72,20 +75,56 @@ async function optionalHead(root) {
   }
 }
 
-async function workspaceRepositories(workspaceFolders) {
+async function workspaceRepositories(workspaceFolders, mappedRoots = null) {
   const found = new Map();
-  for (const folder of workspaceFolders || []) {
-    if (folder.uri?.scheme !== 'file' || folder.uri.authority) continue;
-    const repo = await inspectRepository(folder.uri.fsPath, folder.uri.fsPath);
+  const folders = (workspaceFolders || []).filter(folder => folder.uri?.scheme === 'file' &&
+    !folder.uri.authority && typeof folder.uri.fsPath === 'string');
+  const realFolders = [];
+  for (const folder of folders) {
+    try { realFolders.push({ folder, real: await fs.realpath(folder.uri.fsPath) }); }
+    catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+  }
+  const candidates = mappedRoots === null
+    ? realFolders.map(item => ({ directory: item.folder.uri.fsPath, folder: item.folder })) : [];
+  if (mappedRoots !== null) {
+    for (const directory of mappedRoots) {
+      if (typeof directory !== 'string' || !path.isAbsolute(directory)) continue;
+      let real;
+      try { real = await fs.realpath(directory); }
+      catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue; throw error; }
+      const folder = realFolders.find(item => inside(item.real, real))?.folder;
+      if (folder) candidates.push({ directory, folder });
+    }
+  }
+  for (const { directory, folder } of candidates) {
+    if (!folder) continue;
+    const repo = await inspectRepository(directory, folder.uri.fsPath);
     if (repo && !found.has(repo.key)) found.set(repo.key, { ...repo, workspaceRoot: await fs.realpath(folder.uri.fsPath) });
   }
   return [...found.values()];
 }
 
-async function currentRepository(repo, folders) {
+async function currentRepository(repo, folders, mappedRoots = null) {
   if (!repo?.root || !repo.workspaceRoot || !repo.key) throw Error('Select a current Git repository.');
-  const roots = (folders || []).filter(folder => folder.uri?.scheme === 'file' && !folder.uri.authority)
-    .map(folder => path.resolve(folder.uri.fsPath));
+  if (mappedRoots !== null) {
+    let mapped = false;
+    for (const root of mappedRoots) {
+      if (typeof root !== 'string' || !path.isAbsolute(root)) continue;
+      let real;
+      try { real = await fs.realpath(root); }
+      catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue; throw error; }
+      if (samePath(real, repo.root)) {
+        mapped = true; break;
+      }
+    }
+    if (!mapped) throw Error('The Git repository is no longer mapped to this project.');
+  }
+  const roots = [];
+  for (const folder of folders || []) {
+    if (folder.uri?.scheme !== 'file' || folder.uri.authority) continue;
+    try { roots.push(await fs.realpath(folder.uri.fsPath)); }
+    catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+  }
   if (!roots.some(root => inside(root, repo.root) && inside(root, repo.workspaceRoot))) {
     throw Error('The Git repository is no longer in the open local workspace.');
   }

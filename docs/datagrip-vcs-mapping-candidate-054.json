@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "status": "candidate-not-canonical",
+  "reason": "The selected P0-SCREEN-043 belongs to IntelliJ IDEA. DataGrip's standalone VCS activation and directory mappings need their own product-specific screen contract; P0-SCREEN-034 covers only the clone-and-attach journey.",
+  "relatedExistingIds": ["DG-088", "DG-WF-VCS-CLONE-001", "P0-SCREEN-034"],
+  "candidateWorkflowId": "DG-WF-VCS-MAPPING-CAND-054",
+  "candidateScreenId": "P0-SCREEN-CAND-DG-VCS-MAPPING-054",
+  "product": "DataGrip",
+  "title": "Enable Version Control Integration and Directory Mappings",
+  "officialUrls": [
+    "https://www.jetbrains.com/help/datagrip/2026.3/enabling-version-control.html",
+    "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-directory-mappings.html",
+    "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html"
+  ],
+  "acceptance": {
+    "entryPoint": "Open the VCS Operations popup with Alt+`, choose Enable Version Control Integration, and separately open Settings > Version Control > Directory Mappings from an existing DataGrip project.",
+    "enabledConditions": "Compare a project with no attached directory, one Git root, multiple attached roots, a nested repository, a disabled VCS plugin and an untrusted project.",
+    "dialogOrPopup": "Record the VCS chooser, project-settings sharing prompt, mapping table and Add/Edit/Remove dialogs, grey unregistered roots, invalid roots, Add roots and Ignore notification controls.",
+    "inputAndCancel": "Add a project or attached-directory Git mapping, edit its VCS to None, remove a mapping, ignore and later add an unregistered root; compare Apply, OK, Cancel and close without changes.",
+    "errorOutcome": "Observe a missing Git executable, invalid or moved repository, overlapping roots and unavailable plugin; check message placement, highlighted rows and preservation of prior mappings.",
+    "successOutcome": "After applying a mapping, verify the selected directory's Git changes, Commit and Log views; after None or Remove, verify that the same directory is no longer included by that mapping.",
+    "restartOrPersistence": "Reopen the project and compare mappings, ignored roots, attached directories, plugin state and Git tool-window content with the prior session."
+  },
+  "referenceInstalled": "not-observed",
+  "rocketbrainInstalled": "not-observed",
+  "pairedInstalledAcceptedGateCount": 0,
+  "canonicalCountsUnchanged": {
+    "workflowGroups": 181,
+    "selectedScreenContracts": 45,
+    "selectedScreenGates": 315
+  }
+}

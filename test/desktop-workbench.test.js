@@ -1785,6 +1785,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
   vm.runInNewContext(compiledRegistration(), {
+    ContextKeyExpr: { equals(key, value) { return { key, value, serialize: () => `${key} == ${value}` }; } },
     P: Store,
     L: { file: path => ({ scheme: 'file', fsPath: path, path }), parse: value => ({ toString: () => value }) },
     F: {
@@ -4150,6 +4151,98 @@ test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes 
   add.click(); await flush(); await flush();
   assert.ok(text().includes('Git'));
   assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.db.project.mapGitDirectory').length, 1);
+});
+
+test('IntelliJ Settings stages Git mapping edits until Apply and VCS enablement uses its own dialog', async () => {
+  const root = 'C:\\Projects\\java-repo';
+  let mappings = [{ directory: root, vcs: 'Git', valid: true }];
+  const applied = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.idea.vcs.directoryMappings': () => ({ status: 'listed', projectRoot: root,
+      gitAvailable: true, mappings, unregisteredRoots: [], ignoredRoots: [] }),
+    'rocketbrain.idea.vcs.applyDirectoryMappings': request => {
+      applied.push(request);
+      mappings = request.mappings.map(row => ({ ...row, valid: true }));
+      return { status: 'applied' };
+    },
+    'rocketbrain.idea.vcs.enableVersionControlIntegration': () => {
+      applied.push({ mappings: [{ directory: root, vcs: 'Git' }], ignoredRoots: [] });
+      return { status: 'enabled', initialized: true };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  const action = (host, label) => descendants(host).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  assert.ok(dialog());
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Version Control › Directory Mappings'));
+  action(dialog(), `Mapping ${root}`)?.click();
+  const mappingRow = descendants(dialog()).find(element => element.attributes.get('aria-label') === `Mapping ${root}`);
+  assert.ok(mappingRow);
+  mappingRow.click(); await flush();
+  action(dialog(), 'Edit…').click();
+  const editor = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Edit VCS Directory Mapping');
+  assert.ok(editor);
+  const vcs = descendants(editor).find(element => element.attributes.get('aria-label') === 'VCS');
+  vcs.value = 'None';
+  action(editor, 'OK').click(); await flush();
+  assert.equal(applied.length, 0, 'editing the visible row must not persist before Apply');
+  action(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].mappings[0].vcs, 'None');
+  action(dialog(), 'Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.enableVersionControlIntegration');
+  await flush();
+  const enable = descendants(workbench.root).find(element =>
+    element.attributes.get('aria-label') === 'Enable Version Control Integration');
+  assert.ok(enable);
+  action(enable, 'OK').click(); await flush(); await flush();
+  assert.equal(applied.length, 2);
+  assert.equal(applied[1].mappings[0].vcs, 'Git');
+});
+
+test('IntelliJ ignored Git roots can be restored from Settings before or after Apply', async () => {
+  const root = 'C:\\Projects\\ignored-repo';
+  let ignoredRoots = [];
+  const applied = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.idea.vcs.directoryMappings': () => ({ status: 'listed', projectRoot: root,
+      gitAvailable: true, mappings: [{ directory: root, vcs: 'None' }],
+      unregisteredRoots: [root], ignoredRoots }),
+    'rocketbrain.idea.vcs.applyDirectoryMappings': request => {
+      applied.push(request); ignoredRoots = request.ignoredRoots; return { status: 'applied' };
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  action('Ignore').click(); await flush();
+  assert.ok(action('Unignore'));
+  action('Apply').click(); await flush(); await flush();
+  assert.deepEqual(Array.from(applied[0].ignoredRoots), [root]);
+  assert.ok(action('Unignore'));
+  action('Unignore').click(); await flush();
+  action('Apply').click(); await flush(); await flush();
+  assert.deepEqual(Array.from(applied[1].ignoredRoots), []);
+});
+
+test('a late VCS mapping response cannot open an IntelliJ dialog after switching to DataGrip', async () => {
+  let resolveList;
+  const pending = new Promise(resolve => { resolveList = resolve; });
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.idea.vcs.directoryMappings': () => pending
+  } });
+  const opening = workbench.commands.executeCommand('rocketbrain.desktop.enableVersionControlIntegration');
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  resolveList({ status: 'listed', projectRoot: 'C:\\Projects\\java-repo', gitAvailable: true,
+    mappings: [], ignoredRoots: [] });
+  await opening; await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.equal(descendants(workbench.root).some(element =>
+    element.attributes.get('aria-label') === 'Enable Version Control Integration'), false);
 });
 
 test('Clone opens a trusted project only after the native trust transition and effective check', async () => {

@@ -184,18 +184,18 @@ const decisions = [
     ['partial', 'The installer may restart/reopen, but defer/channel/What-is-New state is not shown in the expected flow.']
   )),
   screen('043', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openSettingsDialog', 'DataGrip Settings offers Version Control > Directory Mappings.'),
-    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderDirectoryMappingsPage', 'Lists attached directories with Git, unregistered detected Git or unmapped state.'),
-    result: evidence('src/db/datagrip-projects-vscode.js', 'mapGitDirectory', 'Explicit Add calls the Code OSS Git API and records a validated project-local mapping.')
-  }, 'Directory Mappings lists paths and supports Git Add, but Enable Version Control Integration, Edit/Remove/Ignore, staged Apply/Cancel and Unregistered roots prompting are missing.',
-  'Observe original mapping transactions, implement Edit/Remove/Ignore and root conflict handling, then compare installed results and restart.', gates(
-    ['partial', 'Settings > Version Control > Directory Mappings exists in DataGrip mode; Enable Version Control Integration remains absent.'],
-    ['partial', 'Code OSS Git extension detects roots; Rocketbrain distinguishes detected from explicitly mapped roots.'],
-    ['partial', 'A mapping table and Add action exist; VCS selector and Unregistered roots prompt are absent.'],
-    ['partial', 'Git Add and picker Cancel exist, without Edit/Remove/Ignore or staged Apply/Cancel.'],
-    ['partial', 'Non-Git roots and unavailable Git integration produce errors; nested root conflicts remain unhandled.'],
-    ['partial', 'Explicit Git Add validates the repository root and updates the table; installed parity is unpaired.'],
-    ['partial', 'Explicit mapping paths are stored in project state; restart result is not installed-verified.']
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openEnableVersionControlIntegration', 'Java-mode VCS/Git menu and Settings offer a Git-only activation and mapping entry.'),
+    surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderIdeaDirectoryMappingsPage', 'Shows Java-mode Add/Edit/Remove and unregistered/ignored root controls with staged Apply/Cancel.'),
+    result: evidence('src/vcs/idea-directory-mappings-vscode.js', 'enableVersionControlIntegration', 'Initializes Git only after explicit confirmation, persists mappings and refreshes Git tool windows.')
+  }, 'A Java-mode Git mapping path now exists, separate from DataGrip. Alt+` VCS Operations, other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; installed parity is unpaired.',
+  'Observe IDEA activation and mapping transactions with Craft CLI, add the missing popup/notification branches, then compare source, installed Git/Commit results and restart.', gates(
+    ['partial', 'Java Settings and VCS/Git menu open IDEA mapping and activation; Alt+` popup and Add roots notification entry are missing.'],
+    ['partial', 'Trusted local roots and Git API are checked, but other VCS plugins and all nested-root conditions are not covered.'],
+    ['partial', 'Git-only Enable dialog and Settings table provide mapping controls; reference layout and project-settings sharing prompt are missing.'],
+    ['partial', 'Settings stages Add/Edit/Remove, None, Ignore/Unignore and Apply/Cancel; Enable initializes only after OK, but sharing settings is absent.'],
+    ['partial', 'Missing Git, duplicate, outside, moved and junction paths have source checks; original error wording and recovery remain unpaired.'],
+    ['partial', 'Git initialization and explicit mappings filter Rocketbrain Git/Commit windows; separate host SCM behavior and installed results remain unpaired.'],
+    ['partial', 'Mappings persist in workspace state and re-registration is tested; installed project reopen has not been observed.']
   )),
   screen('044', 'partial', 3, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderHomeRecents', 'Home lists and filters recently opened projects.'),
@@ -226,6 +226,8 @@ const decisions = [
 
 assert.equal(decisions.length, 15);
 const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
+audit.asOf = '2026-12-04';
+audit.productScopeCorrection = 'P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.';
 audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
 audit.round9InstalledPairedGates = 0;
 audit.sourceGateStatusMeaning = {

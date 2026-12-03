@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "scope": "Native IntelliJ IDEA 2026.3 and DataGrip 2026.3 observations linked to the 45 canonical P0 screen contracts",
+  "observationMeaning": "A linked document records only the stated native screen or input subset. It does not complete any seven-gate screen contract or establish same-condition Rocketbrain parity.",
+  "rawCaptureVerification": "A read-only sample found 17 representative local artifacts for 16 linked documents; 13 quoted full SHA-256 values matched, four artifacts had no full hash in their linked document. This is not an exhaustive raw-artifact audit. The DataGrip first-run Import Settings image named by its document was not independently located or hash-verified; the located datagrip-welcome.png shows the later Home screen.",
+  "screens": [
+    {
+      "id": "P0-SCREEN-001",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-project-view-mode-direct-observation-20261203.md", "scope": "Project header View Mode choices, Undock/Float/Window transitions, and selected restart behavior in a synthetic Maven project." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-002", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-003", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-004",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "scope": "Alt+8 opened Database Output across the lower window with a connection-refused message; successful SQL output and client selection were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-005", "product": "DataGrip", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-006",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-settings-cli-observation-20261203.md", "scope": "Settings dialog, Appearance, Keymap, Editor Appearance, and unchanged Cancel in an isolated profile; Plugins page was not opened." },
+        { "document": "docs/idea-view-settings-cli-followup-20261203.md", "scope": "Settings shortcut and Appearance Main menu selection, Cancel, Apply, and restart behavior in a separate isolated profile." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-007", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-008", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-009",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-db-keys-cli-observation-20261203.md", "scope": "DDL-to-console shortcut opened a SQL console tab containing table DDL; console file creation, persistence, and full lifecycle were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-010",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-central-table-live-pair-20261203.md", "scope": "A disposable MySQL table opened in the center, one cell was edited and submitted with Ctrl+Enter, and a separate connection read the changed value; broader transaction modes were not observed." },
+        { "document": "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "scope": "Table editor toolbar placement and connection-failure state with no live rows." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-011", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-012", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-013", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-014",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-db-keys-cli-observation-20261203.md", "scope": "Database Explorer source and table selection plus selected-object shortcuts; object-specific context menus were not opened." },
+        { "document": "docs/datagrip-explorer-paired-screen-gap-20261203.md", "scope": "Static Explorer tree and toolbar compared with an older Rocketbrain install; context-menu input was not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-015", "product": "DataGrip", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-016", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-017", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-018", "product": "DataGrip", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-019", "product": "DataGrip", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-020",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-functional-inventory-20261202.md", "scope": "Blank default-project Home displayed a Keymap entry; Database Settings and Keymap pages were not opened." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-021", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-022", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-023",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-settings-cli-observation-20261203.md", "scope": "The top gear menu displayed the Project Structure entry and shortcut; the dialog was not opened." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-024",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "scope": "A table editor showed WHERE and ORDER BY toolbar regions; filtering or sorting input and result were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-025", "product": "DataGrip", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-026",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-import-home-open-direct-observation-20261203.md", "scope": "Home Open displayed the native file or project picker; folder selection and import completion were not observed in that session." },
+        { "document": "docs/idea-import-model-choice-observation-20261203.md", "scope": "A command-line opened synthetic folder showed the Maven or Eclipse model choice dialog; Home/File entry and choice results were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-027",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-home-entry-cli-observation-20261203.md", "scope": "Home displayed a New entry; the New Project wizard was not opened." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-028",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-import-trust-dialog-observation-20261203.md", "scope": "The Trust and Open Project dialog layout and default controls for a synthetic POM folder." },
+        { "document": "docs/idea-trust-cli-input-observation-20261203.md", "scope": "Command-line folder open: Escape, default Enter, and Tab then Enter reached distinct cancel, trust, and Safe Mode outcomes; Home/File entry and persistence were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-029",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-home-entry-cli-observation-20261203.md", "scope": "Home displayed Clone Repository; the clone dialog and Enterprise account flow were not opened." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-030",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-postgresql-data-source-dialog-observation-20261203.md", "scope": "PostgreSQL quick entry, Data Sources and Drivers dialog default fields, Close outcome, and All Data Sources popup in an isolated profile; no server connection." },
+        { "document": "docs/datagrip-mysql-mariadb-default-dialog-cli-observation-20261203.md", "scope": "MySQL and MariaDB rows were selected in All Data Sources and each default provider dialog was captured; account and server connection were not used." },
+        { "document": "docs/datagrip-db-keys-cli-observation-20261203.md", "scope": "A disposable MySQL source reached Test Connection Succeeded and an applied source; this does not cover other provider paths." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-031",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-home-entry-cli-observation-20261203.md", "scope": "An isolated first-run Import Settings screen and later Home were captured; Skip Import or an import transition was not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-032",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-functional-inventory-20261202.md", "scope": "The document reports an isolated first-run Import Settings screen, but that raw image was not independently located or hash-verified. A separate local image shows the later blank default-project Home; the Skip Import transition was not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-033",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-functional-inventory-20261202.md", "scope": "A blank default project was visible on Home; New, Open, Recent, and Files attachment flows were not exercised." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-034",
+      "product": "DataGrip",
+      "observations": [
+        { "document": "docs/datagrip-home-entry-043-source.md", "scope": "The native blank Database Home had no central Clone button; Git/File Clone entry, post-clone choices, and Files attachment were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-035",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-settings-cli-observation-20261203.md", "scope": "The top gear menu displayed Run Anything; the Run Anything popup was not opened." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-036", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-037", "product": "DataGrip", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-038", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-039", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-040", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-041", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    { "id": "P0-SCREEN-042", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false },
+    {
+      "id": "P0-SCREEN-043",
+      "product": "IntelliJ IDEA",
+      "observations": [],
+      "pairedInstalled": false
+    },
+    {
+      "id": "P0-SCREEN-044",
+      "product": "IntelliJ IDEA",
+      "observations": [
+        { "document": "docs/idea-home-entry-cli-observation-20261203.md", "scope": "Home displayed an empty No recent projects state; populated Recent and window switching were not observed." }
+      ],
+      "pairedInstalled": false
+    },
+    { "id": "P0-SCREEN-045", "product": "IntelliJ IDEA", "observations": [], "pairedInstalled": false }
+  ]
+}

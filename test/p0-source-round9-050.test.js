@@ -24,7 +24,16 @@ test('high-impact bounded dialogs stay separate from related host commands', () 
   assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.success.status, 'bounded');
   assert.equal(byId.get('P0-SCREEN-038').sourceGateAudit.surface.status, 'partial');
   assert.equal(byId.get('P0-SCREEN-040').sourceStatus, 'absent');
-  assert.equal(byId.get('P0-SCREEN-043').sourceGateAudit.surface.status, 'partial');
+  const ideaVcs = byId.get('P0-SCREEN-043');
+  const contracts = JSON.parse(fs.readFileSync(path.resolve(__dirname,
+    '../docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json'), 'utf8'));
+  assert.equal(contracts.items.find(row => row.id === ideaVcs.id).product, 'IntelliJ IDEA');
+  assert.equal(ideaVcs.sourceStatus, 'partial');
+  assert.equal(ideaVcs.currentSource.result.path, 'src/vcs/idea-directory-mappings-vscode.js');
+  assert.ok(Object.values(ideaVcs.currentSource).every(source =>
+    !/datagrip/i.test(source.path + ' ' + source.behavior)));
+  assert.match(ideaVcs.sourceGateAudit.entry.finding, /Alt\+` popup/);
+  assert.match(ideaVcs.largestGap, /separate from DataGrip/);
   assert.equal(byId.get('P0-SCREEN-034').sourceGateAudit.success.status, 'partial');
   assert.equal(byId.get('P0-SCREEN-034').sourceGateAudit.entry.status, 'bounded');
   assert.match(byId.get('P0-SCREEN-034').sourceGateAudit.entry.finding, /Home observation shows no central Clone button/);
@@ -41,4 +50,15 @@ test('Data Source screen keeps six bounded families distinct from 51 vendor pari
   assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 315);
   assert.equal(census.requirementsCensusCurrent.currentPairedInstalledScreenGates, 0);
   assert.equal(census.requirementsCensusCurrent.currentPairedInstalledProviderConnectionGates, 0);
+});
+
+test('DataGrip standalone VCS mapping stays a separate candidate from the IDEA screen', () => {
+  const candidate = JSON.parse(fs.readFileSync(path.resolve(__dirname,
+    '../docs/datagrip-vcs-mapping-candidate-054.json'), 'utf8'));
+  assert.equal(candidate.product, 'DataGrip');
+  assert.equal(candidate.status, 'candidate-not-canonical');
+  assert.equal(Object.keys(candidate.acceptance).length, 7);
+  assert.equal(candidate.canonicalCountsUnchanged.selectedScreenContracts, audit.screens.length);
+  assert.equal(candidate.pairedInstalledAcceptedGateCount, 0);
+  assert.ok(!byId.has(candidate.candidateScreenId));
 });
