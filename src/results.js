@@ -463,7 +463,7 @@ class ResultsView {
     }
     const existing = this.tableRecord(key);
     if (existing) { this.openTablePanel(existing.id); return existing.id; }
-    const id = this.begin(sql, source + ' · read only',
+    const id = this.begin(sql, source + (editCell ? ' · reviewed cell edit' : ' · read only'),
       { readOnly: true, table, tableKey: key, surface: 'table', externalTable: true });
     this.externalTableLoads.set(id, load);
     if (editCell) {

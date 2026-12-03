@@ -1,6 +1,8 @@
 # 기능별 현재 상태
 
-0.47 소스 후보에서는 Settings의 Main Menu > View·Appearance 항목 편집과 Microsoft SQL Server의 제한된 저장 프로필→탐색기→읽기 전용 테이블·콘솔 결과 경로를 연결했다. 메뉴 등록·SQL Server 모의 어댑터의 통합 테스트 143개가 통과했다. 실제 SQL Server 접속, 원본·설치본의 같은 입력과 화면 비교는 남아 있다. [메뉴 범위](settings-main-menu-view-047-source.md) · [SQL Server 범위](sqlserver-catalog-source-047-20261203.md)
+0.47 소스 후보에서는 Settings의 Main Menu 편집과 Microsoft SQL Server의 제한된 저장 프로필→탐색기→읽기 전용 테이블·콘솔 결과 경로를 연결했다. 메뉴 등록·SQL Server 모의 어댑터의 통합 검사가 통과했다. 실제 SQL Server 접속, 원본·설치본의 같은 입력과 화면 비교는 남아 있다. [메뉴 범위](settings-main-menu-groups-047-source.md) · [SQL Server 범위](sqlserver-catalog-source-047-20261203.md)
+
+0.47 SQLite 소스 후보는 중앙 테이블 탭에서 지원되는 한 셀을 선택해 검토·확정하고 같은 탭을 재조회한다. 소유 임시 SQLite 파일의 실제 커밋·외부 변경 충돌 거부, 브라우저 그리드 입력 시험이 통과했다. 뷰와 복잡한 테이블은 읽기 전용이며 원본 DataGrip·Rocketbrain 설치본의 직접 비교는 남아 있다. [셀 편집 범위](sqlite-central-cell-edit-source-047.md)
 
 현재 공개 개발 채널 릴리스는 Desktop 0.42.0·확장 0.196.0이다. 0.45.0·0.198.0은 [앞선 설치 후보](desktop-0450-package-candidate-20261203.md)이며, 0.46.0·0.199.0은 [새 소스 설치 후보](desktop-0460-package-candidate-20261203.md)다. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품과 설치본의 같은 조건 검증은 아직 0건이다.
 
