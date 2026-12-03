@@ -3,6 +3,22 @@
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "sourceAudit056RepairIde": {
+    "date": "2026-12-04",
+    "status": "partial-source-wired",
+    "screenId": "P0-SCREEN-040",
+    "projectRefresh": true,
+    "currentWorkspaceJavaIndexRebuild": true,
+    "selectedBuildModelResync": true,
+    "fileSpecificCachePurge": false,
+    "allProjectCacheInvalidation": false,
+    "selectedP0Screens": 45,
+    "sourcePresentBounded": 13,
+    "sourcePartial": 32,
+    "sourceAbsent": 0,
+    "pairedInstalledScreenGates": 0,
+    "evidence": "docs/idea-repair-ide-source-056.md"
+  },
   "sourceAudit055ExternalModelImport": {
     "date": "2026-12-04",
     "status": "partial-source-wired",

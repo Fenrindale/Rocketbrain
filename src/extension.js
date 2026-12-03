@@ -42,6 +42,8 @@ async function activate(context) {
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
+  if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
+    .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
   if (databaseError) {
     const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
     context.subscriptions.push(startupOutput);

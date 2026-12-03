@@ -1,0 +1,119 @@
+'use strict';
+
+function registerCacheRecovery(context, vscode, { java, getMode }) {
+  const subscriptions = [];
+  let busy = false;
+  const ready = (retry = false) => {
+    if (getMode() !== 'intellij') throw Error('Switch to IntelliJ IDEA mode to repair a Java project.');
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before repairing its Java index.');
+    if (!vscode.workspace.workspaceFolders?.length) throw Error('Open a project before starting Repair IDE.');
+    if (busy && !retry) throw Error('A Repair IDE step is already running.');
+  };
+  const progress = (title, action) => vscode.window.withProgress({
+    location: vscode.ProgressLocation.Notification, title, cancellable: true
+  }, (_, cancellation) => action(cancellation));
+  const withRetry = async (label, action) => {
+    for (;;) {
+      try { return await action(); }
+      catch (error) {
+        const choice = await vscode.window.showErrorMessage(
+          `Repair IDE: ${label} failed. ${error.message}`, 'Retry', 'Close');
+        if (choice !== 'Retry') return { status: 'failed', message: error.message };
+        ready(true);
+      }
+    }
+  };
+  const rescan = async () => {
+    const plan = await progress('Review Java project indexes', token => java.workspaceIndex.review(token));
+    const approval = await vscode.window.showWarningMessage(
+      `Rebuild the Java index for this workspace? ${plan.projects.length} project(s) and ${plan.inputFiles} saved input(s) were reviewed. The previous index is retained.`,
+      { modal: true }, 'Rebuild Index');
+    if (approval !== 'Rebuild Index') return { status: 'cancelled' };
+    await progress('Rebuild Java project indexes', token => java.workspaceIndex.apply(plan.id,
+      { approved: true, cancellation: token }));
+    return { status: 'completed' };
+  };
+  const resync = async () => {
+    const projects = java.workbench.getSnapshot().projects.filter(project =>
+      ['maven', 'gradle', 'eclipse'].includes(project.tool));
+    if (!projects.length) throw Error('No imported Maven, Gradle, or Eclipse project is available to re-sync.');
+    const chosen = await vscode.window.showQuickPick(projects.map(project => ({
+      label: project.name || project.root, description: project.tool, detail: project.root, project
+    })), { title: 'Re-sync Project', placeHolder: 'Choose the current project to re-sync' });
+    if (!chosen) return { status: 'cancelled' };
+    await progress('Re-sync Java project', cancellation => java.workbench.resyncProject({
+      projectUri: chosen.project.uri, allowProjectExecution: true, cancellation
+    }));
+    return { status: 'completed' };
+  };
+  const showNext = async (message, next) => vscode.window.showInformationMessage(message,
+    'Everything Works Now', next, 'More');
+  const more = async () => {
+    const choice = await vscode.window.showInformationMessage(
+      'Rocketbrain does not use IntelliJ shared indexes or expose an all-project cache purge. The remaining recovery path can review a fresh Java workspace index and restart the app.',
+      'Invalidate Caches…', 'Close');
+    if (choice === 'Invalidate Caches…') return vscode.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  };
+  const repair = async () => {
+    ready(); busy = true;
+    try {
+      const status = await withRetry('Refresh project', async () => {
+        await vscode.commands.executeCommand('workbench.files.action.refreshFilesExplorer');
+        if (java.getState().state === 'running') await progress('Refresh Java project model', token =>
+          java.workbench.refresh({ cancellation: token }));
+        return { status: 'completed' };
+      });
+      if (status.status !== 'completed') return status;
+      let choice = await showNext('Repair IDE: project files were refreshed. Check whether navigation works.',
+        'Rescan Project Indexes');
+      if (choice === 'More') return more();
+      if (choice !== 'Rescan Project Indexes') return { status: choice ? 'completed' : 'dismissed' };
+      const indexed = await withRetry('Rescan Project Indexes', rescan);
+      if (indexed.status !== 'completed') return indexed;
+      choice = await showNext('Repair IDE: a fresh Java workspace index is active. Check the problem again.',
+        'Re-sync Project');
+      if (choice === 'More') return more();
+      if (choice !== 'Re-sync Project') return { status: choice ? 'completed' : 'dismissed' };
+      const synced = await withRetry('Re-sync Project', resync);
+      if (synced.status !== 'completed') return synced;
+      choice = await vscode.window.showInformationMessage(
+        'Repair IDE: the selected build model was re-synced. Rocketbrain does not reopen the project at this step.',
+        'Everything Works Now', 'More');
+      if (choice === 'More') return more();
+      return { status: choice ? 'completed' : 'dismissed' };
+    } finally { busy = false; }
+  };
+  const run = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
+    try { return await action(...args); }
+    catch (error) {
+      await vscode.window.showErrorMessage(`Repair IDE: ${error.message}`);
+      return { status: 'failed', message: error.message };
+    }
+  }));
+  run('rocketbrain.recovery.repairIde', repair);
+  run('rocketbrain.recovery.repairFile', async item => {
+    ready();
+    const uri = item?.resourceUri;
+    if (uri?.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(uri)) {
+      throw Error('Select a local file in the current Java project.');
+    }
+    const choice = await vscode.window.showWarningMessage(
+      'File-specific index repair is not available. Start project repair for the selected file’s workspace?',
+      'Repair Project');
+    return choice === 'Repair Project' ? repair() : { status: 'cancelled' };
+  });
+  run('rocketbrain.recovery.invalidateCaches', () =>
+    vscode.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog'));
+  run('rocketbrain.recovery.rebuildAndRestart', async () => {
+    ready(); busy = true;
+    try {
+      const result = await withRetry('Rebuild Java Workspace Index', rescan);
+      if (result.status !== 'completed') return result;
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
+      return result;
+    } finally { busy = false; }
+  });
+  return { dispose() { for (const subscription of subscriptions) subscription.dispose(); } };
+}
+
+module.exports = { registerCacheRecovery };
