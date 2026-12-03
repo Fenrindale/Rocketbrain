@@ -140,7 +140,7 @@ test('H2 URL-only file requires a real file and reapproves its exact bytes after
       jdbcUrl: `JDBC:H2:FILE:${file.slice(0, -'.mv.db'.length)};IFEXISTS=TRUE;ACCESS_MODE_DATA=r` };
     await adapter.test({ profile });
     assert.equal(approvals.length, 1);
-    assert.equal(approvals[0].file, file);
+    assert.equal(approvals[0].file, await fs.realpath(file));
     assert.match(approvals[0].sha256, /^[a-f0-9]{64}$/);
     const saved = await adapter.save({ profile });
     const opened = await adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
