@@ -8,6 +8,8 @@ const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchK
 const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerPath, viewControllerSha256,
   mouseHandlerPath, mouseHandlerSha256 } = require('./editor-input.cjs');
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
+const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
+  patchBreakpointGutter } = require('./java-gutter-breakpoints.cjs');
 const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
 const javaDefinitionPreviewSha256 = 'cbaefd41550a066fe7b88908bbbf855645290bd5cd4941f7790dc4cd3d43099f';
 
@@ -116,6 +118,7 @@ function installSourcePatch(checkout) {
   const viewControllerFile = path.join(checkout, viewControllerPath);
   const mouseHandlerFile = path.join(checkout, mouseHandlerPath);
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
+  const breakpointGutterFile = path.join(checkout, breakpointGutterPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
@@ -125,6 +128,7 @@ function installSourcePatch(checkout) {
   const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const mouseHandler = fs.readFileSync(mouseHandlerFile, 'utf8').replaceAll('\r\n', '\n');
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
+  const breakpointGutter = fs.readFileSync(breakpointGutterFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
@@ -134,6 +138,7 @@ function installSourcePatch(checkout) {
   verify(viewControllerPath, digest(viewController), viewControllerSha256);
   verify(mouseHandlerPath, digest(mouseHandler), mouseHandlerSha256);
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
+  verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom', `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
@@ -142,6 +147,7 @@ function installSourcePatch(checkout) {
   const viewControllerPatched = patchMouseController(viewController);
   const mouseHandlerPatched = patchMouseHandler(mouseHandler);
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
+  const breakpointGutterPatched = patchBreakpointGutter(breakpointGutter);
   const welcomePatched = removeWelcomeRegistration(welcome);
   const listPatched = patchListContextMenu(list);
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
@@ -153,6 +159,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(viewControllerFile, viewControllerPatched);
   fs.writeFileSync(mouseHandlerFile, mouseHandlerPatched);
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
+  fs.writeFileSync(breakpointGutterFile, breakpointGutterPatched);
   fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionPreview(javaDefinition));
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
@@ -189,7 +196,7 @@ function patchCompiledWorkbench(appRoot) {
   const gesturesPatched = patchMouseHandler(patchMouseController(patchCaretKeys(listPatched, true), true), true);
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
-  const javaHoverPatched = patchJavaDefinitionPreview(patched, true);
+  const javaHoverPatched = patchBreakpointGutter(patchJavaDefinitionPreview(patched, true), true);
   fs.writeFileSync(entry, javaHoverPatched);
   return {
     entry: compiledEntry,

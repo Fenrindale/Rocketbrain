@@ -7,7 +7,8 @@ const path = require('node:path');
 const packageManifest = require('../package.json');
 const {pathToFileURL} = require('node:url');
 const {test} = require('node:test');
-const {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
+const {RUN_CONTEXT,DEBUG_CONTEXT,RUN_TEST_CONTEXT,GUTTER_LAUNCH,GUTTER_TARGETS,
+  mainCodeLensOffsets,registerJavaContextLaunch} = require('../src/java/context-launch-vscode');
 const {createTemporaryRunConfigurations} = require('../src/java/temporary-run-configurations');
 const {resolveLaunch,serverSettings} = require('../src/java/runtime');
 const {DapClient} = require('./java-debug-dap');
@@ -48,18 +49,20 @@ function fixture(root = path.resolve('context-launch-fixture'),file = path.resol
     positionAt:offset=>{const before=document.getText().slice(0,offset).split('\n');return point(before.length-1,before.at(-1).length);}};
   const editor = {document,selections:[{}],selection:{active:point(3)}};
   const folder = {uri:fixtureUri(root)};
-  const state = {saved:[],main:[],symbols:[],tests:{state:'ready',tests:[]}};
+  const state = {saved:[],main:[],symbols:[],tests:{state:'ready',tests:[]},gutterSent:[]};
   const vscode = {
     SymbolKind:kinds,ProgressLocation:{Notification:1},
     Range:class {constructor(start,end){this.start=start;this.end=end;}},
     CodeLens:class {constructor(range,command){this.range=range;this.command=command;}},
     languages:{registerCodeLensProvider(_selector,provider){state.provider=provider;return {dispose(){state.provider=null;}};}},
-    CancellationTokenSource:class {token={};cancel(){}dispose(){}},
+    CancellationTokenSource:class {token={isCancellationRequested:false};cancel(){this.token.isCancellationRequested=true;}dispose(){}},
     workspace:{isTrusted:true,getWorkspaceFolder:()=>folder},
     window:{activeTextEditor:editor,withProgress:async (_options,work)=>work(null,{isCancellationRequested:false}),
-      showQuickPick:async (items,options)=>{prompts.push({items,options});return items[0];},showErrorMessage:message=>errors.push(message)},
+      showQuickPick:async (items,options)=>{prompts.push({items,options});return items[0];},showErrorMessage:message=>errors.push(message),
+      showInformationMessage:message=>prompts.push({message})},
     commands:{registerCommand(id,fn){commands.set(id,fn);return {dispose(){commands.delete(id);}};},
-      async executeCommand(id){if (id==='vscode.executeDocumentSymbolProvider') return state.symbols;fallbacks.push(id);}},
+      async executeCommand(id,payload){if (id==='vscode.executeDocumentSymbolProvider') return state.symbols;
+        if(id===GUTTER_TARGETS){state.gutterSent.push(payload);return true;}fallbacks.push(id);}},
     debug:{async startDebugging(...args){launches.push(args);return true;}}
   };
   const java = {
@@ -69,13 +72,72 @@ function fixture(root = path.resolve('context-launch-fixture'),file = path.resol
       assert.deepEqual(args,[document.uri.toString()]);
       return state.main;
     },
-    workbench:{hasActiveRunsOrTasks:()=>false,listRunConfigurations:()=>state.saved,start:async options=>savedRuns.push(options),
+    workbench:{onDidChange(listener){state.imported=listener;return{dispose(){state.imported=undefined;}};},
+      hasActiveRunsOrTasks:()=>false,listRunConfigurations:()=>state.saved,start:async options=>savedRuns.push(options),
       getSnapshot:()=>({projects:[{uri:folder.uri.toString()}]})}
   };
   const testing = {snapshot:()=>state.tests,discover:async()=>state.discovered,run:async options=>testRuns.push(options)};
   const handler = registerJavaContextLaunch(vscode,{java,testing,temporaryConfigurations});
   return {vscode,java,testing,document,editor,folder,state,commands,launches,savedRuns,testRuns,errors,prompts,fallbacks,handler};
 }
+
+test('JDT-confirmed Java main gains a real gutter target and its click runs that exact class',async t=>{
+  const f=fixture();t.after(()=>f.handler.dispose());
+  f.document.getText=()=>['class First {','  public static void main(String[] args) {}','}',
+    'class Second {','  public static void main(String[] args) {}','}'].join('\n');
+  f.state.main=[{mainClass:'fixture.Second',projectName:'compiled-project',range:range(4,4)}];
+  await f.handler.refreshGutter();
+  assert.deepEqual(f.state.gutterSent.at(-1).targets,[{line:4,label:'Second.main()'}]);
+  assert.ok(Number.isSafeInteger(f.state.gutterSent.at(-1).revision));
+  f.editor.selection.active=point(0);
+  await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:4,debug:false});
+  assert.equal(f.launches[0][1].mainClass,'fixture.Second');
+  assert.equal(f.launches[0][1].noDebug,true);
+  f.document.version++;
+  await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:4,debug:true});
+  assert.equal(f.launches.length,1);
+  assert.match(f.prompts.at(-1).message,/main method changed/);
+});
+
+test('no Java main target is armed when the pinned desktop core registration is unavailable',async t=>{
+  const f=fixture();t.after(()=>f.handler.dispose());
+  f.document.getText=()=>['class Main {','  public static void main(String[] args) {}','}'].join('\n');
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(1,1)}];
+  const execute=f.vscode.commands.executeCommand;
+  f.vscode.commands.executeCommand=(id,...args)=>id===GUTTER_TARGETS
+    ? Promise.reject(Error('Desktop core is older')) : execute(id,...args);
+  await f.handler.refreshGutter();
+  assert.equal(f.state.gutterSent.length,0);
+  await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:1,debug:false});
+  assert.equal(f.launches.length,0);
+});
+
+test('late gutter registration cannot clear a newer main target, and disposal sends a newer empty revision',async()=>{
+  const f=fixture();
+  f.document.getText=()=>['class Main {','  public static void main(String[] args) {}','}'].join('\n');
+  f.state.main=[{mainClass:'fixture.Main',projectName:'compiled-project',range:range(1,1)}];
+  const execute=f.vscode.commands.executeCommand;
+  let releaseOld,delayed=true;
+  f.vscode.commands.executeCommand=(id,payload)=>{
+    if(id===GUTTER_TARGETS && payload.targets.length && delayed){
+      delayed=false;
+      f.state.gutterSent.push(payload);
+      return new Promise(resolve=>{releaseOld=resolve;});
+    }
+    return execute(id,payload);
+  };
+  const first=f.handler.refreshGutter();
+  await until(()=>releaseOld,3000);
+  await f.handler.refreshGutter();
+  releaseOld(true);
+  await first;
+  await f.commands.get(GUTTER_LAUNCH)({uri:f.document.uri.toString(),line:1,debug:false});
+  assert.equal(f.launches.length,1);
+  const latest=f.state.gutterSent.at(-1).revision;
+  f.handler.dispose();
+  assert.deepEqual(f.state.gutterSent.at(-1).targets,[]);
+  assert.ok(f.state.gutterSent.at(-1).revision>latest);
+});
 
 test('a confirmed context main becomes one bounded temporary configuration after successful launch', async t=>{
   const temporaryConfigurations=createTemporaryRunConfigurations();
@@ -254,7 +316,7 @@ test('no runnable current class falls back to the saved chooser and moving the c
   assert.deepEqual(f.errors,[]);
 });
 
-test('real Eclipse JDT finds the selected main among two declarations and launches its Java process in run and debug', {
+test('real Eclipse JDT confirms two gutter targets and launches the selected Java process in run and debug', {
   skip:!runtimeConfig,timeout:180000
 }, async t=>{
   const {javaHome,serverPath,debugBundlePath} = JSON.parse(await fs.readFile(runtimeConfig,'utf8'));
@@ -289,7 +351,7 @@ test('real Eclipse JDT finds the selected main among two declarations and launch
   const settings = serverSettings([{name:'JavaSE-25',path:javaHome,default:true}]);
   const lsp = new StdioLsp(launch), clients = [];
   const cmd = (command,args=[])=>lsp.request('workspace/executeCommand',{command,arguments:args});
-  const f = fixture(project,file);
+  const f = fixture(project,file,null,true);
   try {
     await lsp.request('initialize',{processId:process.pid,rootUri:projectUri,workspaceFolders:[{uri:projectUri,name:'context-launch'}],
       capabilities:{workspace:{configuration:true},textDocument:{documentSymbol:{hierarchicalDocumentSymbolSupport:true}}},
@@ -309,6 +371,8 @@ test('real Eclipse JDT finds the selected main among two declarations and launch
     f.document.getText = ()=>text;
     f.editor.selection.active = point(8,12);
     f.state.saved = [{id:'other',mainClass:'fixture.First',projectName:mains[0].projectName,projectUri}];
+    await f.handler.refreshGutter();
+    assert.deepEqual(f.state.gutterSent.at(-1).targets.map(item=>item.line),[2,7]);
     f.vscode.debug.startDebugging = async (_folder,config,options)=>{
       assert.equal(config.mainClass,'fixture.Second');
       assert.equal(config.noDebug,options.noDebug);
@@ -341,8 +405,8 @@ test('real Eclipse JDT finds the selected main among two declarations and launch
       assert.doesNotMatch(output,/UNRELATED_CONTEXT_FIRST/u);
       return true;
     };
-    await f.commands.get(RUN_CONTEXT)();
-    await f.commands.get(DEBUG_CONTEXT)();
+    await f.commands.get(GUTTER_LAUNCH)({uri,line:7,debug:false});
+    await f.commands.get(GUTTER_LAUNCH)({uri,line:7,debug:true});
     assert.deepEqual(f.errors,[]);
     assert.deepEqual(f.fallbacks,[]);
     assert.deepEqual(f.prompts,[]);

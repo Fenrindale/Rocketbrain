@@ -7,6 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
 const { compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview } = require('../desktop/patch-workbench.cjs');
+const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
 const exclusiveNativeCommands = [
@@ -71,6 +72,85 @@ test('Java definition hover keeps the link but avoids a second one-word preview 
   assert.throws(() => patchJavaDefinitionPreview(patched, true), /insertion point/);
   const source = "previewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined";
   assert.match(patchJavaDefinitionPreview(source), /languageId === 'java'.*hoverProvider\.has/);
+});
+
+test('pinned breakpoint click patch reserves the Java main glyph and preserves same-line breakpoint input', () => {
+  const original = 'if(!o.target.position||!e||o.target.type!==2||o.target.detail.isAfterLines||' +
+    '!this.marginFreeFromNonDebugDecorations(o.target.position.lineNumber)&&' +
+    '!o.target.element?.className.includes("breakpoint"))return;return true;';
+  const patched = patchBreakpointGutter(original,true);
+  assert.match(patched,/classList\.contains\("codicon-rocketbrain-java-main"\)/);
+  assert.throws(()=>patchBreakpointGutter(patched,true),/unique insertion point/);
+  const source='\t\t\t\t|| e.target.detail.isAfterLines\n' +
+    '\t\t\t\t|| !this.marginFreeFromNonDebugDecorations(e.target.position.lineNumber)';
+  assert.match(patchBreakpointGutter(source),/classList\.contains\('codicon-rocketbrain-java-main'\)/);
+  const breakpointInput = new Function('o','e',`return (function(){${patched}}).call({
+    marginFreeFromNonDebugDecorations: () => ${JSON.stringify(javaGutterRunClass)}.includes('codicon-')
+  });`);
+  const click = className => ({target:{position:{lineNumber:5},type:2,detail:{isAfterLines:false},
+    element:{className,classList:{contains:name=>className.split(' ').includes(name)}}}});
+  assert.equal(breakpointInput(click(`cgmr ${javaGutterRunClass}`),{}),undefined,
+    'clicking Run must not add or remove a breakpoint');
+  assert.equal(breakpointInput(click('cgmr codicon-debug-breakpoint'),{}),true,
+    'the breakpoint lane on the same main line must still reach the debugger');
+  assert.equal(breakpointInput(click('cgmr'),{}),true,
+    'empty breakpoint space on that line must still add a breakpoint');
+});
+
+test('a registered Java main gutter glyph opens Run and Debug at that line without routing breakpoint clicks', async () => {
+  const uri = 'file:///C:/project/src/main/java/Example.java';
+  const launches = [];
+  let onMouseDown, decorations = [];
+  const editor = {
+    getModel: () => ({ uri: { scheme: 'file', toString: () => uri }, getLanguageId: () => 'java' }),
+    onMouseDown(listener) { onMouseDown = listener; return { dispose() { onMouseDown = undefined; } }; },
+    onDidChangeModel() { return {dispose() {}}; },
+    createDecorationsCollection() { return {set(items) {decorations=items;},clear() {decorations=[];}}; },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    activeTextEditorControl: editor,
+    externalCommands: { 'rocketbrain.java.gutterLaunch': payload => launches.push(payload) },
+  });
+  await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets',
+    { uri, targets: [{ line: 4, label: 'Example.main()' }], revision: 20 });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets',
+    { uri, targets: [], revision: 19 }), false);
+  assert.equal(decorations.length,1);
+  assert.equal(decorations[0].options.glyphMargin.position,1);
+  assert.equal(decorations[0].options.glyphMarginClassName,javaGutterRunClass);
+  assert.equal(decorations[0].range.startLineNumber,5);
+  let prevented = 0;
+  const click = (lineNumber, extra = {}) => onMouseDown({
+    target: { type: 2, position: { lineNumber }, detail: { isAfterLines: false },
+      element: { className: extra.className || `cgmr ${javaGutterRunClass}`,
+        classList: {contains: name =>
+          (extra.className || `cgmr ${javaGutterRunClass}`).split(' ').includes(name)} } },
+    event: { leftButton: true, rightButton: false, posx: 30, posy: 120,
+      preventDefault() { prevented++; }, ...extra },
+  });
+  click(6);
+  click(5, { className: 'breakpoint' });
+  click(5, { className: 'cgmr codicon-debug-breakpoint' });
+  click(5, { className: 'cgmr' });
+  assert.equal(workbench.root.querySelector('.rb-java-gutter-menu'), undefined);
+  click(5);
+  const menu = workbench.root.querySelector('.rb-java-gutter-menu');
+  assert.ok(menu);
+  assert.deepEqual(menu.children.map(item => item.textContent),
+    ["Run 'Example.main()'", "Debug 'Example.main()'"]);
+  assert.equal(prevented, 1);
+  menu.children[1].click();
+  await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(launches)), [{ uri, line: 4, debug: true }]);
+  assert.equal(workbench.root.querySelector('.rb-java-gutter-menu'), undefined);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  click(5);
+  assert.equal(workbench.root.querySelector('.rb-java-gutter-menu'), undefined);
+  const restartedRevision=Date.now()*1024+1;
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets',
+    {uri,targets:[{line:4,label:'Example.main()'}],revision:restartedRevision}),true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.javaGutterTargets',
+    {uri,targets:[],revision:20}),false);
 });
 
 test('Ctrl+Q intention preview never applies an action without a workspace edit', async () => {
@@ -1427,6 +1507,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     { error: settings.onNotificationError ?? assert.fail, info: message => events.push(['info', message]) },
     quickInput,
     { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
+      activeTextEditorControl: settings.activeTextEditorControl,
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
     { getGroup: settings.getGroup ?? (() => undefined) },
     { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true) },

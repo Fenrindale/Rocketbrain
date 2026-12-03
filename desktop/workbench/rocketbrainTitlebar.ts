@@ -3,6 +3,7 @@ import { DisposableStore } from '../../base/common/lifecycle.js';
 import { isWindows } from '../../base/common/platform.js';
 import { URI } from '../../base/common/uri.js';
 import { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import type { IEditorDecorationsCollection } from '../../editor/common/editorCommon.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { EditorOption } from '../../editor/common/config/editorOptions.js';
 import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
@@ -313,6 +314,31 @@ const settingsPages: SettingsPage[] = [
 
 const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS
 const modeKey = 'rocketbrain.workspaceMode';
+// The pinned Code OSS MouseTargetType.GUTTER_GLYPH_MARGIN value is 2.
+const javaGutterGlyphMargin = 2;
+// The pinned GlyphMarginLane.Left value is 1; breakpoints use Right (3).
+const javaGutterRunLane = 1;
+const javaGutterRunClass = 'codicon-rocketbrain-java-main';
+let javaGutterTargets: { uri: string; labels: Map<number, string> } | undefined;
+let javaGutterRevision = 0;
+let javaGutterOnTargetsChanged: (() => void) | undefined;
+CommandsRegistry.registerCommand('rocketbrain.desktop.javaGutterTargets', (_accessor, payload: unknown) => {
+	const value = payload as { uri?: unknown; targets?: unknown; revision?: unknown } | undefined;
+	if (typeof value?.uri !== 'string' || value.uri.length > 8192 || !value.uri.startsWith('file:') ||
+		!Array.isArray(value.targets) || value.targets.length > 128 ||
+		typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) ||
+		value.revision < javaGutterRevision) return false;
+	const labels = new Map<number, string>();
+	for (const target of value.targets) {
+		if (!Number.isSafeInteger(target?.line) || target.line < 0 || target.line > 1000000 ||
+				typeof target.label !== 'string' || target.label.length > 120) return false;
+		labels.set(target.line + 1, target.label);
+	}
+	javaGutterRevision = value.revision;
+	javaGutterTargets = { uri: value.uri, labels };
+	javaGutterOnTargetsChanged?.();
+	return true;
+});
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
 const projectContainer = 'workbench.view.extension.rocketbrain';
 const databaseContainer = 'workbench.view.extension.rocketbrain-database';
@@ -706,6 +732,11 @@ class RocketbrainWorkbench {
 	private disposed = false;
 	private closeDialog: (() => void) | undefined;
 	private closeToolWindowMenu: (() => void) | undefined;
+	private closeJavaGutterMenu: (() => void) | undefined;
+	private javaGutterEditorListener: { dispose(): void } | undefined;
+	private javaGutterModelListener: { dispose(): void } | undefined;
+	private javaGutterEditor: ICodeEditor | undefined;
+	private javaGutterDecorations: IEditorDecorationsCollection | undefined;
 	private closeToolWindowDrag: (() => void) | undefined;
 	private draggingToolWindow: string | undefined;
 	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
@@ -964,6 +995,17 @@ class RocketbrainWorkbench {
 		this.titleBar?.append(header);
 		activityBar?.append(rail);
 		this.installHome(window);
+		this.bindJavaGutterEditor();
+		javaGutterOnTargetsChanged = () => this.applyJavaGutterDecorations();
+		const activeEditorChange = this.editors.onDidActiveEditorChange?.(() => this.bindJavaGutterEditor());
+		if (activeEditorChange) this.disposables.add(activeEditorChange);
+		this.disposables.add({ dispose: () => {
+			this.javaGutterEditorListener?.dispose();
+			this.javaGutterModelListener?.dispose();
+			this.javaGutterDecorations?.clear();
+			if (javaGutterOnTargetsChanged) javaGutterOnTargetsChanged = undefined;
+			this.closeJavaGutterMenu?.();
+		} });
 		this.installFirstRun();
 		this.installToolWindowHeaders();
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
@@ -3611,6 +3653,101 @@ class RocketbrainWorkbench {
 		if (action.dragTarget) this.registerToolWindowDrag(button, action.dragTarget);
 		action.button = button;
 		return button;
+	}
+
+	private bindJavaGutterEditor(): void {
+		this.javaGutterEditorListener?.dispose();
+		this.javaGutterEditorListener = undefined;
+		this.javaGutterModelListener?.dispose();
+		this.javaGutterModelListener = undefined;
+		this.javaGutterDecorations?.clear();
+		this.javaGutterDecorations = undefined;
+		this.closeJavaGutterMenu?.();
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		this.javaGutterEditor = editor;
+		if (!editor || typeof editor.onMouseDown !== 'function' || typeof editor.getModel !== 'function' ||
+			typeof editor.createDecorationsCollection !== 'function') return;
+		this.javaGutterDecorations = editor.createDecorationsCollection();
+		this.applyJavaGutterDecorations();
+		this.javaGutterModelListener = editor.onDidChangeModel(() => this.applyJavaGutterDecorations());
+		this.javaGutterEditorListener = editor.onMouseDown(event => {
+			if (this.disposed || this.currentMode() !== 'java' ||
+				this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
+				event.target.type !== javaGutterGlyphMargin || !event.event.leftButton ||
+				event.event.rightButton || event.target.detail.isAfterLines) return;
+			const model = editor.getModel();
+			const line = event.target.position?.lineNumber;
+			const glyph = event.target.element;
+			if (!model || model.uri.scheme !== 'file' || model.getLanguageId() !== 'java' ||
+				!line || model.uri.toString() !== javaGutterTargets?.uri ||
+				!javaGutterTargets.labels.has(line) ||
+				!glyph?.classList.contains('cgmr') || !glyph.classList.contains(javaGutterRunClass)) return;
+			event.event.preventDefault();
+			this.showJavaGutterMenu({ x: event.event.posx, y: event.event.posy },
+				{ uri: model.uri.toString(), line: line - 1, label: javaGutterTargets.labels.get(line)! });
+		});
+	}
+
+	private applyJavaGutterDecorations(): void {
+		const collection = this.javaGutterDecorations;
+		if (!collection) return;
+		const model = this.javaGutterEditor?.getModel();
+		if (this.disposed || this.currentMode() !== 'java' ||
+			this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
+			!model || model.uri.scheme !== 'file' || model.getLanguageId() !== 'java' ||
+			model.uri.toString() !== javaGutterTargets?.uri) {
+			collection.set([]);
+			return;
+		}
+		collection.set([...javaGutterTargets.labels.keys()].map(line => ({
+			range: {startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1},
+			options: {description: 'Rocketbrain Java main', glyphMarginClassName: javaGutterRunClass,
+				glyphMargin: {position: javaGutterRunLane}, zIndex: 1}
+		})));
+	}
+
+	private showJavaGutterMenu(point: { x: number; y: number }, target: { uri: string; line: number; label: string }): void {
+		this.closeJavaGutterMenu?.();
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-java-gutter-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', `${target.label} run options`);
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeJavaGutterMenu === close) this.closeJavaGutterMenu = undefined;
+		};
+		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button')];
+				const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+				buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+			}
+		};
+		for (const [label, debug] of [['Run', false], ['Debug', true]] as const) {
+			const item = this.element('button', 'rb-tool-window-context-item');
+			item.type = 'button';
+			item.textContent = `${label} '${target.label}'`;
+			item.setAttribute('role', 'menuitem');
+			item.addEventListener('click', () => {
+				close();
+				void this.commands.executeCommand('rocketbrain.java.gutterLaunch',
+					{ uri: target.uri, line: target.line, debug }).catch(error => this.notifications.error(error));
+			});
+			menu.append(item);
+		}
+		menu.style.left = `${Math.max(8, Math.min(point.x, window.innerWidth - 188))}px`;
+		menu.style.top = `${Math.max(8, Math.min(point.y, window.innerHeight - 70))}px`;
+		this.root.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeJavaGutterMenu = close;
+		(menu.firstElementChild as HTMLElement | null)?.focus();
 	}
 
 	private installHome(window: Window): void {
