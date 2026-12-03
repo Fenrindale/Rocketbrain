@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { inspectRepository, observeChanges, gitRead, invokeGit, supportedPath, inside } = require('./changelist-git');
+const { discoverSubmoduleRoots } = require('./submodule-roots');
 
 const run = promisify(execFile);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -86,6 +87,15 @@ async function workspaceRepositories(workspaceFolders, mappedRoots = null) {
   }
   const candidates = mappedRoots === null
     ? realFolders.map(item => ({ directory: item.folder.uri.fsPath, folder: item.folder })) : [];
+  if (mappedRoots === null) {
+    for (const item of realFolders) {
+      try {
+        for (const directory of await discoverSubmoduleRoots(item.real)) {
+          candidates.push({ directory, folder: item.folder });
+        }
+      } catch { /* Missing or damaged submodules do not hide the main repository. */ }
+    }
+  }
   if (mappedRoots !== null) {
     for (const directory of mappedRoots) {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) continue;

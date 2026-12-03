@@ -5,6 +5,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { inside, inspectRepository } = require('./changelist-git');
+const { discoverSubmoduleRoots } = require('./submodule-roots');
 const run = promisify(execFile);
 
 const stateKey = 'rocketbrain.ideaVcsDirectoryMappings.v1';
@@ -16,6 +17,7 @@ const commands = Object.freeze({
 
 function registerIdeaDirectoryMappings(context, vscode, {
   getMode = () => 'intellij', fileSystem = fs, inspect = inspectRepository,
+  discoverSubmodules = directory => discoverSubmoduleRoots(directory, { fileSystem, inspect }),
   gitInit = directory => run('git', ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))) })
 } = {}) {
@@ -60,6 +62,13 @@ function registerIdeaDirectoryMappings(context, vscode, {
     const state = saved();
     const trusted = vscode.workspace.isTrusted;
     const api = trusted ? await gitApi() : null;
+    const submoduleCandidates = [];
+    if (trusted && api) {
+      for (const root of workspaceRoots) {
+        try { submoduleCandidates.push(...await discoverSubmodules(root)); }
+        catch { /* A damaged submodule cannot prevent the project root from being shown. */ }
+      }
+    }
     const mappings = state ? state.mappings.map(row => ({ directory: row.directory, vcs: row.vcs })) : [];
     if (!state) {
       for (const root of workspaceRoots) {
@@ -72,6 +81,11 @@ function registerIdeaDirectoryMappings(context, vscode, {
           } catch { /* Keep the root visible; a later explicit mapping reports validation errors. */ }
         }
         mappings.push({ directory: real, vcs });
+        if (vcs === 'Git') for (const submodule of submoduleCandidates) {
+          if (inside(real, submodule) && !mappings.some(row => same(row.directory, submodule))) {
+            mappings.push({ directory: submodule, vcs: 'Git' });
+          }
+        }
       }
     }
     const listed = [];
@@ -94,7 +108,8 @@ function registerIdeaDirectoryMappings(context, vscode, {
       typeof value === 'string' && path.isAbsolute(value)) : [];
     const unregisteredRoots = [];
     if (trusted && api) {
-      const candidates = [...workspaceRoots, ...(api.repositories || []).map(repo => repo.rootUri?.fsPath)]
+      const candidates = [...workspaceRoots, ...submoduleCandidates,
+        ...(api.repositories || []).map(repo => repo.rootUri?.fsPath)]
         .filter(value => typeof value === 'string' && path.isAbsolute(value));
       for (const candidate of candidates) {
         try {
@@ -112,7 +127,7 @@ function registerIdeaDirectoryMappings(context, vscode, {
     return { status: 'listed', projectRoot: workspaceRoots[0] ? await fileSystem.realpath(workspaceRoots[0]) : null,
       gitAvailable: Boolean(api),
       mappings: listed, unregisteredRoots, ignoredRoots,
-      discoveryScope: 'Opened project roots and repositories detected by the Git extension' };
+      discoveryScope: 'Opened project roots, initialized Git submodules, and repositories detected by the Git extension' };
   }
 
   async function applyDirectoryMappings(request) {
