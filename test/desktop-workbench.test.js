@@ -5300,6 +5300,91 @@ test('first-run Visual Studio Code settings have a review step before applicatio
   assert.ok(workbench.events.some(event => event[0] === 'info' && event[1].includes('1 editor settings')));
 });
 
+test('applied editor settings remain successful when completion storage fails and Retry Save does not reapply', async () => {
+  const profileStorage = new Map();
+  const errors = [];
+  const completionKey = 'rocketbrain.workbench.firstRunComplete.java.v1';
+  let failOnce = true, applyCount = 0, fontSize;
+  profileStorage.set = (key, value) => {
+    if (key === completionKey && failOnce) { failOnce = false; throw Error('write failed'); }
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: message => errors.push(message),
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'single-use', source: 'Visual Studio Code',
+        excluded: '', entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.apply': token => {
+        assert.equal(token, 'single-use');
+        applyCount++;
+        fontSize = 15;
+        return { count: 1 };
+      }
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const click = async label => { button(label).click(); await flush(); };
+  await click('Visual Studio Code');
+  await click('Visual Studio Code');
+  await click('Import Editor Settings');
+  await flush();
+  assert.equal(fontSize, 15);
+  assert.equal(applyCount, 1);
+  assert.ok(workbench.firstRun);
+  assert.ok(descendants(workbench.firstRun).some(element =>
+    String(element.textContent || '').includes('1 editor settings were imported')));
+  assert.equal(button('Import Editor Settings'), undefined, 'the consumed preview token is not offered again');
+  assert.ok(button('Retry Save'));
+  assert.ok(button('Continue This Session'));
+  assert.ok(errors.some(message => message.includes('Editor settings were imported')));
+  await click('Retry Save');
+  assert.equal(profileStorage.get(completionKey), 'true');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(applyCount, 1);
+});
+
+test('persistent completion storage failure allows session use and asks again after restart', async () => {
+  const profileStorage = new Map();
+  const errors = [];
+  const completionKey = 'rocketbrain.workbench.firstRunComplete.database.v1';
+  profileStorage.set = (key, value) => {
+    if (key === completionKey) throw Error('write failed');
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  let applyCount = 0;
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: message => errors.push(message),
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'single-use', source: 'Visual Studio Code',
+        excluded: '', entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.apply': () => { applyCount++; return { count: 1 }; }
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const click = async label => { button(label).click(); await flush(); };
+  await click('Visual Studio Code');
+  await click('Visual Studio Code');
+  await click('Import Editor Settings');
+  await flush();
+  assert.ok(errors.some(message => message.includes('Editor settings were imported')));
+  await click('Continue This Session');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(profileStorage.has(completionKey), false);
+  assert.equal(applyCount, 1);
+  workbench.button('Java Mode').click(); await flush();
+  assert.ok(workbench.firstRun, 'Java still has its own first-run choice');
+  await click('Skip Import');
+  workbench.button('Database Mode').click(); await flush();
+  assert.equal(workbench.firstRun, undefined, 'the session keeps the completed Database mode usable');
+  const reopened = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.ok(reopened.firstRun, 'a new session asks again because completion could not be persisted');
+});
+
 test('DataGrip first-run Skip Import exposes a virtual default project and Database Explorer', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
