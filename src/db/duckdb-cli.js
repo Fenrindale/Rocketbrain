@@ -135,6 +135,7 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
     throw fail('VERSION', 'Choose the official DuckDB command line executable.');
   }
   const database = await localFile(databasePath, 'DuckDB database');
+  const openingDatabaseStamp = await fileStamp(database);
   const executableStamp = await fileStamp(client);
   const version = versionOf(await run(client, ['-version'], undefined, { ...options, limit: 5000 }));
   const checkClient = async () => {
@@ -147,6 +148,7 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
   const engine = async (sql, opts) => {
     await checkClient();
     const before = await fileStamp(database);
+    if (before !== openingDatabaseStamp) throw fail('CHANGED', 'The DuckDB database changed after opening. Reopen this data source.');
     const rows = await extensions.withLoad(load => {
       const args = ['-batch', '-bail', '-no-init', '-readonly'];
       if (!load) args.push('-safe');

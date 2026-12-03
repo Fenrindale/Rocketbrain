@@ -17,6 +17,7 @@ class SchemaTree {
   }
   attachJdbcSource(source) { this.jdbcSource = source; this.refresh(); }
   attachSqliteSource(source) { this.sqliteSource = source; this.refresh(); }
+  attachDuckDbSource(source) { this.duckDbSource = source; this.refresh(); }
   attachSqlServerSource(source) { this.sqlServerSource = source; this.refresh(); }
   attachOracleSource(source) { this.oracleSource = source; this.refresh(); }
   attachH2Source(source) { this.h2Source = source; this.refresh(); }
@@ -319,6 +320,7 @@ class SchemaTree {
       return [root, ...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
+    if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
     if (parent.kind === 'sqlserver-profile' || parent.kind === 'sqlserver-object') {
       return this.sqlServerSource?.getChildren(parent) || [];
     }

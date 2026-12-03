@@ -21,8 +21,8 @@ test('DuckDB result HTML escapes catalog and data content in the script-free VS 
   assert.doesNotMatch(html, /<script>|<iframe>/);
 });
 
-test('DuckDB query editors cannot silently switch to another saved data source', async () => {
-  const commands = new Map(), editors = new Map(), executed = [], errors = [];
+test('saved DuckDB queries use shared results and old editors cannot switch data sources', async () => {
+  const commands = new Map(), editors = new Map(), executed = [], errors = [], published = [];
   let closeDocument, completionProvider, hoverProvider, nextDocument = 0;
   const disposable = () => ({ dispose() {} });
   const vscode = {
@@ -64,19 +64,25 @@ test('DuckDB query editors cannot silently switch to another saved data source',
     ProgressLocation: { Notification: 1 }, ViewColumn: { Beside: 2 }
   };
   const context = { subscriptions: [] };
-  const api = registerDuckDb(context, vscode, { openDatabase: async (_client, file) => ({
-    source: { name: file, version: '1.5.6' },
+  const api = registerDuckDb(context, vscode, { openDatabase: async (client, file) => ({
+    source: { name: file, version: '1.5.6', client, path: file },
     async query(sql) {
       executed.push([file, sql]);
       return { columns: [{ name: 'source' }], rows: [[file]], clippedCells: 0, truncated: false };
     }
-  }) });
+  }), publishResult: async report => published.push(report) });
   try {
-    await api.open('duckdb.exe', 'source-A.duckdb');
+    const opened = await api.open('duckdb.exe', 'source-A.duckdb');
+    api.bindSavedProfile({ profileId: 'source-A', revision: 'revision-A', name: 'Saved A',
+      profileClient: 'duckdb.exe', profileFile: 'source-A.duckdb' }, opened);
     const first = await vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
     assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.duckdb.run')).rows,
       [['source-A.duckdb']]);
+    assert.equal(published.length, 1);
+    assert.equal(published[0].source, 'Saved A');
+    assert.deepEqual(published[0].report.rows, [['source-A.duckdb']]);
     await api.open('duckdb.exe', 'source-B.duckdb');
+    assert.equal(api.savedSession(), null);
     const second = await vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
     assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.duckdb.run')).rows,
       [['source-B.duckdb']]);
@@ -88,6 +94,7 @@ test('DuckDB query editors cannot silently switch to another saved data source',
     assert.equal(await hoverProvider.provideHover(editors.get(first).document,
       { line: 0, character: 6 }, {}), undefined);
     assert.deepEqual(executed.map(([file]) => file), ['source-A.duckdb', 'source-B.duckdb']);
+    assert.equal(published.length, 1);
     closeDocument(editors.get(second).document);
     vscode.window.activeTextEditor = editors.get(second);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.run'), undefined);

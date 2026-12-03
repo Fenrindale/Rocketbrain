@@ -84,11 +84,20 @@ test('saved DuckDB source opens the real DuckDB query command path with revision
     window: { registerTreeDataProvider: noOp, showErrorMessage(message) { errors.push(message); } } };
   const context = { subscriptions: [], workspaceState: owned,
     secrets: { async get() {}, async store() { assert.fail('No password'); }, async delete() {} } };
+  let duckDbSource, published;
   const database = { connectMysql() { assert.fail('No MySQL'); }, disconnectMysql() {},
-    activeConnectionProfile: () => null, onDidChangeDatabase: noOp };
+    activeConnectionProfile: () => null, onDidChangeDatabase: noOp,
+    attachDuckDbSource(source) { duckDbSource = source; },
+    async openReadOnlyTableData(request) { published = await request.load(); return 'common-result-tab'; } };
+  let bound;
   const duckdb = { async open(binary, databaseFile) {
-    opened.push([binary, databaseFile]); return { name: 'owned', version: '1.5.6' };
-  } };
+    opened.push([binary, databaseFile]); return { name: 'owned', version: '1.5.6',
+      client: binary, path: databaseFile, sessionToken: opened.length };
+  }, bindSavedProfile(target, source) { bound = { ...target, sessionToken: source.sessionToken }; },
+  savedSession() { return bound; },
+  async catalog() { return { objects: [{ schema: 'main', name: 'events', kind: 'table' }], truncated: false }; },
+  async describe() { return { columns: [{ name: 'id', type: 'BIGINT', nullable: false }], truncated: false }; },
+  async query() { return { columns: [{ name: 'id', type: 'BIGINT' }], rows: [['7']], truncated: false }; } };
   const api = registerConnectionProfiles(context, vscode, { database, duckdb });
   try {
     const home = await vscode.commands.executeCommand('rocketbrain.connections.homeState');
@@ -102,6 +111,14 @@ test('saved DuckDB source opens the real DuckDB query command path with revision
     assert.equal(await vscode.commands.executeCommand(saved.command.command,...saved.command.arguments),
       'duckdb-sql-editor');
     assert.deepEqual(opened, [[client, file]]);
+    explorer.attachDuckDbSource(duckDbSource);
+    const active = explorer.getChildren().find(item => item.kind === 'duckdb-profile');
+    const schema = (await explorer.getChildren(active)).find(item => item.kind === 'duckdb-schema');
+    const kind = (await explorer.getChildren(schema))[0];
+    const object = (await explorer.getChildren(kind))[0];
+    assert.equal(await vscode.commands.executeCommand(object.command.command, ...object.command.arguments),
+      'common-result-tab');
+    assert.deepEqual(published.rows, [['7']]);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.openSavedQuery',
       { profileId: entry.id, revision: randomUUID() }), undefined);
     assert.match(errors.at(-1), /changed/);
