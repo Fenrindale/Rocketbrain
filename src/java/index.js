@@ -368,6 +368,32 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return disposing;
     }
   };
+  // Register native Ctrl+click before the secondary Java tools. The optional
+  // Quick Definition command below can fail without removing this provider;
+  // failures in required Java initialization still abort activation visibly.
+  subscriptions.push(registerJavaDefinitionStartup(vscode, {
+    onAttempt: reportDefinitionPhase,
+    async start(token) {
+      // An unexpected JDT exit sets state to error. Let a subsequent native
+      // definition request recover the server without requiring a palette command.
+      if (state.state === 'error' && Date.now() < definitionRetryAt) return false;
+      try {
+        await api.start();
+        return Boolean(await definitionReadiness?.wait(token));
+      } catch (error) {
+        definitionRetryAt = Date.now() + 10000;
+        throw error;
+      }
+    },
+    provider: document => client?.getFeature('textDocument/definition')?.getProvider(document),
+    isAvailable: () => {
+      if (disposed || containerOwner || !javaModeActive() || !vscode.workspace.isTrusted) return false;
+      if (!config().get('enabled', true)) return false;
+      if (client) return true;
+      const paths = enginePaths();
+      return Boolean(paths.javaHome && paths.serverPath);
+    }
+  }));
   const refactoringRequest=async(method,params,cancellation)=>{
     if(!['textDocument/codeAction','codeAction/resolve','textDocument/documentSymbol','textDocument/definition','textDocument/references','textDocument/prepareRename','textDocument/rename','workspace/willRenameFiles','java/getChangeSignatureInfo','java/getRefactorEdit','java/move','java/getMoveDestinations'].includes(method)&&!(method==='workspace/executeCommand'&&['java.project.getClasspaths','java.project.getSettings','java.project.getAll'].includes(params?.command)))throw new Error('Unsupported Java refactoring request.');
     await api.start();if(!vscode.workspace.isTrusted||!client||state.state!=='running')throw new Error('Start Java support in a trusted workspace before refactoring.');
@@ -551,8 +577,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }
   });
   subscriptions.push(api.codeInformation);
-  api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode);
-  subscriptions.push(api.quickDefinition);
+  // The peek command is optional. A failure while registering this command
+  // must not abort the Java language server and native definition provider.
+  try {
+    api.quickDefinition=require('./quick-definition-vscode').registerQuickDefinition(vscode);
+    subscriptions.push(api.quickDefinition);
+  } catch (error) {
+    output.appendLine(`Quick Definition command unavailable: ${error.message}`);
+  }
   api.codeHints=require('./code-hints-vscode').registerCodeHints(vscode,{
     output,
     readJava:async (document,range,token)=>{
@@ -678,29 +710,6 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     void Promise.resolve(reloadSetup()).catch(error => output.appendLine(error.message));
   }));
   update('stopped', 'Java server is stopped.');
-  subscriptions.push(registerJavaDefinitionStartup(vscode, {
-    onAttempt: reportDefinitionPhase,
-    async start(token) {
-      // An unexpected JDT exit sets state to error. Let a subsequent native
-      // definition request recover the server without requiring a palette command.
-      if (state.state === 'error' && Date.now() < definitionRetryAt) return false;
-      try {
-        await api.start();
-        return Boolean(await definitionReadiness?.wait(token));
-      } catch (error) {
-        definitionRetryAt = Date.now() + 10000;
-        throw error;
-      }
-    },
-    provider: document => client?.getFeature('textDocument/definition')?.getProvider(document),
-    isAvailable: () => {
-      if (disposed || containerOwner || !javaModeActive() || !vscode.workspace.isTrusted) return false;
-      if (!config().get('enabled', true)) return false;
-      if (client) return true;
-      const paths = enginePaths();
-      return Boolean(paths.javaHome && paths.serverPath);
-    }
-  }));
   autostart = registerJavaAutostart(vscode, async () => {
     try {
       const started = await serial(() => javaModeActive() ? startNow() : false);

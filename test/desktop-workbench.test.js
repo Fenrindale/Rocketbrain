@@ -4377,6 +4377,28 @@ test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes 
   assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.db.project.mapGitDirectory').length, 1);
 });
 
+test('DataGrip default project shows an attached clone in Directory Mappings and disables Add when empty', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const create = mappings => createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', projectKind: 'default',
+      gitAvailable: true, mappings }),
+    'rocketbrain.db.project.mapGitDirectory': () => ({ status: 'mapped' }),
+  } });
+  const empty = create([]);
+  await empty.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  const emptyDialog = descendants(empty.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  assert.ok(emptyDialog);
+  assert.equal(descendants(emptyDialog).find(element => element.tag === 'button' && element.textContent === 'Add').disabled, true);
+  const attached = create([{ path: 'C:\\Projects\\cloned-db', vcs: '' }]);
+  await attached.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  const dialog = descendants(attached.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  assert.ok(dialog);
+  assert.ok(descendants(dialog).some(element => element.textContent === 'C:\\Projects\\cloned-db'));
+  assert.equal(descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Add').disabled, false);
+});
+
 test('Alt+Backtick VCS Operations opens before Git exists and reaches version control setup in both modes', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   for (const mode of ['intellij', 'datagrip']) {

@@ -1036,8 +1036,8 @@
         "result": "Cloned files and Git mapping belong to a new or existing DataGrip project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Mode-specific new project, explicit Files Attach and Git root Add are source wired, but the Directory Mappings table lacks Edit/Remove/Ignore transactions and installed parity is unpaired.",
-      "nextTask": "Observe installed DataGrip and Rocketbrain with the same owned repository; complete mapping transactions, restart behavior, error recovery and SQL file context.",
+      "largestGap": "Clone then Don't Open, default-project Files Attach and explicit Git Add now share a guarded source path; Directory Mappings still lacks Edit/Remove/Ignore transactions and installed parity is unpaired.",
+      "nextTask": "Observe installed DataGrip and Rocketbrain with the same owned repository; complete mapping transactions, installed restart and error recovery, and SQL file context.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -1053,7 +1053,7 @@
         "result": {
           "path": "src/db/datagrip-projects-vscode.js",
           "symbol": "mapGitDirectory",
-          "behavior": "Explicit Files Attach and Git API mapping are separate from clone; no Java importer is called in DataGrip mode."
+          "behavior": "Default-project attachments appear in Directory Mappings; explicit Git Add persists only the attached root, clears on detach and rejects stale async reads. No Java importer is called in DataGrip mode."
         }
       },
       "sourceGateAudit": {
@@ -1759,5 +1759,5 @@
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
   "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
-  "latestSourceAmendment": "0.64: P0-SCREEN-020 reflects the desktop Settings tree, bounded Keymap edit/import, and remaining fixed-scheme gap; original and installed behavior remain unpaired."
+  "latestSourceAmendment": "0.65: P0-SCREEN-034 includes default DataGrip Clone then Attach then Git Add, with detach and stale-read guards; installed behavior remains unpaired."
 }

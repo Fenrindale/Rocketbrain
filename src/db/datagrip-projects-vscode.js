@@ -8,6 +8,7 @@ const run = promisify(execFile);
 
 const recentKey = 'rocketbrain.datagripRecentProjects.v1';
 const gitMappingKey = 'rocketbrain.datagripGitDirectoryMappings.v1';
+const defaultGitMappingKey = 'rocketbrain.datagripDefaultGitDirectoryMappings.v1';
 const clonedProjectsKey = 'rocketbrain.datagripClonedProjectRoots.v1';
 const commands = {
   new: 'rocketbrain.db.project.new',
@@ -217,7 +218,33 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       { modal: true }, 'Detach');
     if (answer !== 'Detach') return { state: 'cancelled' };
     ready();
-    return defaultProject.detach(directory);
+    const prior = explicitGitMappings(true);
+    const remaining = prior.filter(value => !sameDirectory(value, directory));
+    if (remaining.length === prior.length) return defaultProject.detach(directory);
+    // Clear the approval before detaching so a failed storage write cannot leave
+    // a hidden mapping that silently reactivates if this path is attached again.
+    await context.globalState.update(defaultGitMappingKey, remaining);
+    try {
+      ready();
+      if (vscode.workspace.workspaceFolders?.length) {
+        throw Error('The default project is no longer active.');
+      }
+      return await defaultProject.detach(directory);
+    } catch (error) {
+      // A post-save notification can fail after the project record was already
+      // changed. Restore approval only if the attachment still exists.
+      let attached = false;
+      try {
+        const current = await defaultProject.read();
+        attached = current.attachedDirectories.some(value => sameDirectory(value, directory));
+      } catch { /* Keep Git approval cleared when the attachment cannot be verified. */ }
+      if (!attached) throw error;
+      try { await context.globalState.update(defaultGitMappingKey, prior); }
+      catch (restore) {
+        throw Error(`The directory was not detached and its Git mapping could not be restored: ${restore.message}`);
+      }
+      throw error;
+    }
   }
 
   async function clonedDirectory(input) {
@@ -266,9 +293,20 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     return normalized(path.resolve(left)) === normalized(path.resolve(right));
   }
 
-  function explicitGitMappings() {
-    const stored = context.workspaceState?.get(gitMappingKey, []);
+  function explicitGitMappings(isDefault = false) {
+    const stored = isDefault ? context.globalState.get(defaultGitMappingKey, []) :
+      context.workspaceState?.get(gitMappingKey, []);
     return Array.isArray(stored) ? stored.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
+  }
+
+  async function mappingFolders() {
+    const folders = vscode.workspace.workspaceFolders || [];
+    if (folders.length || !defaultProject) return { folders, isDefault: false };
+    const project = await defaultProject.read();
+    ready();
+    return { folders: project.attachedDirectories.map(directory => ({
+      name: path.basename(directory), uri: vscode.Uri.file(directory)
+    })), isDefault: true };
   }
 
   async function gitApi() {
@@ -280,44 +318,95 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
 
   async function directoryMappings() {
     ready();
-    const api = vscode.workspace.isTrusted ? await gitApi() : undefined;
-    const explicit = explicitGitMappings();
+    const trusted = vscode.workspace.isTrusted;
+    const api = trusted ? await gitApi() : undefined;
+    ready();
+    if (vscode.workspace.isTrusted !== trusted) throw Error('Project trust changed while loading directory mappings.');
+    const { folders, isDefault } = await mappingFolders();
+    const roots = folders.map(folder => folder.uri.fsPath);
+    const stillCurrent = async () => {
+      ready();
+      if (vscode.workspace.isTrusted !== trusted) throw Error('Project trust changed while loading directory mappings.');
+      const current = await mappingFolders();
+      if (current.isDefault !== isDefault || current.folders.length !== roots.length ||
+          current.folders.some((folder, index) => !sameDirectory(folder.uri.fsPath, roots[index]))) {
+        throw Error('Project directories changed while loading directory mappings. Reopen Settings.');
+      }
+    };
+    await stillCurrent();
+    const explicit = explicitGitMappings(isDefault);
     const clonedRoots = context.globalState.get(clonedProjectsKey, []);
-    const mappings = (vscode.workspace.workspaceFolders || []).map((folder, index) => {
-      const repository = api?.getRepository?.(folder.uri);
+    const mappings = [];
+    for (const [index, folder] of folders.entries()) {
+      let repository = api?.getRepository?.(folder.uri);
+      // A default-project attachment is not a Code OSS workspace folder. Reopen
+      // only its previously approved Git mapping after the extension host restarts.
+      if (!repository && isDefault && api?.openRepository &&
+          explicit.some(value => sameDirectory(value, folder.uri.fsPath))) {
+        let metadata = false;
+        try { await fileSystem.stat(path.join(folder.uri.fsPath, '.git')); metadata = true; }
+        catch { /* A removed or inaccessible repository is not an active mapping. */ }
+        await stillCurrent();
+        if (metadata) {
+          try { repository = await api.openRepository(folder.uri); }
+          catch { /* An unavailable Git root remains visible without active mapping. */ }
+          await stillCurrent();
+        }
+      }
       const detected = Boolean(repository?.rootUri?.fsPath &&
         sameDirectory(repository.rootUri.fsPath, folder.uri.fsPath));
-      return { path: folder.uri.fsPath, vcs: detected &&
+      mappings.push({ path: folder.uri.fsPath, vcs: detected &&
         (explicit.some(value => sameDirectory(value, folder.uri.fsPath)) ||
-          (index === 0 && Array.isArray(clonedRoots) && clonedRoots.some(value =>
+          (!isDefault && index === 0 && Array.isArray(clonedRoots) && clonedRoots.some(value =>
             typeof value === 'string' && path.isAbsolute(value) && sameDirectory(value, folder.uri.fsPath)))) ?
-        'Git' : '', detected };
-    });
-    return { status: 'listed', gitAvailable: Boolean(api?.openRepository), mappings };
+        'Git' : '', detected });
+    }
+    await stillCurrent();
+    return { status: 'listed', gitAvailable: Boolean(api?.openRepository), mappings,
+      projectKind: isDefault ? 'default' : 'folder' };
   }
 
   async function mapGitDirectory() {
     ready();
     if (!vscode.workspace.isTrusted) throw Error('Trust the project before mapping a Git directory.');
-    const folders = vscode.workspace.workspaceFolders || [];
-    if (!folders.length) throw Error('Open a project before mapping a Git directory.');
+    const { folders, isDefault } = await mappingFolders();
+    if (!folders.length) throw Error('Open or attach a project directory before mapping Git.');
     const chosen = await vscode.window.showQuickPick(folders.map(folder => ({
       label: folder.name, description: folder.uri.fsPath, uri: folder.uri
     })), { title: 'Directory Mappings', placeHolder: 'Choose a project directory to map to Git' });
     if (!chosen) return { status: 'cancelled' };
+    const stillSelected = async () => {
+      ready();
+      if (!vscode.workspace.isTrusted) throw Error('Trust the project before mapping a Git directory.');
+      const current = await mappingFolders();
+      if (current.isDefault !== isDefault || !current.folders.some(folder =>
+        sameDirectory(folder.uri.fsPath, chosen.uri.fsPath))) {
+        throw Error('The selected directory is no longer attached to this project.');
+      }
+    };
+    await stillSelected();
     ready();
     await existingDirectory(chosen.uri);
     try { await fileSystem.stat(path.join(chosen.uri.fsPath, '.git')); }
     catch { throw Error('The selected directory is not a Git repository.'); }
     const api = await gitApi();
+    await stillSelected();
     if (!api?.openRepository) throw Error('The Git integration is unavailable.');
     const repository = await api.openRepository(chosen.uri);
+    await stillSelected();
     if (!repository?.rootUri?.fsPath || !sameDirectory(repository.rootUri.fsPath, chosen.uri.fsPath)) {
       throw Error('The selected directory could not be mapped to its Git repository.');
     }
-    const existing = explicitGitMappings();
+    const existing = explicitGitMappings(isDefault);
     if (!existing.some(value => sameDirectory(value, chosen.uri.fsPath))) {
-      await context.workspaceState.update(gitMappingKey, [...existing, chosen.uri.fsPath]);
+      const storage = isDefault ? context.globalState : context.workspaceState;
+      const key = isDefault ? defaultGitMappingKey : gitMappingKey;
+      await storage.update(key, [...existing, chosen.uri.fsPath]);
+      try { await stillSelected(); }
+      catch (error) {
+        await storage.update(key, existing);
+        throw error;
+      }
     }
     return { status: 'mapped', path: chosen.uri.fsPath, vcs: 'Git' };
   }
