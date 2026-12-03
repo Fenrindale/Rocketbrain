@@ -3119,6 +3119,19 @@
         "version": "0.2.0-preview.4",
         "scope": "Ctrl+Shift+T로 같은 Maven·Gradle 모듈과 패키지의 테스트 소스와 대상 소스를 양방향 탐색한다.",
         "evidence": "docs/desktop-keymap.md"
+      },
+      "desktopCreateTest051": {
+        "state": "bounded-source-tested",
+        "scope": "저장·가져오기 된 Maven 주/테스트 루트와 직접 선언된 JUnit 5 테스트 의존성이 확인된 단일 Java 클래스에서 선택한 공개 메서드의 테스트를 미리보고 새 파일로 생성한다. Alt+Enter와 Ctrl+Shift+T의 Create New Test 진입이 소스에 연결되었다.",
+        "limitations": "Gradle·TestNG·라이브러리 Fix·상속 메서드·Superclass·기존 파일 덮어쓰기·실제 설치본 UI 동등성은 포함하지 않는다.",
+        "sourceEvidence": [
+          "src/java/create-test.js",
+          "src/java/create-test-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "test/java-create-test.test.js",
+          "test/desktop-workbench.test.js"
+        ],
+        "installedPairedVerification": false
       }
     },
     {
@@ -7218,7 +7231,7 @@
       "remaining": [
         "도구창별 독립 도킹·크기·보기 방식과 전체 데이터 소스 설정 대화창을 대조해야 한다.",
         "MySQL·MariaDB 외 엔진은 전용 탐색·방언·결과 편집의 동일한 흐름이 검증되지 않았다.",
-        "0.28.1 빈 Database 화면에는 원본의 PostgreSQL·SQL Server 기본 버튼, 클라우드·데모 그룹, 중앙 Agent Session·Help·Tour와 같은 시작 배치가 없다. docs/desktop-ui-parity-baseline-20261202.md 참고.",
+        "0.28.1 설치본에는 원본의 시작 배치가 없었다. 0.43 소스에 PostgreSQL·SQL Server와 클라우드·데모 그룹, 중앙 Agent Session·Help·Tour 배치를 추가했으나 여러 버튼은 비활성이고 원본·Rocketbrain 설치본의 같은 조건 클릭과 배치 비교는 아직 없다. docs/datagrip-home-entry-043-source.md 참고.",
         "원본 DataGrip에서 테이블 한 번 클릭은 선택만 하고 F4·더블클릭은 중앙 탭을 열었다. Rocketbrain 0.42.0 후보 설치본은 소유 MySQL·MariaDB에서 F4 중앙 탭·초안 복원·셀 커밋과 SQL 하단 결과를 확인했다. 이후 같은 소유 MySQL 서버의 재설정된 행을 양쪽 제품에서 바꿔 서버 반영을 확인했지만, 직접 셀 편집·제출과 별도 Enable Editing·Stage Cell·Submit and Commit, 툴바와 오른쪽 Files 배치가 다르다. 초기 연결 거절의 중앙 오류 탭은 Rocketbrain에서 아직 열리지 않는다. docs/datagrip-central-table-live-pair-20261203.md 참고."
       ],
       "verification": {
@@ -7241,6 +7254,12 @@
         "installedState": "MySQL 8.4.13 and MariaDB 11.4.8 central tab, F4 reuse, recovered draft review and cell commit passed in isolated 0.42 candidate; SQL Ctrl+Enter stayed below editor",
         "referenceEvidence": "docs/datagrip-central-data-editor-original-ui-observation-20261203.md",
         "installedEvidence": "docs/desktop-0420-package-verification-20261203.md",
+        "pairedSameConditionsVerified": false
+      },
+      "source051CloneAttach": {
+        "state": "partial-source-wired",
+        "scope": "Git/VCS Clone 뒤 No와 Don't Open은 현재 프로젝트를 유지한다. Files의 명시적 Attach와 Settings > Version Control > Directory Mappings의 Git Add를 별도로 연결했고, 새 프로젝트 열기는 Java importer를 거치지 않는다.",
+        "evidence": "docs/datagrip-clone-attach-051-source.md",
         "pairedSameConditionsVerified": false
       },
       "uiPlacement": {

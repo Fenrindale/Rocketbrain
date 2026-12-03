@@ -441,3 +441,36 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('DataGrip clone open handoff invokes its project route and never the Java importer', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-datagrip-clone-open-test-'));
+  try {
+    await fs.mkdir(path.join(root, '.git'));
+    let response = { status: 'opening', path: root, model: 'datagrip', safeMode: true,
+      requiresContinuation: false };
+    const app = harness({ commandResult: name => name === 'rocketbrain.db.project.openClonedDirectory' ? response :
+      assert.fail(`Unexpected clone handoff: ${name}`) });
+    try {
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', {
+        path: root, productMode: 'datagrip', openInNewWindow: false, safeMode: true
+      }), response);
+      assert.deepEqual(app.calls[0], ['rocketbrain.db.project.openClonedDirectory',
+        { path: root, openInNewWindow: false, safeMode: true }]);
+      app.calls.length = 0;
+      response = { status: 'cancelled', step: 'open-folder' };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', {
+        path: root, productMode: 'datagrip'
+      }), response);
+      assert.equal(app.calls.length, 1);
+      app.calls.length = 0;
+      assert.equal((await app.execute('rocketbrain.openClonedProject', {
+        path: root, productMode: 'unrecognized'
+      })).code, 'invalid-mode');
+      assert.deepEqual(app.calls, []);
+    } finally { app.registration.dispose(); }
+  } finally {
+    assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+    assert.match(path.basename(root), /^rocketbrain-datagrip-clone-open-test-/);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

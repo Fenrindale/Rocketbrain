@@ -91,7 +91,7 @@ async function counterpart(vscode, moduleRoot, file, name, packageName) {
   return { document, version: document.version, type };
 }
 
-function createTestNavigation(vscode, java) {
+function createTestNavigation(vscode, java, { canCreateTest = false } = {}) {
   function requireTrustedWorkspace() {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using Java test navigation.');
   }
@@ -134,7 +134,12 @@ function createTestNavigation(vscode, java) {
     };
     assertOrigin();
     if (!targets.length) {
-      void vscode.window.showInformationMessage(`No matching Java ${scope === 'main' ? 'test' : 'test subject'} found for ${type.name}.`);
+      const create = scope === 'main' && canCreateTest ? 'Create New Test' : undefined;
+      const choice = await vscode.window.showInformationMessage(
+        `No matching Java ${scope === 'main' ? 'test' : 'test subject'} found for ${type.name}.`,
+        ...(create ? [create] : []));
+      assertOrigin();
+      if (create && choice === create) await vscode.commands.executeCommand('rocketbrain.java.createTest');
       return;
     }
     const chosen = targets.length === 1 ? targets[0] : (await vscode.window.showQuickPick(targets.map(target => ({

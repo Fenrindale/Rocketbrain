@@ -9,15 +9,19 @@ const root = path.resolve('DgProjectsFixture');
 const project = path.join(root, 'existing');
 const attached = path.join(root, 'attached');
 
-function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true } = {}) {
-  const files = new Set([root, project, attached]);
-  const state = new Map(), commandsRegistered = new Map();
-  const calls = { opened: [], attached: [], created: [], pickTitles: [], errors: [], information: [] };
+function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
+  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true } = {}) {
+  const files = new Set([root, project, attached, path.join(attached, '.git')]);
+  const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
+  const calls = { opened: [], attached: [], created: [], pickTitles: [], dialogOptions: [],
+    errors: [], information: [], gitOpened: [] };
+  const mapped = new Set();
   const uri = value => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath: value,
     toString() { return 'file:///' + value.replaceAll('\\', '/'); } });
   const vscode = {
     Uri: { file: uri },
     workspace: {
+      isTrusted: trusted,
       workspaceFolders: folders.map(value => ({ uri: uri(value), name: path.basename(value) })),
       updateWorkspaceFolders(start, remove, entry) {
         calls.attached.push({ start, remove, entry });
@@ -29,6 +33,7 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       async showOpenDialog(options) {
         assert.equal(options.canSelectFolders, true);
         assert.equal(options.canSelectFiles, false);
+        calls.dialogOptions.push(options);
         return dialogs.shift();
       },
       async showInputBox(options) {
@@ -50,11 +55,27 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
     },
     commands: {
       registerCommand(id, action) { commandsRegistered.set(id, action); return { dispose() { commandsRegistered.delete(id); } }; },
-      async executeCommand(id, ...args) { calls.opened.push({ id, args }); }
-    }
+      async executeCommand(id, ...args) {
+        calls.opened.push({ id, args });
+        if (id === 'vscode.openFolder') {
+          if (onOpenFolder) await onOpenFolder({ context, uri: args[0] });
+          return openFolderResult;
+        }
+      }
+    },
+    extensions: { getExtension(id) {
+      if (id !== 'vscode.git' || !gitAvailable) return;
+      const api = {
+        getRepository(target) { return mapped.has(target.fsPath) ? { rootUri: target } : null; },
+        async openRepository(target) { calls.gitOpened.push(target.fsPath); mapped.add(target.fsPath); return { rootUri: target }; }
+      };
+      return { isActive: true, exports: { getAPI: () => api } };
+    } }
   };
   const context = { globalState: { get(key, fallback) { return state.get(key) ?? fallback; },
-    async update(key, value) { state.set(key, value); } } };
+    async update(key, value) { state.set(key, value); } },
+  workspaceState: { get(key, fallback) { return workspaceState.get(key) ?? fallback; },
+    async update(key, value) { workspaceState.set(key, value); } } };
   const fileSystem = {
     async stat(value) {
       if (!files.has(value)) throw Object.assign(Error('missing'), { code: 'ENOENT' });
@@ -67,7 +88,7 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
     }
   };
   const api = registerDataGripProjects(context, vscode, { fileSystem, isDataGripMode: () => dataGrip });
-  return { api, context, vscode, uri, files, calls, commandsRegistered };
+  return { api, context, vscode, uri, files, calls, mapped, commandsRegistered };
 }
 
 test('Open offers This Window and New Window with real vscode.openFolder placement', async () => {
@@ -137,4 +158,70 @@ test('commands are registered for integration and disposed cleanly', async () =>
   assert.deepEqual([...ui.commandsRegistered.keys()].sort(), Object.values(commands).sort());
   ui.api.dispose();
   assert.deepEqual([...ui.commandsRegistered], []);
+});
+
+test('a cloned directory stays outside the current DataGrip project until Files Attach is explicitly chosen', async () => {
+  const ui = host({ folders: [root], dialogs: [undefined, [{ scheme: 'file', fsPath: attached,
+    toString: () => attached }]] });
+  assert.deepEqual(await ui.api.noteClonedDirectory({ path: attached }), { status: 'noted' });
+  assert.equal(ui.calls.attached.length, 0);
+  assert.equal(ui.calls.gitOpened.length, 0);
+  assert.equal(await ui.api.attachDirectory(), undefined, 'cancel leaves the current project untouched');
+  assert.equal(ui.calls.attached.length, 0);
+  assert.equal(ui.calls.dialogOptions[0].defaultUri.fsPath, attached);
+  assert.equal((await ui.api.attachDirectory()).state, 'attached');
+  assert.equal(ui.calls.attached.length, 1);
+  assert.equal(ui.calls.gitOpened.length, 0, 'Attach does not explicitly map Git');
+  assert.equal(ui.calls.dialogOptions[1].defaultUri.fsPath, attached);
+});
+
+test('Directory Mappings maps a selected attached Git root only after the explicit Add action', async () => {
+  const ui = host({ folders: [root, attached], picks: [undefined, attached] });
+  ui.mapped.add(attached); // Code OSS may detect an attached repository before the explicit mapping.
+  const before = await ui.api.directoryMappings();
+  assert.equal(before.gitAvailable, true);
+  assert.deepEqual(before.mappings.map(row => row.vcs), ['', '']);
+  assert.equal(before.mappings[1].detected, true);
+  assert.deepEqual(await ui.api.mapGitDirectory(), { status: 'cancelled' });
+  assert.deepEqual(ui.calls.gitOpened, []);
+  assert.deepEqual(await ui.api.mapGitDirectory(), { status: 'mapped', path: attached, vcs: 'Git' });
+  assert.deepEqual(ui.calls.gitOpened, [attached]);
+  assert.deepEqual((await ui.api.directoryMappings()).mappings.map(row => row.vcs), ['', 'Git']);
+  assert.deepEqual(ui.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), [attached]);
+  const untrusted = host({ folders: [root, attached], trusted: false, picks: [attached] });
+  await assert.rejects(untrusted.api.mapGitDirectory(), /Trust the project/);
+  assert.deepEqual(untrusted.calls.gitOpened, []);
+  const missingGit = host({ folders: [root, attached], gitAvailable: false, picks: [attached] });
+  assert.equal((await missingGit.api.directoryMappings()).gitAvailable, false);
+  await assert.rejects(missingGit.api.mapGitDirectory(), /Git integration is unavailable/);
+});
+
+test('cloned DataGrip project open preserves new-window, safe-mode and cancellation without Java import', async () => {
+  const opened = host({ folders: [root], onOpenFolder({ context }) {
+    assert.deepEqual(context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), [attached],
+      'the clone root must be persisted before another extension host opens');
+  } });
+  const success = await opened.api.openClonedDirectory({ path: attached, openInNewWindow: true, safeMode: true });
+  assert.deepEqual(success, { status: 'opening', path: attached, model: 'datagrip',
+    safeMode: true, requiresContinuation: false });
+  assert.equal(opened.calls.opened[0].id, 'vscode.openFolder');
+  assert.equal(opened.calls.opened[0].args[1].forceNewWindow, true);
+  assert.equal(opened.context.globalState.get('rocketbrain.desktop.lastMode'), 'datagrip');
+  assert.deepEqual(opened.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), [attached]);
+  const newProject = host({ folders: [attached] });
+  newProject.mapped.add(attached);
+  await newProject.api.openClonedDirectory({ path: attached, openInNewWindow: false });
+  assert.equal((await newProject.api.directoryMappings()).mappings[0].vcs, 'Git',
+    'a new project created from a clone associates its Git root without an Attach step');
+  const cancelled = host({ folders: [root], openFolderResult: false });
+  cancelled.context.globalState.update('rocketbrain.desktop.lastMode', 'intellij');
+  assert.deepEqual(await cancelled.api.openClonedDirectory({ path: attached, openInNewWindow: false }),
+    { status: 'cancelled', step: 'open-folder' });
+  assert.equal(cancelled.calls.opened[0].args[1].forceNewWindow, false);
+  assert.equal(cancelled.context.globalState.get('rocketbrain.desktop.lastMode'), 'intellij');
+  assert.deepEqual(cancelled.api.recentUris(), []);
+  assert.equal(cancelled.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
+  const failed = host({ folders: [root], onOpenFolder() { throw Error('open failed'); } });
+  await assert.rejects(failed.api.openClonedDirectory({ path: attached }), /open failed/);
+  assert.equal(failed.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
 });

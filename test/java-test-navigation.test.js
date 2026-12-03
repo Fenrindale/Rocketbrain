@@ -103,3 +103,37 @@ test('Go to Test uses a typed imported source layout, rechecks the selected docu
   };
   await assert.rejects(go(), /target changed/i);
 });
+
+test('Go to Test offers Create New Test only for a main source without a counterpart', async t => {
+  const env = await fixture(t, {
+    'pom.xml': '<project/>',
+    'src/main/java/demo/Worker.java': 'package demo; public class Worker { public void work() {} }'
+  });
+  const called = [];
+  env.vscode.window.showInformationMessage = (_message, action) => action;
+  env.vscode.commands = { executeCommand: command => { called.push(command); } };
+  await env.select('src/main/java/demo/Worker.java', 'Worker');
+  const go = createTestNavigation(env.vscode, {}, { canCreateTest: true });
+  await go();
+  assert.deepEqual(called, ['rocketbrain.java.createTest']);
+});
+
+test('dismissing a missing counterpart notice never dispatches Create Test', async t => {
+  const env = await fixture(t, {
+    'pom.xml': '<project/>',
+    'src/main/java/demo/Worker.java': 'package demo; public class Worker {}',
+    'src/test/java/demo/LoneTest.java': 'package demo; public class LoneTest {}'
+  });
+  const actions = [];
+  env.vscode.window.showInformationMessage = (_message, ...offered) => {
+    actions.push(offered);
+    return undefined;
+  };
+  env.vscode.commands = { executeCommand: () => assert.fail('Dismiss must not create a test') };
+  await env.select('src/main/java/demo/Worker.java', 'Worker');
+  await createTestNavigation(env.vscode, {}, { canCreateTest: true })();
+  await env.go();
+  await env.select('src/test/java/demo/LoneTest.java', 'LoneTest');
+  await createTestNavigation(env.vscode, {}, { canCreateTest: true })();
+  assert.deepEqual(actions, [['Create New Test'], [], []]);
+});

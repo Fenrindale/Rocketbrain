@@ -332,6 +332,8 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
 			description: 'Keep each query result in a separate tab.' },
 	] },
+	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
+		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'data-editor-viewer', path: ['Database', 'Data Editor and Viewer'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
 			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
@@ -1258,6 +1260,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
 			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
 				this.projectModelDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createTestDialog',
+			(_, request: { session: string; sourceClass: string; sourcePackage: string; className: string;
+				destinationPackage: string; library: string; methods: { id: string; label: string }[] }) =>
+				this.createTestDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesChoiceDialog',
 			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
 				this.existingSourcesChoiceDialog(request)));
@@ -2293,6 +2299,137 @@ class RocketbrainWorkbench {
 		win?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus());
 	}
 
+	private createTestDialog(request: { session: string; sourceClass: string; sourcePackage: string;
+		className: string; destinationPackage: string; library: string; methods: { id: string; label: string }[] }):
+		Promise<{ status: 'created'; target: string } | { status: 'cancelled' }> {
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before creating a test.');
+		if (!request || typeof request.session !== 'string' || !/^[a-f0-9-]{36}$/i.test(request.session) ||
+			request.library !== 'JUnit 5' || typeof request.sourceClass !== 'string' || request.sourceClass.length > 128 ||
+			typeof request.className !== 'string' || request.className.length > 128 ||
+			typeof request.destinationPackage !== 'string' || request.destinationPackage.length > 255 ||
+			!Array.isArray(request.methods) || request.methods.length < 1 || request.methods.length > 40 ||
+			request.methods.some(method => typeof method.id !== 'string' || typeof method.label !== 'string' ||
+				method.id.length > 128 || method.label.length > 128) ||
+			new Set(request.methods.map(method => method.id)).size !== request.methods.length) {
+			throw new Error('Create Test requires an inspected Java class and method list.');
+		}
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-create-test-backdrop');
+		const dialog = this.element('div', 'rb-create-test-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Create Test');
+		const title = this.element('h2', 'rb-create-test-title'); title.textContent = 'Create Test';
+		const body = this.element('div', 'rb-create-test-body');
+		const library = this.element('div', 'rb-create-test-row');
+		const libraryLabel = this.element('span', ''); libraryLabel.textContent = 'Testing library';
+		const libraryValue = this.element('strong', ''); libraryValue.textContent = 'JUnit 5';
+		library.append(libraryLabel, libraryValue);
+		const makeField = (caption: string, value: string) => {
+			const label = this.element('label', 'rb-create-test-field');
+			const text = this.element('span', ''); text.textContent = caption;
+			const input = this.element('input', ''); input.type = 'text'; input.value = value;
+			label.append(text, input);
+			return { label, input };
+		};
+		const classField = makeField('Class name', request.className);
+		const packageField = makeField('Destination package', request.destinationPackage);
+		const fixture = this.element('div', 'rb-create-test-fixtures');
+		const makeCheck = (caption: string, checked: boolean) => {
+			const label = this.element('label', 'rb-create-test-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.checked = checked;
+			const text = this.element('span', ''); text.textContent = caption;
+			label.append(input, text);
+			return { label, input };
+		};
+		const setUp = makeCheck('setUp', false), tearDown = makeCheck('tearDown', false);
+		fixture.append(setUp.label, tearDown.label);
+		const methodTitle = this.element('div', 'rb-create-test-caption'); methodTitle.textContent = 'Generate test methods';
+		const methodList = this.element('div', 'rb-create-test-methods');
+		methodList.setAttribute('role', 'group'); methodList.setAttribute('aria-label', 'Methods to test');
+		const methods = request.methods.map(method => ({ id: method.id, ...makeCheck(method.label, true) }));
+		methods.forEach(method => methodList.append(method.label));
+		const previewTitle = this.element('div', 'rb-create-test-caption'); previewTitle.textContent = 'Preview';
+		const target = this.element('div', 'rb-create-test-target');
+		const preview = this.element('pre', 'rb-create-test-preview');
+		body.append(library, classField.label, packageField.label, fixture, methodTitle, methodList,
+			previewTitle, target, preview);
+		const footer = this.element('div', 'rb-create-test-footer');
+		const status = this.element('span', 'rb-create-test-status'); status.setAttribute('role', 'status');
+		const create = this.element('button', 'rb-clone-button rb-clone-primary'); create.type = 'button'; create.textContent = 'OK';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		footer.append(status, create, cancel); dialog.append(title, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false, busy = false, generation = 0, previewValid = false;
+			const selection = () => ({
+				className: classField.input.value, destinationPackage: packageField.input.value,
+				setUp: setUp.input.checked, tearDown: tearDown.input.checked,
+				methods: methods.filter(method => method.input.checked).map(method => method.id)
+			});
+			const finish = (result: { status: 'created'; target: string } | { status: 'cancelled' }) => {
+				if (done) return;
+				done = true;
+				this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			const abandon = () => {
+				if (busy || done) return;
+				void this.commands.executeCommand('rocketbrain.java.createTest.cancel', { session: request.session }).then(undefined, () => {});
+				finish({ status: 'cancelled' });
+			};
+			this.closeDialog = abandon;
+			const updatePreview = async () => {
+				const current = ++generation;
+				previewValid = false; create.disabled = true; status.textContent = '';
+				try {
+					const result = await this.commands.executeCommand<{ content: string; target: string }>(
+						'rocketbrain.java.createTest.preview', { session: request.session, selection: selection() });
+					if (done || current !== generation) return;
+					if (!result || typeof result.content !== 'string' || typeof result.target !== 'string')
+						throw new Error('The test preview is unavailable.');
+					target.textContent = result.target; preview.textContent = result.content;
+					previewValid = true; create.disabled = false;
+				} catch (error) {
+					if (done || current !== generation) return;
+					target.textContent = ''; preview.textContent = '';
+					status.textContent = error instanceof Error ? error.message : String(error);
+				}
+			};
+			[classField.input, packageField.input, setUp.input, tearDown.input,
+				...methods.map(method => method.input)].forEach(input => {
+				input.addEventListener('input', () => { void updatePreview(); });
+				input.addEventListener('change', () => { void updatePreview(); });
+			});
+			create.addEventListener('click', async () => {
+				if (done || busy || !previewValid) return;
+				busy = true; create.disabled = true; cancel.disabled = true; status.textContent = 'Creating test…';
+				try {
+					const result = await this.commands.executeCommand<{ target: string }>(
+						'rocketbrain.java.createTest.apply', { session: request.session, selection: selection() });
+					if (!result || typeof result.target !== 'string') throw new Error('The test was not created.');
+					finish({ status: 'created', target: result.target });
+				} catch (error) {
+					status.textContent = error instanceof Error ? error.message : String(error);
+				} finally {
+					busy = false; cancel.disabled = false; create.disabled = !previewValid;
+				}
+			});
+			cancel.addEventListener('click', abandon);
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); abandon(); }
+				if (event.key === 'Tab') {
+					const focusable = [classField.input, packageField.input, setUp.input, tearDown.input,
+						...methods.map(method => method.input), create, cancel];
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+				}
+			});
+			void updatePreview();
+			document.defaultView?.requestAnimationFrame(() => classField.input.focus());
+		});
+	}
+
 	private projectModelDialog(request: { path: string; models: { file: string; model: string; label: string }[] }):
 		Promise<{ status: 'selected'; file: string; model: string } | { status: 'cancelled' }> {
 		const permitted = new Map([
@@ -3108,6 +3245,7 @@ class RocketbrainWorkbench {
 
 	private openCloneRepository(): void {
 		if (this.closeDialog || this.disposed) return;
+		const cloneMode = this.currentMode();
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-clone-backdrop');
@@ -3308,6 +3446,9 @@ class RocketbrainWorkbench {
 			state.progress = '';
 			if (result.status === 'cloned' && result.destination) {
 				state.clonedPath = result.destination;
+				if (cloneMode === 'database') {
+					await command('rocketbrain.db.project.noteClonedDirectory', { path: result.destination });
+				}
 				state.stage = 'confirmOpen';
 				state.info = '';
 			} else {
@@ -3461,10 +3602,15 @@ class RocketbrainWorkbench {
 			state.info = 'Opening project…';
 			renderStatus();
 			const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
-				openInNewWindow, safeMode: trust === 'safeMode' });
+				openInNewWindow, safeMode: trust === 'safeMode',
+				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
 			if (closed) return;
 			if (result.status === 'opening' || result.status === 'imported') {
-				if (result.status === 'imported') {
+				if (result.model === 'datagrip') {
+					this.notifications.info(result.safeMode ?
+						'DataGrip project opened in Safe Mode. Trust it before using Git and database tools.' :
+						'DataGrip project opened. Its Files and Git directory mapping can be reviewed in Settings.');
+				} else if (result.status === 'imported') {
 					this.notifications.info('Java project imported. Review its components in Java Projects.');
 				} else if (result.requiresContinuation) {
 					this.notifications.info('Project folder opened. Java import continues in the opened window; check Java Projects for its result.');
@@ -3489,6 +3635,13 @@ class RocketbrainWorkbench {
 				render();
 			}
 		};
+		const finishWithoutOpening = () => {
+			if (cloneMode === 'database') this.notifications.info(
+				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0 ?
+					'Clone complete. Use Files > Attach Directory to Project, then Settings > Version Control > Directory Mappings.' :
+					'Clone complete. Open the cloned directory as a DataGrip project when you are ready.');
+			finish();
+		};
 		const render = () => {
 			tabs.replaceChildren();
 			content.replaceChildren();
@@ -3502,7 +3655,7 @@ class RocketbrainWorkbench {
 				question.textContent = 'Would you like to create a project from the cloned sources?';
 				content.append(question);
 				actions.append(makeButton('Yes', () => { state.stage = 'trust'; render(); }, true),
-					makeButton('No', finish));
+					makeButton('No', finishWithoutOpening));
 			} else if (state.stage === 'trust') {
 				const question = this.element('p', 'rb-clone-question');
 				question.textContent = 'Trust this project?';
@@ -3516,7 +3669,7 @@ class RocketbrainWorkbench {
 				};
 				actions.append(makeButton('Trust Project', () => chooseTrust('trust'), true),
 					makeButton('Preview in Safe Mode', () => chooseTrust('safeMode')),
-					makeButton("Don't Open", finish));
+					makeButton("Don't Open", finishWithoutOpening));
 			} else if (state.stage === 'windowChoice') {
 				const question = this.element('p', 'rb-clone-question');
 				question.textContent = 'Where would you like to open the cloned project?';
@@ -7371,7 +7524,9 @@ class RocketbrainWorkbench {
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
-		const pages = settingsPages.filter(page => page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable));
+		const pages = settingsPages.filter(page =>
+			(page.id !== 'version-control' || this.currentMode() === 'database') &&
+			(page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable)));
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
@@ -7978,6 +8133,60 @@ class RocketbrainWorkbench {
 			});
 			content.append(controls);
 		};
+		const renderDirectoryMappingsPage = async () => {
+			const heading = this.element('h3', 'rb-settings-heading');
+			heading.textContent = 'Version Control › Directory Mappings';
+			const table = this.element('div', 'rb-directory-mappings');
+			const add = this.element('button', 'rb-clone-button');
+			add.type = 'button'; add.textContent = 'Add'; add.disabled = true;
+			add.addEventListener('click', async () => {
+				add.disabled = true;
+				try {
+					const result = await this.commands.executeCommand<{ status?: string }>('rocketbrain.db.project.mapGitDirectory');
+					if (closed || selectedPage !== 'version-control') return;
+					message = result?.status === 'mapped' ? 'Git directory mapping added.' :
+						result?.status === 'cancelled' ? '' : 'Git directory mapping was not added.';
+					renderPage(); updateFooter();
+				} catch (error) {
+					if (closed) return;
+					message = error instanceof Error ? error.message : String(error);
+					add.disabled = false; updateFooter();
+				}
+			});
+			content.append(heading, add, table);
+			try {
+				const result = await this.commands.executeCommand<{
+					status?: string; gitAvailable?: boolean; mappings?: { path: string; vcs: string; detected?: boolean }[]
+				}>('rocketbrain.db.project.directoryMappings');
+				if (closed || selectedPage !== 'version-control') return;
+				if (result?.status !== 'listed') throw new Error('Directory mappings could not be loaded.');
+				add.disabled = !result.gitAvailable;
+				for (const mapping of result.mappings || []) {
+					const row = this.element('div', 'rb-directory-mapping-row');
+					const directory = this.element('span', 'rb-directory-mapping-path');
+					const vcs = this.element('span', 'rb-directory-mapping-vcs');
+					directory.textContent = mapping.path;
+					vcs.textContent = mapping.vcs || (mapping.detected ? 'Git detected · not mapped' : 'Not mapped');
+					row.append(directory, vcs); table.append(row);
+				}
+				if (!result.mappings?.length) {
+					const empty = this.element('p', 'rb-settings-note');
+					empty.textContent = 'Open a project or attach a directory to view mappings.';
+					table.append(empty);
+				}
+				if (!result.gitAvailable) {
+					const unavailable = this.element('p', 'rb-settings-note');
+					unavailable.textContent = 'Git integration is unavailable.';
+					table.append(unavailable);
+				}
+			} catch (error) {
+				if (closed || selectedPage !== 'version-control') return;
+				add.disabled = true;
+				const failed = this.element('p', 'rb-settings-note');
+				failed.textContent = error instanceof Error ? error.message : String(error);
+				table.append(failed);
+			}
+		};
 		const renderPage = () => {
 			if (closed) return;
 			content.replaceChildren();
@@ -7986,6 +8195,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
+			if (page.id === 'version-control') { void renderDirectoryMappingsPage(); return; }
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
 			content.append(heading);
 			if (page.note) {

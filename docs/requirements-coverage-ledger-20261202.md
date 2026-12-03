@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.51 소스 후보는 `P0-SCREEN-038`의 [제한된 JUnit 5 Create Test](create-test-source-051.md)와 `P0-SCREEN-034`의 [DataGrip Clone 후 새 프로젝트·기존 프로젝트 유지·Files Attach·명시적 Git Add](datagrip-clone-attach-051-source.md)를 연결했다. `P0-SCREEN-043`의 매핑 Edit/Remove/Ignore·일괄 Apply/Cancel은 아직 없다. [화면별 소스 판정](p0-source-round9-050.md)은 갱신했으나 원본·설치본의 같은 조건 완료는 **0/315**, 공급자 연결은 **0/357** 그대로다.
+
 0.50 [작업 흐름과 화면 계약의 명시적 연결 감사](workflow-screen-traceability-050.md)는 181개 흐름 가운데 20개만 선택된 45개 화면 계약에 직접 연결된 것을 확인했다. 다른 2개는 흐름 단위 소스 근거만 있고 159개는 선택 화면 계약·직접 소스 근거를 아직 정리하지 못했다. 이는 기능 미구현 계수가 아니며 [추가 화면 후보 3개](workflow-screen-proposals-050.json)는 canonical 45개·315관문에 포함하지 않는다. 원본·설치본 동일 조건 완료는 계속 **0/315**다.
 
 0.50 [선택 화면의 소스 재감사](p0-source-round9-050.md)는 45개 화면을 제한 경로 13개, 부분 경로 31개, 해당 화면 경로 없음 1개, 미평가 0개로 구분했다. 이는 소스 판정이며 설치본의 동일 조건 완료 수를 올리지 않는다. [키맵 추가 문맥 감사](java-hierarchy-keymap-050-source.md)는 공식 Windows 요약 밖 후보 34개 중 제한된 소스 경로 15개, 미확인 19개로 바로잡았지만 설치본 키 입력 재생은 0개다.
