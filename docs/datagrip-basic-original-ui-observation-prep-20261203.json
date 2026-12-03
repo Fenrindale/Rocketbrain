@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "state": "preparation-only-no-gui-run",
+  "referenceProduct": "DataGrip 2026.3",
+  "profileRoot": "research/captures/datagrip-basic-original-ui-20261203",
+  "profileEnvironmentVariable": "DATAGRIP_PROPERTIES",
+  "profileProperties": [
+    "idea.config.path",
+    "idea.system.path",
+    "idea.plugins.path",
+    "idea.log.path"
+  ],
+  "policy": {
+    "profile": "one-fresh-isolated-profile-per-provider",
+    "interaction": "craft-cli-read-and-exact-target-cli-input-only",
+    "credentials": "none",
+    "network": "no-live-service-or-external-database",
+    "driver": "inspect-only-no-download-or-install",
+    "save": "no-apply-ok-or-connection-save",
+    "testConnection": "do-not-run",
+    "rawEvidence": "ignored-research-captures-only"
+  },
+  "gatePlan": {
+    "entryPoint": "Reconfirm the highlighted Other submenu label before selecting it; record each reachable File, Explorer and Drivers route separately.",
+    "enabledConditions": "Read driver availability, disabled controls and visible prerequisites; do not download a driver or enter credentials.",
+    "dialogOrPopup": "Read title, tabs, General labels and defaults, Driver, Connection type, Authentication and URL; open lists only after the selected control is visually confirmed.",
+    "inputAndCancel": "Read the URL and make only a disposable nonsecret local draft if the target is certain; click the actual Cancel control, then reopen and record the result. Escape is a separate action.",
+    "errorOutcome": "Record only an error already visible without Test Connection or network access. Otherwise retain an unobserved or blocked outcome.",
+    "successOutcome": "No disposable database is supplied; leave connection success unobserved.",
+    "restartOrPersistence": "Reopen after Cancel to inspect the draft only; leave saved connection and restart persistence unobserved."
+  },
+  "providers": [
+    {
+      "id": "DG-PROV-CONNECT-030",
+      "provider": "Amazon Athena",
+      "slug": "athena",
+      "fixtureId": "dg-basic-original-athena-isolated-20261203",
+      "priorObservedOtherMenuOrdinal": 1,
+      "priorMenuEvidence": "docs/datagrip-other-submenu-cli-observation-20261203.md",
+      "captureSubdir": "athena"
+    },
+    {
+      "id": "DG-PROV-CONNECT-031",
+      "provider": "Apache Ignite",
+      "slug": "ignite",
+      "fixtureId": "dg-basic-original-ignite-isolated-20261203",
+      "priorObservedOtherMenuOrdinal": 2,
+      "priorMenuEvidence": "docs/datagrip-other-submenu-cli-observation-20261203.md",
+      "captureSubdir": "ignite"
+    },
+    {
+      "id": "DG-PROV-CONNECT-050",
+      "provider": "Trino",
+      "slug": "trino",
+      "fixtureId": "dg-basic-original-trino-isolated-20261203",
+      "priorObservedOtherMenuOrdinal": 22,
+      "priorMenuEvidence": "docs/datagrip-other-submenu-cli-observation-20261203.md",
+      "captureSubdir": "trino"
+    }
+  ]
+}
