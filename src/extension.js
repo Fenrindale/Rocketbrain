@@ -143,7 +143,8 @@ async function activate(context) {
     .registerRunConfigurationDialog(vscode, java.workbench, temporaryJavaRuns,
       {workspaceState:context.workspaceState,testing:()=>activeJavaTesting}));
   const javaRunTools = desktop && require('./java/run-tools').registerJavaRunTools(vscode,
-    { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks });
+    { workbench: java.workbench, getMode: () => workspaceMode, backgroundTasks,
+      springRuntime: java.spring.runtime });
   if (javaRunTools) context.subscriptions.push(javaRunTools);
   const gitWorktrees=require('./vcs/worktree-context-vscode').registerWorktreeContexts(context,vscode,{java,dbConnections});
   context.subscriptions.push(gitWorktrees);
