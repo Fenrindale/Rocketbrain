@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "product": "IntelliJ IDEA 2026.3 Windows",
+  "scope": "Original View and Settings interaction census. Existing static feature rows are not changed by this overlay.",
+  "checkpointKeys": ["entryPoint", "enabledConditions", "dialogOrPopup", "inputAndCancel", "errorOutcome", "successOutcome", "restartOrPersistence"],
+  "statusMeaning": {
+    "observed": "The named outcome was visible in a Craft Anything CLI-observed installed IDEA window.",
+    "partial-observed": "Only the stated substep was visible; other named substeps remain unknown.",
+    "not-observed": "No installed IDEA observation of this outcome; official documentation may supply an expectation only."
+  },
+  "referenceEvidence": "docs/idea-settings-cli-observation-20261203.md",
+  "followupEvidence": "docs/idea-view-settings-cli-followup-20261203.md",
+  "originalFullFlowsVerified": 0,
+  "rocketbrainInstalledParityVerified": 0,
+  "flows": [
+    {
+      "id": "IDEA-VIEW-SETTINGS-ENTRY-041",
+      "relatedRows": ["IDEA-001"],
+      "title": "Settings entry and transaction",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/customize-editor.html", "https://www.jetbrains.com/help/idea/2026.3/settings-appearance.html"],
+      "acceptance": {
+        "entryPoint": "Open Settings from the main gear row and independently with Ctrl+Alt+S while an editor or Project tree has focus; record which route opens the same dialog.",
+        "enabledConditions": "Record project/window focus, popup state, keyboard layout and visible shortcut label before each route.",
+        "dialogOrPopup": "Record exact dialog title, size, tree/search/right pane placement and OK, Cancel, Apply state before changing any option.",
+        "inputAndCancel": "Change one reversible Appearance option, observe Apply enabled, press Cancel, reopen and check original value; separately change it, press Apply, and observe whether the dialog stays open.",
+        "errorOutcome": "If a shortcut or click does not open Settings, record dispatch result, foreground PID and on-screen outcome; do not count a successful input API call as UI success.",
+        "successOutcome": "After Apply, verify the selected option and the corresponding visible UI change; after OK, verify the dialog closes with that value.",
+        "restartOrPersistence": "Restart only the isolated IDEA profile; reopen Settings and compare the selected option and visible UI, then restore baseline."
+      },
+      "originalObservation": {
+        "entryPoint": {"status": "partial-observed", "detail": "Main gear Settings row opened the dialog in the earlier isolated profile; Ctrl+Alt+S opened Settings from the new synthetic POM Project window on 2026-12-03. Editor-focus entry remains unobserved."},
+        "enabledConditions": {"status": "partial-observed", "detail": "Synthetic POM Project window, IDEA PID and foreground ownership were verified. Editor-focus route and keyboard layout changes were not tested."},
+        "dialogOrPopup": {"status": "observed", "detail": "Settings – synthetic-pom, 900x700; left tree/search, right Appearance, bottom OK/Cancel/disabled Apply."},
+        "inputAndCancel": {"status": "observed", "detail": "Changing Main menu to Show above Main Toolbar enabled Apply; Cancel closed the dialog and reopening showed Merge with Main Toolbar. A second change followed by Apply left Settings open and disabled Apply."},
+        "errorOutcome": {"status": "partial-observed", "detail": "A previous Ctrl+Alt+S attempt posted input without opening Settings; the new isolated trial opened it. Earlier failure cause remains unknown."},
+        "successOutcome": {"status": "observed", "detail": "Apply changed the main menu to its own upper row; OK closed Settings. The original Merge layout was restored with Apply and OK."},
+        "restartOrPersistence": {"status": "observed", "detail": "After graceful exit and restart of the same isolated profile, Show above Main Toolbar remained selected and the two-row menu remained visible; original Merge was then restored."}
+      }
+    },
+    {
+      "id": "IDEA-MAIN-MENU-PLACEMENT-041",
+      "relatedRows": ["IDEA-001"],
+      "title": "Main menu three placements",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/settings-appearance.html"],
+      "acceptance": {
+        "entryPoint": "Open Settings | Appearance & Behavior | Appearance | Main menu from the main gear and from File | Settings when that menu is exposed.",
+        "enabledConditions": "Record Windows mode, current menu placement, current project window and any Compact mode state.",
+        "dialogOrPopup": "Open the Main menu selector and record its actual three labels and selection mark, without inferring choices from the collapsed field.",
+        "inputAndCancel": "Choose each placement in turn, first Cancel and then Apply; record whether the title/menu/toolbar moves immediately or only after commit.",
+        "errorOutcome": "Record any disabled choice or restart prompt; absence of errors is unknown until direct input.",
+        "successOutcome": "For Hamburger, Merge with Main Toolbar and Show above Main Toolbar, locate File/Edit/View and reopen Settings from the newly placed menu.",
+        "restartOrPersistence": "Restart the isolated profile for each committed placement and compare the same toolbar/menu geometry; restore original placement."
+      },
+      "originalObservation": {
+        "entryPoint": {"status": "partial-observed", "detail": "Appearance | Main menu was opened via Ctrl+Alt+S in the new isolated profile and via the gear in the earlier profile; File | Settings route was not exercised."},
+        "enabledConditions": {"status": "observed", "detail": "Windows synthetic POM project, Compact mode enabled, initial Main menu value Merge with Main Toolbar in the new isolated profile. Earlier profile showed Hide under Hamburger Button."},
+        "dialogOrPopup": {"status": "observed", "detail": "Selector contained Hide under Hamburger Button, Merge with Main Toolbar (initial selection), Show above Main Toolbar in that order."},
+        "inputAndCancel": {"status": "partial-observed", "detail": "Show above was selected then Cancel restored Merge; selecting it again enabled Apply. Hide under Hamburger Button was not applied."},
+        "errorOutcome": {"status": "not-observed"},
+        "successOutcome": {"status": "partial-observed", "detail": "Apply moved File/Edit/View to a separate upper row, with project/run controls below. Restoring Merge returned them to one row. Hamburger placement and menu-based Settings reentry remain untested."},
+        "restartOrPersistence": {"status": "partial-observed", "detail": "Applied Show above persisted through a graceful IDEA restart; Merge was restored. The third Hamburger placement was not tested."}
+      }
+    },
+    {
+      "id": "IDEA-TOOL-WINDOW-VIEW-MODE-041",
+      "relatedRows": ["IDEA-001"],
+      "title": "Project tool window View Mode",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/viewing-modes.html", "https://www.jetbrains.com/help/idea/2026.3/project-tool-window.html"],
+      "acceptance": {
+        "entryPoint": "With Project active, open Window | Active Tool Window | View Mode and the Project header options | View Mode; compare menu position and content.",
+        "enabledConditions": "Record Project focus, tool window bar visibility and whether the same choices are available with another active tool window.",
+        "dialogOrPopup": "Record submenu geometry, current selection and five mode labels: Dock Pinned, Dock Unpinned, Undock, Float, Window.",
+        "inputAndCancel": "Select each mode, change focus to editor and another tool window, then reopen Project; verify Esc leaves the prior selection when no choice is made.",
+        "errorOutcome": "Record any disabled mode, unsupported transition or recovery prompt; otherwise leave unknown.",
+        "successOutcome": "Compare docked visibility and editor occlusion for the three attached modes; compare main-window coupling for Float and independent window behavior for Window.",
+        "restartOrPersistence": "Restart only isolated IDEA and check each committed mode and tool window position; restore default Dock Pinned."
+      },
+      "originalObservation": {
+        "entryPoint": {"status": "partial-observed", "detail": "Project header Options > View Mode submenu opened; Window | Active Tool Window route was not exercised."},
+        "enabledConditions": {"status": "partial-observed", "detail": "Project tool window was visible and active; availability with another active tool window was not tested."},
+        "dialogOrPopup": {"status": "observed", "detail": "Project Options menu placed View Mode between Group Tabs and Move to; child submenu showed Dock Pinned (checked), Dock Unpinned, Undock, Float, Window."},
+        "inputAndCancel": {"status": "partial-observed", "detail": "Escape closed the submenu without visible change; none of the five view modes was selected."},
+        "errorOutcome": {"status": "not-observed"},
+        "successOutcome": {"status": "not-observed"},
+        "restartOrPersistence": {"status": "not-observed"}
+      }
+    },
+    {
+      "id": "IDEA-GEAR-VIEW-MODE-041",
+      "relatedRows": ["IDEA-001"],
+      "title": "Main gear View Mode row, meaning unresolved",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/ide-viewing-modes.html", "https://www.jetbrains.com/help/idea/2026.3/viewing-modes.html"],
+      "acceptance": {
+        "entryPoint": "Click the observed View Mode row in the main gear popup of the synthetic Project window.",
+        "enabledConditions": "Record active editor/tool window and whether the row is enabled or has a submenu indicator.",
+        "dialogOrPopup": "Capture the child popup and list its exact labels; determine from the screen whether it controls the IDE, the active tool window, or something else.",
+        "inputAndCancel": "Escape without selection and verify the prior view; then choose one reversible item if its meaning is clear.",
+        "errorOutcome": "Record disabled actions or any prompt. Do not assign an error outcome from documentation for a menu whose target remains unresolved.",
+        "successOutcome": "Record actual window/toolbar/tool-window changes and the selected menu mark; map this row to the proper feature only after direct observation.",
+        "restartOrPersistence": "If a state was changed, restart the isolated profile, compare the state and restore baseline."
+      },
+      "originalObservation": {
+        "entryPoint": {"status": "partial-observed", "detail": "View Mode row was visible in the main gear popup. A separate click attempt did not yield a persistent child popup, so the row's action remains unverified."},
+        "enabledConditions": {"status": "partial-observed", "detail": "Row appeared enabled with Project visible and had no visible submenu arrow; other focus conditions were not tested."},
+        "dialogOrPopup": {"status": "not-observed"},
+        "inputAndCancel": {"status": "not-observed"},
+        "errorOutcome": {"status": "not-observed"},
+        "successOutcome": {"status": "not-observed"},
+        "restartOrPersistence": {"status": "not-observed"}
+      }
+    },
+    {
+      "id": "IDEA-EDITOR-TABS-SETTINGS-041",
+      "relatedRows": ["IDEA-001", "IDEA-012", "IDEA-037"],
+      "title": "Editor Tabs settings and visible tabs",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/settings-editor-tabs.html", "https://www.jetbrains.com/help/idea/2026.3/customize-editor.html"],
+      "acceptance": {
+        "entryPoint": "Open Settings | Editor | General | Editor Tabs from the left tree; separately use Configure Editor Tabs from an actual tab context menu.",
+        "enabledConditions": "Open two synthetic Java files, pin one and record tab bar width/placement and current preview-tab setting.",
+        "dialogOrPopup": "Capture the actual Editor Tabs page: tab placement, one-row scroll/squeeze/multiple rows, pinned separate row, file icon/extension, preview and closing policy sections.",
+        "inputAndCancel": "Change one reversible tab option then Cancel and reopen; separately Apply/OK a different option and compare visible tabs.",
+        "errorOutcome": "Record invalid tab-limit handling or disabled combinations only if seen; do not infer from static control labels.",
+        "successOutcome": "Open/close synthetic files and verify chosen tab arrangement, preview replacement, pinned behavior and next-tab selection.",
+        "restartOrPersistence": "Restart the isolated profile, reopen both files, confirm saved tab setting and restore baseline."
+      },
+      "originalObservation": {
+        "entryPoint": {"status": "not-observed", "detail": "Editor | General | Appearance was seen, but Editor Tabs navigation was interrupted before its page opened."},
+        "enabledConditions": {"status": "not-observed"},
+        "dialogOrPopup": {"status": "not-observed"},
+        "inputAndCancel": {"status": "not-observed"},
+        "errorOutcome": {"status": "not-observed"},
+        "successOutcome": {"status": "not-observed"},
+        "restartOrPersistence": {"status": "not-observed"}
+      }
+    }
+  ]
+}
