@@ -4180,6 +4180,62 @@ test('Alt+Backtick VCS Operations opens before Git exists and reaches version co
   }
 });
 
+test('DataGrip virtual default routes VCS Operations to project creation without enabling Git', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const popupOf = workbench => descendants(workbench.root).find(item =>
+    item.attributes.get('aria-label') === 'VCS Operations');
+  const projectCommands = ['rocketbrain.db.project.new', 'rocketbrain.db.project.open'];
+  for (const projectCommand of projectCommands) {
+    const profileStorage = new Map();
+    const workbench = createWorkbench('datagrip', false, 0, [], {
+      firstRun: true, profileStorage,
+      externalCommands: { [projectCommand]: () => undefined },
+    });
+    await flush();
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    assert.equal(popupOf(workbench), undefined, 'the unfinished first-run choice is not a default project');
+    descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Skip Import').click();
+    await flush();
+    workbench.updateContext('gitOpenRepositoryCount', 1);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = popupOf(workbench);
+    assert.ok(popup);
+    assert.match(descendants(popup).find(item => item.tag === 'p').textContent,
+      /default project has no project folder.*Create or open a project/);
+    const action = label => descendants(popup).find(item => item.tag === 'button' && item.textContent === label);
+    assert.equal(action('Enable Version Control Integration…').disabled, true);
+    assert.equal(action('New Project…').disabled, false);
+    assert.equal(action('Open Project…').disabled, false);
+    assert.equal(action('Commit…'), undefined);
+    action('Enable Version Control Integration…').click(); await flush();
+    assert.ok(popupOf(workbench), 'disabled Enable leaves the project choice open');
+    assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.desktop.enableVersionControlIntegration'), false);
+    action(projectCommand === 'rocketbrain.db.project.new' ? 'New Project…' : 'Open Project…').click();
+    await flush();
+    assert.equal(popupOf(workbench), undefined);
+    assert.equal(workbench.events.filter(event => event[1] === projectCommand).length, 1);
+    assert.equal(workbench.events.some(event => ['rocketbrain.db.project.mapGitDirectory', 'git.init']
+      .includes(event[1])), false);
+  }
+  const java = createWorkbench('intellij', false, 0);
+  await java.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  assert.equal(popupOf(java), undefined, 'an empty Java window does not inherit DataGrip default behavior');
+});
+
+test('VCS Operations cannot enable integration after its project folder closes', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const workbench = createWorkbench('datagrip');
+  await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+  const enable = descendants(popup).find(item => item.tag === 'button' &&
+    item.textContent === 'Enable Version Control Integration…');
+  assert.equal(enable.disabled, false);
+  workbench.updateContext('workspaceFolderCount', 0);
+  enable.click(); await flush();
+  assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+  assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.desktop.enableVersionControlIntegration'), false);
+});
+
 test('VCS Operations searches actions and routes existing Git actions to the active product', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   for (const mode of ['intellij', 'datagrip']) {
