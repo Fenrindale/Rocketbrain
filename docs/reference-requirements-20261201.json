@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-03",
+  "asOf": "2026-12-04",
   "purpose": "Reference and requirement register with bounded source progress; not a product parity score.",
   "method": "Joined all initial reference rows to current historical feature rows by ID. Bounded 0.27.0 and 0.28.0 installed interactions are separate from source progress and reference-product parity.",
   "sources": {
@@ -55,7 +55,7 @@
       "rocketbrainDirectInteractionScope": "0.28.0 격리 설치본에서 Java Home의 Import 버튼이 네이티브 프로젝트 선택창을 열었다. 원본 IntelliJ의 전체 가져오기 흐름은 대조하지 않았다.",
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "partial",
-      "currentHistoricalScope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide를 선택하고 버튼을 끌어 가장자리를 바꾼다. 사용자 배치는 모드 전환과 재시작 뒤에도 유지된다.",
+      "currentHistoricalScope": "독립 Windows 앱의 상단에 프로젝트·Git 브랜치·실행 구성·Run·Debug를 배치한다. 왼쪽 Project 도구창과 중앙 편집기를 사용하며, View > Tool Windows와 Window > Active Tool Window에서 도구창을 열고 숨긴다. 도구창 버튼 우클릭과 헤더 Options에서 Move·Hide·View Mode를 선택하고 버튼을 끌어 가장자리를 바꾼다. Project의 Dock Pinned·Dock Unpinned·Undock·Float·Window를 선택하고 사용자 배치를 모드 전환과 재시작 뒤 복원한다.",
       "currentSourceAddition": "빈 Java 창의 Home·최근 프로젝트와 첫 실행 설정 선택 화면을 연결했다. 0.28.0 격리 설치본에서 Home Import가 네이티브 선택창을 여는 것을 확인했다.",
       "currentHistoricalVerification": {
         "state": "desktop-0.26.0-partial",
@@ -425,7 +425,7 @@
       "currentHistoricalStatus": "implemented",
       "currentHistoricalScope": "JDT의 선언·타입·구현·가장 가까운 상위 메서드를 소스에서 연다. 여러 대상은 이름·위치로 선택하고 JDK 소스를 정확한 범위로 표시한다. Kotlin은 컴파일러가 확인한 타입별 확장 함수 선언을 연다. Java Projects에서 엔진 설치와 시작 상태를 확인한다. Java·Kotlin 소스 우클릭 Navigate에서 정의와 관련 탐색을 연다. Desktop 0.28.1 격리 설치본에서 17모듈 Gradle 8.4 프로젝트의 시작 중 첫 Ctrl+클릭 한 번으로 준비 뒤 선언을 열고, 준비 후 링크·팝업·Ctrl+클릭·Ctrl+B·뒤로 가기·JDK 정의 열기를 확인했다. Database 모드의 Spring Maven 프로젝트에서도 Java Ctrl+호버·클릭으로 선언을 열었다. Gradle 가져오기 JVM은 래퍼 호환성에 따라 별도로 고른다.",
       "currentHistoricalVerification": {
-        "state": "desktop-0.28.1-installed-bounded-navigation",
+        "state": "desktop-0.41.0-installed-bounded-navigation",
         "originalProductParityVerified": false
       }
     },
@@ -5662,7 +5662,7 @@
       "rocketbrainDirectInteractionScope": "0.28.0 격리 설치본에서 기본 DB 모드 오른쪽에는 Files가 보이고 별도 OUTLINE 탭은 보이지 않았다. 첫 Database Output의 기본 높이에서 테이블 첫 행을 확인했다.",
       "parityAssessmentThisRound": "not-assessed",
       "currentHistoricalStatus": "partial",
-      "currentHistoricalScope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, 실행 결과 그리드는 아래에 열린다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
+      "currentHistoricalScope": "독립 Windows 앱의 왼쪽 Database Explorer에 저장 데이터 소스와 JDBC 프로필을 함께 표시한다. SQL 콘솔은 중앙에, SQL 실행 결과는 아래 Database Output에, 탐색기에서 연 테이블 데이터는 중앙 편집기 탭에 표시한다. View > Tool Windows에서 Database Explorer·Database Output·Files를 열거나 숨길 수 있다. 기본 사이드바 위치 변경은 모드 전환과 재시작 뒤에도 유지된다.",
       "currentSourceAddition": "DB 기본 배치의 오른쪽 별도 OUTLINE 탭을 제거하고 새 프로필의 Database Output 첫 높이를 조정했다. DB 기본 오른쪽에는 Files만 보이는 것을 0.28.0 설치본에서 확인했다. 전체 배치 동등성은 미판정이다.",
       "currentHistoricalVerification": {
         "state": "desktop-0.26.0-partial",
@@ -5785,8 +5785,10 @@
           "desktop/workbench/rocketbrainTitlebar.ts",
           "desktop/workbench/rocketbrainWorkbench.css",
           "src/desktop-settings-import.js",
+          "src/jetbrains-code-style-import.js",
           "test/desktop-workbench.test.js",
-          "test/desktop-settings-import.test.js"
+          "test/desktop-settings-import.test.js",
+          "test/jetbrains-code-style-import.test.js"
         ]
       }
     },
