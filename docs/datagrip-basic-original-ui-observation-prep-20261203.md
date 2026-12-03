@@ -1,6 +1,14 @@
 # DataGrip Basic 연결창 원본 관찰 준비
 
-이 문서는 [공식 Basic Support 공통 절차](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html)와 이미 촬영한 [원본 `Other` 메뉴](datagrip-other-submenu-cli-observation-20261203.md)를 다음 설치본 관찰에 연결한다. 대상은 Amazon Athena (`DG-PROV-CONNECT-030`), Apache Ignite (`031`), Trino (`050`)다. [계획 fixture](datagrip-basic-original-ui-observation-prep-20261203.json)는 세 공급자의 격리 프로필과 일곱 관문을 정의한다. 후속 [Athena 부분 관찰](datagrip-basic-athena-original-ui-observation-20261203.md)에서는 메뉴까지 확인했지만 세 공급자의 연결창은 아직 촬영하지 못했다.
+이 문서는 [공식 Basic Support 공통 절차](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html)와 이미 촬영한 [원본 `Other` 메뉴](datagrip-other-submenu-cli-observation-20261203.md)를 다음 설치본 관찰에 연결한다. 대상은 Amazon Athena (`DG-PROV-CONNECT-030`), Apache Ignite (`031`), Trino (`050`)다. [계획 fixture](datagrip-basic-original-ui-observation-prep-20261203.json)는 세 공급자의 격리 프로필과 일곱 관문을 정의한다. 후속 [Athena 부분 관찰](datagrip-basic-athena-original-ui-observation-20261203.md)에서는 메뉴까지 확인했고, [Ignite·Trino 시도](datagrip-basic-ignite-trino-original-ui-attempt-20261203.md)는 공통 공급자 목록에서 중단됐다. 세 공급자의 연결창은 아직 촬영하지 못했다.
+
+| 원본 설치본 관문 | Athena | Ignite | Trino |
+| --- | --- | --- | --- |
+| `entryPoint` | `blocked`: Basic 하위 메뉴의 행까지 | `blocked`: 공통 공급자 목록까지 | `blocked`: 공통 공급자 목록까지 |
+| `dialogOrPopup` | `blocked`: 선택 뒤 연결창 미확인 | 미관찰 | 미관찰 |
+| `enabledConditions`·`inputAndCancel`·`errorOutcome`·`successOutcome`·`restartOrPersistence` | 각 미관찰 | 각 미관찰 | 각 미관찰 |
+
+이 표는 원본 설치본에서 시도한 칸만 표시한다. Rocketbrain 설치본의 동일 조건 수용 완료는 계속 **0/357**이다.
 
 ## 준비된 격리 fixture
 

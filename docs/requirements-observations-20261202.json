@@ -71,6 +71,28 @@
         "fixtureId": "dg-basic-athena-existing-isolated-20261203",
         "recordPath": "docs/datagrip-basic-athena-original-ui-observation-20261203.md"
       }
+    },
+    {
+      "requirementId": "DG-PROV-CONNECT-031",
+      "channel": "referenceInstalled",
+      "gate": "entryPoint",
+      "status": "blocked",
+      "evidence": {
+        "version": "DataGrip 2026.3",
+        "fixtureId": "dg-basic-ignite-trino-existing-isolated-20261203",
+        "recordPath": "docs/datagrip-basic-ignite-trino-original-ui-attempt-20261203.md"
+      }
+    },
+    {
+      "requirementId": "DG-PROV-CONNECT-050",
+      "channel": "referenceInstalled",
+      "gate": "entryPoint",
+      "status": "blocked",
+      "evidence": {
+        "version": "DataGrip 2026.3",
+        "fixtureId": "dg-basic-ignite-trino-existing-isolated-20261203",
+        "recordPath": "docs/datagrip-basic-ignite-trino-original-ui-attempt-20261203.md"
+      }
     }
   ]
 }
