@@ -5273,11 +5273,13 @@ class RocketbrainWorkbench {
 				}
 			} catch {
 				// A failed window host must leave the single Project tree in its native container.
+				this.projectToolWindowViewMode = 'dock-pinned';
 				this.projectDetachedOpen = false;
 				await this.views.openViewContainer(projectContainer, true);
 				this.projectTreeView()?.setVisibility(true);
 			}
 			this.persistProjectDetachedState();
+			this.captureModeLayout('java');
 			throw error;
 		}
 		this.persistProjectDetachedState();

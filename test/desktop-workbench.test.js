@@ -2007,6 +2007,35 @@ test('a failed detached mode switch restores the previous Project host and its s
   assert.equal(workbench.nativeProjectTreeContainer.children.length, 0);
 });
 
+test('a second auxiliary window failure falls back to a consistent Dock Pinned Project', async () => {
+  let attempts = 0;
+  const failures = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    failAuxiliaryOpen: () => ++attempts >= 2,
+    onNotificationError: error => failures.push(error),
+  });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[3].click();
+  await flush();
+  const detachedOptions = workbench.auxiliaryWindows[0].container.children[0].children[0].children[1];
+  detachedOptions.click();
+  menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu.children[0].children[1].children[4].click();
+  await flush();
+  assert.equal(attempts, 3);
+  assert.equal(failures.length, 1);
+  assert.equal(workbench.projectTree.node.parentElement, workbench.nativeProjectTreeContainer);
+  assert.equal(workbench.projectTree.visible, true);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectDetachedOpen.v1'), 'false');
+  assert.equal(JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.layoutState.java')).projectViewMode,
+    'dock-pinned');
+});
+
 test('detaching a collapsed Project opens its tree and restores a replaced native host', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], {
     projectTreeInitiallyUnrendered: true,

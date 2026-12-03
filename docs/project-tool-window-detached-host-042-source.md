@@ -8,11 +8,11 @@
 - `Undock`은 Project 트리를 메인 창의 편집기 위 오버레이로 옮긴다. 다른 영역으로 포커스가 가면 닫고 Project 버튼으로 복원한다. `Move to`로 도킹 가장자리가 바뀌면 오버레이 위치도 갱신한다.
 - `Float`와 `Window`는 고정 Code OSS `e6468682`의 [`IAuxiliaryWindowService.open`](https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts)을 이용해 실제 보조 창을 연다. Float는 `alwaysOnTop: true`, Window는 `false`로 연다.
 - [`ITreeView.show`](https://github.com/microsoft/vscode/blob/e646868227c3e3a9e3f24277c8c7220be42c0be7/src/vs/workbench/browser/parts/views/treeView.ts)를 통해 **한 트리 인스턴스**만 이동한다. native ViewPane이 다시 `show`·`layout`·`setVisibility`를 호출할 때도 분리 호스트 소유권을 지키며, native host가 새로 만들어지면 그 위치를 복원 대상으로 갱신한다.
-- 창을 닫으면 트리를 native 컨테이너로 되돌리고, 선택 모드·열림 상태·창 크기와 위치를 프로필에 저장한다. 재시작에서는 Project 모델을 연 뒤 다시 호스트한다. 보조 창 생성 실패 시 이전 모드와 트리를 복구한다.
+- 창을 닫으면 트리를 native 컨테이너로 되돌리고, 선택 모드·열림 상태·창 크기와 위치를 프로필에 저장한다. 재시작에서는 Project 모델을 연 뒤 다시 호스트한다. 보조 창 생성 실패 시 이전 모드와 트리를 복구한다. 이전 호스트도 다시 열 수 없으면 Dock Pinned로 복귀한다.
 
 ## 소스 검증
 
-`node --test test/desktop-workbench.test.js`: 111/111 통과. 분리 호스트 관련 시험은 Undock 포커스 닫기·복원, Float/Window 실제 서비스 호출과 창 닫기·재시작, 생성 실패 복귀, 접힌 Project 트리 열기, native host 교체, 동시 호출의 단일 창 유지, Undock 가장자리 이동을 다룬다. 이는 모의 DOM과 서비스 검사이며 OS 창을 직접 본 결과가 아니다.
+`node --test test/desktop-workbench.test.js`: 112/112 통과. 분리 호스트 관련 시험은 Undock 포커스 닫기·복원, Float/Window 실제 서비스 호출과 창 닫기·재시작, 생성 실패 복귀와 이중 실패 시 도킹, 접힌 Project 트리 열기, native host 교체, 동시 호출의 단일 창 유지, Undock 가장자리 이동을 다룬다. 이는 모의 DOM과 서비스 검사이며 OS 창을 직접 본 결과가 아니다.
 
 ## 남은 대조
 
