@@ -20,6 +20,8 @@ const excludedSourceFolders = new Set(['.git', '.gradle', '.idea', '.metadata', 
   'target', 'build', 'out', 'bin', 'dist']);
 const nestedBuildFiles = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts',
   'settings.gradle', 'settings.gradle.kts', 'build.xml', 'build.sbt', '.project']);
+const nestedModelNames = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
+const NESTED_BUILD_LIMITS = Object.freeze({ depth: 8, entries: 20000, candidates: 512 });
 
 function regularDescriptor(root, name) {
   const file = path.join(root, name);
@@ -41,6 +43,41 @@ function rootCandidates(root) {
     return file ? [{ ...item, path: file, digest: hash(fs.readFileSync(file, 'utf8')),
       moduleGraph: verifiedModuleGraph(root, item.model, [root]) }] : [];
   });
+}
+
+function reviewNestedBuilds(selection) {
+  const selected = path.resolve(local(selection));
+  const stat = fs.lstatSync(selected);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw fail('Choose a physical project directory.');
+  const root = fs.realpathSync.native(selected);
+  const pending = [{ directory: root, depth: 0 }];
+  const candidates = [];
+  let entries = 0, truncated = false;
+  for (let cursor = 0; cursor < pending.length && !truncated; cursor++) {
+    const { directory, depth } = pending[cursor];
+    const children = fs.readdirSync(directory, { withFileTypes: true })
+      .sort((left, right) => left.name.localeCompare(right.name));
+    for (const child of children) {
+      if (++entries > NESTED_BUILD_LIMITS.entries) { truncated = true; break; }
+      if (child.isSymbolicLink()) continue;
+      const file = path.join(directory, child.name);
+      if (child.isDirectory()) {
+        if (excludedSourceFolders.has(child.name)) continue;
+        if (depth < NESTED_BUILD_LIMITS.depth) pending.push({ directory: file, depth: depth + 1 });
+        else truncated = true;
+      } else if (depth > 0 && child.isFile() && nestedModelNames.has(child.name)) {
+        const descriptor = descriptors.find(item => item.file === child.name);
+        const fileStat = fs.lstatSync(file);
+        if (!fileStat.isFile() || fileStat.isSymbolicLink() || fileStat.size > 1024 * 1024) continue;
+        candidates.push(Object.freeze({ ...descriptor, path: file, file: path.relative(root, file),
+          digest: hash(fs.readFileSync(file)) }));
+        if (candidates.length >= NESTED_BUILD_LIMITS.candidates) { truncated = true; break; }
+      }
+    }
+  }
+  candidates.sort((left, right) => left.file.localeCompare(right.file));
+  return Object.freeze({ root, candidates: Object.freeze(candidates), truncated,
+    fingerprint: hash([root, candidates.map(item => [item.file, item.digest]), truncated]) });
 }
 
 function sourceCandidates(root) {
@@ -141,4 +178,4 @@ function verifyProjectReview(review) {
   return now;
 }
 
-module.exports = { reviewProjectSelection, verifyProjectReview };
+module.exports = { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds };

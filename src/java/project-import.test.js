@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
-const { reviewProjectSelection, verifyProjectReview } = require('./project-import');
+const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds } = require('./project-import');
 const { registerProjectImport, IMPORT_COMMAND, ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
   MODULES_COMMAND } = require('./project-import-vscode');
 const { registerJavaWorkbench } = require('./workbench');
@@ -113,24 +113,56 @@ test('Open Project opens an ordinary folder in the chosen window without Java im
   assert.equal(calls.find(call => call[0] === 'vscode.openFolder')[2].forceNewWindow, true);
 });
 
-test('Open Project opens a repository root with only nested build files as a folder', async t => {
+test('Open Project reviews a nested Maven module and resumes its import under the repository root', async t => {
   const root = fixture(t, []);
   fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'Example.java'), 'class Example {}');
   const nested = path.join(root, 'service');
   fs.mkdirSync(nested);
   fs.writeFileSync(path.join(nested, 'pom.xml'), '<project/>');
+  const stored = pendingState();
   const { vscode, calls } = fakeVscode(root);
   const controller = registerProjectImport(vscode, {
     java: { getState: () => ({ state: 'stopped' }) },
     workspaceRoots: () => [], configuredJdks: () => [],
     resyncProject: async () => { throw Error('A nested build must not import the repository root.'); },
-    output: { appendLine() {} }
+    pendingState: stored, autoResume: false, output: { appendLine() {} }
   });
   t.after(() => controller.dispose());
   const result = await controller.openProject({ uri: root, openInNewWindow: false });
-  assert.deepEqual(result, { status: 'opened', root, model: 'folder' });
+  assert.deepEqual(result, { status: 'opened', root, projectRoot: nested, requiresContinuation: true });
   assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
-  assert.ok(calls.some(call => call[0] === 'information' && /Choose its build file/.test(call[1])));
+  assert.equal(calls.find(call => call[0] === 'vscode.openFolder')[1].fsPath, root);
+  assert.equal(stored.values.size, 1);
+  const pending = [...stored.values.values()][0];
+  assert.equal(pending.root, root);
+  assert.equal(pending.projectRoot, nested);
+  assert.equal(pending.selected, path.join(nested, 'pom.xml'));
+
+  const next = fakeVscode(root);
+  const imported = { ...next.project, root: nested, uri: pathToFileURL(nested).href,
+    sourceRoots: [{ path: path.join(nested, 'src', 'main', 'java'), scope: 'main' }] };
+  let synced = 0;
+  const continuationStates = [];
+  const resumed = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async options => {
+      synced++;
+      assert.equal(options.projectUri, pathToFileURL(nested).href);
+      assert.equal(options.configurationFile, path.join(nested, 'pom.xml'));
+      return { projects: [imported] };
+    },
+    pendingState: stored, autoResume: false,
+    onContinuationState: value => continuationStates.push(value),
+    output: { appendLine() {} }
+  });
+  t.after(() => resumed.dispose());
+  assert.equal((await resumed.resumePendingImport()).status, 'imported');
+  assert.equal(synced, 1);
+  assert.equal(stored.values.size, 0);
+  assert.ok(continuationStates.some(value => value?.root === root && value.projectRoot === nested &&
+    value.state === 'syncing'));
+  assert.equal(continuationStates.at(-1), null);
 });
 
 test('Open Project keeps a repository root open when bounded Java discovery exceeds its depth limit', async t => {
@@ -153,7 +185,108 @@ test('Open Project keeps a repository root open when bounded Java discovery exce
   const result = await controller.openProject({ uri: root, openInNewWindow: false });
   assert.deepEqual(result, { status: 'opened', root, model: 'folder' });
   assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
-  assert.ok(calls.some(call => call[0] === 'information' && /Choose its build file/.test(call[1])));
+  assert.ok(calls.some(call => call[0] === 'information' && /bounded nested build scan was incomplete/.test(call[1])));
+});
+
+test('nested model review is bounded and rejects a descriptor changed during selection', async t => {
+  const root = fixture(t, []);
+  const nested = path.join(root, 'apps', 'service');
+  fs.mkdirSync(nested, { recursive: true });
+  const pom = path.join(nested, 'pom.xml');
+  fs.writeFileSync(pom, '<project/>');
+  const gradle = path.join(root, 'tools', 'build.gradle');
+  fs.mkdirSync(path.dirname(gradle));
+  fs.writeFileSync(gradle, 'plugins { id "java" }');
+  fs.mkdirSync(path.join(root, 'target'));
+  fs.writeFileSync(path.join(root, 'target', 'pom.xml'), '<project/>');
+  const reviewed = reviewNestedBuilds(root);
+  assert.deepEqual(reviewed.candidates.map(item => item.file),
+    [path.join('apps', 'service', 'pom.xml'), path.join('tools', 'build.gradle')]);
+  assert.equal(reviewed.truncated, false);
+  const { vscode, calls } = fakeVscode(root, { quickPick: rows => {
+    fs.writeFileSync(pom, '<project>changed</project>');
+    return rows[0];
+  } });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('A stale nested model must not sync.'); },
+    output: { appendLine() {} }
+  });
+  t.after(() => controller.dispose());
+  await assert.rejects(controller.openProject({ uri: root }), /nested project list changed/i);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('nested Gradle selection imports only the chosen module and cancellation leaves the repository unopened', async t => {
+  const root = fixture(t, []);
+  const maven = path.join(root, 'backend');
+  const gradle = path.join(root, 'frontend');
+  fs.mkdirSync(maven);
+  fs.mkdirSync(gradle);
+  fs.writeFileSync(path.join(maven, 'pom.xml'), '<project/>');
+  fs.writeFileSync(path.join(gradle, 'build.gradle'), 'plugins { id "java" }');
+  const cancelled = fakeVscode(root, { quickPick: () => undefined });
+  const first = registerProjectImport(cancelled.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  t.after(() => first.dispose());
+  assert.deepEqual(await first.openProject({ uri: root }),
+    { status: 'cancelled', step: 'nested-model', root });
+  assert.equal(cancelled.calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'warning'), false);
+
+  const selected = fakeVscode(root, { quickPick: rows => rows.find(row => row.descriptor?.model === 'gradle') });
+  const project = { ...selected.project, root: gradle, uri: pathToFileURL(gradle).href, tool: 'gradle' };
+  let synced = 0;
+  const second = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async options => {
+      synced++;
+      assert.equal(options.projectUri, pathToFileURL(gradle).href);
+      assert.equal(options.configurationFile, path.join(gradle, 'build.gradle'));
+      assert.equal(options.expectedModel, 'gradle');
+      return { projects: [project] };
+    }, output: { appendLine() {} }
+  });
+  t.after(() => second.dispose());
+  const imported = await second.openProject({ uri: root });
+  assert.equal(imported.status, 'imported');
+  assert.equal(imported.tool, 'gradle');
+  assert.equal(synced, 1);
+  assert.equal(selected.calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('a changed nested descriptor invalidates the queued repository continuation', async t => {
+  const root = fixture(t, []);
+  const nested = path.join(root, 'service');
+  fs.mkdirSync(nested);
+  const pom = path.join(nested, 'pom.xml');
+  fs.writeFileSync(pom, '<project/>');
+  const stored = pendingState();
+  const firstWindow = fakeVscode(root);
+  const first = registerProjectImport(firstWindow.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => [],
+    pendingState: stored, autoResume: false, output: { appendLine() {} }
+  });
+  t.after(() => first.dispose());
+  assert.equal((await first.openProject({ uri: root, openInNewWindow: true })).requiresContinuation, true);
+  assert.equal(stored.values.size, 1);
+  fs.writeFileSync(pom, '<project>changed</project>');
+  let synced = 0;
+  const nextWindow = fakeVscode(root);
+  const resumed = registerProjectImport(nextWindow.vscode, {
+    java: { getState: () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async () => { synced++; return { projects: [] }; },
+    pendingState: stored, autoResume: false, output: { appendLine() {} }
+  });
+  t.after(() => resumed.dispose());
+  assert.equal((await resumed.resumePendingImport()).status, 'error');
+  assert.equal(synced, 0);
+  assert.equal(stored.values.size, 0);
 });
 
 test('offers the observed Maven and Eclipse models for one folder', t => {
