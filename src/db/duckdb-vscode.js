@@ -30,10 +30,15 @@ small{display:block;color:var(--vscode-descriptionForeground);font-weight:normal
 </head><body><h1>${text(title)}</h1><p role="status">${text(status)}</p><div class="rows">${table(headings, rows)}</div></body></html>`;
 }
 
-function registerDuckDb(context, vscode) {
+function registerDuckDb(context, vscode, { openDatabase = openDuckDb } = {}) {
   let selected, generation = 0, panel;
   let extensionChange = false;
   const operations = new Set();
+  const queryBindings = new Map();
+  context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document =>
+    queryBindings.delete(document.uri.toString())));
+  const boundToCurrentSource = document => Boolean(document && selected && vscode.workspace.isTrusted &&
+    queryBindings.get(document.uri.toString()) === generation);
   const command = (id, action) => context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.duckdb.' + id, async (...args) => {
     try { return await action(...args); }
     catch (error) {
@@ -69,7 +74,7 @@ function registerDuckDb(context, vscode) {
     try {
       const extensionDirectory = context.storageUri?.scheme === 'file' ?
         path.join(context.storageUri.fsPath, 'duckdb') : undefined;
-      const result = await openDuckDb(client, database, { signal: op.controller.signal, extensionDirectory });
+      const result = await openDatabase(client, database, { signal: op.controller.signal, extensionDirectory });
       trusted();
       if (generation !== expected || op.controller.signal.aborted) throw Error('The selected DuckDB file changed. Choose it again.');
       selected = result;
@@ -139,13 +144,23 @@ function registerDuckDb(context, vscode) {
   command('close', close);
   command('newQuery', async () => {
     if (!api.source()) throw Error('Open a DuckDB database file first.');
+    const sourceGeneration = generation;
     const document = await vscode.workspace.openTextDocument({ language, content: 'SELECT version();\n' });
-    await vscode.window.showTextDocument(document);
+    if (sourceGeneration !== generation || !api.source()) {
+      throw Error('The DuckDB data source changed while opening this query. Open a new query from the selected source.');
+    }
+    const uri = document.uri.toString();
+    queryBindings.set(uri, sourceGeneration);
+    try { await vscode.window.showTextDocument(document); }
+    catch (error) { queryBindings.delete(uri); throw error; }
     return document.uri.toString();
   });
   command('run', async () => {
     const editor = vscode.window.activeTextEditor;
     if (editor?.document.languageId !== language) throw Error('Open a DuckDB SQL editor first.');
+    if (!boundToCurrentSource(editor.document)) {
+      throw Error('This DuckDB query editor belongs to a closed or different data source. Open a new query from the selected source.');
+    }
     const sql = editor.selection.isEmpty ? editor.document.getText() : editor.document.getText(editor.selection);
     const result = await progress('Running Read-Only DuckDB Query', options => api.query(sql, options));
     show('DuckDB Query Results', result.rows.length + ' rows' + (result.truncated ? ' · row limit reached' : '') +
@@ -215,19 +230,20 @@ function registerDuckDb(context, vscode) {
     return result;
   });
 
-  async function functionsAt(prefix, token, exact = false) {
-    if (!api.source() || prefix.length < 3 || token?.isCancellationRequested || operations.size) return [];
+  async function functionsAt(document, prefix, token, exact = false) {
+    if (!boundToCurrentSource(document) || prefix.length < 3 || token?.isCancellationRequested || operations.size) return [];
     const controller = new AbortController();
     const cancellation = token?.onCancellationRequested(() => controller.abort());
     try {
       const result = await api.functions(prefix, { prefix: !exact, exact, signal: controller.signal });
-      return result.matches;
+      return boundToCurrentSource(document) ? result.matches : [];
     } catch { return []; }
     finally { cancellation?.dispose(); }
   }
 
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider({ language }, {
     async provideCompletionItems(document, position, token) {
+      if (!boundToCurrentSource(document)) return [];
       const positionText = document.lineAt(position.line).text.slice(0, position.character);
       const prefix = /[a-zA-Z_][a-zA-Z_0-9]*$/.exec(positionText)?.[0]?.toLowerCase() || '';
       if (!prefix || /^\s*(?:--|\/\*)/.test(positionText)) return [];
@@ -238,21 +254,22 @@ function registerDuckDb(context, vscode) {
       for (const label of coreFunctions.filter(name => name.startsWith(prefix))) {
         items.set(label, new vscode.CompletionItem(label, vscode.CompletionItemKind.Function));
       }
-      for (const item of await functionsAt(prefix, token)) {
+      for (const item of await functionsAt(document, prefix, token)) {
         if (items.get(item.name)?.detail) continue;
         const completion = new vscode.CompletionItem(item.name, vscode.CompletionItemKind.Function);
         completion.detail = item.kind + ' · DuckDB' + (item.return_type ? ' · ' + item.return_type : '');
         items.set(item.name, completion);
       }
-      return token?.isCancellationRequested ? [] : [...items.values()];
+      return token?.isCancellationRequested || !boundToCurrentSource(document) ? [] : [...items.values()];
     }
   }));
   context.subscriptions.push(vscode.languages.registerHoverProvider({ language }, {
     async provideHover(document, position, token) {
+      if (!boundToCurrentSource(document)) return;
       const range = document.getWordRangeAtPosition(position, /[a-zA-Z_][a-zA-Z_0-9]*/);
       if (!range || !/^\s*\(/.test(document.lineAt(position.line).text.slice(range.end.character))) return;
       const name = document.getText(range);
-      const matches = await functionsAt(name, token, true);
+      const matches = await functionsAt(document, name, token, true);
       if (!matches.length || token?.isCancellationRequested) return;
       const details = new vscode.MarkdownString();
       for (const item of matches.slice(0, 8)) {
@@ -262,7 +279,7 @@ function registerDuckDb(context, vscode) {
       return new vscode.Hover(details, range);
     }
   }));
-  context.subscriptions.push({ dispose: close });
+  context.subscriptions.push({ dispose() { close(); queryBindings.clear(); } });
   return api;
 }
 

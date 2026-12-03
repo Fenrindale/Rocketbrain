@@ -187,6 +187,9 @@ function readCodeStylesFromZip(bytes) {
             zip.readEntry();
             return;
           }
+          if (schemes.has(scheme[1].toLowerCase())) {
+            throw Error('The settings ZIP contains ambiguous code style schemes.');
+          }
           if (entry.uncompressedSize > MAX_XML_BYTES) {
             throw Error('A code style inside the settings ZIP exceeds 1 MiB.');
           }

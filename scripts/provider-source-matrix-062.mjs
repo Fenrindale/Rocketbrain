@@ -23,10 +23,10 @@ next.sourceProfiles.duckdb.connection = {
 };
 next.sourceProfiles.duckdb.sqlExecution = {
   status: 'bounded-source', route: 'central',
-  scope: 'Saved source opens the existing DuckDB read-only SQL editor; Ctrl+Enter runs one bounded SELECT through the CLI. No writes or arbitrary scripts.',
+  scope: 'Saved source opens a bound DuckDB read-only SQL editor; Ctrl+Enter runs one bounded SELECT through the CLI and stale editors reject after a source switch. No writes or arbitrary scripts.',
   evidence: ['src/db/connection-profiles-vscode.js', 'src/db/duckdb-vscode.js', 'src/db/duckdb-cli.js']
 };
-next.sourceProfiles.duckdb.explorer.scope = 'Catalog Browse Quick Pick still belongs to the separate DuckDB workflow; no central hierarchical profile tree.';
+next.sourceProfiles.duckdb.explorer.scope = 'A saved profile leaf appears in Database Explorer and opens its bound read-only query; catalog Browse Quick Pick still belongs to the separate DuckDB workflow. No central hierarchical schema tree.';
 next.sourceProfiles.duckdb.resultGrid.scope = 'Read-only HTML result table still belongs to the separate DuckDB workflow; no shared grid or cell edits.';
 next.counts.centralConnectionRoutes = 8;
 next.counts.separateOnlyConnectionRoutes = 1;

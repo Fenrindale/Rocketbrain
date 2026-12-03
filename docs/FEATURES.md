@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.62 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했지만 스키마 계층·공용 결과 그리드와 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [공급자 원장](datagrip-provider-source-matrix-062.md)
+
 0.62 소스 후보는 JetBrains 설정 프로필 탐색과 내보낸 ZIP 선택을 첫 실행·수동 Import Settings에 연결했다. 기본 코드 스타일의 들여쓰기 두 항목만 미리보기와 선택 적용을 지원한다. 원본과 설치본의 같은 조건 화면 검증은 없으며, 전체 가져오기 동등성은 아직 아니다. [범위](first-run-jetbrains-settings-062-source.md)
 
 0.59 소스 후보는 JDT가 열어 준 라이브러리 클래스 문서 내부의 정의 이동 경로를 연결했다. 실제 JDT LS에서 `jdt://contents` 호출의 선언 응답과 회귀 시험을 확인했다. 설치본 Ctrl+클릭 및 사용자 프로필의 전면 실패는 아직 대조하지 않았다. [범위](java-library-definition-059-source.md)
@@ -84,7 +86,7 @@ DataGrip 공식 목록의 DBMS 공급자 51계열(Complete 29, Basic 22)을 연�
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. 현재 화면별 소스 판정은 [원장](p0-source-gap-audit-20261202.json)에 있다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL과 SQLite 파일에는 중앙의 제한된 연결·데이터 탭 경로가 있고, DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 프로필에 관찰된 일반 테이블의 단순 SELECT와 읽기 전용 결과 표까지만 소스로 연결했다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB의 중앙 Test·Apply와 저장 프로필 쿼리는 읽기 전용이며, 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [0.62 공급자 원장](datagrip-provider-source-matrix-062.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 

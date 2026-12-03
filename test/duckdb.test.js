@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');
 const { openDuckDb } = require('../src/db/duckdb-cli');
-const { render } = require('../src/db/duckdb-vscode');
+const { registerDuckDb, render } = require('../src/db/duckdb-vscode');
 const { fixture, verifyDuckDb, verifyFilePreviews, verifyExtensionCycle } = require('./duckdb-fixture');
 
 test('DuckDB local files require an explicit absolute native client path', async () => {
@@ -19,6 +19,82 @@ test('DuckDB result HTML escapes catalog and data content in the script-free VS 
   assert.match(html, /&lt;iframe&gt;/);
   assert.match(html, /class="null">NULL/);
   assert.doesNotMatch(html, /<script>|<iframe>/);
+});
+
+test('DuckDB query editors cannot silently switch to another saved data source', async () => {
+  const commands = new Map(), editors = new Map(), executed = [], errors = [];
+  let closeDocument, completionProvider, hoverProvider, nextDocument = 0;
+  const disposable = () => ({ dispose() {} });
+  const vscode = {
+    workspace: {
+      isTrusted: true,
+      onDidCloseTextDocument(handler) { closeDocument = handler; return disposable(); },
+      async openTextDocument({ language, content }) {
+        const id = ++nextDocument;
+        const uri = { toString: () => 'untitled:duckdb-' + id };
+        return { uri, languageId: language, getText: () => content };
+      }
+    },
+    window: {
+      activeTextEditor: null,
+      async showTextDocument(document) {
+        const editor = { document, selection: { isEmpty: true } };
+        editors.set(document.uri.toString(), editor);
+        this.activeTextEditor = editor;
+        return editor;
+      },
+      async showErrorMessage(message) { errors.push(message); },
+      withProgress(_options, action) {
+        return action({}, { isCancellationRequested: false, onCancellationRequested: disposable });
+      },
+      createWebviewPanel() {
+        const panel = { webview: {}, onDidDispose(handler) { this.onDispose = handler; return disposable(); },
+          reveal() {}, dispose() { this.onDispose?.(); } };
+        return panel;
+      }
+    },
+    commands: {
+      registerCommand(id, action) { commands.set(id, action); return disposable(); },
+      executeCommand(id, ...args) { return id === 'setContext' ? undefined : commands.get(id)?.(...args); }
+    },
+    languages: {
+      registerCompletionItemProvider(_selector, provider) { completionProvider = provider; return disposable(); },
+      registerHoverProvider(_selector, provider) { hoverProvider = provider; return disposable(); }
+    },
+    ProgressLocation: { Notification: 1 }, ViewColumn: { Beside: 2 }
+  };
+  const context = { subscriptions: [] };
+  const api = registerDuckDb(context, vscode, { openDatabase: async (_client, file) => ({
+    source: { name: file, version: '1.5.6' },
+    async query(sql) {
+      executed.push([file, sql]);
+      return { columns: [{ name: 'source' }], rows: [[file]], clippedCells: 0, truncated: false };
+    }
+  }) });
+  try {
+    await api.open('duckdb.exe', 'source-A.duckdb');
+    const first = await vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
+    assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.duckdb.run')).rows,
+      [['source-A.duckdb']]);
+    await api.open('duckdb.exe', 'source-B.duckdb');
+    const second = await vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
+    assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.duckdb.run')).rows,
+      [['source-B.duckdb']]);
+    vscode.window.activeTextEditor = editors.get(first);
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.run'), undefined);
+    assert.match(errors.at(-1), /different data source/);
+    assert.deepEqual(await completionProvider.provideCompletionItems(editors.get(first).document,
+      { line: 0, character: 6 }, {}), []);
+    assert.equal(await hoverProvider.provideHover(editors.get(first).document,
+      { line: 0, character: 6 }, {}), undefined);
+    assert.deepEqual(executed.map(([file]) => file), ['source-A.duckdb', 'source-B.duckdb']);
+    closeDocument(editors.get(second).document);
+    vscode.window.activeTextEditor = editors.get(second);
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.run'), undefined);
+    assert.deepEqual(executed.map(([file]) => file), ['source-A.duckdb', 'source-B.duckdb']);
+  } finally {
+    for (const item of context.subscriptions) item.dispose();
+  }
 });
 
 test('real DuckDB local database exposes dialect, function overloads, scoped metadata and exact read-only results',

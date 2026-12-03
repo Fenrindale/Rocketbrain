@@ -892,6 +892,7 @@ class RocketbrainWorkbench {
 	private firstRunJetBrainsMessage = '';
 	private firstRunJetBrainsSources: { id: string; label: string; older: boolean }[] = [];
 	private firstRunJetBrainsShowOlder = false;
+	private firstRunJetBrainsPreviewSequence = 0;
 	private firstRunJetBrainsApplied: { source: string; count: number } | undefined;
 	private firstRunVSCodeSources: { id: string; label: string }[] = [];
 	private firstRunVSCodePreview: { token: string; source: string;
@@ -4943,6 +4944,7 @@ class RocketbrainWorkbench {
 
 	private async loadFirstRunJetBrainsSources(): Promise<void> {
 		const overlay = this.firstRunOverlay;
+		this.firstRunJetBrainsPreviewSequence++;
 		this.firstRunJetBrainsSources = [];
 		this.firstRunJetBrainsMessage = 'Looking for IntelliJ IDEA and DataGrip settings…';
 		this.renderFirstRun('jetbrains');
@@ -4963,10 +4965,16 @@ class RocketbrainWorkbench {
 
 	private async previewFirstRunJetBrains(command = 'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview', sourceId?: string): Promise<void> {
 		const overlay = this.firstRunOverlay;
+		const sequence = ++this.firstRunJetBrainsPreviewSequence;
 		try {
 			const preview = await this.commands.executeCommand<typeof this.firstRunJetBrainsPreview>(
 				command, sourceId);
-			if (this.firstRunOverlay !== overlay || !preview) return;
+			if (this.firstRunOverlay !== overlay || this.firstRunView !== 'jetbrains' ||
+				this.firstRunJetBrainsPreviewSequence !== sequence) {
+				if (typeof preview?.token === 'string') this.cancelFirstRunJetBrainsPreviewToken(preview.token);
+				return;
+			}
+			if (!preview) return;
 			if (!Array.isArray(preview.entries) || typeof preview.token !== 'string') {
 				throw new Error('The code style preview was unavailable.');
 			}
@@ -4975,7 +4983,8 @@ class RocketbrainWorkbench {
 			this.firstRunJetBrainsMessage = '';
 			this.renderFirstRun('jetbrains-preview');
 		} catch (error) {
-			if (this.firstRunOverlay !== overlay) return;
+			if (this.firstRunOverlay !== overlay || this.firstRunView !== 'jetbrains' ||
+				this.firstRunJetBrainsPreviewSequence !== sequence) return;
 			this.firstRunJetBrainsMessage = `Code style could not be inspected: ${String(error)}`;
 			this.renderFirstRun('jetbrains');
 		}
@@ -5004,15 +5013,19 @@ class RocketbrainWorkbench {
 		const token = this.firstRunJetBrainsPreview?.token;
 		this.firstRunJetBrainsPreview = undefined;
 		this.firstRunJetBrainsSelected.clear();
-		if (token) {
-			void Promise.resolve(this.commands.executeCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token))
-				.catch(() => undefined);
-		}
+		if (token) this.cancelFirstRunJetBrainsPreviewToken(token);
+	}
+
+	private cancelFirstRunJetBrainsPreviewToken(token: string): void {
+		void Promise.resolve().then(() =>
+			this.commands.executeCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token))
+			.catch(() => undefined);
 	}
 
 	private renderFirstRun(view: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
+		if (this.firstRunView === 'jetbrains' && view !== 'jetbrains') this.firstRunJetBrainsPreviewSequence++;
 		this.firstRunView = view;
 		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview');
 		this.firstRunButtons = [];
@@ -5206,6 +5219,7 @@ class RocketbrainWorkbench {
 
 	private closeFirstRun(): void {
 		const manualFocus = this.manualFirstRunFocus;
+		this.firstRunJetBrainsPreviewSequence++;
 		this.discardFirstRunJetBrainsPreview();
 		this.firstRunOverlay?.remove();
 		this.firstRunOverlay = undefined;

@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { createDuckDbDialogAdapter, storageKey } = require('../src/db/duckdb-dialog-adapter');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+const { SchemaTree } = require('../src/db/database-explorer-tree');
 
 const client = path.resolve('test', 'duckdb.exe');
 const file = path.resolve('test', 'owned.duckdb');
@@ -92,11 +93,20 @@ test('saved DuckDB source opens the real DuckDB query command path with revision
   try {
     const home = await vscode.commands.executeCommand('rocketbrain.connections.homeState');
     assert.equal(home.providers.find(item => item.name === 'DuckDB').available, true);
-    assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.openSavedQuery',
-      { profileId: entry.id, revision }), 'duckdb-sql-editor');
+    const explorer = new SchemaTree({ desktop: true, mysql: null, sampleData: null, profile: null }, vscode);
+    explorer.attachConnectionTree(api.tree);
+    const saved = explorer.getChildren().find(item => item.kind === 'duckdb-profile');
+    assert.equal(saved?.label, entry.name);
+    assert.match(saved.description, /DuckDB.*owned\.duckdb.*read-only/);
+    assert.deepEqual(saved.command.arguments, [{ profileId: entry.id, revision }]);
+    assert.equal(await vscode.commands.executeCommand(saved.command.command,...saved.command.arguments),
+      'duckdb-sql-editor');
     assert.deepEqual(opened, [[client, file]]);
     assert.equal(await vscode.commands.executeCommand('rocketbrain.duckdb.openSavedQuery',
       { profileId: entry.id, revision: randomUUID() }), undefined);
     assert.match(errors.at(-1), /changed/);
+    vscode.workspace.isTrusted = false;
+    assert.equal(api.tree.getChildren().some(item => item.kind === 'duckdb-profile'), false);
+    explorer.dispose();
   } finally { await api.dispose(); }
 });

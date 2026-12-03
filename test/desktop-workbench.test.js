@@ -5600,6 +5600,59 @@ test('JetBrains first-run and manual import expose detected profiles, older vers
   assert.equal(applied, 1);
 });
 
+test('late JetBrains preview cannot reopen a left view or replace a newer review', async () => {
+  const pending = [];
+  const cancelled = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage: new Map(), firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.sources': () => [
+        { id: 'idea', label: 'IntelliJ IDEA 2026.3', older: false },
+      ],
+      'rocketbrain.desktop.jetbrainsCodeStyle.previewProfile': () =>
+        new Promise(resolve => pending.push(resolve)),
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview': () =>
+        new Promise(resolve => pending.push(resolve)),
+      'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelled.push(token); return true; },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  const preview = (token, value) => ({ token, source: token, excluded: '',
+    entries: [{ key: 'editor.tabSize', label: 'Default indent width', value, changed: true }] });
+  const key = name => workbench.firstRun.listeners.get('keydown')({ key: name,
+    preventDefault() {}, stopImmediatePropagation() {} });
+
+  await click('JetBrains IDEs');
+  await click('IntelliJ IDEA 2026.3');
+  assert.equal(pending.length, 1);
+  await click('Back');
+  pending[0](preview('back-token', 2));
+  await flush();
+  assert.ok(button('Visual Studio Code'));
+  assert.deepEqual(cancelled, ['back-token']);
+
+  await click('JetBrains IDEs');
+  await click('IntelliJ IDEA 2026.3');
+  key('Escape');
+  pending[1](preview('escape-token', 3));
+  await flush();
+  assert.ok(button('Visual Studio Code'));
+  assert.deepEqual(cancelled, ['back-token', 'escape-token']);
+
+  await click('JetBrains IDEs');
+  await click('IntelliJ IDEA 2026.3');
+  await click('Choose Exported Settings ZIP…');
+  pending[3](preview('newer-token', 6));
+  await flush();
+  assert.ok(button('☑ Default indent width: 6'));
+  pending[2](preview('older-token', 4));
+  await flush();
+  assert.ok(button('☑ Default indent width: 6'));
+  assert.equal(button('☑ Default indent width: 4'), undefined);
+  assert.deepEqual(cancelled, ['back-token', 'escape-token', 'older-token']);
+});
+
 test('first-run Visual Studio Code settings have a review step before application', async () => {
   const profileStorage = new Map();
   let applied = false;

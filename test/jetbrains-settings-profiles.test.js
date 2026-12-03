@@ -185,6 +185,7 @@ test('settings ZIP rejects traversal, duplicates, links, encryption, and bad CRC
   for (const entries of [
     [{ name: '../codestyles/Default.xml', data: xml() }],
     [{ name: 'codestyles/Default.xml', data: xml() }, { name: 'CODESTYLES/default.xml', data: xml() }],
+    [{ name: 'codestyles/Default.xml', data: xml() }, { name: 'nested/codestyles/Default.xml', data: xml(false, 6) }],
     [{ name: 'codestyles/Default.xml', data: xml(), mode: 0xA000 }],
     [{ name: 'codestyles/Default.xml', data: xml(), flags: 1 }],
     [{ name: 'codestyles/Default.xml', data: xml(), badCrc: true }],

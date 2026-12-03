@@ -1,5 +1,6 @@
 'use strict';
 const {randomUUID,randomBytes}=require('node:crypto');
+const path=require('node:path');
 const {createConnectionProfiles,normalizeProfile,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential}=require('./connection-profiles');
 const {MysqlService}=require('./mysql');
 const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = require('./openbao-credential');
@@ -290,7 +291,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'H2 Java aliases may access host files with the database server account.'].join('\n\n')},
    'Trust H2 Database')==='Trust H2 Database'});
  const unsupportedConsoleSource=node=>typeof node?.kind==='string'&&
-  /^(?:jdbc|sqlite|sqlserver|oracle|h2)-/u.test(node.kind);
+  /^(?:jdbc|sqlite|duckdb|sqlserver|oracle|h2)-/u.test(node.kind);
  function publishConsoleAvailability(){
   const focused=database.selectedDatabaseExplorerItem?.();
   const sqlServerReady=vscode.workspace.isTrusted&&focused?.kind==='sqlserver-profile'&&
@@ -311,8 +312,28 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  }
  database.setDatasetProfileSource?.(manager.datasetProfileSource);
  const listSessions = database.profileSessionList || (() => []);
- const tree = createProfileTree(vscode, { changes: events.event, listProfiles: manager.list,
+ const mysqlTree = createProfileTree(vscode, { changes: events.event, listProfiles: manager.list,
   activeProfile: database.activeConnectionProfile, listSessions });
+ const tree = {...mysqlTree,getChildren(parent){
+  if(parent)return mysqlTree.getChildren(parent);
+  const roots=mysqlTree.getChildren();
+  if(!duckDbAdapter||!vscode.workspace.isTrusted)return roots;
+  const {None}=vscode.TreeItemCollapsibleState;
+  return [...roots,...duckDbAdapter.list().map(row=>{
+   const node=new vscode.TreeItem(row.profile.name,None);
+   node.id='duckdb-profile:'+row.id;
+   node.kind='duckdb-profile';
+   node.profileId=row.id;
+   node.profileRevision=row.revision;
+   node.contextValue='rocketbrain.duckdbProfile';
+   node.iconPath=new vscode.ThemeIcon('database');
+   node.description='DuckDB · '+path.basename(row.profile.file)+' · read-only';
+   node.tooltip=row.profile.name+'\n'+row.profile.file+'\nOpen a read-only query from this saved data source.';
+   node.command={command:'rocketbrain.duckdb.openSavedQuery',title:'Open Read-Only Query',
+    arguments:[{profileId:row.id,revision:row.revision}]};
+   return node;
+  })];
+ }};
  if(sqliteAdapter)database.attachSqliteSource?.(createSqliteProfileTree(vscode,{adapter:sqliteAdapter,sqlite}));
  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter}));
  subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>{
