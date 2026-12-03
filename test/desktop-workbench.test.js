@@ -763,8 +763,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-git-commit', 0],
     ['workbench.view.extension.rocketbrain-infrastructure', 0],
     ['workbench.view.explorer', 0], ['workbench.explorer.fileView', 0],
-    ['workbench.view.extension.rocketbrain-database-files', 0], ['rocketbrain.dbFiles', 0],
-    ['workbench.view.debug', 0], ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
+    ['workbench.view.extension.rocketbrain-database-files', settings.initialFilesLocation ?? 0],
+    ['rocketbrain.dbFiles', settings.initialFilesLocation ?? 0],
+    ['workbench.view.debug', settings.initialDebugLocation ?? 0],
+    ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
@@ -790,7 +792,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   let sidebarPosition = settings.sidebarPosition ?? 0;
   let centered = false;
   const partSizes = new Map([
-    ['workbench.parts.sidebar', { width: 300, height: 800 }],
+    ['workbench.parts.sidebar', { width: settings.initialSideBarWidth ?? 300, height: 800 }],
     ['workbench.parts.auxiliarybar', { width: 280, height: 800 }],
     ['workbench.parts.panel', { width: 900, height: 240 }],
   ]);
@@ -950,7 +952,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     titleLabel.className = 'title-label';
     compositeTitle.append(titleLabel);
     host.append(compositeTitle);
-    host.querySelectorAll = () => {
+    const paneHeaders = [];
+    for (const paneTitle of name === 'sidebar' ? settings.sidebarPaneTitles ?? [] : []) {
+      const paneHeader = document.createElement('div');
+      paneHeader.className = 'pane-header';
+      const heading = document.createElement('h3');
+      heading.className = 'title'; heading.textContent = paneTitle;
+      paneHeader.append(heading); host.append(paneHeader); paneHeaders.push(paneHeader);
+    }
+    host.querySelectorAll = selector => {
+      if (selector === '.monaco-pane-view .pane-header') return paneHeaders;
       const id = visible.get(location);
       return id ? [{ id, getClientRects: () => [{}], getAttribute: () => null }] : [];
     };
@@ -1354,7 +1365,7 @@ function layoutDialog(root) {
 
 async function completeSyntheticClone(workbench) {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const homeClone = descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'Clone');
+  const homeClone = descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'Clone Repository');
   homeClone.click();
   await flush();
   const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
@@ -1397,7 +1408,8 @@ test('the native shell docks Java and database tools around the editor and resto
     'DataGrip returns native Outline to its Explorer container instead of showing a right-dock tab');
   assert.equal(events.some(event => event[0] === 'panel-position'), false);
   assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain-database');
-  assert.equal(visible.has(2), false, 'Files starts closed in the DataGrip default layout');
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files',
+    'DataGrip starts with Database Explorer left and Files right');
   assert.equal(visible.has(1), false);
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 480);
 
@@ -1661,23 +1673,62 @@ test('IDEA and DataGrip remember their own side tool bar state across mode switc
   assert.equal(restored.activityBarVisible, true);
 });
 
-test('fresh DataGrip keeps Files closed at one-third width until the user opens and saves it', async () => {
+test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layout across modes and restart', async () => {
   const workbench = createWorkbench('datagrip', false, 1, [], { workbenchWidth: 1366 });
   const { button, partSizes, profileStorage, visible } = workbench;
   await flush();
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 455);
-  assert.equal(visible.has(2), false);
+  assert.equal(visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(workbench.viewExpanded.get('rocketbrain.dbFiles'), true);
+  assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
   button('Files').listeners.get('click')();
   await flush();
-  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(visible.has(2), false);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'custom');
   partSizes.set('workbench.parts.sidebar', { width: 520, height: 800 });
   button('Java Mode').listeners.get('click')();
   await flush();
+  assert.equal(visible.has(2), false, 'Java does not inherit the DataGrip Files tool window');
   button('Database Mode').listeners.get('click')();
   await flush();
-  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(visible.has(2), false);
   assert.equal(partSizes.get('workbench.parts.sidebar').width, 520);
+
+  const restored = createWorkbench('datagrip', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain-database']], { profileStorage, workbenchWidth: 1366 });
+  await flush();
+  assert.equal(restored.visible.has(2), false);
+  assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 520);
+  await restored.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
+  assert.equal(restored.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(restored.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(restored.partSizes.get('workbench.parts.sidebar').width, 455);
+  assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
+
+  const defaultAfterRestart = createWorkbench('datagrip', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain-database'],
+      [2, 'workbench.view.extension.rocketbrain-database-files']],
+    { profileStorage, workbenchWidth: 1366, initialSideBarWidth: 455,
+      initialFilesLocation: 2, initialDebugLocation: 1 });
+  await flush();
+  assert.equal(defaultAfterRestart.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(defaultAfterRestart.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
+});
+
+test('an older DataGrip default profile gains Files on the right', async () => {
+  const profileStorage = new Map([
+    ['rocketbrain.workbench.layout.database', 'default'],
+    ['rocketbrain.workbench.defaultSideBarWidth.database', '480'],
+  ]);
+  const restored = createWorkbench('datagrip', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain-database']],
+    { profileStorage, initialSideBarWidth: 480, initialFilesLocation: 2, initialDebugLocation: 1 });
+  await flush();
+  assert.equal(restored.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(restored.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
 });
 
 test('DataGrip Files and Alt+4 open its own tree in the right dock and restore native Explorer in Java', async () => {
@@ -1858,6 +1909,28 @@ test('the active tool header exposes its own Options menu and saves a move immed
   popup = root.children.find(child => child.className === 'rb-tool-window-context-menu');
   assert.equal(popup.attributes.get('aria-label'), 'Database Explorer tool window');
   assert.equal(kinds.get('workbench.view.extension.rocketbrain-database'), 0);
+});
+
+test('DataGrip Explorer keeps one visible title while retaining its view action row', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    sidebarPaneTitles: ['Database Explorer', 'Schema Catalog'],
+  });
+  await flush();
+  const host = workbench.part('workbench.parts.sidebar');
+  const [explorerHeader, catalogHeader] = host.querySelectorAll('.monaco-pane-view .pane-header');
+  assert.equal(host.classList.contains('rb-single-database-explorer'), true);
+  assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
+  assert.equal(catalogHeader.classList.contains('rb-database-explorer-header'), false);
+  assert.equal(workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options')).attributes.get('aria-label'),
+  'Options for Database Explorer');
+  workbench.button('Java Mode').click();
+  await flush();
+  assert.equal(host.classList.contains('rb-single-database-explorer'), false);
+  assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), false);
+  workbench.button('Database Mode').click();
+  await flush();
+  assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
 });
 
 test('Project Options shows the observed View Mode order and restores dock modes', async () => {
@@ -2336,6 +2409,112 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
   assert.equal(topLevel('RocketbrainGitMenu'), undefined);
   assert.equal(events.filter(event => event[0] === 'command' &&
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
+});
+
+test('File > New opens the existing-sources branch dialog and keeps Cancel local', async () => {
+  const workbench = createWorkbench('intellij');
+  const menu = () => workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&
+    row.item.command?.id === 'rocketbrain.java.projectFromExistingSources');
+  assert.equal(menu()?.item.command?.title, 'Project from Existing Sources…');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\source-app', models: [
+    { file: 'pom.xml', model: 'maven', label: 'Maven' },
+    { file: '.project', model: 'eclipse', label: 'Eclipse project' }
+  ] };
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  let dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  assert.equal(dialog.attributes.get('aria-label'), 'Project from Existing Sources');
+  const radios = descendants(dialog).filter(element => element.tag === 'input');
+  assert.equal(radios.length, 4);
+  assert.equal(radios[0].checked, true);
+  assert.equal(radios[1].checked, true);
+  const button = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  button('Cancel').click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(descendants(workbench.root).some(element => element.className === 'rb-existing-sources-dialog'), false);
+  assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  const second = descendants(dialog).filter(element => element.tag === 'input');
+  second[3].checked = true; second[0].checked = false;
+  second[3].listeners.get('change')();
+  descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Next').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), { status: 'selected', branch: 'sources' });
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  const third = descendants(dialog).filter(element => element.tag === 'input');
+  third[1].checked = false; third[2].checked = true;
+  third[2].listeners.get('change')();
+  descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Next').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)),
+    { status: 'selected', branch: 'external', file: '.project', model: 'eclipse' });
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesChoiceDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element => element.className === 'rb-existing-sources-dialog');
+  let prevented = false;
+  dialog.listeners.get('keydown')({ key: 'Escape', preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  assert.equal((await pending).status, 'cancelled');
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.equal(menu(), undefined);
+});
+
+test('existing-sources configuration keeps Name, Location and Format through Back and returns checked source roots', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\source-app', name: 'source-app', sourceRoots: [
+    { relative: 'src/main/java', role: 'main source' },
+    { relative: 'src/test/java', role: 'test source' }
+  ] };
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  let dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  assert.equal(dialog.attributes.get('aria-label'), 'Project from Existing Sources');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.equal(field('Name').value, 'source-app');
+  assert.equal(field('Location').value, request.path);
+  assert.equal(field('Format').value, 'directory');
+  field('Name').value = 'Standalone';
+  field('Location').value = 'C:\\Projects\\standalone';
+  field('Format').value = 'file';
+  action('Next').click();
+  const sourcePage = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Source roots');
+  assert.equal(sourcePage.hidden, false);
+  action('Back').click();
+  assert.equal(sourcePage.hidden, true);
+  assert.equal(field('Name').value, 'Standalone');
+  assert.equal(field('Format').value, 'file');
+  action('Next').click();
+  field('src/test/java').checked = false;
+  action('Next').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), {
+    status: 'selected', name: 'Standalone', location: 'C:\\Projects\\standalone',
+    format: 'file', sourceRoots: ['src/main/java']
+  });
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const back = descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Back');
+  back.click();
+  assert.equal((await pending).status, 'back');
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const cancel = descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Cancel');
+  cancel.click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
 });
 
 test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {
@@ -2847,23 +3026,22 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(workbench.button('Home').attributes.get('aria-label'), 'Home');
   assert.equal(workbench.header.children[1].children[0].hidden, true);
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
-  for (const label of ['Open', 'New', 'Clone', 'Import', 'All Recent']) assert.ok(action(label));
+  for (const label of ['Open', 'New', 'Clone Repository', 'All Recent']) assert.ok(action(label));
   assert.deepEqual(homeSidebar.children[1].children.map(button => button.attributes.get('aria-label')),
-    ['Open', 'New', 'Clone', 'Import']);
+    ['Open', 'New', 'Clone Repository']);
   assert.equal(homeEditor.querySelector('.rb-home-center').children.length, 1,
     'The center of Home only contains the quick actions');
   assert.ok(descendants(homeSidebar).some(element => element.textContent === 'Orders'));
   assert.equal(events.some(event => event[1] === 'rocketbrain.java.setup'), false);
 
   for (const [label, command] of [
-    ['Open', 'rocketbrain.java.openProject'], ['New', 'rocketbrain.spring.createProject'],
-    ['Import', 'rocketbrain.java.importProject']
+    ['Open', 'rocketbrain.java.openProject'], ['New', 'rocketbrain.spring.createProject']
   ]) {
     action(label).click();
     await flush();
     assert.ok(events.some(event => event[0] === 'command' && event[1] === command));
   }
-  action('Clone').click();
+  action('Clone Repository').click();
   await flush();
   const cloneDialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
   assert.ok(cloneDialog, 'Home Clone opens the central repository dialog');
@@ -2872,7 +3050,7 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   const recentButtons = descendants(homeSidebar).filter(element => element.className === 'rb-home-recent');
   recentButtons[0].click();
   await flush();
-  assert.ok(events.some(event => event[1] === 'vscode.openFolder' && event[2] === folderUri));
+  assert.ok(events.some(event => event[1] === 'rocketbrain.java.openProject' && event[2]?.uri === folderUri));
   recentButtons[1].click();
   await flush();
   assert.ok(events.some(event => event[1] === 'workbench.action.openRecent'));
@@ -3077,6 +3255,42 @@ test('Open Project trust dialog follows observed choices and confirms the chosen
   assert.equal(descendants(workbench.root).includes(dialog), false);
 });
 
+test('Open or Import Project shows the observed Maven and Eclipse radio choices', async () => {
+  const workbench = createWorkbench('intellij', false, 0);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\mixed-app', models: [
+    { file: 'pom.xml', model: 'maven', label: 'Maven project' },
+    { file: '.project', model: 'eclipse', label: 'Eclipse project' }
+  ] };
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.projectModelDialog', request);
+  await flush();
+  const dialog = descendants(workbench.root).find(item => item.className === 'rb-project-model-dialog');
+  assert.ok(dialog);
+  assert.equal(dialog.attributes.get('aria-label'), 'Open or Import Project');
+  const all = descendants(dialog);
+  assert.ok(all.some(item => item.textContent === "Found 2 project configurations in 'mixed-app':"));
+  assert.ok(all.some(item => item.textContent === 'Open as:'));
+  const radios = all.filter(item => item.tag === 'input' && item.type === 'radio');
+  assert.equal(radios.length, 2);
+  assert.deepEqual(radios.map(item => item.value), ['pom.xml', '.project']);
+  assert.equal(radios[0].checked, true);
+  assert.ok(all.some(item => item.textContent === 'Maven project'));
+  assert.ok(all.some(item => item.textContent === 'Eclipse project'));
+  radios[1].checked = true;
+  radios[1].listeners.get('change')();
+  assert.equal(radios[0].checked, false);
+  all.find(item => item.textContent === 'OK').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)),
+    { status: 'selected', file: '.project', model: 'eclipse' });
+  assert.equal(descendants(workbench.root).includes(dialog), false);
+
+  const cancelled = workbench.commands.executeCommand('rocketbrain.desktop.projectModelDialog', request);
+  await flush();
+  const second = descendants(workbench.root).find(item => item.className === 'rb-project-model-dialog');
+  descendants(second).find(item => item.textContent === 'Cancel').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await cancelled)), { status: 'cancelled' });
+});
+
 test('Open Project trust dialog keeps cancel free of trust changes and supports Safe Mode', async () => {
   const calls = [];
   const workbench = createWorkbench('intellij', false, 0, [], {
@@ -3171,12 +3385,39 @@ test('Home stays hidden in Database mode and when a projectless editor is open',
   assert.equal(database.homeSidebar.hidden, true);
   assert.equal(database.homeEditor.hidden, true);
   assert.equal(database.databaseHomeEditor.hidden, false);
-  const newDataSource = database.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0];
+  const actions = database.databaseHomeEditor.querySelector('.rb-database-home-actions').children;
+  assert.deepEqual(actions.map(action => action.attributes.get('aria-label')),
+    ['New Agent Session', 'New Data Source', 'Online Help']);
+  assert.equal(actions[0].disabled, true);
+  assert.equal(actions[2].disabled, true);
+  const newDataSource = actions[1];
   assert.equal(newDataSource.attributes.get('aria-label'), 'New Data Source');
+  assert.equal(newDataSource.disabled, false);
+  assert.equal(database.databaseHomeEditor.querySelector('.rb-database-home-tour').children[0].textContent,
+    'Take a Quick Tour');
+  assert.deepEqual(database.databaseHomeEditor.querySelector('.rb-database-home-footer').children
+    .map(action => action.attributes.get('aria-label')), ['Plugins', 'Theme', 'Keymap']);
   const file = createWorkbench('intellij', false, 0, [], { activeEditor: { resource: { scheme: 'file' } } });
   assert.equal(file.homeSidebar.hidden, true);
   assert.equal(file.homeEditor.hidden, true);
   assert.equal(file.databaseHomeEditor.hidden, true);
+});
+
+test('Database Home keeps its observed center and footer entries tied only to supported dialogs', async () => {
+  const plugins = createWorkbench('datagrip', false, 0);
+  const footer = plugins.databaseHomeEditor.querySelector('.rb-database-home-footer').children;
+  assert.equal(footer[1].disabled, true);
+  assert.equal(plugins.databaseHomeEditor.querySelector('.rb-database-home-tour').children[2].disabled, true);
+  footer[0].click(); await flush();
+  assert.ok(plugins.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog' &&
+    event[2]?.page === 'plugins'));
+  assert.ok(plugins.root.querySelector('.rb-settings-backdrop'));
+
+  const keymap = createWorkbench('datagrip', false, 0);
+  keymap.databaseHomeEditor.querySelector('.rb-database-home-footer').children[2].click(); await flush();
+  assert.ok(keymap.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog' &&
+    event[2]?.page === 'keymap'));
+  assert.ok(keymap.root.querySelector('.rb-settings-backdrop'));
 });
 
 test('File Data Sources and the Windows settings chord route to the central dialog', async () => {
@@ -3430,7 +3671,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
-  workbench.databaseHomeEditor.querySelector('.rb-database-home-actions').children[0].click();
+  workbench.databaseHomeEditor.querySelector('.rb-database-home-actions').children[1].click();
   await flush();
   assert.equal(dialog().attributes.get('aria-label'), 'Data Sources and Drivers');
   assert.ok(button('Data Sources'));
@@ -3773,7 +4014,7 @@ test('Java custom Terminal and Structure return after the first Database default
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
   await click('Database Mode');
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
-  assert.equal(visible.has(2), false);
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   assert.equal(visible.has(1), false);
   await click('Java Mode');
   assert.equal(visible.get(2), 'outline');
@@ -3795,7 +4036,7 @@ test('a Java Project moved right returns right after Database uses its own defau
   button('Database Mode').listeners.get('click')();
   await flush();
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.database'), 'default');
-  assert.equal(visible.has(2), false);
+  assert.equal(visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
   button('Java Mode').listeners.get('click')();
   await flush();
   assert.equal(kinds.get('workbench.view.extension.rocketbrain'), 2);
@@ -4140,7 +4381,8 @@ test('the native tool window toggle restores only the open panes and preserves a
   await click('Structure');
   await toggle();
   await click('Database Mode');
-  const databaseTools = new Map([[0, 'workbench.view.extension.rocketbrain-database']]);
+  const databaseTools = new Map([[0, 'workbench.view.extension.rocketbrain-database'],
+    [2, 'workbench.view.extension.rocketbrain-database-files']]);
   assert.deepEqual(visible, databaseTools);
   await toggle();
   assert.equal(visible.size, 0);
@@ -4249,10 +4491,9 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Database Output');
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   await click('Files');
-  assert.ok(events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.dbFiles'));
-  assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
-  await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
+  await click('Files');
+  assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('More Tools');
   assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Services', 'Infrastructure']]);
   await click('Agent Sessions');

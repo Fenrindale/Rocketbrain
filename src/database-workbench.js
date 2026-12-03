@@ -1496,8 +1496,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     if (object.schema === catalog.database && (!object.kind || ['table', 'view'].includes(object.kind)) && databaseTreeView) {
       const { schema } = activeDatabaseTreeSchema();
-      const item = schema && schemaTree.getChildren(schema).find(node => node.table?.name === object.name &&
-        (!object.kind || node.table.kind === object.kind));
+      const item = schemaTree.findActiveTable(schema, object);
       const target = column ? item && schemaTree.getChildren(item).find(node => node.column.name === column) : item;
       if (!target) throw Error('This object or column is absent from the current database tree. Refresh the catalog.');
       assertCurrent();

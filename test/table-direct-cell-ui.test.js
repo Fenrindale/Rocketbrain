@@ -1,0 +1,230 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { ResultsView } = require('../src/results');
+const { TableEditor } = require('../src/table-editor');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const runtime = browserRuntime();
+
+function fixture({ initialValue = 'before', valueKind = 'text', afterWritableValue } = {}) {
+  const session = { id: 'owned-table', connectionId: 72, connected: true, readOnly: true,
+    autocommit: true, inTransaction: false, outcomeUnknown: false, needsReconnect: false };
+  const columns = [
+    { name: 'id', type: 'int', kind: 'integer', primaryKey: true, editable: false, nullable: false },
+    { name: 'value_text', type: valueKind === 'json' ? 'json' : 'varchar(100)', kind: valueKind,
+      primaryKey: false, editable: true, nullable: true }
+  ];
+  let sequence = 0, value = initialValue, modeChanges = 0, reviewed = 0, applied = 0, pendingValue;
+  const makeResult = () => {
+    const modelId = `model-${++sequence}`;
+    return { columns: columns.map(column => column.name), rows: [[1, value]], rowCount: 1,
+      durationMs: 1, state: { ...session },
+      edit: { modelId, table: 'transaction_probe', columns, rowIds: [`row-${sequence}`], canEdit: true,
+        query: { page: 0, pageSize: 200, sort: [], filters: [] } },
+      browse: { page: 0, pageSize: 200, sort: [], filters: [], hasNext: false, hasPrevious: false,
+        sql: 'SELECT * FROM transaction_probe' } };
+  };
+  const db = {
+    getSessionState: () => ({ ...session }),
+    previewTable: async () => {
+      if (!session.readOnly && afterWritableValue !== undefined) value = afterWritableValue;
+      return makeResult();
+    },
+    retainTableSnapshot() {}, releaseTableSnapshot() {},
+    async setReadOnly(mode) { modeChanges++; session.readOnly = mode; return { ...session }; },
+    async setAutocommit(mode) { session.autocommit = mode; return { ...session }; },
+    reviewChangeSet({ updates }) {
+      reviewed++;
+      assert.equal(updates.length, 1);
+      pendingValue = updates[0].values.value_text.text;
+      assert.ok(['after', 'from-inline'].includes(pendingValue));
+      return { reviewId: 'review-1' };
+    },
+    async applyChangeSet({ reviewId, submitAndCommit }) {
+      assert.equal(reviewId, 'review-1');
+      assert.equal(submitAndCommit, false);
+      applied++;
+      value = pendingValue;
+      return { committed: true, result: makeResult() };
+    }
+  };
+  return { session, db, get modeChanges() { return modeChanges; },
+    get reviewed() { return reviewed; }, get applied() { return applied; } };
+}
+
+function host(fixture, browserPage) {
+  let receive, sent = Promise.resolve();
+  const panel = {
+    visible: true,
+    webview: {
+      cspSource: 'https://rocketbrain.test', html: '',
+      asWebviewUri: uri => `https://rocketbrain.test/${path.posix.basename(uri)}`,
+      onDidReceiveMessage(callback) { receive = callback; return { dispose() {} }; },
+      postMessage(data) {
+        if (browserPage.isClosed()) return Promise.resolve(false);
+        sent = sent.then(() => browserPage.evaluate(message =>
+          window.dispatchEvent(new MessageEvent('message', { data: message })), data))
+          .catch(error => { if (!browserPage.isClosed()) throw error; });
+        return sent;
+      }
+    },
+    onDidDispose() {}
+  };
+  const vscode = {
+    Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) },
+    ViewColumn: { Active: 1 }, workspace: { isTrusted: true },
+    window: { createWebviewPanel: () => panel, showErrorMessage: message => { throw Error(message); } }
+  };
+  let editor;
+  const results = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] }, {
+    editAction: (id, message) => editor.handle(id, message)
+  });
+  editor = new TableEditor({ results,
+    connection: () => ({ db: fixture.db, mysql: true, epoch: 1, label: 'Owned MySQL' }),
+    trusted: () => true, withSession: async (_id, action) => action() });
+  return { panel, results, editor, receive: message => receive(message), posted: () => sent };
+}
+
+test('central table double-click edits in place, Enter stages only, and grid Ctrl+Enter submits',
+  { skip: runtime.skip, timeout: 30000 }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+      const name = route.request().url().split('/').at(-1);
+      if (name === 'results.js' || name === 'results.css') return route.fulfill({
+        contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+        body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8') });
+      return route.abort();
+    });
+    const data = fixture(), view = host(data, page);
+    const id = await view.editor.open({ table: 'transaction_probe', sessionId: data.session.id,
+      sql: 'SELECT * FROM transaction_probe', surface: 'table', tableKey: 'transaction_probe' });
+    view.results.openTablePanel(id);
+    await page.exposeFunction('__postToHost', message => view.receive(message));
+    await page.evaluate(() => { window.acquireVsCodeApi = () => ({
+      postMessage: message => window.__postToHost(message), getState: () => undefined, setState() {}
+    }); });
+    await page.setContent(view.panel.webview.html, { waitUntil: 'networkidle' });
+    await view.posted();
+    const cell = page.locator('#grid tbody tr').first().locator('td').nth(2);
+    await cell.waitFor({ state: 'visible' });
+    assert.equal(data.session.readOnly, true);
+    assert.equal(await cell.textContent(), 'before');
+    await cell.dblclick();
+    const input = page.locator('#grid td .inline-cell-input');
+    await input.waitFor({ state: 'visible' });
+    assert.equal(data.session.readOnly, false);
+    assert.equal(data.session.autocommit, true);
+    assert.equal(data.modeChanges, 1);
+    await input.fill('after');
+    await input.press('Enter');
+    await page.locator('#grid td.modified').waitFor({ state: 'visible' });
+    assert.equal(await cell.textContent(), 'after');
+    assert.equal(data.reviewed, 0);
+    assert.equal(data.applied, 0);
+    await cell.focus();
+    await cell.press('Control+Enter');
+    await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
+    assert.equal(data.reviewed, 1);
+    assert.equal(data.applied, 1);
+    assert.equal(data.session.autocommit, true);
+    await cell.dblclick();
+    await input.waitFor({ state: 'visible' });
+    await input.fill('from-inline');
+    await input.press('Control+Enter');
+    await page.waitForFunction(() => document.querySelector('#draft-count')?.textContent === '0 staged row changes');
+    assert.equal(await cell.textContent(), 'from-inline');
+    assert.equal(data.reviewed, 2);
+    assert.equal(data.applied, 2);
+    assert.deepEqual(errors, []);
+  });
+
+test('NULL and JSON cells retain the full value editor after direct grid opening',
+  { skip: runtime.skip, timeout: 30000 }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => {
+      const name = route.request().url().split('/').at(-1);
+      if (name === 'results.js' || name === 'results.css') return route.fulfill({
+        contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+        body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8') });
+      return route.abort();
+    });
+    const data = fixture({ initialValue: null, valueKind: 'json' }), view = host(data, page);
+    const id = await view.editor.open({ table: 'transaction_probe', sessionId: data.session.id,
+      sql: 'SELECT * FROM transaction_probe', surface: 'table', tableKey: 'transaction_probe' });
+    view.results.openTablePanel(id);
+    await page.exposeFunction('__postToHost', message => view.receive(message));
+    await page.evaluate(() => { window.acquireVsCodeApi = () => ({
+      postMessage: message => window.__postToHost(message), getState: () => undefined, setState() {}
+    }); });
+    await page.setContent(view.panel.webview.html, { waitUntil: 'networkidle' });
+    await view.posted();
+    await page.locator('#grid tbody tr').first().locator('td').nth(2).dblclick();
+    await page.locator('#cell-editor').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#grid .inline-cell-input').count(), 0);
+    assert.equal(await page.locator('#cell-null').isChecked(), true);
+    assert.equal(data.session.autocommit, true);
+    assert.equal(data.reviewed, 0);
+    assert.equal(data.applied, 0);
+    await page.locator('#cancel-cell').click();
+  });
+
+test('implicit edit rejects stale row or value before enabling write mode', async () => {
+  const data = fixture();
+  const records = [];
+  const results = {
+    history: records,
+    begin() { records.push({ id: 1, state: 'running', readOnly: true, surface: 'table' }); return 1; },
+    finish(id, result) { Object.assign(records.find(row => row.id === id),
+      { result, state: 'done', sessionState: result.state }); },
+    editState(id, patch) { Object.assign(records.find(row => row.id === id), patch); }
+  };
+  const editor = new TableEditor({ results,
+    connection: () => ({ db: data.db, mysql: true, epoch: 1, label: 'Owned MySQL' }),
+    trusted: () => true, withSession: async (_id, action) => action() });
+  const id = await editor.open({ table: 'transaction_probe', sessionId: data.session.id,
+    sql: 'SELECT * FROM transaction_probe', surface: 'table' });
+  const model = records[0].result.edit;
+  await editor.handle(id, { type: 'enableEdit', requestId: 'stale', implicitCell: {
+    modelId: model.modelId, rowId: model.rowIds[0], rowIndex: 0, columnIndex: 1,
+    column: 'value_text', expectedValue: 'different'
+  } });
+  assert.match(records[0].editError, /row, column or value changed/);
+  assert.equal(data.modeChanges, 0);
+  assert.equal(data.session.readOnly, true);
+});
+
+test('a changed row after the writable refresh is not reopened for editing', async () => {
+  const data = fixture({ afterWritableValue: 'someone else changed it' });
+  const records = [];
+  const results = {
+    history: records,
+    begin() { records.push({ id: 1, state: 'running', readOnly: true, surface: 'table' }); return 1; },
+    finish(id, result) { Object.assign(records.find(row => row.id === id),
+      { result, state: 'done', sessionState: result.state }); },
+    editState(id, patch) { Object.assign(records.find(row => row.id === id), patch); }
+  };
+  const editor = new TableEditor({ results,
+    connection: () => ({ db: data.db, mysql: true, epoch: 1, label: 'Owned MySQL' }),
+    trusted: () => true, withSession: async (_id, action) => action() });
+  const id = await editor.open({ table: 'transaction_probe', sessionId: data.session.id,
+    sql: 'SELECT * FROM transaction_probe', surface: 'table' });
+  const model = records[0].result.edit;
+  await editor.handle(id, { type: 'enableEdit', requestId: 'current', implicitCell: {
+    modelId: model.modelId, rowId: model.rowIds[0], rowIndex: 0, columnIndex: 1,
+    column: 'value_text', expectedValue: 'before'
+  } });
+  assert.equal(records[0].resumeCellEdit, undefined);
+  assert.match(records[0].editMessage, /selected row or value changed/);
+  assert.equal(records[0].result.rows[0][1], 'someone else changed it');
+  assert.equal(data.reviewed, 0);
+  assert.equal(data.applied, 0);
+});

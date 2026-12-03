@@ -325,3 +325,135 @@ body[data-result-surface="table"] #pin-result,
 body[data-result-surface="table"] #rename-result,
 body[data-result-surface="table"] #close-result,
 body[data-result-surface="table"] #focus-query-editor { display: none !important; }
+
+#grid td.inline-editing { padding: 0; overflow: visible; }
+#grid .inline-cell-input { display: block; width: 100%; min-width: 120px; margin: 0; padding: 5px 13px;
+  border: 1px solid var(--vscode-focusBorder); outline: none; border-radius: 0;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  font: 12px/1.6 var(--vscode-editor-font-family); }
+#grid .inline-cell-input[aria-invalid="true"] { border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }
+body[data-result-surface="table"] #result-toolbar {
+  position: relative;
+  flex: 0 0 34px;
+  min-height: 34px;
+  max-height: 34px;
+  padding: 3px 5px;
+  gap: 4px;
+  overflow: visible;
+  z-index: 9;
+}
+body[data-result-surface="table"] #table-compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+body[data-result-surface="table"] #table-compact-actions::-webkit-scrollbar { display: none; }
+body[data-result-surface="table"] .table-compact-command,
+body[data-result-surface="table"] #table-toolbar-status,
+body[data-result-surface="table"] #table-toolbar-more-toggle {
+  flex: 0 0 27px;
+  width: 27px;
+  height: 26px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 3px;
+  font-size: 15px;
+  line-height: 24px;
+  text-align: center;
+}
+body[data-result-surface="table"] #table-toolbar-more-toggle {
+  margin-left: auto;
+  font-size: 21px;
+}
+body[data-result-surface="table"] #table-toolbar-status { color: var(--vscode-charts-blue); }
+body[data-result-surface="table"] #table-toolbar-status.error { color: var(--vscode-errorForeground); }
+body[data-result-surface="table"] #table-toolbar-more {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  width: min(510px, 100%);
+  max-height: min(72vh, 640px);
+  overflow: auto;
+  background: var(--vscode-menu-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
+  box-shadow: 0 4px 14px var(--vscode-widget-shadow);
+  white-space: normal;
+}
+body[data-result-surface="table"] #table-source-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+body[data-result-surface="table"] #table-source-controls .spacer,
+body[data-result-surface="table"] #table-source-controls .brand { display: none; }
+body[data-result-surface="table"] #table-source-controls #source {
+  flex-basis: 100%;
+  max-width: none;
+}
+body[data-result-surface="table"] #table-toolbar-more #result-layout,
+body[data-result-surface="table"] #table-toolbar-more #browse-tools,
+body[data-result-surface="table"] #table-toolbar-more #edit-tools {
+  flex-wrap: wrap;
+  overflow: visible;
+  white-space: normal;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+body[data-result-surface="table"] #table-filter-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  font-size: 11px;
+}
+body[data-result-surface="table"] #browse-query-bar {
+  position: relative;
+  flex: 0 0 32px;
+  min-height: 32px;
+  padding: 3px 5px;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+body[data-result-surface="table"] #browse-query-bar:has(#browse-query-error:not(:empty)) { flex-wrap: wrap; }
+body[data-result-surface="table"] #browse-query-bar > input {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  height: 24px;
+  padding: 2px 4px;
+}
+body[data-result-surface="table"] #browse-query-bar > select {
+  flex: 0 0 23px;
+  width: 23px;
+  min-width: 23px;
+  height: 24px;
+  padding: 0;
+  font-size: 0;
+}
+body[data-result-surface="table"] #browse-query-bar > select option { font-size: 12px; }
+body[data-result-surface="table"] #browse-query-bar > label:not(.browse-sort-mode) {
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+body[data-result-surface="table"] #browse-query-apply {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  overflow: hidden;
+  font-size: 0;
+}
+body[data-result-surface="table"] #browse-query-apply::after {
+  content: '↵';
+  font-size: 16px;
+  line-height: 22px;
+}

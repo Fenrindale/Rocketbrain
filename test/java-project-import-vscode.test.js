@@ -8,6 +8,22 @@ const path = require('node:path');
 const { registerProjectImport } = require('../src/java/project-import-vscode');
 const { reviewProjectSelection, verifyProjectReview } = require('../src/java/project-import');
 
+test('Home Open requests the observed Windows project chooser and cancel leaves the window unchanged', async () => {
+  const dialogs = [];
+  const vscode = {
+    window: { async showOpenDialog(options) { dialogs.push(options); return undefined; } },
+    commands: { registerCommand() { return { dispose() {} }; } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({}) }, workspaceRoots: () => [], configuredJdks: () => []
+  });
+  try {
+    assert.deepEqual(await importer.openProject(), { status: 'cancelled', step: 'selection' });
+    assert.deepEqual(dialogs, [{ title: 'Open File or Project', openLabel: 'Select Folder',
+      canSelectFiles: true, canSelectFolders: true, canSelectMany: false }]);
+  } finally { importer.dispose(); }
+});
+
 test('Project tree context item opens its Java import review from resourceUri', async () => {
   const root = path.join(__dirname, 'fixtures', 'refactoring-v24-maven');
   const dialogs = [];

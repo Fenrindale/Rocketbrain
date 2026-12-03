@@ -643,6 +643,7 @@ class RocketbrainWorkbench {
 	private projectDetachedOpening: Promise<void> | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
+	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
 	private projectStructureMenuItem: { dispose(): void } | undefined;
 	private projectOpenMenuItem: { dispose(): void } | undefined;
 	private findUsagesMenuItem: { dispose(): void } | undefined;
@@ -655,7 +656,7 @@ class RocketbrainWorkbench {
 	private databaseHomeEditor: HTMLElement | undefined;
 	private homeRecentList: HTMLElement | undefined;
 	private homeSearch: HTMLInputElement | undefined;
-	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string }[] = [];
+	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string; workspaceFile: boolean }[] = [];
 	private homeRefresh = 0;
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
@@ -996,6 +997,7 @@ class RocketbrainWorkbench {
 			this.projectOpenMenuItem?.dispose();
 			this.findUsagesMenuItem?.dispose();
 			this.projectImportMenuItem?.dispose();
+			this.projectFromExistingSourcesMenuItem?.dispose();
 			this.projectStructureMenuItem?.dispose();
 			this.databaseScriptMenuItem?.dispose();
 			this.versionControlMenuItem?.dispose();
@@ -1029,6 +1031,15 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectTrustDialog',
 			(_, request: { path: string }) => this.projectTrustDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
+			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
+				this.projectModelDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesChoiceDialog',
+			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
+				this.existingSourcesChoiceDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesConfigurationDialog',
+			(_, request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }) =>
+				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
@@ -1917,6 +1928,301 @@ class RocketbrainWorkbench {
 		render();
 		const win = document.defaultView;
 		win?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus());
+	}
+
+	private projectModelDialog(request: { path: string; models: { file: string; model: string; label: string }[] }):
+		Promise<{ status: 'selected'; file: string; model: string } | { status: 'cancelled' }> {
+		const permitted = new Map([
+			['pom.xml', 'maven'], ['build.gradle', 'gradle'], ['build.gradle.kts', 'gradle'], ['.project', 'eclipse']
+		]);
+		const models = request?.models;
+		if (typeof request?.path !== 'string' || request.path.length > 4096 ||
+			(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : !request.path.startsWith('/')) ||
+			!Array.isArray(models) || models.length < 2 || models.length > 4 ||
+			models.some(item => !item || permitted.get(item.file) !== item.model ||
+				typeof item.label !== 'string' || !item.label || item.label.length > 80) ||
+			new Set(models.map(item => item.file)).size !== models.length) {
+			throw new Error('Choose reviewed local project configurations before opening the model dialog.');
+		}
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before choosing a project model.');
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-project-model-backdrop');
+		const dialog = this.element('div', 'rb-project-model-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Open or Import Project');
+		const heading = this.element('div', 'rb-project-model-heading');
+		const title = this.element('h2', 'rb-project-model-title'); title.textContent = 'Open or Import Project';
+		heading.append(title);
+		const body = this.element('div', 'rb-project-model-body');
+		const projectName = request.path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || 'Project';
+		const description = this.element('p', 'rb-project-model-description');
+		description.textContent = `Found ${models.length} project configurations in '${projectName}':`;
+		const caption = this.element('div', 'rb-project-model-caption'); caption.textContent = 'Open as:';
+		const choices = this.element('div', 'rb-project-model-choices');
+		choices.setAttribute('role', 'radiogroup'); choices.setAttribute('aria-label', 'Open as');
+		const radios = models.map((item, index) => {
+			const label = this.element('label', 'rb-project-model-choice');
+			const radio = this.element('input', '');
+			radio.type = 'radio'; radio.name = 'rocketbrain-project-model'; radio.value = item.file;
+			radio.checked = index === 0;
+			const text = this.element('span', ''); text.textContent = item.label;
+			label.append(radio, text); choices.append(label);
+			return radio;
+		});
+		radios.forEach(radio => radio.addEventListener('change', () => {
+			if (radio.checked) for (const other of radios) if (other !== radio) other.checked = false;
+		}));
+		body.append(description, caption, choices);
+		const footer = this.element('div', 'rb-project-model-footer');
+		const help = this.element('button', 'rb-project-model-help');
+		help.type = 'button'; help.textContent = '?'; help.setAttribute('aria-label', 'Project model help');
+		const status = this.element('span', 'rb-project-model-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-project-model-actions');
+		const ok = this.element('button', 'rb-clone-button rb-clone-primary'); ok.type = 'button'; ok.textContent = 'OK';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		actions.append(ok, cancel); footer.append(help, status, actions);
+		dialog.append(heading, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false;
+			const finish = (result: { status: 'selected'; file: string; model: string } | { status: 'cancelled' }) => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			this.closeDialog = () => finish({ status: 'cancelled' });
+			ok.addEventListener('click', () => {
+				const index = Math.max(0, radios.findIndex(radio => radio.checked));
+				finish({ status: 'selected', file: models[index].file, model: models[index].model });
+			});
+			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
+			help.addEventListener('click', () => {
+				status.textContent = 'Choose which project configuration to open.';
+			});
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
+				if (event.key === 'Enter' && document.activeElement !== help && document.activeElement !== cancel) {
+					event.preventDefault(); ok.click();
+				}
+				if (event.key === 'Tab') {
+					const focusable = [...radios, help, ok, cancel];
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+				}
+			});
+			document.defaultView?.requestAnimationFrame(() => ok.focus());
+		});
+	}
+
+	private existingSourcesChoiceDialog(request: { path: string; models: { file: string; model: string; label: string }[] }):
+		Promise<{ status: 'selected'; branch: 'external'; file: string; model: string } |
+			{ status: 'selected'; branch: 'sources' } | { status: 'cancelled' }> {
+		const permitted = new Map([
+			['pom.xml', 'maven'], ['build.gradle', 'gradle'], ['build.gradle.kts', 'gradle'], ['.project', 'eclipse']
+		]);
+		if (typeof request?.path !== 'string' || request.path.length > 4096 ||
+			(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : !request.path.startsWith('/')) ||
+			!Array.isArray(request.models) || request.models.length > 4 ||
+			request.models.some(item => !item || permitted.get(item.file) !== item.model ||
+				typeof item.label !== 'string' || !item.label || item.label.length > 80) ||
+			new Set(request.models.map(item => item.file)).size !== request.models.length) {
+			throw new Error('Choose a reviewed local directory before selecting an import method.');
+		}
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before importing another project.');
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-existing-sources-backdrop');
+		const dialog = this.element('div', 'rb-existing-sources-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Project from Existing Sources');
+		const title = this.element('h2', 'rb-existing-sources-title');
+		title.textContent = 'Project from Existing Sources';
+		const description = this.element('p', 'rb-existing-sources-description');
+		const name = request.path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || 'Project';
+		description.textContent = `Choose how to import '${name}'.`;
+		const choices = this.element('div', 'rb-existing-sources-choices');
+		choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', 'Import method');
+		const makeRadio = (labelText: string, name: string) => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const radio = this.element('input', ''); radio.type = 'radio'; radio.name = name;
+			const text = this.element('span', ''); text.textContent = labelText;
+			label.append(radio, text);
+			return { label, radio };
+		};
+		const external = makeRadio('Import project from external model', 'rb-existing-sources-method');
+		external.radio.disabled = request.models.length === 0;
+		external.radio.checked = request.models.length > 0;
+		const modelChoices = this.element('div', 'rb-existing-sources-models');
+		const modelRadios = request.models.map((item, index) => {
+			const choice = makeRadio(item.label, 'rb-existing-sources-model');
+			choice.radio.value = item.file; choice.radio.checked = index === 0;
+			choice.radio.addEventListener('change', () => {
+				if (choice.radio.checked) { external.radio.checked = true; sources.radio.checked = false; }
+			});
+			modelChoices.append(choice.label);
+			return choice.radio;
+		});
+		const sources = makeRadio('Create project from existing sources', 'rb-existing-sources-method');
+		sources.radio.checked = !request.models.length;
+		external.radio.addEventListener('change', () => { modelChoices.hidden = !external.radio.checked; });
+		sources.radio.addEventListener('change', () => { modelChoices.hidden = sources.radio.checked; });
+		modelChoices.hidden = !request.models.length;
+		choices.append(external.label, modelChoices, sources.label);
+		const actions = this.element('div', 'rb-existing-sources-actions');
+		const next = this.element('button', 'rb-clone-button rb-clone-primary');
+		next.type = 'button'; next.textContent = 'Next';
+		const cancel = this.element('button', 'rb-clone-button');
+		cancel.type = 'button'; cancel.textContent = 'Cancel';
+		actions.append(next, cancel);
+		dialog.append(title, description, choices, actions);
+		backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false;
+			const finish = (result: { status: 'selected'; branch: 'external'; file: string; model: string } |
+				{ status: 'selected'; branch: 'sources' } | { status: 'cancelled' }) => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			this.closeDialog = () => finish({ status: 'cancelled' });
+			next.addEventListener('click', () => {
+				if (sources.radio.checked) { finish({ status: 'selected', branch: 'sources' }); return; }
+				const index = Math.max(0, modelRadios.findIndex(radio => radio.checked));
+				const selected = request.models[index];
+				if (selected) finish({ status: 'selected', branch: 'external', file: selected.file, model: selected.model });
+			});
+			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
+				if (event.key === 'Enter' && document.activeElement !== cancel) { event.preventDefault(); next.click(); }
+				if (event.key === 'Tab') {
+					const focusable = [external.radio, ...modelRadios, sources.radio, next, cancel]
+						.filter(item => !item.disabled && (!modelChoices.hidden || !modelRadios.includes(item)));
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+				}
+			});
+			document.defaultView?.requestAnimationFrame(() => (external.radio.disabled ? sources.radio : external.radio).focus());
+		});
+	}
+
+	private existingSourcesConfigurationDialog(request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }):
+		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[] } |
+			{ status: 'back' | 'cancelled' }> {
+		const physicalPath = typeof request?.path === 'string' && request.path.length <= 4096 &&
+			(isWindows ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : request.path.startsWith('/'));
+		const roots = request?.sourceRoots;
+		if (!physicalPath || typeof request.name !== 'string' || !request.name || request.name.length > 120 ||
+			!Array.isArray(roots) || !roots.length || roots.length > 16 ||
+			roots.some(item => !item || typeof item.relative !== 'string' || !item.relative || item.relative.length > 256 ||
+				(item.relative !== '.' && (item.relative.startsWith('/') || /^[a-z]:/i.test(item.relative) ||
+					item.relative.split(/[\\/]/).some(segment => segment === '.' || segment === '..'))) ||
+				typeof item.role !== 'string' || item.role.length > 80) ||
+			new Set(roots.map(item => item.relative)).size !== roots.length) {
+			throw new Error('Choose reviewed project source folders before configuring the project.');
+		}
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before importing another project.');
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-existing-sources-backdrop');
+		const dialog = this.element('div', 'rb-existing-sources-dialog rb-existing-sources-config-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Project from Existing Sources');
+		const title = this.element('h2', 'rb-existing-sources-title');
+		title.textContent = 'Project from Existing Sources';
+		const details = this.element('section', 'rb-existing-sources-config-page');
+		details.setAttribute('aria-label', 'Project name and location');
+		const fields = this.element('div', 'rb-existing-sources-fields');
+		const makeField = (caption: string, value: string) => {
+			const label = this.element('label', 'rb-existing-sources-field');
+			const text = this.element('span', ''); text.textContent = caption;
+			const input = this.element('input', ''); input.type = 'text'; input.value = value;
+			input.setAttribute('aria-label', caption);
+			label.append(text, input); fields.append(label);
+			return input;
+		};
+		const name = makeField('Name', request.name);
+		const location = makeField('Location', request.path);
+		const formatLabel = this.element('label', 'rb-existing-sources-field');
+		const formatCaption = this.element('span', ''); formatCaption.textContent = 'Format';
+		const format = this.element('select', ''); format.setAttribute('aria-label', 'Format');
+		for (const [value, caption] of [['directory', 'Directory-based'], ['file', 'File-based']]) {
+			const option = this.element('option', ''); option.value = value; option.textContent = caption; format.append(option);
+		}
+		format.value = 'directory'; formatLabel.append(formatCaption, format); fields.append(formatLabel);
+		const warning = this.element('p', 'rb-existing-sources-warning');
+		warning.textContent = 'Existing project metadata is reviewed before project files are created in a later step.';
+		details.append(fields, warning);
+		const sources = this.element('section', 'rb-existing-sources-config-page');
+		sources.setAttribute('aria-label', 'Source roots'); sources.hidden = true;
+		const sourceHeading = this.element('p', 'rb-existing-sources-description');
+		sourceHeading.textContent = 'Select directories containing source code.';
+		const rootChoices = this.element('div', 'rb-existing-sources-root-choices');
+		const checkboxes = roots.map(item => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.value = item.relative;
+			input.checked = true; input.setAttribute('aria-label', item.relative);
+			const text = this.element('span', ''); text.textContent = `${item.relative} · ${item.role}`;
+			label.append(input, text); rootChoices.append(label);
+			return input;
+		});
+		sources.append(sourceHeading, rootChoices);
+		const status = this.element('p', 'rb-existing-sources-error');
+		status.setAttribute('role', 'alert'); status.hidden = true;
+		const actions = this.element('div', 'rb-existing-sources-actions');
+		const back = this.element('button', 'rb-clone-button'); back.type = 'button'; back.textContent = 'Back';
+		const next = this.element('button', 'rb-clone-button rb-clone-primary'); next.type = 'button'; next.textContent = 'Next';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		actions.append(back, next, cancel);
+		dialog.append(title, details, sources, status, actions); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false;
+			const finish = (result: { status: 'selected'; name: string; location: string;
+				format: 'directory' | 'file'; sourceRoots: string[] } | { status: 'back' | 'cancelled' }) => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			this.closeDialog = () => finish({ status: 'cancelled' });
+			const showError = (message: string) => { status.textContent = message; status.hidden = false; };
+			const clearError = () => { status.textContent = ''; status.hidden = true; };
+			back.addEventListener('click', () => {
+				clearError();
+				if (sources.hidden) finish({ status: 'back' });
+				else { sources.hidden = true; details.hidden = false; name.focus(); }
+			});
+			next.addEventListener('click', () => {
+				clearError();
+				if (!sources.hidden) {
+					finish({ status: 'selected', name: name.value, location: location.value,
+						format: format.value === 'file' ? 'file' : 'directory',
+						sourceRoots: checkboxes.filter(input => input.checked).map(input => input.value) });
+					return;
+				}
+				if (!name.value.trim() || name.value.trim().length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name.value) || /^\.+$/.test(name.value.trim())) {
+					showError('Enter a project name without path separators or reserved characters.'); name.focus(); return;
+				}
+				if (!location.value || location.value.length > 4096 ||
+					(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(location.value)
+						: !location.value.startsWith('/'))) {
+					showError('Choose an absolute project location.'); location.focus(); return;
+				}
+				details.hidden = true; sources.hidden = false; checkboxes[0]?.focus();
+			});
+			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
+				if (event.key === 'Enter' && document.activeElement !== cancel && document.activeElement !== back) {
+					event.preventDefault(); next.click();
+				}
+				if (event.key === 'Tab') {
+					const focusable = [...(sources.hidden ? [name, location, format] : checkboxes), back, next, cancel];
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+				}
+			});
+			document.defaultView?.requestAnimationFrame(() => name.focus());
+		});
 	}
 
 	private async projectTrustDialog(request: { path: string }): Promise<{ status: 'trusted' | 'safe-mode' | 'cancelled'; path: string }> {
@@ -3083,8 +3389,7 @@ class RocketbrainWorkbench {
 		projectActions.append(
 			this.button({ label: 'Open', icon: 'folder-opened', command: 'rocketbrain.java.openProject' }),
 			this.button({ label: 'New', icon: 'add', run: () => this.openHomeNew() }),
-			this.button({ label: 'Clone', icon: 'repo-clone', run: () => this.openCloneRepository() }),
-			this.button({ label: 'Import', icon: 'folder', command: 'rocketbrain.java.importProject' }),
+			this.button({ label: 'Clone Repository', icon: 'repo-clone', run: () => this.openCloneRepository() }),
 		);
 		const recentHeader = this.element('div', 'rb-home-recent-header');
 		const recentTitle = this.element('h3', 'rb-home-recent-title');
@@ -3116,10 +3421,30 @@ class RocketbrainWorkbench {
 		this.databaseHomeEditor = this.element('section', 'rb-database-home-editor');
 		this.databaseHomeEditor.setAttribute('aria-label', 'Database Home');
 		const databaseQuickActions = this.group('Database quick actions', 'rb-database-home-actions');
-		databaseQuickActions.append(this.button({
-			label: 'New Data Source', icon: 'database', run: () => this.openDataSourcesAndDrivers({ startAdd: true })
-		}));
-		this.databaseHomeEditor.append(databaseQuickActions);
+		const newAgent = this.button({ label: 'New Agent Session', icon: 'comment-discussion', enabled: () => false });
+		newAgent.title = 'The DataGrip agent session flow is not implemented.';
+		const newDataSource = this.button({ label: 'New Data Source', icon: 'database',
+			run: () => this.openDataSourcesAndDrivers({ startAdd: true }) });
+		const onlineHelp = this.button({ label: 'Online Help', icon: 'book', enabled: () => false });
+		onlineHelp.title = 'Product help for this workflow is not available yet.';
+		databaseQuickActions.append(newAgent, newDataSource, onlineHelp);
+		const tour = this.element('section', 'rb-database-home-tour');
+		const tourTitle = this.element('h2', 'rb-database-home-tour-title');
+		tourTitle.textContent = 'Take a Quick Tour';
+		const tourDescription = this.element('p', 'rb-database-home-tour-description');
+		tourDescription.textContent = 'Explore database objects and query results.';
+		const tourButton = this.button({ label: 'Start Tour', icon: 'play', enabled: () => false });
+		tourButton.title = 'The guided tour is not implemented.';
+		tour.append(tourTitle, tourDescription, tourButton);
+		const footer = this.group('Database Home settings', 'rb-database-home-footer');
+		const plugins = this.button({ label: 'Plugins', icon: 'extensions',
+			run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' }) });
+		const theme = this.button({ label: 'Theme', icon: 'color-mode', enabled: () => false });
+		theme.title = 'Theme selection from Database Home is not implemented.';
+		const keymap = this.button({ label: 'Keymap', icon: 'keyboard',
+			run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) });
+		footer.append(plugins, theme, keymap);
+		this.databaseHomeEditor.append(databaseQuickActions, tour, footer);
 		editor.append(this.databaseHomeEditor);
 
 		this.updateHomeVisibility();
@@ -3180,7 +3505,7 @@ class RocketbrainWorkbench {
 				const path = uri.fsPath || uri.path;
 				const name = path.split(/[\\/]/).filter(Boolean).at(-1) || uri.toString();
 				return { label: 'label' in recent && typeof recent.label === 'string' && recent.label ? recent.label : name,
-					path, uri, remoteAuthority: recent.remoteAuthority };
+					path, uri, remoteAuthority: recent.remoteAuthority, workspaceFile: 'workspace' in recent };
 			});
 			this.renderHomeRecents();
 		} catch {
@@ -3210,7 +3535,9 @@ class RocketbrainWorkbench {
 			button.addEventListener('click', () => {
 				const open = recent.remoteAuthority
 					? this.commands.executeCommand('workbench.action.openRecent')
-					: this.commands.executeCommand('vscode.openFolder', recent.uri);
+					: recent.workspaceFile
+						? this.commands.executeCommand('vscode.openFolder', recent.uri)
+						: this.commands.executeCommand('rocketbrain.java.openProject', { uri: recent.uri });
 				void open
 					.catch(error => this.notifications.error(error));
 			});
@@ -4211,6 +4538,11 @@ class RocketbrainWorkbench {
 			group: '2_open', order: 2,
 			command: { id: 'rocketbrain.java.importProject', title: 'Import Project…' },
 		}) : undefined;
+		this.projectFromExistingSourcesMenuItem?.dispose();
+		this.projectFromExistingSourcesMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(fileNewMenu, {
+			group: 'project', order: 2,
+			command: { id: 'rocketbrain.java.projectFromExistingSources', title: 'Project from Existing Sources…' },
+		}) : undefined;
 		this.projectStructureMenuItem?.dispose();
 		this.projectStructureMenuItem = mode === 'java' ? MenuRegistry.appendMenuItem(MenuId.MenubarFileMenu, {
 			group: '5_project', order: 0,
@@ -4822,7 +5154,7 @@ class RocketbrainWorkbench {
 		return result;
 	}
 
-	private matchesDefaultLayout(mode: WorkspaceMode): boolean {
+	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesHidden = false): boolean {
 		const database = mode === 'database';
 		const location = (id: string) => {
 			const descriptor = this.descriptors.getViewContainerById(id);
@@ -4840,7 +5172,9 @@ class RocketbrainWorkbench {
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
 			&& this.layout.getPanelPosition() === Position.BOTTOM
-			&& !this.layout.isVisible(Parts.AUXILIARYBAR_PART)
+			&& (database && !legacyDatabaseFilesHidden
+				? this.layout.isVisible(Parts.AUXILIARYBAR_PART) && this.views.isViewContainerVisible(filesContainer)
+				: !this.layout.isVisible(Parts.AUXILIARYBAR_PART))
 			&& !this.layout.isVisible(Parts.PANEL_PART);
 	}
 
@@ -4871,7 +5205,9 @@ class RocketbrainWorkbench {
 			const legacyDatabaseLayout = mode === 'database' && sidebar === projectContainer
 				&& this.layout.isVisible(Parts.PANEL_PART)
 				&& this.views.getVisibleViewContainer(ViewContainerLocation.Panel)?.id === resultsContainer;
-			if (existingLayout && !legacyDatabaseLayout && !this.matchesDefaultLayout(mode)) {
+			const legacyHiddenFilesDefault = mode === 'database' && sidebar === databaseContainer
+				&& this.matchesDefaultLayout(mode, true);
+			if (existingLayout && !legacyDatabaseLayout && !legacyHiddenFilesDefault && !this.matchesDefaultLayout(mode)) {
 				this.rememberLayout('custom');
 			}
 		}
@@ -4926,11 +5262,12 @@ class RocketbrainWorkbench {
 			this.descriptors.moveViewToLocation(currentOutline, ViewContainerLocation.AuxiliaryBar, 'rocketbrain-workbench');
 		}
 
-		await this.views.openViewContainer(database ? databaseContainer : projectContainer);
 		if (database) {
 			this.layout.setPartHidden(true, Parts.PANEL_PART);
-			this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			await openDatabaseFiles(this.views);
+			await this.views.openViewContainer(databaseContainer);
 		} else {
+			await this.views.openViewContainer(projectContainer);
 			if (panelUnavailable || this.views.isViewContainerVisible(resultsContainer)) {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
@@ -6491,8 +6828,16 @@ class RocketbrainWorkbench {
 
 	private updateToolWindowHeaders(): void {
 		this.installToolWindowHeaders();
+		const window = this.root.ownerDocument.defaultView!;
 		for (const [part, button] of this.toolWindowHeaderButtons) {
 			const target = this.activeToolWindowAt(part);
+			const host = this.layout.getContainer(window, part);
+			const databaseExplorer = this.currentMode() === 'database' && target?.id === databaseContainer;
+			host?.classList.toggle('rb-single-database-explorer', databaseExplorer);
+			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
+				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
+				header.classList.toggle('rb-database-explorer-header', databaseExplorer && name === 'Database Explorer');
+			}
 			button.hidden = !target;
 			if (target) {
 				button.title = `Options for ${target.label}`;

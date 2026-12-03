@@ -20,6 +20,8 @@ const excludedSourceFolders = new Set(['.git', '.gradle', '.idea', '.metadata', 
   'target', 'build', 'out', 'bin', 'dist']);
 const nestedBuildFiles = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts',
   'settings.gradle', 'settings.gradle.kts', 'build.xml', 'build.sbt', '.project']);
+const nestedModelNames = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
+const NESTED_BUILD_LIMITS = Object.freeze({ depth: 8, entries: 20000, candidates: 512 });
 
 function regularDescriptor(root, name) {
   const file = path.join(root, name);
@@ -41,6 +43,41 @@ function rootCandidates(root) {
     return file ? [{ ...item, path: file, digest: hash(fs.readFileSync(file, 'utf8')),
       moduleGraph: verifiedModuleGraph(root, item.model, [root]) }] : [];
   });
+}
+
+function reviewNestedBuilds(selection) {
+  const selected = path.resolve(local(selection));
+  const stat = fs.lstatSync(selected);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw fail('Choose a physical project directory.');
+  const root = fs.realpathSync.native(selected);
+  const pending = [{ directory: root, depth: 0 }];
+  const candidates = [];
+  let entries = 0, truncated = false;
+  for (let cursor = 0; cursor < pending.length && !truncated; cursor++) {
+    const { directory, depth } = pending[cursor];
+    const children = fs.readdirSync(directory, { withFileTypes: true })
+      .sort((left, right) => left.name.localeCompare(right.name));
+    for (const child of children) {
+      if (++entries > NESTED_BUILD_LIMITS.entries) { truncated = true; break; }
+      if (child.isSymbolicLink()) continue;
+      const file = path.join(directory, child.name);
+      if (child.isDirectory()) {
+        if (excludedSourceFolders.has(child.name)) continue;
+        if (depth < NESTED_BUILD_LIMITS.depth) pending.push({ directory: file, depth: depth + 1 });
+        else truncated = true;
+      } else if (depth > 0 && child.isFile() && nestedModelNames.has(child.name)) {
+        const descriptor = descriptors.find(item => item.file === child.name);
+        const fileStat = fs.lstatSync(file);
+        if (!fileStat.isFile() || fileStat.isSymbolicLink() || fileStat.size > 1024 * 1024) continue;
+        candidates.push(Object.freeze({ ...descriptor, path: file, file: path.relative(root, file),
+          digest: hash(fs.readFileSync(file)) }));
+        if (candidates.length >= NESTED_BUILD_LIMITS.candidates) { truncated = true; break; }
+      }
+    }
+  }
+  candidates.sort((left, right) => left.file.localeCompare(right.file));
+  return Object.freeze({ root, candidates: Object.freeze(candidates), truncated,
+    fingerprint: hash([root, candidates.map(item => [item.file, item.digest]), truncated]) });
 }
 
 function sourceCandidates(root) {
@@ -112,18 +149,22 @@ function reviewProjectSelection(selection) {
   const sourceRoots = sourceCandidates(root);
   const fingerprint = buildFingerprint(root);
   const buildModels = available.filter(item => item.model !== 'eclipse');
-  const selectedModels = chosenFile ? available.filter(item => item.file === chosenFile) :
-    buildModels.length ? buildModels : available;
+  const selectedModels = chosenFile ? available.filter(item => item.file === chosenFile) : available;
+  // JDT may create .project while importing an already-reviewed Maven or Gradle
+  // project. Keep that generated descriptor out of the review identity, while
+  // still offering pre-existing Eclipse metadata as an explicit model choice.
+  const identityModels = chosenFile === '.project' || !buildModels.length ? selectedModels :
+    selectedModels.filter(item => item.model !== 'eclipse');
   const existingSources = !available.length && !chosenFile ? existingSourceEvidence(root) : null;
   return Object.freeze({
     selected, root, name: path.basename(root),
     available: Object.freeze(selectedModels
       .map(item => Object.freeze(item))),
-    ambiguous: buildModels.length > 1 || Boolean(chosenFile === '.project' && buildModels.length),
+    ambiguous: selectedModels.length > 1 || Boolean(chosenFile === '.project' && buildModels.length),
     sourceRoots: Object.freeze(sourceRoots.map(item => Object.freeze(item))),
     existingSources,
     fingerprint,
-    reviewId: hash([root, chosenFile, selectedModels.map(item => [item.file, item.digest,
+    reviewId: hash([root, chosenFile, identityModels.map(item => [item.file, item.digest,
       item.moduleGraph?.fingerprint]),
       sourceRoots, existingSources, fingerprint])
   });
@@ -137,4 +178,48 @@ function verifyProjectReview(review) {
   return now;
 }
 
-module.exports = { reviewProjectSelection, verifyProjectReview };
+function reviewExistingSourcesConfiguration(review, input) {
+  const current = verifyProjectReview(review);
+  if (!input || typeof input !== 'object') throw fail('Choose the project name, location and source roots again.');
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!name || name.length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /^\.+$/.test(name)) {
+    throw fail('Use a project name of at most 120 characters without path separators or reserved characters.');
+  }
+  const location = input.location;
+  if (typeof location !== 'string' || !location || location.length > 4096 ||
+      location.includes('\0') || !path.isAbsolute(location)) {
+    throw fail('Choose an absolute local project location.');
+  }
+  const resolvedLocation = path.resolve(location);
+  const existing = fs.existsSync(resolvedLocation) ? fs.lstatSync(resolvedLocation) : null;
+  if (existing && (existing.isSymbolicLink() || !existing.isDirectory())) {
+    throw fail('Choose a physical project directory or a new location.');
+  }
+  const parent = existing ? resolvedLocation : path.dirname(resolvedLocation);
+  const parentStat = fs.existsSync(parent) ? fs.lstatSync(parent) : null;
+  if (!parentStat?.isDirectory() || parentStat.isSymbolicLink()) {
+    throw fail('Choose a location with an existing physical parent directory.');
+  }
+  if (input.format !== 'directory' && input.format !== 'file') {
+    throw fail('Choose a directory-based or file-based project format.');
+  }
+  const candidates = current.sourceRoots.length ? current.sourceRoots.map(item => item.relative) : ['.'];
+  if (!Array.isArray(input.sourceRoots) || input.sourceRoots.length > candidates.length ||
+      new Set(input.sourceRoots).size !== input.sourceRoots.length ||
+      input.sourceRoots.some(item => typeof item !== 'string' || !candidates.includes(item))) {
+    throw fail('Choose source roots from the reviewed project folders.');
+  }
+  for (const relative of input.sourceRoots) {
+    const folder = path.resolve(current.root, relative);
+    const stat = fs.lstatSync(folder);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw fail('A selected source directory changed. Review the project again.');
+    }
+  }
+  return Object.freeze({ reviewId: current.reviewId, root: current.root, name,
+    location: resolvedLocation, format: input.format,
+    sourceRoots: Object.freeze([...input.sourceRoots]), nextStep: 'libraries' });
+}
+
+module.exports = { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
+  reviewExistingSourcesConfiguration };

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.196.0",
+  "version": "0.197.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -57,6 +57,7 @@
     "onCommand:rocketbrain.java.newProject.defaults",
     "onCommand:rocketbrain.java.newProject.open",
     "onCommand:rocketbrain.java.openProject",
+    "onCommand:rocketbrain.java.projectFromExistingSources",
     "onView:rocketbrain.project",
     "onView:rocketbrain.docker",
     "onView:rocketbrain.databases",
@@ -1442,6 +1443,12 @@
       {
         "command": "rocketbrain.java.importProject",
         "title": "Open an Existing Java Project…",
+        "category": "Project",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "rocketbrain.java.projectFromExistingSources",
+        "title": "Project from Existing Sources…",
         "category": "Project",
         "icon": "$(folder-opened)"
       },

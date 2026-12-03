@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.43 작업 소스는 [가져오기 첫 분기](idea-existing-sources-first-step-043.md)와 [일반 소스 구성 초안](idea-existing-sources-configuration-043.md), [빈 DataGrip Home 진입](datagrip-home-entry-043-source.md), [중앙 테이블 직접 편집과 단축키](desktop-0430-source-status-20261203.md), 탐색기 단일 제목을 보완했다. [화면별 재검수 목록](ui-flow-census-043-source-audit-20261203.md)과 [전역 Ctrl+클릭 실패 감사](java-ctrl-click-global-failure-audit-20261203.md)에 남은 차이를 기록했다. 이는 기존 216개 기능 행의 설치본 완료 상태를 올리는 근거가 아니다. 0.43 설치본과 원본의 동일 조건 검수가 끝나기 전까지 완주 관문 수는 0으로 유지한다.
+
 후속 [원본 IntelliJ 재시작 관찰](idea-project-window-active-tab-followup-20261203.md)은 분리 Project Window와 활성 Alpha.java 탭의 동시 복원을 확인했다. Rocketbrain 0.42 최종4 설치본은 Java Setup 자동 표시를 작업공간 첫 실행 한 번으로 제한한 뒤 분리 Project Window와 활성 pom.xml 탭 복원을 확인했다. 프로젝트와 엔진 조건이 달라 동일 조건 완주로 계산하지 않는다. 최종4의 MySQL·MariaDB 중앙 테이블 편집 결과와 앞선 0.42 후보의 대형 Java 프로젝트 Ctrl+클릭 표본은 [설치 후보 검사](desktop-0420-package-verification-20261203.md)에 버전별로 분리했다.
 
 2026-12-03 갱신한 [기계 판독 원장 매니페스트](requirements-coverage-ledger-20261202.json)은 서로 다른 세 단위를 분리한다. `sections`의 각 `shards` 경로가 실제 항목을 담고, 매니페스트에는 항목 수·바이트 수·SHA-256이 기록된다. 기존 기능표 **216행**은 기능 단위다. 보충 요구사항 **15개**와 IntelliJ 공식 문서에서 새로 식별한 124개, DataGrip에서 새로 식별한 42개는 **독립 워크플로 그룹 181개**다. 선택된 P0 화면 계약은 [가져오기·중앙 DB 설정 다섯 화면 추가](p0-screen-contracts-round6-20261203.md)로 **30개·210관문**이다. 화면 계약은 관련 기능·워크플로의 특정 진입, 화면 또는 결과를 검수하며 기능 수에 더하지 않는다. `relatedWorkflowGroupIds`는 연결 관계일 뿐 흐름 전체를 검증했다는 뜻이 아니다. IntelliJ 후보 134개 중 10개는 기존 가져오기/첫 실행 흐름의 변형 또는 검수 관문이므로 원래 ID를 `mergedAliases`에 보존했다. 따라서 216, 181, 30을 합친 **427개**는 서로 다른 종류의 원장 항목 수일 뿐 제품 기능 완료율의 분모가 아니다.

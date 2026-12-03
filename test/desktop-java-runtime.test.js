@@ -125,7 +125,7 @@ test('Java Setup opens or imports a project before the Java engine is configured
   assert.ok(!state.available.includes('import-project'));
   await receive({ action: 'open-project' });
   await receive({ action: 'import-project' });
-  assert.deepEqual(calls, [['rocketbrain.java.importProject'], ['workbench.action.files.openFolder']]);
+  assert.deepEqual(calls, [['rocketbrain.java.importProject'], ['rocketbrain.java.openProject']]);
 });
 
 test('automatic Java Setup opens once per workspace and leaves restored editors alone after restart', async () => {

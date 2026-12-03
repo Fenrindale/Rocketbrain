@@ -3,7 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   const centralTable = document.body.dataset.resultSurface === 'table';
-  let history = [], currentId = null, editingCell = null, requestSequence = 0;
+  let history = [], currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
@@ -37,6 +37,115 @@
   browseQueryBar.hidden = true;
   browseQueryBar.innerHTML = '<label for="browse-where">WHERE</label><input id="browse-where" type="text" autocomplete="off" spellcheck="false" maxlength="4096" aria-label="WHERE condition"><select id="browse-where-history" aria-label="WHERE history"><option value="">History</option></select><label for="browse-order">ORDER BY</label><input id="browse-order" type="text" autocomplete="off" spellcheck="false" maxlength="1024" aria-label="ORDER BY columns"><select id="browse-order-history" aria-label="ORDER BY history"><option value="">History</option></select><button id="browse-query-apply" type="button">Apply WHERE and ORDER BY</button><label class="browse-sort-mode"><input id="browse-sort-via-order" type="checkbox" checked>Sort via ORDER BY</label><span id="browse-query-error" role="alert"></span>';
   $('browse-tools').before(browseQueryBar);
+  if (centralTable) {
+    const header = $('result-toolbar');
+    const sourceControls = document.createElement('section');
+    sourceControls.id = 'table-source-controls';
+    while (header.firstChild) sourceControls.append(header.firstChild);
+
+    const actions = document.createElement('nav');
+    actions.id = 'table-compact-actions';
+    actions.setAttribute('aria-label', 'Table data actions');
+    const commands = [
+      ['reload', 'Refresh table', '↻', 'edit-tools'],
+      ['submit-changes', 'Submit changes', '↑', 'edit-tools'],
+      ['add-row', 'Add row', '+', 'edit-tools'],
+      ['revert-selected', 'Revert selected', '↶', 'edit-tools'],
+      ['commit', 'Commit', '✓', 'edit-tools'],
+      ['rollback', 'Roll back', '↩', 'edit-tools'],
+      ['browse-options', 'Sort and filter', '▽', 'browse-tools'],
+      ['copy', 'Copy TSV', '⧉'],
+      ['export', 'Export', '⇧']
+    ];
+    const proxies = [];
+    for (const [id, label, icon, groupId] of commands) {
+      const target = $(id) || sourceControls.querySelector('#' + id), group = groupId && $(groupId);
+      if (!target) throw Error('Missing table toolbar action: ' + id);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'table-compact-command';
+      button.dataset.command = id;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.textContent = icon;
+      button.onclick = () => { if (!button.disabled && !button.hidden) target.click(); };
+      actions.append(button);
+      proxies.push({ button, target, group });
+    }
+    const more = document.createElement('button');
+    more.id = 'table-toolbar-more-toggle';
+    more.type = 'button';
+    more.textContent = '⋯';
+    more.title = 'More table actions';
+    more.setAttribute('aria-label', 'More table actions');
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.setAttribute('aria-expanded', 'false');
+    const notice = document.createElement('button');
+    notice.id = 'table-toolbar-status';
+    notice.type = 'button';
+    notice.textContent = '●';
+    notice.hidden = true;
+    const menu = document.createElement('div');
+    menu.id = 'table-toolbar-more';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'More table actions');
+    menu.hidden = true;
+    const filterOptions = document.createElement('section');
+    filterOptions.id = 'table-filter-options';
+    filterOptions.append(document.createTextNode('Filter options'), $('browse-sort-via-order').closest('label'));
+    menu.append(sourceControls, $('result-layout'), $('browse-tools'), $('edit-tools'), filterOptions, $('edit-status'));
+    header.append(actions, notice, more, menu);
+
+    const closeMore = () => {
+      menu.hidden = true;
+      more.setAttribute('aria-expanded', 'false');
+    };
+    more.onclick = () => {
+      menu.hidden = !menu.hidden;
+      more.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) [...menu.querySelectorAll('button:not([disabled]), select:not([disabled])')]
+        .find(control => control.getClientRects().length)?.focus();
+    };
+    menu.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (button && button.id !== 'browse-options' && !button.closest('#browse-form')) queueMicrotask(closeMore);
+    });
+    notice.onclick = () => { if (menu.hidden) more.click(); };
+    const editStatus = $('edit-status');
+    const syncNotice = () => {
+      const value = editStatus.textContent.trim();
+      notice.hidden = editStatus.hidden || !value || value === 'Enable Editing to stage changes.' ||
+        value.startsWith('Use Enter to edit a cell and Ctrl+Enter to submit pending changes.');
+      notice.classList.toggle('error', editStatus.classList.contains('error'));
+      notice.title = value;
+      notice.setAttribute('aria-label', 'Table status: ' + value.slice(0, 240));
+    };
+    new MutationObserver(syncNotice).observe(editStatus,
+      { attributes: true, attributeFilter: ['class', 'hidden'], childList: true, characterData: true, subtree: true });
+    syncNotice();
+    document.addEventListener('pointerdown', event => {
+      if (!menu.hidden && !header.contains(event.target)) closeMore();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || menu.hidden) return;
+      closeMore();
+      more.focus();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    const syncCommands = () => {
+      for (const { button, target, group } of proxies) {
+        button.hidden = target.hidden || Boolean(group?.hidden);
+        button.disabled = target.disabled;
+      }
+    };
+    const stateObserver = new MutationObserver(syncCommands);
+    for (const { target, group } of proxies) {
+      stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden'] });
+      if (group) stateObserver.observe(group, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    syncCommands();
+  }
   const plainKey = event => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
   const submitShortcut = event => event.key === 'Enter' && event.ctrlKey && !event.metaKey && event.altKey === event.shiftKey;
   function showDatabaseOutput(show, focus = false) {
@@ -415,6 +524,11 @@
       ' JSON syntax is checked without rewriting the supplied text. JSON null is a value separate from SQL NULL.' : '');
   }
   function focusCellEditor(selectValue = false) {
+    if (editingCell?.inline) {
+      editingCell.inline.focus();
+      if (selectValue) editingCell.inline.select();
+      return;
+    }
     const value = $('cell-value'), sqlNull = $('cell-null');
     const focus = !value.disabled ? value : !sqlNull.disabled ? sqlNull : $('cancel-cell');
     focus.focus();
@@ -431,9 +545,91 @@
     }
     return returnFocus;
   }
+  function validateCellText(value, column) {
+    if (/[\ud800-\udfff]/u.test(value)) throw Error('A cell requires valid Unicode text.');
+    if (new TextEncoder().encode(value).length > cellLimit) throw Error('A staged cell must be at most 128 KiB in its database representation.');
+    if (column.kind === 'json') {
+      try { JSON.parse(value); } catch { throw Error('Enter valid JSON, or select SQL NULL to clear a nullable cell.'); }
+    }
+    return { kind: 'value', text: value };
+  }
+  function attachInlineCell(focus = false) {
+    if (!editingCell?.inline || current()?.id !== editingCell.id) return;
+    const cell = findDataCell(editingCell.position);
+    if (!cell || !cell.classList.contains('editable')) return;
+    cell.classList.add('inline-editing');
+    if (cell.firstChild !== editingCell.inline) cell.replaceChildren(editingCell.inline);
+    if (focus) editingCell.inline.focus({ preventScroll: true });
+  }
+  function openInlineCell(record, rowId, column, source, inserted, position) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-cell-input';
+    input.value = source;
+    input.setAttribute('aria-label', `Edit row ${rowId} column ${column.name}`);
+    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId,
+      mode: 'raw', position, inline: input };
+    input.oninput = () => { input.setCustomValidity(''); input.removeAttribute('aria-invalid'); };
+    input.onkeydown = event => {
+      const submit = submitShortcut(event);
+      if (event.isComposing || event.defaultPrevented ||
+          !(event.key === 'Escape' && plainKey(event) ||
+            event.key === 'Enter' && (plainKey(event) || submit))) return;
+      event.preventDefault(); event.stopPropagation();
+      if (event.repeat) return;
+      if (event.key === 'Escape') { render(closeCellEditor()); return; }
+      const active = current();
+      if (!active || active.id !== record.id || active.readOnly || active.editBusy ||
+          active.result?.edit?.modelId !== editingCell?.modelId ||
+          active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
+          draft(active).pendingRequestId) return;
+      try {
+        stageCell(active, editingCell, validateCellText(input.value, column));
+      } catch (error) {
+        input.setCustomValidity(error.message);
+        input.setAttribute('aria-invalid', 'true');
+        input.reportValidity();
+        return;
+      }
+      changed(active, closeCellEditor());
+      if (submit) {
+        const button = $(event.altKey ? 'submit-commit' : 'submit-changes');
+        if (!button.hidden && !button.disabled) button.click();
+      }
+    };
+    render();
+    attachInlineCell(true);
+    input.select();
+  }
+  function canBeginImplicitCell(record) {
+    const session = record.sessionState || record.result?.state;
+    return centralTable && record.surface === 'table' && record.state === 'done' && record.readOnly &&
+      record.result?.edit?.canEdit && !record.editBusy && !draft(record).pendingRequestId &&
+      !record.review && !record.hasDraft && !record.draftRecoveryPending && !record.localDraftUnavailable &&
+      !record.editExpired && session?.connected && session.readOnly && session.autocommit === true &&
+      !session.inTransaction && !session.outcomeUnknown && !session.needsReconnect &&
+      session.transactionState !== 'unknown' && session.connectionId === record.result.state?.connectionId;
+  }
   function openCell(record, rowId, column, value, inserted, position, separate = false) {
     if (editingCell) { focusCellEditor(); return; }
+    if (centralTable && record.readOnly && !inserted && position?.mode === 'grid') {
+      const model = record.result?.edit, rowIndex = model?.rowIds.indexOf(rowId);
+      const columnIndex = position.column;
+      if (!canBeginImplicitCell(record) || rowIndex < 0 || model.columns[columnIndex]?.name !== column.name) return;
+      const requestId = send('enableEdit', { implicitCell: {
+        modelId: model.modelId, rowId, rowIndex, columnIndex, column: column.name,
+        expectedValue: record.result.rows[rowIndex]?.[columnIndex]
+      } });
+      if (requestId) pendingImplicitCell = { id: record.id, requestId, separate };
+      return;
+    }
     const source = value === null || value === undefined ? '' : String(value);
+    if (centralTable && position?.mode === 'grid' && !separate && value !== null &&
+        value !== undefined && !['binary', 'json', 'unsupported'].includes(column.kind) &&
+        source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)) {
+      openInlineCell(record, rowId, column, source, inserted, position);
+      return;
+    }
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
       !column.kind || ['text', 'json'].includes(column.kind) ? ['lf', 'crlf', 'cr', 'escaped'] : ['raw'];
     const mode = modes[0] === 'lf' ? preferredTextMode(source) : modes[0];
@@ -461,7 +657,7 @@
     const edit = (separate = false) => openCell(record, rowId, column, value, inserted, cellPositions.get(td), separate);
     td.ondblclick = () => edit();
     td.onkeydown = event => {
-      if (event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+      if (event.target !== td || event.isComposing || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
           (event.key !== 'Enter' && (event.key !== 'F2' || event.shiftKey))) return;
       event.preventDefault();
       event.stopPropagation();
@@ -470,7 +666,7 @@
     if (!inserted) {
       td.onfocus = () => { const form = bulkForm(record); form.anchorRowId = rowId; form.anchorColumn = column.name; };
       td.onpaste = event => {
-        if (record.editBusy || draft(record).pendingRequestId || record.review) return;
+        if (event.target !== td || record.readOnly || record.editBusy || draft(record).pendingRequestId || record.review) return;
         const value = event.clipboardData?.getData('text/plain');
         if (typeof value !== 'string') return;
         event.preventDefault();
@@ -987,7 +1183,7 @@
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
     if (record.review) {
       $('review-sql').textContent = record.review.statements.map((statement, index) => `${index + 1}. ${statement.sql}\nBound values: ${JSON.stringify(statement.parameters)}\n`).join('\n');
-      const toolbar = $('edit-tools').getBoundingClientRect();
+      const toolbar = (centralTable ? $('result-toolbar') : $('edit-tools')).getBoundingClientRect();
       $('review-panel').style.top = Math.max(4, Math.min(toolbar.bottom + 4, window.innerHeight - 210)) + 'px';
       $('review-panel').style.left = Math.max(4, toolbar.left + 4) + 'px';
     }
@@ -1274,7 +1470,8 @@
     const storageClass = record.result.sqliteStorageClasses?.[row.number - 1]?.[index];
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
-    if (enabled && column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
+    if ((enabled || canBeginImplicitCell(record)) &&
+        column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
       editableCell(cell, record, row.id, column, value, row.inserted);
       if (cellPositions.get(cell)?.mode === 'grid') {
         const edits = [column.nullable && 'Control+Alt+N', !column.required && !column.autoIncrement && 'Control+Alt+D'].filter(Boolean);
@@ -2615,6 +2812,7 @@
   function render(requestedFocus) {
     const active = current();
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
+    const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline;
     const returnFocus = requestedFocus || cellPositions.get(menuCell || document.activeElement);
     if (resultFind && (!active?.result || active.id !== resultFind.id)) closeGridFind();
     if (columnPicker && (active?.id !== columnPicker.id || active?.state !== 'done')) closeColumnPicker();
@@ -2722,7 +2920,8 @@
     $('status').textContent = `${result.columns.length ? `${result.rowCount} rows` : `${result.affectedRows || 0} rows affected`}${result.truncated ? ' · limit reached, more rows available' : ''}   ·   ${Number(result.durationMs).toFixed(1)} ms   ·   ${mode}${transaction}${result.warningCount ? ` · ${result.warningCount} warnings` : ''}`;
     if (!rows.length) $('message').textContent = result.columns.length ? 'Query completed. No rows returned.' : `Statement completed. ${result.affectedRows || 0} rows affected.`;
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
-    if (!editingCell) restoreCellFocus(returnFocus);
+    if (editingCell?.inline) attachInlineCell(inlineFocused);
+    else if (!editingCell) restoreCellFocus(returnFocus);
   }
 
   function visibleScrollAnchor(grid) {
@@ -2908,7 +3107,30 @@
         if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
       }
     }
+    let resume;
+    if (pendingImplicitCell) {
+      const response = history.find(record => record.id === pendingImplicitCell.id);
+      if (response?.editResponseId === pendingImplicitCell.requestId) {
+        const target = response.resumeCellEdit;
+        if (!response.editError && !response.readOnly && target?.requestId === pendingImplicitCell.requestId &&
+            target.modelId === response.result?.edit?.modelId) {
+          resume = { record: response, target, separate: pendingImplicitCell.separate };
+        }
+        pendingImplicitCell = null;
+      }
+    }
     render(returnFocus); persist();
+    if (resume && current()?.id === resume.record.id && resultLayout(resume.record).mode === 'grid') {
+      const { record, target } = resume, model = record.result.edit;
+      const rowIndex = model.rowIds.indexOf(target.rowId);
+      const column = model.columns[target.columnIndex];
+      const position = { result: record.id, model: model.modelId, window: record.result.browse?.window?.id,
+        mode: 'grid', rowId: target.rowId, inserted: false, column: target.columnIndex };
+      if (rowIndex >= 0 && column?.editable && findDataCell(position)?.classList.contains('editable')) {
+        openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
+          position, resume.separate);
+      }
+    }
   });
   $('cell-null').onchange = () => { if (editingCell) showCellMode(editingCell.mode); cellError(); };
   $('cell-value').oninput = () => cellError();
@@ -2937,12 +3159,7 @@
     if (!$('cell-null').checked) {
       try {
         const value = decodeCell($('cell-value').value, editingCell.mode);
-        if (/[\ud800-\udfff]/u.test(value)) throw Error('A cell requires valid Unicode text.');
-        if (new TextEncoder().encode(value).length > cellLimit) throw Error('A staged cell must be at most 128 KiB in its database representation.');
-        if (editingCell.column.kind === 'json') {
-          try { JSON.parse(value); } catch { throw Error('Enter valid JSON, or select SQL NULL to clear a nullable cell.'); }
-        }
-        cell = { kind: 'value', text: value };
+        cell = validateCellText(value, editingCell.column);
       } catch (error) {
         cellError(error.message);
         return;

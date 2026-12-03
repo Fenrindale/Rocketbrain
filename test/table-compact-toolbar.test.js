@@ -1,0 +1,110 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { ResultsView } = require('../src/results');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const runtime = browserRuntime();
+
+test('central table uses one action row and one filter row while keeping every table action reachable',
+  { timeout: 60000, skip: runtime.skip }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 570, height: 800 } });
+    const errors = [], unexpected = [], actions = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', async route => {
+      const name = route.request().url().split('/').at(-1);
+      if (name === 'results.js' || name === 'results.css') await route.fulfill({
+        contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+        body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8')
+      });
+      else { unexpected.push(route.request().url()); await route.abort(); }
+    });
+    let panel;
+    const vscode = {
+      Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) },
+      ViewColumn: { Active: 1 },
+      workspace: { isTrusted: true },
+      window: {
+        showErrorMessage: message => { throw Error(message); },
+        createWebviewPanel(kind, title, column) {
+          let receive;
+          panel = { kind, title, column, visible: true, webview: {
+            cspSource: 'https://rocketbrain.test', html: '',
+            asWebviewUri: uri => `https://rocketbrain.test/${path.posix.basename(uri)}`,
+            onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; },
+            postMessage: data => page.evaluate(value => window.dispatchEvent(new MessageEvent('message', { data: value })), data)
+          }, onDidDispose() {}, receive: message => receive(message) };
+          return panel;
+        }
+      }
+    };
+    const host = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] },
+      { editAction: async (id, message) => actions.push({ id, type: message.type }) });
+    const query = { page: 0, pageSize: 200, sort: [], filters: [] };
+    const id = host.begin('SELECT * FROM items', 'Owned database', {
+      surface: 'table', table: 'items', tableKey: 'items', sessionId: 'table-session', readOnly: true
+    });
+    host.finish(id, {
+      columns: ['id', 'label'], rows: [[1, 'first']], rowCount: 1, durationMs: 1,
+      browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+      edit: { table: 'items', modelId: 'items-model', rowIds: ['row-one'], canEdit: true,
+        columns: [{ name: 'id', kind: 'integer', type: 'int', primaryKey: true },
+          { name: 'label', kind: 'text', type: 'varchar(50)', editable: true }], query }
+    }, undefined, { autocommit: true });
+    host.openTablePanel(id);
+    await page.exposeFunction('__postToHost', message => panel.receive(message));
+    await page.evaluate(() => {
+      window.acquireVsCodeApi = () => ({ postMessage: message => window.__postToHost(message),
+        getState: () => undefined, setState() {} });
+    });
+    await page.setContent(panel.webview.html, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(500);
+    assert.match(await page.locator('body').innerText(), /first/,
+      JSON.stringify({ errors, ready: host.tablePanels.get(id)?.ready, content: await page.locator('body').innerText() }));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(unexpected, []);
+
+    const layout = await page.evaluate(() => {
+      const rect = id => document.getElementById(id).getBoundingClientRect();
+      return { toolbar: rect('result-toolbar').toJSON(), filter: rect('browse-query-bar').toJSON(),
+        grid: rect('grid').toJSON() };
+    });
+    assert.ok(layout.toolbar.height <= 36, `Action row is ${layout.toolbar.height}px`);
+    assert.ok(layout.filter.height <= 34, `Filter row is ${layout.filter.height}px`);
+    assert.ok(Math.abs(layout.grid.top - layout.filter.bottom) <= 1,
+      `Extra rows separate filter and grid: ${layout.grid.top - layout.filter.bottom}px`);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const narrow = await page.evaluate(() => ({
+      toolbar: document.getElementById('result-toolbar').getBoundingClientRect().toJSON(),
+      filter: document.getElementById('browse-query-bar').getBoundingClientRect().toJSON(),
+      more: document.getElementById('table-toolbar-more-toggle').getBoundingClientRect().toJSON(),
+      grid: document.getElementById('grid').getBoundingClientRect().toJSON()
+    }));
+    assert.ok(narrow.filter.height <= 34, `Narrow filter row is ${narrow.filter.height}px`);
+    assert.ok(narrow.more.right <= 320 && narrow.more.left >= 0, 'Overflow remains reachable at 320px');
+    assert.ok(Math.abs(narrow.grid.top - narrow.filter.bottom) <= 1);
+    assert.equal(await page.locator('#edit-tools').isVisible(), false);
+    await page.getByRole('button', { name: 'Refresh table' }).click();
+    await page.waitForFunction(() => document.getElementById('table-toolbar-more-toggle') !== null);
+    assert.ok(actions.some(item => item.id === id && item.type === 'reloadTable'));
+
+    await page.getByRole('button', { name: 'More table actions' }).click();
+    assert.equal(await page.locator('#edit-tools').isVisible(), true);
+    assert.equal(await page.locator('#browse-tools').isVisible(), true);
+    assert.equal(await page.locator('#result-layout').isVisible(), true);
+    assert.equal(await page.getByRole('button', { name: 'Enable Editing' }).isVisible(), true);
+    assert.equal(await page.getByRole('combobox', { name: 'WHERE history' }).isVisible(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#table-toolbar-more').isVisible(), false);
+    assert.equal(await page.getByRole('button', { name: 'More table actions' }).getAttribute('aria-expanded'), 'false');
+    host.editState(id, { editError: 'Fixture conflict requires review.' });
+    const status = page.getByRole('button', { name: 'Table status: Fixture conflict requires review.' });
+    await status.waitFor();
+    await status.click();
+    assert.equal(await page.locator('#edit-status').isVisible(), true);
+    assert.match(await page.locator('#edit-status').textContent(), /Fixture conflict requires review/);
+  });
