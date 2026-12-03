@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.57 H2 중앙 데이터 소스에 Remote(loopback), 기존 Embedded 파일, 제한된 URL only를 연결했다. 사용자가 지정한 JDBC JAR와 H2 DB를 각각 승인하며, Test·Apply·Cancel, 탐색기와 제한된 읽기 전용 SELECT를 제공한다. 소유 DB의 세 경로에서 실제 JDBC 조회가 통과했다. In-memory는 지속 작업자 부재로 비활성화했다. 원본·설치본 같은 조건 검증은 없어 공급자 관문 **0/357**을 유지한다. [범위](h2-central-provider-source-057.md) · [단계 원장](datagrip-provider-source-matrix-057.md)
+
 0.56 통합 설치 후보는 Desktop `0.56.0`·내장 확장 `0.207.0`으로 패키징하고 격리 설치 파일의 Workbench·확장 해시를 확인했다. 통합 집중 시험 245건이 통과했지만 GUI 입력과 원본·설치본 동일 조건 수락은 아직 없다. [패키지 기록](desktop-0560-package-candidate-20261204.md)
 
 0.57 [DataGrip `default` 프로젝트의 파일 기반 첨부 목록](datagrip-default-project-057-source.md)은 폴더 없는 창의 Files 트리에 첨부 디렉터리와 기존 스크래치·콘솔 파일을 묶고, Attach/Detach와 재시작 복원을 소스로 연결한다. 데이터 소스 소유권과 원본·설치본 동일 조건 검증은 남아 있어 화면 수락 **0/315**는 그대로다.
