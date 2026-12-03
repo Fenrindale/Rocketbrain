@@ -10,7 +10,7 @@ const expected = new Set(buildRequirementsLedger().p0ScreenContracts.map(row => 
 assert.equal(audit.schemaVersion, 1);
 assert.equal(audit.screens.length, expected.size);
 const seen = new Set();
-const counts = { absent: 0, partial: 0, 'present-bounded': 0 };
+const counts = { 'not-assessed': 0, absent: 0, partial: 0, 'present-bounded': 0 };
 for (const row of audit.screens) {
   assert.ok(expected.has(row.id), `Unknown P0 screen: ${row.id}`);
   assert.ok(!seen.has(row.id), `Duplicate P0 screen: ${row.id}`);
@@ -40,6 +40,6 @@ for (const row of audit.screens) {
   }
 }
 assert.deepEqual(seen, expected);
-console.log(`P0 source audit valid: ${expected.size} screens; ${counts.absent} absent, ` +
-  `${counts.partial} partial, ${counts['present-bounded']} present-bounded. ` +
+console.log(`P0 source audit valid: ${expected.size} screens; ${counts['not-assessed']} not assessed, ` +
+  `${counts.absent} absent, ${counts.partial} partial, ${counts['present-bounded']} present-bounded. ` +
   'This is not an installed UI comparison.');

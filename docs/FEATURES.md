@@ -2,6 +2,8 @@
 
 후속 소스 후보에서 Enterprise Clone의 서버·공급자 전환 중 늦게 온 로그인·저장소 목록 응답을 현재 화면에 적용하지 않도록 수정했다. 이전 서버 토큰·저장소 선택도 전환 시 지운다. 합성 화면 시험과 빌드를 통과했지만 실제 Enterprise 가져오기와 원본·설치본 비교는 남아 있다. [소스 범위](idea-enterprise-account-switch-source-048.md)
 
+공식 2026.3 도움말과 기존 작업 흐름을 대조해 첫 실행, DataGrip 프로젝트·복제, IntelliJ Run Anything, 양쪽 찾기·바꾸기의 화면 계약 7개를 추가했다. 선택된 P0 화면은 37개·259관문이며, P0 작업 흐름 19개 중 8개는 아직 화면 계약과 연결되지 않았다. 원본·Rocketbrain 설치본의 같은 조건 완료는 0/259관문이다. [추가 화면과 남은 목록](p0-screen-contracts-round7-20261203.md)
+
 0.47 소스 후보에 Java 모드의 Code·Refactor·Build·Tools와 DataGrip 모드의 Code·Refactor·Tools 상단 메뉴를 추가했다. 기존 명령에 연결한 메뉴와 모드 전환은 소스 시험으로 확인했다. 전체 항목·배치·팝업의 원본 및 설치본 대조는 남아 있다. [상단 메뉴 범위](jetbrains-top-menus-047-source.md)
 
 0.47 소스 후보에서는 Settings의 Main Menu 편집과 Microsoft SQL Server의 제한된 저장 프로필→탐색기→읽기 전용 테이블·콘솔 결과 경로를 연결했다. 메뉴 등록·SQL Server 모의 어댑터의 통합 검사가 통과했다. 실제 SQL Server 접속, 원본·설치본의 같은 입력과 화면 비교는 남아 있다. [메뉴 범위](settings-main-menu-groups-047-source.md) · [SQL Server 범위](sqlserver-catalog-source-047-20261203.md)
@@ -24,7 +26,7 @@
 
 0.35.0도 별도 설치·내장 확장 해시·시작 로그 범위에서 확인했다. 전체 오프라인 회귀는 3,036건 중 2,728건 통과·실패 0건이며, 임시 MySQL·MariaDB의 설계 DDL 백엔드 테스트도 각각 통과했다. 잠금 상태라 새 메뉴·팝업·키 입력의 설치본 직접 조작과 원본 대조는 아직 없다. [0.35.0 검사](desktop-0350-package-verification-20261203.md)
 
-0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)은 이후 추가한 화면까지 포함해 30개 중 제한적 소스 구현 13개와 부분 구현 17개를 기록한다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
+0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)은 현재 37개 중 제한적 소스 구현 13개, 부분 구현 17개, 새 계약 미평가 7개를 기록한다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
 DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 설정·프로필 단계에 머문다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
@@ -80,9 +82,9 @@ Database Output 헤더에 Output·Result·Query Plan과 session client 메뉴를
 
 Java 시작 실패 뒤 정의 요청 재시도를 고쳤고 디버거 팩터리의 manifest 선언을 회귀 검사에 넣었다. 12월 1일 한 사용자 세션의 확장 활성화 실패 로그는 확인했으나 현재 신고와 같은 세션인지는 미확인이다. [로그·소스 판정](java-navigation-activation-audit-20261202.md)
 
-IntelliJ·DataGrip의 우선 화면 30개를 각각 일곱 개의 검증 관문으로 세분화했다. 프로젝트 가져오기·새 프로젝트·신뢰·Enterprise Clone·중앙 데이터 소스 설정창을 별도 화면 계약으로 추가했다. 현재 동일 흐름의 원본·설치본 대조를 끝낸 관문은 없다. [화면·DB 공급자 감사](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md) · [6차](p0-screen-contracts-round6-20261203.md)
+IntelliJ·DataGrip의 선택된 우선 화면 37개를 각각 일곱 검증 관문으로 세분화했다. 프로젝트 가져오기·새 프로젝트·신뢰·Enterprise Clone·중앙 데이터 소스 설정창과 첫 실행·DataGrip 프로젝트·복제·Run Anything·찾기/바꾸기를 별도 화면 계약으로 추가했다. 현재 동일 흐름의 원본·설치본 대조를 끝낸 관문은 없다. [화면·DB 공급자 감사](p0-screen-contracts-provider-audit-20261202.md) · [2차](p0-screen-contracts-round2-20261202.md) · [3차](p0-screen-contracts-round3-20261202.md) · [4차](p0-screen-contracts-round4-20261202.md) · [5차](p0-screen-contracts-round5-20261202.md) · [6차](p0-screen-contracts-round6-20261203.md) · [7차](p0-screen-contracts-round7-20261203.md)
 
-기존 216개 기능 주제, 독립 워크플로 181개, P0 화면 30개, 합계 427개 원장 항목과 DB 공급자 51종의 적용 단계를 [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)에 분리했다. 기존 주제 216개와 보충 흐름 15개, 합계 231개에 공식 문서 기반 상세 7관문 계약을 작성했다. 가져오기 통합 항목은 다섯 작업 흐름으로 나누고 대체 이력에 보존했다. 공급자별 연결 계약 51개와 수용 관문 357칸을 별도 등록했으나 공급자별 필드·오류·보존까지 완전히 문서화한 계약은 0개이며 적용성 66칸도 미확정이다. 현재 설치본에서 원본과 같은 조건으로 관찰한 관문은 0개다.
+기존 216개 기능 주제, 독립 워크플로 181개, 선택된 P0 화면 37개, 합계 434개 이종 원장 항목과 DB 공급자 51종의 적용 단계를 [요구사항 전수 원장](requirements-coverage-ledger-20261202.md)에 분리했다. 기존 주제 216개와 보충 흐름 15개, 합계 231개에 공식 문서 기반 상세 7관문 계약을 작성했다. 가져오기 통합 항목은 다섯 작업 흐름으로 나누고 대체 이력에 보존했다. 공급자별 연결 계약 51개와 수용 관문 357칸을 별도 등록했으나 공급자별 필드·오류·보존까지 완전히 문서화한 계약은 0개이며 적용성 66칸도 미확정이다. 현재 설치본에서 원본과 같은 조건으로 관찰한 관문은 0개다.
 
 원본 DataGrip의 All Data Sources 메뉴에서는 Complete Support **31행**, `Other`의 Basic Support **23행**과 순서를 직접 관찰했다. 공식 DB 계열은 Complete 29종·Basic 22종이며, 메뉴에서 추가로 보인 `InfluxDB`는 연결 지원이 미확정이다. Amazon Aurora MySQL·Azure Synapse Analytics는 별도 진입 변형이고 `Couchbase Server`의 공식 계열 연결도 미확정이다. Rocketbrain 소스 메뉴는 31+23행을 이 순서로 표시하나 새 설치본에서의 동일 조건 입력 대조는 남았다. [메뉴 관찰·계열 매핑](datagrip-provider-menu-overlay-20261203.json) · [원본 Other 화면](datagrip-other-submenu-cli-observation-20261203.md)
 
@@ -98,7 +100,7 @@ MariaDB·MySQL·PostgreSQL·Microsoft SQL Server·LocalDB·Oracle·SQLite의 연
 
 Windows 기본 키맵의 과거 400개는 공식 요약 범위이며 전체 키 수가 아니다. 요약 밖 공식 후보 34개 중 대상 입력 경로 8개가 소스에서 확인됐고 26개는 조사한 경로에서 찾지 못했다. 현재 설치본에서 400개 전체를 같은 화면·결과로 다시 검증한 수는 0개다. [키맵 잔여 감사](keymap-context-gap-20261203.md)
 
-P0 화면 30개의 현재 **소스 경로**는 진입점·화면·결과가 제한된 범위에서 있는 것 13개, 주 화면 또는 결과가 빠진 것 17개로 판정했다. 이는 설치본 동등성 수치가 아니다. 이번 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
+P0 화면 37개의 현재 **소스 경로**는 진입점·화면·결과가 제한된 범위에서 있는 것 13개, 주 화면 또는 결과가 빠진 것 17개, 새 계약의 소스 미평가 7개로 판정했다. 이는 설치본 동등성 수치가 아니다. 기존 소스에는 Project 미리보기, Search Everywhere, Settings/Plugins, Java Debug·Test Results·Git Log·Commit·Maven·Gradle, DataGrip Services·탐색기·쿼리 콘솔 파일·Query Plan 화면을 연결했다. [화면별 소스 감사](p0-source-gap-audit-20261202.json) · [가져오기→탐색 연속 검수표](idea-import-navigation-journey-audit-20261203.md)
 
 DataGrip 테이블 결과의 WHERE·ORDER BY 바, 조건 이력, 로컬·서버 정렬 전환과 서버 재조회의 Database Output 기록을 소스로 연결했다. 바는 제한된 조건 문법만 받으며 원본 팝업·임의 SQL 조건과의 동등성은 미검증이다. [범위와 검사](datagrip-where-order-toolbar-source-20261203.md)
 
