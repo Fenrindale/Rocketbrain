@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.55 [DataGrip Git 활성화 경합 수정](datagrip-git-enablement-race-055.md)은 Git 확장 대기 중 신뢰 철회·폴더 닫힘·모드 전환 후 `git init`이 실행되던 소스 결함을 막고, 저장 대기 중 프로젝트가 닫히면 매핑을 복원한다. 원본·설치본 동일 조건 검증은 하지 않았으며 화면 수락 **0/315**는 그대로다.
+
 0.55 기존 프로젝트의 외부 Maven·Gradle·Eclipse 모델 선택을 신뢰·창 선택·Java 동기화 경로로 연결했다. 복수 모델의 명시적 선택과 변경 감지를 소스 시험으로 확인했고, Clone 뒤 다른 창에서 계속되는 Java 가져오기 상태를 Java Projects에 표시한다. 원본·설치본의 같은 조건 완주는 미검증이다. [범위](idea-external-model-import-source-055.md)
 
 0.55 DataGrip 첫 실행 소스 후보에서 Java·DataGrip의 설정 선택 완료 값을 분리했다. 새 프로필에서 Java를 먼저 건너뛰어도 Database 모드의 Import Settings가 나타나고, DataGrip 완료 뒤 빈 창의 프로젝트 위젯은 `default`, 중앙 표면은 Welcome to DataGrip으로 식별한다. 기존 완료 프로필은 재설정하지 않는다. 이 기본 문맥은 파일 기반 프로젝트가 아니며 이전 DataGrip 설정 가져오기·설치본 동등성은 미검증이다. [범위](datagrip-first-run-055-source.md)

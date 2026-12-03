@@ -292,33 +292,68 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
       return { status: 'cancelled' };
     }
     const uri = selected.uri;
-    await existingDirectory(uri);
+    const currentTarget = () => {
+      ready();
+      if (!vscode.workspace.isTrusted) {
+        throw Error('Trust the project before enabling version control integration.');
+      }
+      if (!(vscode.workspace.workspaceFolders || []).some(folder =>
+        folder.uri?.scheme === 'file' && path.isAbsolute(folder.uri.fsPath) &&
+        sameDirectory(folder.uri.fsPath, uri.fsPath))) {
+        throw Error('The selected DataGrip project is no longer open. Open version control setup again.');
+      }
+    };
+    const currentDirectory = async () => {
+      currentTarget();
+      await existingDirectory(uri);
+      currentTarget();
+    };
+    await currentDirectory();
     const api = await gitApi();
+    await currentDirectory();
     if (!api?.openRepository) throw Error('The Git integration is unavailable.');
     let initialized = false;
+    const verifyCurrent = async () => {
+      try { await currentDirectory(); }
+      catch (failure) {
+        if (initialized) throw Error(`Git was initialized, but ${failure.message}`);
+        throw failure;
+      }
+    };
     try { await fileSystem.stat(path.join(uri.fsPath, '.git')); }
     catch (error) {
       if (error?.code !== 'ENOENT') throw error;
+      await currentDirectory();
       try { await gitInit(uri.fsPath); }
       catch (failure) { throw Error(`Git could not initialize the project repository: ${failure.message}`); }
       initialized = true;
+      await verifyCurrent();
       try { await fileSystem.stat(path.join(uri.fsPath, '.git')); }
       catch { throw Error('Git initialization finished but its repository metadata is unavailable.'); }
     }
-    ready();
+    await verifyCurrent();
     let repository;
     try { repository = await api.openRepository(uri); }
     catch (error) {
       if (initialized) throw Error(`Git was initialized, but integration could not open the repository: ${error.message}`);
       throw error;
     }
+    await verifyCurrent();
     if (!repository?.rootUri?.fsPath || !sameDirectory(repository.rootUri.fsPath, uri.fsPath)) {
       throw Error(initialized ? 'Git was initialized, but its project root could not be verified.' :
         'The selected directory belongs to another Git repository. Choose that repository root.');
     }
     const existing = explicitGitMappings();
     if (!existing.some(value => sameDirectory(value, uri.fsPath))) {
-      try { await context.workspaceState.update(gitMappingKey, [...existing, uri.fsPath]); }
+      await verifyCurrent();
+      try {
+        await context.workspaceState.update(gitMappingKey, [...existing, uri.fsPath]);
+        try { currentTarget(); }
+        catch (change) {
+          await context.workspaceState.update(gitMappingKey, existing);
+          throw change;
+        }
+      }
       catch (error) {
         if (initialized) throw Error(`Git was initialized, but its directory mapping was not saved: ${error.message}`);
         throw error;
