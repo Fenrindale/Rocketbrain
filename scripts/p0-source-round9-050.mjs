@@ -38,22 +38,22 @@ const decisions = [
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Uses a DataGrip-mode completion key and opens Import Settings even after a fresh Java-mode choice.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers shared source choices instead of a DataGrip-specific import flow.'),
     result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Shows a default header and Welcome to DataGrip surface after the DataGrip-mode choice; Files has a separate durable attachment list.')
-  }, 'Per-mode first-run state and a default Files tree with a file-backed attachment list exist; prior DataGrip settings import, project-scoped data sources and full default project lifecycle remain absent.',
+  }, 'Per-mode first-run state, a default Files attachment record and project-scoped data source metadata now exist; prior DataGrip settings import and full default project lifecycle remain absent.',
   'Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.', gates(
     ['bounded', 'A fresh database mode opens Import Settings even after Java first-run completion.'],
-    ['partial', 'Prior DataGrip versions are not detected; the default Files context has a file-backed attachment record but no project-scoped database assets.'],
+    ['partial', 'Prior DataGrip versions are not detected; default Files attachments and central data source metadata have separate project-scoped records.'],
     ['partial', 'The post-skip Welcome surface identifies default; its Files tree and attached folders have a durable local record, but this is not a full DataGrip project.'],
     ['bounded', 'Back, Escape and Skip Import close or navigate the shared overlay.'],
     ['partial', 'VS Code and exported EditorConfig errors are shown; full DataGrip settings import failures have no route.'],
-    ['partial', 'Skip reveals Welcome to DataGrip with a default header; opening Files creates the default attachment record, but selected prior settings and project-scoped data sources are not produced.'],
-    ['partial', 'The database-mode choice and default Files attachment list survive restart in source tests; full project data-source ownership is not modeled.']
+    ['partial', 'Skip reveals Welcome to DataGrip with a default header; source metadata is scoped on activation, but selected prior DataGrip settings are not imported.'],
+    ['partial', 'The database-mode choice, Files attachments and central source metadata survive source-level restart; other project assets and installed behavior remain unpaired.']
   )),
   screen('033', 'partial', 2, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openProjectMenu', 'Project widget offers New, Open, Recent and Attach.'),
     surface: evidence('src/db/datagrip-projects-vscode.js', 'choosePlacement', 'Uses Quick Picks for Attach, New Window and This Window.'),
     result: evidence('src/db/datagrip-projects-vscode.js', 'openProjectUri', 'Opens a folder, adds a workspace folder or records an attachment in the default Files tree.')
-  }, 'Project placement and recent selection use Quick Pick/OS dialogs. Blank default attachment now persists into Files, but the reference project dialog, project-scoped data sources and installed result remain unverified.',
-  'Compare DataGrip project/widget placement and default attachment in installed apps; build the missing dialog and full project ownership model.', gates(
+  }, 'Project placement and recent selection use Quick Pick/OS dialogs. Blank default attachments and central source metadata are project-scoped, but the reference dialog, other assets and installed result remain unverified.',
+  'Compare DataGrip project/widget placement and source ownership in installed apps; build the missing dialog and remaining project asset model.', gates(
     ['bounded', 'The database Project widget exposes New, Open, Recent and Attach commands.'],
     ['bounded', 'New validates names and existing folders; Attach accepts an opened project or the file-backed default attachment list.'],
     ['partial', 'Placement is a Quick Pick, not the reference project/attach dialog.'],
@@ -233,7 +233,7 @@ const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
 audit.asOf = '2026-12-04';
 audit.productScopeCorrection = 'P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.';
 audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
-audit.latestSourceAmendment = '0.56: bounded IDEA Repair IDE notifications and current-workspace Java index restart path; all-project invalidation remains unavailable.';
+audit.latestSourceAmendment = '0.58: central DataGrip source metadata uses a project-scoped local record with one-time legacy migration; original and installed project behavior remain unpaired.';
 audit.round9InstalledPairedGates = 0;
 audit.sourceGateStatusMeaning = {
   bounded: 'A limited Rocketbrain source route addresses this gate; no installed result is inferred.',
@@ -250,7 +250,7 @@ for (const decision of decisions) {
 // The previous source summary named three central adapters. The current
 // provider-specific source audit records six limited central families.
 const sourceDialog = byId.get('P0-SCREEN-030');
-sourceDialog.largestGap = 'The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server and Oracle, with different feature limits. The remaining 43 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.';
+sourceDialog.largestGap = 'The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle and H2, with different feature limits. The remaining 44 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.';
 sourceDialog.nextTask = 'Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract.';
 const output = JSON.stringify(audit, null, 2) + '\n';
 if (process.argv.includes('--check')) {
