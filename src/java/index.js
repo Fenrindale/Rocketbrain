@@ -479,11 +479,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const result = await server.sendRequest(method, parameters, ...(token ? [token] : []));
       return available() ? result : [];
     };
-    subscriptions.push(registerBasicCompletionCycle(vscode), registerSecondBasicCompletion(vscode, {
+    const expandedCompletion = registerSecondBasicCompletion(vscode, {
       java: api,
       searchSymbols: (parameters, token) => completionRequest('java/searchSymbols', parameters, token),
       requestHierarchy: completionRequest
-    }));
+    });
+    subscriptions.push(expandedCompletion, registerBasicCompletionCycle(vscode, expandedCompletion));
   }
   api.workspaceIndex = registerWorkspaceIndex(vscode, {
     extension: context, serial, current: currentIndex,
