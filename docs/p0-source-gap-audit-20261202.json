@@ -1404,39 +1404,55 @@
         "surface": "Repair sequence, status, skip and restart controls",
         "result": "Chosen recovery step changes indexes or project state as shown"
       },
-      "sourceStatus": "absent",
-      "largestGap": "No Repair IDE sequence, Invalidate Caches command, per-step skip/status or recovery restart dialog exists; a generic reload command is unrelated.",
-      "nextTask": "Observe the original repair stages in an isolated project and build explicit guarded recovery commands and progress UI.",
+      "sourceStatus": "partial",
+      "largestGap": "A bounded Java project recovery path exists, but file-specific repair, shared-index removal, all-project cache purge and the reference full Invalidate Caches action are unavailable. Native notification placement and installed behavior are unpaired.",
+      "nextTask": "Observe the original IDEA recovery sequence with Craft CLI, then implement the missing safe cache scopes and compare installed step, cancellation and restart results.",
       "priority": 1,
-      "currentSource": {},
-      "sourceGateAudit": {
+      "currentSource": {
         "entry": {
-          "status": "absent",
-          "finding": "No File > Cache Recovery or Repair IDE entry is registered."
-        },
-        "enablement": {
-          "status": "absent",
-          "finding": "No cache/index health conditions select repair steps."
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "cacheRecoveryMenu",
+          "behavior": "File > Cache Recovery > Repair IDE and File > Invalidate Caches are registered in Java mode."
         },
         "surface": {
-          "status": "absent",
-          "finding": "No Repair IDE or Invalidate Caches step/status dialog exists."
+          "path": "src/java/cache-recovery-vscode.js",
+          "symbol": "showNext",
+          "behavior": "Notifications advance through project refresh, reviewed Java index rebuild and selected build-model re-sync."
+        },
+        "result": {
+          "path": "src/java/cache-recovery-vscode.js",
+          "symbol": "java.workspaceIndex.apply",
+          "behavior": "The reviewed current-workspace Java index can be rebuilt without deleting its previous generation."
+        }
+      },
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Java File menu, Find Action command and Project file context offer Repair IDE; the file action explicitly redirects to project repair."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Trusted Java workspace is required; cache-health detection and true file-only repair are absent."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Step notifications and a central Invalidate Caches dialog exist, but global deletion and three optional cache checkboxes are disabled."
         },
         "inputCancel": {
-          "status": "absent",
-          "finding": "No per-step skip/cancel before mutation exists."
+          "status": "bounded",
+          "finding": "Everything Works Now, dismissed notification, review cancellation and dialog Cancel stop before the next mutation."
         },
         "error": {
-          "status": "absent",
-          "finding": "No repair failure/retry state is modeled."
+          "status": "bounded",
+          "finding": "Step failures display a message with Retry or Close; index review rejects stale input through the existing index service."
         },
         "success": {
-          "status": "absent",
-          "finding": "No index or project recovery step runs from this screen."
+          "status": "partial",
+          "finding": "Project view refresh, reviewed Java index generation and selected Maven/Gradle/Eclipse re-sync run; shared/all-project index steps do not."
         },
         "restart": {
-          "status": "absent",
-          "finding": "Generic Reload Window is not a repair/restart outcome."
+          "status": "partial",
+          "finding": "Just Restart reloads without cache changes. Rebuild Java Index and Restart changes only the current workspace index; full Invalidate and Restart is disabled."
         }
       },
       "hostEvidence": [],
@@ -1743,5 +1759,5 @@
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
   "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
-  "latestSourceAmendment": "0.55: DataGrip per-mode first-run choice and virtual default context; IntelliJ/DataGrip Alt+Backtick VCS operations popup."
+  "latestSourceAmendment": "0.56: bounded IDEA Repair IDE notifications and current-workspace Java index restart path; all-project invalidation remains unavailable."
 }

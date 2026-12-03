@@ -4653,6 +4653,36 @@ test('File Data Sources and the Windows settings chord route to the central dial
     event[2]?.startAdd === true));
 });
 
+test('Repair IDE menu and cache dialog keep restart separate from index mutation', async () => {
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.recovery.rebuildAndRestart': () => { calls.push('rebuild'); return { status: 'cancelled' }; },
+    'workbench.action.reloadWindow': () => { calls.push('restart'); }
+  } });
+  const fileItems = workbench.menus.filter(row => (row.id?.id ?? row.id) === 'file');
+  assert.ok(fileItems.some(row => row.item.submenu?.id === 'RocketbrainCacheRecoveryMenu'));
+  assert.ok(fileItems.some(row => row.item.command?.id === 'rocketbrain.recovery.invalidateCaches'));
+  assert.ok(workbench.menus.some(row => (row.id?.id ?? row.id) === 'RocketbrainCacheRecoveryMenu' &&
+    row.item.command?.id === 'rocketbrain.recovery.repairIde'));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-cache-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  assert.equal(descendants(dialog()).filter(child => child.tag === 'input' && child.disabled).length, 3);
+  assert.equal(button('Invalidate and Restart').disabled, true);
+  button('Cancel').click();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(calls, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  button('Rebuild Java Index and Restart').click(); await flush();
+  assert.deepEqual(calls, ['rebuild']);
+  assert.ok(dialog(), 'cancelled review leaves the dialog open for another choice');
+  button('Just Restart').click(); await flush();
+  assert.deepEqual(calls, ['rebuild', 'restart']);
+  assert.equal(dialog(), undefined);
+});
+
 test('Data Sources offers separate PostgreSQL and SQLite setup without discarding pending drafts', async () => {
   const calls = [];
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
