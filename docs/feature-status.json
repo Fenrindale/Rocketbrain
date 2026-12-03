@@ -4204,7 +4204,7 @@
     },
     {
       "id": "DG-003",
-      "desktopAssessment": { "status": "partial", "basis": "The primary Explorer and editable result workflow is integrated for MySQL and MariaDB. PostgreSQL, SQLite, and MongoDB use separate limited paths; ordinary Oracle and SQL Server data sources are absent." },
+      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL and SQLite have limited source paths. SQL Server has a limited Default TCP catalog/query source path; Oracle has a central setup/profile path. Neither has installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "다중 SQL·NoSQL DBMS 드라이버",

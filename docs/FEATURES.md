@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.47 소스 후보에서는 Settings의 Main Menu > View·Appearance 항목 편집과 Microsoft SQL Server의 제한된 저장 프로필→탐색기→읽기 전용 테이블·콘솔 결과 경로를 연결했다. 메뉴 등록·SQL Server 모의 어댑터의 통합 테스트 143개가 통과했다. 실제 SQL Server 접속, 원본·설치본의 같은 입력과 화면 비교는 남아 있다. [메뉴 범위](settings-main-menu-view-047-source.md) · [SQL Server 범위](sqlserver-catalog-source-047-20261203.md)
+
 현재 공개 개발 채널 릴리스는 Desktop 0.42.0·확장 0.196.0이다. 0.45.0·0.198.0은 [앞선 설치 후보](desktop-0450-package-candidate-20261203.md)이며, 0.46.0·0.199.0은 [새 소스 설치 후보](desktop-0460-package-candidate-20261203.md)다. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품과 설치본의 같은 조건 검증은 아직 0건이다.
 
 0.46 소스 후보에서는 Java Ctrl+클릭의 빈 정의 결과가 화면에서 침묵하지 않도록 Code OSS 코어 표시 조건을 좁혀 수정했다. Ctrl+B/Shift+B/Alt+B/U의 소스 경로와 실제 JDT 오버로드·상위 메서드 결과를 다시 확인했다. 설치본과 원본 IntelliJ의 같은 입력 비교는 아직 없다. [탐색 입력 감사](java-navigation-046-source-audit.md)
@@ -14,7 +16,7 @@
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. [소스 화면 원장](p0-source-gap-audit-20261202.json)은 이후 추가한 화면까지 포함해 30개 중 제한적 소스 구현 13개와 부분 구현 17개를 기록한다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터는 MySQL·MariaDB·PostgreSQL 3종이다. SQLite·DuckDB·MongoDB 3종은 별도 제한적 흐름이며, 나머지 45종에는 전용 연결 경로가 없다. 범용 JDBC 시도는 개별 공급자 지원으로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 설정·프로필 단계에 머문다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 
