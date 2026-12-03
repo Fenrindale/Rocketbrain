@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.55 소스 후보에서 IntelliJ `P0-SCREEN-043`의 Alt+Backtick 팝업 진입을 제한적으로 추가했다. DataGrip 독립 VCS 후보도 같은 키의 별도 모드에서 활성화 대화창과 선택 폴더 Git 초기화로 연결했지만, 매핑 Edit/Remove/Ignore·공유 설정 알림·원본 위치 대조는 남아 있다. 소스 시험은 [범위 문서](vcs-operations-source-055.md)에 기록했다. 선택 화면 45개·315관문, DataGrip 별도 후보와 설치본 완료 0/315는 바꾸지 않는다.
+
 0.54 [화면별 소스 판정](p0-source-round9-050.md)의 제품 경계를 다시 확인했다. `P0-SCREEN-043`은 **IntelliJ IDEA**의 VCS 활성화·Directory Mappings 계약이다. 앞서 이 항목의 부분 구현 근거로 적은 DataGrip 전용 매핑을 제외하고 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 따로 추가했다. 원본의 일부 진입·팝업·알림은 남아 있어 소스 판정은 부분 구현이며, 전체 45개는 제한 경로 13개·부분 경로 31개·경로 없음 1개다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)에 일곱 관문으로 기록하고 정식 분모에는 더하지 않았다. [원본 관찰 색인](p0-original-evidence-index-054.json)에서는 선택 화면 45개 중 21개에 범위를 한정한 원본 관찰 문서를 연결하고 24개는 미연결로 남겼다. 문서 연결은 일곱 관문 전체나 Rocketbrain 동등성 검증이 아니다. 원본·Rocketbrain 설치본 동일 조건 완료는 화면 **0/315**, 공급자 **0/357** 그대로다.
 
 0.53 [남은 141개 흐름의 계열 분류](workflow-family-census-053.md)와 [키맵 재감사](keymap-parity-census-053.md)는 요구사항 대기열을 보강했다. 후보 계열은 정식 화면 수락이 아니며 20개 화면 연결·2개 소스 전용·159개 미정리라는 기존 분류, 설치본 화면 **0/315**, 공급자 연결 **0/357**, 현재 설치본의 요약표 키 입력·결과 **0/400**을 유지한다.

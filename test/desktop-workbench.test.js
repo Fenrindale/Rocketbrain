@@ -4153,6 +4153,70 @@ test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes 
   assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.db.project.mapGitDirectory').length, 1);
 });
 
+test('Alt+Backtick VCS Operations opens before Git exists and reaches version control setup in both modes', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: {
+      [mode === 'intellij' ? 'rocketbrain.idea.vcs.directoryMappings' :
+        'rocketbrain.db.project.directoryMappings']: () => mode === 'intellij' ?
+        { status: 'listed', projectRoot: 'C:\\Projects\\sample', gitAvailable: true, mappings: [] } :
+        { status: 'listed', gitAvailable: true, mappings: [{ path: 'C:\\Projects\\sample', vcs: '' }] },
+    } });
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    assert.ok(popup);
+    const actions = descendants(popup).filter(item => item.tag === 'button');
+    const action = label => actions.find(item => item.textContent === label);
+    assert.equal(action('Enable Version Control Integration…').disabled, false);
+    assert.equal(action('Commit…').disabled, true);
+    assert.equal(action('Update Project…').disabled, true);
+    assert.equal(action('Directory Mappings…').disabled, false);
+    action('Enable Version Control Integration…').click();
+    await flush(); await flush();
+    assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+    assert.ok(descendants(workbench.root).some(item =>
+      item.attributes.get('aria-label') === 'Enable Version Control Integration'));
+  }
+});
+
+test('VCS Operations searches actions and routes existing Git actions to the active product', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode);
+    workbench.updateContext('gitOpenRepositoryCount', 1);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    const search = descendants(popup).find(item => item.attributes.get('aria-label') === 'Search VCS actions');
+    search.value = 'commit'; search.listeners.get('input')();
+    const commit = descendants(popup).find(item => item.tag === 'button' && item.textContent === 'Commit…');
+    assert.equal(commit.disabled, false);
+    assert.equal(descendants(popup).some(item => item.textContent === 'Update Project…'), false);
+    commit.click(); await flush();
+    assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+    assert.ok(workbench.events.some(event => event[1] ===
+      (mode === 'intellij' ? 'rocketbrain.vcs.commit.show' : 'git.commit')));
+  }
+});
+
+test('VCS Operations opens Directory Mappings at its settings page and Escape restores focus', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', gitAvailable: true,
+      mappings: [{ path: 'C:\\Projects\\sql-repo', vcs: '' }] }),
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  let popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+  const settings = descendants(popup).find(item => item.textContent === 'Directory Mappings…');
+  settings.click(); await flush(); await flush();
+  assert.ok(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'Settings'));
+  const closeSettings = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'Settings');
+  descendants(closeSettings).find(item => item.tag === 'button' && item.textContent === 'Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+  popup.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+});
+
 test('IntelliJ Settings stages Git mapping edits until Apply and VCS enablement uses its own dialog', async () => {
   const root = 'C:\\Projects\\java-repo';
   let mappings = [{ directory: root, vcs: 'Git', valid: true }];

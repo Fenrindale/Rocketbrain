@@ -16,7 +16,7 @@
 | 040 IDEA Repair IDE | 없음 | Repair IDE와 Invalidate Caches 단계·상태·재시작 화면이 없다. 일반 Reload Window는 별도 동작이다. |
 | 041 Services | 부분 | Java Webview와 DB TreeView가 분리되어 있다. 공통 Add Service·그룹·탭 흐름은 없다. |
 | 042 업데이트 | 부분 | 상단/Help 검사와 다운로드 알림은 있다. Settings > Updates와 원본 대화창·연기/채널 설정 화면은 없다. |
-| 043 IDEA VCS 매핑 | 부분 | 기존 DataGrip 전용 경로를 근거에서 제외하고 Java 모드에 Git 전용 Enable·Directory Mappings·Git/Commit 반영을 연결했다. Alt+Backtick 팝업, 다른 VCS, 설정 파일 공유 알림, 미등록 루트 선제 알림과 설치본 비교는 남아 있다. |
+| 043 IDEA VCS 매핑 | 부분 | Java 모드에 Git 전용 Enable·Directory Mappings·Git/Commit 반영과 Alt+Backtick VCS Operations 팝업 소스 경로를 연결했다. 원본 위치, 다른 VCS, 설정 파일 공유 알림, 미등록 루트 선제 알림과 설치본 비교는 남아 있다. DataGrip은 별도 후보로 추적한다. |
 | 044 최근 프로젝트 | 부분 | Home 검색·열기는 있다. 그룹, Window 전환, Ask/New/Current 열기 설정은 없다. |
 | 045 파일 충돌 | 부분 | 고정 Code OSS의 저장 충돌 Overwrite/Revert가 있다. File Cache Conflict 선택·Diff 화면은 없다. |
 
