@@ -339,7 +339,8 @@ function providerConnectionContracts(vendors, articleRecords) {
     if (hasDetailedSource !== Boolean(detail)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} has unexpected detailed source`);
     }
-    const hasBasicProcedure = [30, 31, 32, 33, 34, 35, 36, 37].includes(index + 1);
+    const hasBasicProcedure = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+      .includes(index + 1);
     const basicProcedure = contract.officialDocumentedBasicProcedure;
     if (hasBasicProcedure !== Boolean(basicProcedure)
       || hasBasicProcedure && (!basic

@@ -164,8 +164,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-providerConnectionContracts-0002.json",
           "start": 24,
           "count": 27,
-          "bytes": 218785,
-          "sha256": "9741e6b18b54d2a5726e799ebc338d89d99a1427b47a7a6e73a4d1eb483a31cf"
+          "bytes": 236526,
+          "sha256": "c628d1dd0f90cf47f3fb994eadca4807d08e71bc2a78bff99b5504f98ee0e6ba"
         }
       ]
     },
