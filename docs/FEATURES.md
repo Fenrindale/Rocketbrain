@@ -1,5 +1,9 @@
 # 기능별 현재 상태
 
+0.52 [화면 계약 후보](workflow-screen-candidates-052.md)는 기존 미정리 흐름 159개 중 우선 18개에 대해 원본에서 확인할 일곱 관문을 작성했다. 새 화면 후보 14개와 이전 후보 연결 3개이며 아직 정식 45개 화면 계약이나 설치본 완료에 포함하지 않는다. 실제 팝업·취소·오류·결과·재시작은 Craft Anything CLI 원본 관찰과 Rocketbrain 설치본의 같은 조건 입력으로 판정한다.
+
+0.52 요구사항 재감사는 IntelliJ·DataGrip의 첫 실행, 기존 소스·Maven/Gradle 가져오기, Enterprise Clone, DataGrip Clone 후 프로젝트 열기·Attach·매핑을 [원본 관찰과 소스/설치본으로 분리](import-parity-audit-052.md)했다. IntelliJ의 외부 모델 `Project from Existing Sources` 분기와 DataGrip의 이전 설정·기본 프로젝트 생성은 현재 기능 공백이다. Safe Mode의 신뢰 제한은 소스 경로가 있으나 설치본 결과는 아직 대조하지 않았다.
+
 0.51 소스 후보는 IntelliJ의 Create Test를 기존 Maven 테스트 루트와 직접 선언된 JUnit 5 의존성이 있는 단일 Java 클래스에 한해 연결했다. Alt+Enter와 Ctrl+Shift+T에서 제한된 대화창을 열어 선택한 공개 메서드의 새 테스트 파일을 만든다. DataGrip의 Clone은 관찰된 Git/VCS·File 메뉴에서 시작하며, 복제 후 새 프로젝트 열기와 기존 프로젝트 유지, 이후 Files Attach와 명시적 Git 매핑을 구분한다. 두 경로 모두 원본과 설치본의 같은 조건 입력 검증은 남아 있다. [Create Test 범위](create-test-source-051.md) · [DataGrip Clone/Attach 범위](datagrip-clone-attach-051-source.md)
 
 0.50 요구사항 감사에서 작업 흐름 181개와 선택 화면 계약 45개의 명시적 ID 연결을 전수 확인했다. 화면 계약 연결 20개, 흐름 단위의 직접 소스 근거만 있는 것 2개, 둘 다 미정리 159개다. 후자도 기능 미구현을 뜻하지 않는다. 프로젝트 없는 Home 파일 편집, 기존 모듈 Facet, 두 제품 Bookmarks 팝업의 화면 계약 3개는 공식 문서 기반 후보로 기록했으며 선택 화면 45개·315관문과 설치본 완료 0/315는 그대로다. [전수 연결표](workflow-screen-traceability-050.md) · [후보 일곱 관문](workflow-screen-proposals-050.json)
@@ -10,7 +14,7 @@
 
 0.49 소스 후보는 Java Alt+Enter의 선택 항목 미리보기와 Ctrl+Q 표시 전환을 연결했다. Code OSS 고정 소스·번들 패치와 회귀 시험은 통과했지만 원본과 설치본의 팝업 위치·입력·결과는 아직 대조하지 않았다. 사용자 설치본의 Ctrl+클릭 실패는 원인을 확정하지 못해, 같은 프로필에서 활성 파일·프로젝트·정의 요청을 기록하도록 시험을 보강했다. [미리보기 범위](java-intention-preview-source-20261203.md) · [Ctrl+클릭 조사](java-ctrl-click-profile-forensics-20261203.md)
 
-DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·SQL·그리드·메타데이터로 나눠 다시 셌다. 중앙의 제한된 경로는 6계열, 별도 흐름은 2계열, 공급자 전용 경로가 없는 계열은 43개다. 실제 설치본의 동일 조건 연결 검증은 0/357관문이다. [공급자별 근거](datagrip-provider-source-matrix-049.md)
+DataGrip 공식 목록의 DBMS 공급자 51계열(Complete 29, Basic 22)을 연결·탐색·SQL·그리드·메타데이터로 나눠 다시 셌다. 중앙의 제한된 경로는 6계열, 별도 흐름은 2계열, 공급자 전용 경로가 없는 계열은 43개다. DDL 데이터 소스, 클라우드 변형, 사용자 정의 JDBC 드라이버와 각각의 설정·인증 흐름은 이 51계열 분모 밖이며 별도 계약이 필요하다. 실제 설치본의 동일 조건 연결 검증은 0/357관문이다. [공급자별 근거](datagrip-provider-source-matrix-049.md)
 
 0.49 소스 후보에서 Enterprise Clone 뒤 Safe Mode 또는 Java 모델이 없는 폴더의 열기를 취소했을 때도 성공으로 표시되던 경로를 수정했다. 모의 명령 시험은 통과했으며 0.49 설치본의 Enterprise 가져오기와 원본 IntelliJ의 같은 조건 검증은 남아 있다. [소스 검수](idea-enterprise-open-cancel-source-049.md)
 
@@ -44,7 +48,7 @@ DataGrip 공식 51개 DB 계열의 Rocketbrain 소스 경로를 연결·탐색·
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. 현재 화면별 소스 판정은 [원장](p0-source-gap-audit-20261202.json)에 있다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL에는 중앙 연결 경로가 있고, SQLite 파일·DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 프로필에 관찰된 일반 테이블의 단순 SELECT와 읽기 전용 결과 표까지만 소스로 연결했다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. MySQL·MariaDB·PostgreSQL과 SQLite 파일에는 중앙의 제한된 연결·데이터 탭 경로가 있고, DuckDB·MongoDB는 별도 제한적 흐름이다. Microsoft SQL Server는 Default TCP·사용자/암호·승인된 로컬 JDBC JAR 분기의 소스 경로만 탐색기와 읽기 결과까지 연결했다. Oracle은 중앙 프로필에 관찰된 일반 테이블의 단순 SELECT와 읽기 전용 결과 표까지만 소스로 연결했다. 다른 공급자의 메뉴 행과 범용 JDBC 시도는 개별 공급자 완료로 계산하지 않는다. [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 

@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "status": "candidate-only-no-installed-acceptance",
+  "basis": "JetBrains 2026.3 official documentation and the existing 181-workflow ledger; original installed screens and Rocketbrain installed results for these specific flows remain unpaired.",
+  "canonicalCountsUnchanged": {
+    "workflowGroups": 181,
+    "selectedScreenContracts": 45,
+    "selectedScreenGates": 315,
+    "pairedInstalledAcceptedSelectedScreenGates": 0
+  },
+  "candidateLinks": [
+    {
+      "workflowId": "IDEA-OFFICIAL-GAP-052",
+      "candidateScreenId": "P1-SCREEN-CAND-IDEA-FACETS-050",
+      "relatedSelectedScreenId": "P0-SCREEN-023",
+      "reason": "The existing Facets candidate covers Add Framework Support and Project Structure; the selected Project Structure screen needs an explicit Facets branch before this workflow can be counted as screen-covered."
+    },
+    {
+      "workflowId": "IDEA-OFFICIAL-GAP-122",
+      "candidateScreenId": "P1-SCREEN-CAND-IDEA-HOME-FILE-050",
+      "reason": "The existing Home-without-project file candidate has seven gates; no selected-screen link or installed result has been accepted."
+    },
+    {
+      "workflowId": "IDEA-OFFICIAL-GAP-102",
+      "candidateScreenId": "P1-SCREEN-CAND-BOTH-BOOKMARKS-050",
+      "reason": "The existing two-product Bookmarks candidate should link the IDEA-specific workflow as well as BOTH-WF-BOOKMARKS-001; source routes are not installed parity."
+    }
+  ],
+  "proposals": [
+    {
+      "id": "P1-SCREEN-CAND-IDEA-NEW-PROJECT-SETTINGS-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-124"],
+      "product": "IntelliJ IDEA",
+      "title": "Settings for New Projects and current-project settings scope",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "From a project window open File > New Projects Setup > Settings for New Projects, then open File > Settings or Ctrl+Alt+S for the current project; record menu locations.",
+        "enabledConditions": "Compare no project, an existing project, and a newly created project; identify which settings are global, current-project, or defaults for future projects.",
+        "dialogOrPopup": "Record the settings tree, project-only marker, selected page, search focus, Apply, Cancel and OK placement in both contexts.",
+        "inputAndCancel": "Change one harmless code-style default, cancel a second change, then create a new project and inspect the corresponding setting without changing an existing project.",
+        "errorOutcome": "For an unavailable or invalid setting, record the error, retained input, and whether the current project and default template remain unchanged.",
+        "successOutcome": "Verify that the chosen default applies to a new project while a project-only setting changes only the selected existing project.",
+        "restartOrPersistence": "Restart the app and reopen both projects; compare stored default and project settings without inferring persistence from the dialog alone."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-IDEA-COPY-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-129"],
+      "product": "IntelliJ IDEA",
+      "title": "Copy class, file, package and directory dialog",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Select a class, ordinary file, package and directory separately in Project, then invoke Copy from the reference menu or key and record each entry point.",
+        "enabledConditions": "Compare writable and read-only roots, a module with one or multiple source roots, existing and absent destination packages, and conflicting destination names.",
+        "dialogOrPopup": "Record New name, To directory, Destination package, Target destination directory, Open in editor, and the Shift+Enter browse dialogs only where each kind exposes them.",
+        "inputAndCancel": "Change name and destination, browse to a different source root, cancel one dialog, and confirm another; record whether directories are created before confirmation.",
+        "errorOutcome": "Try an existing destination or unwritable target and record error, remaining dialog state, and whether source and destination files remain intact.",
+        "successOutcome": "Verify the copied item and package/import references at the chosen target; check whether Open in editor controls the resulting tab.",
+        "restartOrPersistence": "Reopen the project and verify copied files, new package directories, and source-root membership; observe whether dialog defaults persist."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-IDEA-IMPLEMENT-OVERRIDE-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-112"],
+      "product": "IntelliJ IDEA",
+      "title": "Implement and Override method choosers",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/implementing-methods-of-an-interface.html",
+        "https://www.jetbrains.com/help/idea/2026.3/overriding-methods-of-a-superclass.html"
+      ],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "In a Java class invoke Code > Implement Methods with Ctrl+I, Code > Override Methods with Ctrl+O, Generate Alt+Insert, and the class Alt+Enter action where offered.",
+        "enabledConditions": "Compare interfaces, abstract classes, concrete superclass methods, already implemented/overridden methods, inaccessible methods and generic signatures.",
+        "dialogOrPopup": "Record the two method lists, multi-select, Copy JavaDoc and Insert @Override options, filtering and keyboard focus; distinguish the two choosers.",
+        "inputAndCancel": "Select one and multiple methods, toggle the offered options, cancel once, and confirm once without modifying unrelated class text.",
+        "errorOutcome": "Record unavailable-action and stale-source behavior when the parent or class changes before confirmation; verify no partial stub is left.",
+        "successOutcome": "Verify exact generated signatures, default body or super call, JavaDoc and annotation choices, imports, and resulting navigation gutter link.",
+        "restartOrPersistence": "Reopen the project and confirm generated source remains valid and the method chooser excludes methods already implemented or overridden."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-BOTH-MENUS-TOOLBARS-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-118", "DG-NEW-MENU-TOOLBAR-CUSTOM"],
+      "product": "IntelliJ IDEA and DataGrip",
+      "title": "Menus and Toolbars action-tree customization",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html",
+        "https://www.jetbrains.com/help/idea/2026.3/menus-and-toolbars-appearance-settings.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html"
+      ],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "In both products open Ctrl+Alt+S > Appearance & Behavior > Menus and Toolbars and the main-toolbar context Customize Toolbar entry.",
+        "enabledConditions": "Compare a built-in menu action, a toolbar action, a separator, an unavailable action, and the active Java/DB mode after switching projects.",
+        "dialogOrPopup": "Record action-tree groups, Add Action, icon chooser, Move Up/Down, Remove, Restore selected/all, Apply/Cancel/OK and toolbar context-menu positions.",
+        "inputAndCancel": "Add, move and remove one reversible action, cancel a second edit, restore one item and then all items; distinguish menu placement from icon art.",
+        "errorOutcome": "Try duplicate or unavailable actions and an invalid custom icon; record the error and whether prior action order is preserved.",
+        "successOutcome": "Open the edited menu and toolbar and invoke the moved action from its new position in both products and Rocketbrain.",
+        "restartOrPersistence": "Restart each product, switch Java/DB mode where applicable, and verify the custom ordering and restore-to-default result."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-GRID-EXPRESSION-052",
+      "workflowIds": ["DG-NEW-GRID-CELL-EXPRESSION"],
+      "product": "DataGrip",
+      "title": "Grid cell SQL expression mode and quick actions",
+      "priority": "P1",
+      "extendsSelectedScreenId": "P0-SCREEN-010",
+      "officialUrls": ["https://www.jetbrains.com/help/datagrip/2026.3/cells.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Open a table grid, right-click a writable cell for Edit as SQL Expression or Set SQL Expression, and open the Value Editor expression toggle; select a cell for quick actions.",
+        "enabledConditions": "Compare one and multiple cells of the same type, mixed types, read-only result, Auto and Manual transaction modes, and quick-action data types.",
+        "dialogOrPopup": "Record the expression submenu, Value Editor toggle, expression marker inside the cell, Convert to Literal, and contextual quick-actions popup location.",
+        "inputAndCancel": "Enter an expression, select a predefined expression, convert one draft back to literal, cancel an edit, and disable or customize the quick-actions toolbar.",
+        "errorOutcome": "Submit an invalid expression against an owned disposable table; record server error, retained draft and rollback without assuming client-side SQL evaluation.",
+        "successOutcome": "Preview generated DML and submit; verify the expression is evaluated by the server while literal input stays quoted and Auto/Manual commit behavior remains distinct.",
+        "restartOrPersistence": "Reopen the data tab and app; compare committed values, unsent drafts, expression-mode marker, and quick-toolbar visibility settings."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-CLOUD-DISCOVERY-052",
+      "workflowIds": ["DG-WF-CLOUD-DISCOVERY-001"],
+      "product": "DataGrip",
+      "title": "Cloud account database discovery and data source creation",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+      ],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "From Database Explorer choose New > Data Source from Cloud Provider and compare AWS, GCP and the Azure plugin-dependent entry.",
+        "enabledConditions": "Compare no account, a permitted owned test account, unavailable plugin, expired login and a provider with zero or multiple discovered databases.",
+        "dialogOrPopup": "Record account sign-in/selection, database list, selected database details and the Cloud tab of Data Sources and Drivers; keep private identifiers out of public evidence.",
+        "inputAndCancel": "Cancel before login, during database selection and before Data Source Apply; confirm whether any account or draft source remains.",
+        "errorOutcome": "Observe denied scope, expired credential and discovery failure on a controlled account; verify retry path and no leaked secret in UI or logs.",
+        "successOutcome": "Select an owned database and check the prefilled vendor data source fields, Test Connection and the resulting Database Explorer node.",
+        "restartOrPersistence": "Restart and compare stored account, Cloud tab entry, created data source and password-save policy without publishing account details."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-DDL-MAPPING-052",
+      "workflowIds": ["DG-WF-DDL-MAPPING-001"],
+      "product": "DataGrip",
+      "title": "Regular and DDL data source mappings and two-way synchronization",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/databases-in-the-version-control-system.html"
+      ],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "From an owned regular data source choose Import/Export > Dump to DDL Data Source, then open Data Sources and Drivers > DDL Mappings or the Explorer DDL Mapping menu.",
+        "enabledConditions": "Compare mapped and unmapped schemas, writable and read-only DDL folders, Git mapping present or absent, and a source whose schema has changed.",
+        "dialogOrPopup": "Record DDL source file selection, regular/DDL source selectors, Scope tree, optional Dump DDL dialog and update/migration preview surfaces.",
+        "inputAndCancel": "Select only one safe schema, cancel one mapping before Apply, then create a mapping and review both regular-to-DDL update and DDL-to-regular migration without applying unreviewed SQL.",
+        "errorOutcome": "Use a missing DDL folder or incompatible schema in a disposable fixture; record missing-file, parse and migration conflict recovery without changing either source.",
+        "successOutcome": "Verify generated DDL files for the selected scope, Git change list, and a separately reviewed migration to the owned disposable database.",
+        "restartOrPersistence": "Restart and reopen the project; check DDL source paths, scope selection, Git mapping and whether two-way update actions remain available."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-CONFIRM-DROP-052",
+      "workflowIds": ["DG-NEW-DROP-OBJECT"],
+      "product": "DataGrip",
+      "title": "Confirm Drop dialog and editable generated SQL",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "In Database Explorer select an owned disposable object, then use Object Actions > Drop or Delete; compare one and multiple selected objects.",
+        "enabledConditions": "Compare a simple table, dependent view, duplicate names in different schemas, read-only source, and insufficient privileges.",
+        "dialogOrPopup": "Record Confirm Drop preview text, editable SQL pane, schema-qualification choice, IF EXISTS, CASCADE, reformat option, OK/Cancel and Open query in console.",
+        "inputAndCancel": "Toggle options and edit preview without executing, cancel once, then use Open query in console to verify that opening the SQL does not itself drop the object.",
+        "errorOutcome": "On a disposable database, try a dependency or permission failure and verify the error, surviving object and whether edited SQL remains reviewable.",
+        "successOutcome": "Confirm one reviewed drop and verify the exact SQL sent, server object state and Explorer refresh; distinguish a console draft from executed DDL.",
+        "restartOrPersistence": "Restart and refresh the data source; verify dropped objects remain absent, cancelled objects remain present, and dialog option defaults are observed rather than assumed."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-STRUCTURE-052",
+      "workflowIds": ["DG-NEW-STRUCTURE-WINDOW"],
+      "product": "DataGrip",
+      "title": "Structure tool window and File Structure popup",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/datagrip/2026.3/code-structure.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "With a SQL file active press Alt+7 or View > Tool Windows > Structure, then Ctrl+F12 or Navigate > File Structure; repeat with a table data tab.",
+        "enabledConditions": "Compare empty, valid and malformed SQL files, DDL/DML/SELECT statements, VCS-modified files, and a table with visible and hidden columns.",
+        "dialogOrPopup": "Record persistent tool-window placement, transient popup, type/group/sort controls, search focus, CamelHumps behavior and table-column controls.",
+        "inputAndCancel": "Filter by typing, toggle DDL/DML/SELECT/Other, group by type, choose an item with Enter, dismiss with Escape, and show or hide a table column.",
+        "errorOutcome": "In a malformed or stale file, verify that unavailable symbols are not navigated to a guessed location and that a failed statement execution reports its source context.",
+        "successOutcome": "Confirm that selection moves to the exact SQL statement or column; from the tool window invoke Execute on an owned read-only statement and inspect the corresponding result.",
+        "restartOrPersistence": "Reopen file and project to compare tool-window visibility, sort/group choices, hidden columns and popup filters."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-PROJECT-ANALYSIS-052",
+      "workflowIds": ["DG-NEW-PROJECT-ANALYSIS"],
+      "product": "DataGrip",
+      "title": "Project analysis progress and readiness",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Open or clone a project with many SQL files and click the bottom status-bar analysis progress to open Processes; repeat after a branch switch.",
+        "enabledConditions": "Compare scanning files, analyzing project, paused analysis, completed analysis, excluded folder and file marked Plain text.",
+        "dialogOrPopup": "Record status-bar text/progress, queued and active Processes rows, pause/resume controls and the Files tool-window exclusion menu.",
+        "inputAndCancel": "Pause and resume only the analyzable phase; test whether scanning can be canceled, then mark a disposable folder excluded and a file Plain text.",
+        "errorOutcome": "Observe a missing or unreadable file during analysis and verify diagnostic visibility without labeling incomplete smart features as ready.",
+        "successOutcome": "After progress clears, verify completion, navigation, inspections and usages on an included SQL file, while excluded content stays outside analysis.",
+        "restartOrPersistence": "Reopen the project and switch branches to observe re-analysis triggers, excluded paths, and readiness restoration."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-DG-SQL-EXTRACT-052",
+      "workflowIds": ["DG-NEW-SQL-EXTRACT-REFACTOR"],
+      "product": "DataGrip",
+      "title": "SQL subquery as CTE and Extract Routine",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/datagrip/2026.3/refactoring-source-code.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "In a supported SQL editor select a subquery and invoke Refactor > Subquery as CTE; select a query and invoke Refactor > Extract Routine or Ctrl+Alt+M.",
+        "enabledConditions": "Compare a supported dialect and routine-capable connection with an unsupported dialect, nested subquery, invalid selection and read-only file.",
+        "dialogOrPopup": "Record CTE rename/preview surface and Extract Routine Name, Parameters and Refactoring Preview windows with their focus and editor-relative position.",
+        "inputAndCancel": "Edit the routine name and parameter checkboxes, preview affected usages, exclude one preview change, cancel once and apply a reviewed valid selection.",
+        "errorOutcome": "Use duplicate name, invalid SQL and a changed source revision; verify rejection leaves original SQL and database objects intact.",
+        "successOutcome": "Verify CTE extraction rewrites only the selected query and routine extraction produces the reviewed routine and call site with valid SQL.",
+        "restartOrPersistence": "Reopen the SQL file and data source; verify saved source, generated routine where applicable and no leftover preview session."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-IDEA-TOOLWINDOW-SPEED-SEARCH-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-082"],
+      "product": "IntelliJ IDEA",
+      "title": "Speed Search across tool-window trees and lists",
+      "priority": "P1",
+      "relatedSelectedScreenIds": ["P0-SCREEN-001", "P0-SCREEN-003"],
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Focus the Project, Structure, Commit and TODO tool-window trees separately; start typing an item name and also invoke Ctrl+F while each tree has focus.",
+        "enabledConditions": "Compare expanded and collapsed nodes, duplicate names, an empty tree, keyboard focus in the editor, and the Database tool-window Speed Search Filter where available.",
+        "dialogOrPopup": "Record the search field over each tool window, highlighted match text, current selection, Database filter button and any difference from Search Everywhere.",
+        "inputAndCancel": "Type a partial name, use Up and Down through multiple matches, press Enter on one result, then Escape; verify collapsed descendants are not silently selected.",
+        "errorOutcome": "Enter a pattern with no visible match or remove the selected item mid-search; record empty or stale-result behavior without navigating to a guessed target.",
+        "successOutcome": "Verify Enter opens or selects the exact visible file, member, changelist or task in the focused tool window and preserves the expected editor/tool-window focus.",
+        "restartOrPersistence": "Reopen the project and tool windows to observe whether the filter mode, expanded nodes and transient search text are restored or reset."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-IDEA-SAVE-REVERT-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-109"],
+      "product": "IntelliJ IDEA",
+      "title": "Autosave triggers, Actions on Save and local revert",
+      "priority": "P1",
+      "relatedSelectedScreenIds": ["P0-SCREEN-006", "P0-SCREEN-045"],
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/saving-and-reverting-changes.html"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Edit an owned file, invoke Ctrl+S and File > Save All, then inspect Settings > System Settings, Editor Tabs and Tools > Actions on Save.",
+        "enabledConditions": "Compare idle and application-switch triggers, modified-tab marking, current-project and new-project Actions on Save, and a read-only file.",
+        "dialogOrPopup": "Record autosave controls, modified-tab indicator, Actions on Save checkboxes and scope links, plus Undo and Local History entry surfaces.",
+        "inputAndCancel": "Enable a reversible format-on-save action for one file, cancel a second setting change, save explicitly, trigger idle/application-switch save, then Undo or restore from Local History.",
+        "errorOutcome": "Use an unwritable target or failing save action in a disposable fixture; record notification, modified buffer, disk bytes and recovery without conflating external-file conflicts.",
+        "successOutcome": "Verify each supported trigger writes the expected disk bytes and selected on-save action, while Undo or Local History restores the chosen prior content only.",
+        "restartOrPersistence": "Restart the app and reopen the file; check saved content, modified-tab preference, idle/app-switch settings and project/new-project action scope."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-IDEA-ENCODING-ENDINGS-052",
+      "workflowIds": ["IDEA-OFFICIAL-GAP-110"],
+      "product": "IntelliJ IDEA",
+      "title": "File encoding and line separator controls",
+      "priority": "P1",
+      "relatedSelectedScreenIds": ["P0-SCREEN-006"],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/configuring-line-endings-and-line-separators.html",
+        "https://www.jetbrains.com/help/idea/2026.3/encoding.html"
+      ],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Open owned UTF-8, BOM and legacy-encoded files; use the status-bar Encoding and Line Separators widgets, File > File Properties, and Settings > Editor pages.",
+        "enabledConditions": "Compare BOM, explicit encoding declaration, file/directory/project/global mappings, mixed CRLF/LF content, read-only file and new-project defaults.",
+        "dialogOrPopup": "Record encoding list and search, warning markers, Reload versus Convert choice, line-ending menu, Code Style default and status-bar widget visibility settings.",
+        "inputAndCancel": "Choose Reload and inspect unchanged disk bytes, cancel a risky conversion, then Convert one disposable file; change one file and one directory line-ending style separately.",
+        "errorOutcome": "Use incompatible characters or an unwritable file; record conversion warning/error, retained editor text and disk bytes without silent replacement.",
+        "successOutcome": "Compare exact bytes and rendered characters after Reload or Convert and exact CRLF/LF bytes after line-ending changes, including a newly created file.",
+        "restartOrPersistence": "Reopen files and app to verify encoding associations, project/global defaults, status-bar widget preference and line-ending results on disk."
+      }
+    }
+  ]
+}
