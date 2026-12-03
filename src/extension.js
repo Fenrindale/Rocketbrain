@@ -132,7 +132,7 @@ async function activate(context) {
   context.subscriptions.push(docker);
   const kubernetes = require('./infra/kubernetes-vscode').registerKubernetesExplorer(context, vscode);
   const javaDebugTool = desktop && require('./java/debug-tool-vscode').registerJavaDebugTool(vscode,
-    { debuggerController: java.debug, getMode: () => workspaceMode });
+    { debuggerController: java.debug, getMode: () => workspaceMode, workspaceState: context.workspaceState });
   if (javaDebugTool) context.subscriptions.push(javaDebugTool);
   if (desktop) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));

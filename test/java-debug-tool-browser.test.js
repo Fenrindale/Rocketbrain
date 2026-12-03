@@ -50,6 +50,15 @@ test('Debug view renders live panes and keeps adapter text literal',{
     const messages=await page.evaluate(()=>window.sent);
     assert.ok(messages.some(value=>value.action==='ready'));
     assert.ok(messages.some(value=>value.action==='evaluateWatch'&&value.id==='s'&&value.watchId==='watch-1'));
+    await page.evaluate(()=>window.dispatchEvent(new MessageEvent('message',{data:{
+      type:'java-debug-tool-state',selectedId:'s',nativeSessionMatches:true,sessions:[{
+        id:'s',label:'Application',state:'paused',generation:4,revision:2,
+        threadId:5,frameId:8,reason:'pause',failure:'',threads:[],frames:[],variables:[],
+        watches:[{id:'watch-1',expression:'value',result:{error:'Unavailable after manual Pause.'}}],output:''
+      }]
+    }})));
+    assert.match(await page.locator('.watch-error').textContent(),/manual Pause/);
+    assert.equal(await page.locator('.watch-row button').first().isDisabled(),true);
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     await page.close();

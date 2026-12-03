@@ -3,16 +3,30 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomBytes} = require('node:crypto');
-const {createDebugToolModel,MAX_FRAMES,MAX_VARIABLES} = require('./debug-tool-model');
+const {createDebugToolModel,MAX_FRAMES,MAX_VARIABLES,MAX_WATCHES} = require('./debug-tool-model');
 const {debugToolHtml} = require('./debug-tool-view');
 
 const VIEW_ID = 'rocketbrain.java.debugTool';
 const TYPE = 'rocketbrain-java';
 const RESUMING = new Set(['continue','next','stepIn','stepOut','stepBack','reverseContinue',
   'restart','restartFrame','goto','terminate','disconnect']);
+const WATCHES_KEY = 'rocketbrain.java.debugTool.watches';
 
-function registerJavaDebugTool(vscode, {getMode,output} = {}) {
+function validWatchExpressions(value) {
+  if (!Array.isArray(value)) return [];
+  const expressions = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !item.trim() || item.length > 1024 || item.includes('\0')) continue;
+    const expression = item.trim();
+    if (!expressions.includes(expression)) expressions.push(expression);
+    if (expressions.length >= MAX_WATCHES) break;
+  }
+  return expressions;
+}
+
+function registerJavaDebugTool(vscode, {getMode,output,workspaceState} = {}) {
   const model = createDebugToolModel(), sessions = new Map(), subscriptions = [];
+  let savedWatches = validWatchExpressions(workspaceState?.get?.(WATCHES_KEY, []));
   let disposed = false, view, viewSubscriptions;
   const enabled = () => !disposed && vscode.workspace.isTrusted && getMode?.() === 'intellij';
   const active = id => vscode.debug.activeDebugSession?.id === id &&
@@ -27,6 +41,16 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
     const session = sessions.get(id);
     return enabled() && session?.id === id && session.type === TYPE ? session : null;
   }
+  function startSession(session) {
+    const existing = model.record(session.id);
+    model.start(session.id,session.name);
+    if (!existing) for (const expression of savedWatches) model.addWatch(session.id,expression);
+  }
+  async function saveWatches(id) {
+    savedWatches = model.record(id)?.watches.map(watch => watch.expression) ?? savedWatches;
+    try { await workspaceState?.update?.(WATCHES_KEY,savedWatches); }
+    catch (error) { note(id,error); }
+  }
   function validMessage(message, requiredPaused = false) {
     const session = safeSession(message?.id);
     if (!session) return null;
@@ -40,6 +64,28 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
     model.fail(id,error?.message || String(error));
     output?.appendLine?.(`Java debug tool: ${error?.message || String(error)}`);
     publish();
+  }
+  async function evaluateWatch(session, token, watch) {
+    if (!token?.frameId || !model.current(token) || !watch) return;
+    if (model.record(session.id)?.reason === 'pause') {
+      if (model.setWatchResult(token,watch.id,{error:'Watches are unavailable after manual Pause.'})) publish();
+      return;
+    }
+    try {
+      const result = await session.customRequest('evaluate',{
+        expression:watch.expression,frameId:token.frameId,context:'watch'});
+      if (model.setWatchResult(token,watch.id,result)) publish();
+    } catch (error) {
+      if (model.setWatchResult(token,watch.id,{error:error?.message || 'Watch evaluation failed.'})) publish();
+    }
+  }
+  async function refreshWatches(session, token, watchId) {
+    if (!token?.frameId || !model.current(token)) return;
+    const watches = model.record(session.id)?.watches.filter(watch => !watchId || watch.id === watchId) ?? [];
+    for (const watch of watches) {
+      if (!model.current(token)) return;
+      await evaluateWatch(session,token,watch);
+    }
   }
   async function loadVariables(session, token) {
     if (!model.current(token) || !token.frameId) return;
@@ -60,7 +106,10 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
           variables.push({...variable,scope:scope.name});
         }
       }
-      if (model.setVariables(token,scopes,variables)) publish();
+      if (model.setVariables(token,scopes,variables)) {
+        publish();
+        await refreshWatches(session,token);
+      }
     } catch (error) { if (model.current(token)) note(session.id,error); }
   }
   async function loadFrames(session, token) {
@@ -113,9 +162,15 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
     if (message.action === 'addWatch' || message.action === 'removeWatch') {
       const session = safeSession(message.id);
       if (!session) return;
-      if (message.action === 'addWatch') model.addWatch(session.id,message.expression);
-      else model.removeWatch(session.id,message.watchId);
+      const changed = message.action === 'addWatch' ? model.addWatch(session.id,message.expression) :
+        model.removeWatch(session.id,message.watchId);
+      if (!changed) return;
       publish();
+      await saveWatches(session.id);
+      if (message.action === 'addWatch') {
+        const watch = model.record(session.id)?.watches.at(-1);
+        if (watch) await refreshWatches(session,model.token(session.id),watch.id);
+      }
       return;
     }
     const pausedAction = ['selectThread','selectFrame','evaluateWatch','continue','stepOver','stepInto','stepOut','evaluate'].includes(message.action);
@@ -139,17 +194,9 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
       return;
     }
     if (message.action === 'evaluateWatch') {
-      if (!active(session.id)) return;
       const token = model.token(session.id);
       const watch = model.record(session.id).watches.find(row => row.id === message.watchId);
-      if (!token?.frameId || !watch) return;
-      try {
-        const result = await session.customRequest('evaluate',{
-          expression:watch.expression,frameId:token.frameId,context:'watch'});
-        if (model.setWatchResult(token,watch.id,result)) publish();
-      } catch (error) {
-        if (model.setWatchResult(token,watch.id,{error:error.message})) publish();
-      }
+      await evaluateWatch(session,token,watch);
       return;
     }
     if (!active(session.id)) return;
@@ -173,7 +220,7 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
     if (disposed || !vscode.workspace.isTrusted || session?.type !== TYPE || !session.id ||
         sessions.has(session.id) && sessions.get(session.id) !== session) return;
     sessions.set(session.id,session);
-    model.start(session.id,session.name);
+    startSession(session);
     publish();
     return {
       onWillReceiveMessage(message) {
@@ -222,7 +269,7 @@ function registerJavaDebugTool(vscode, {getMode,output} = {}) {
   subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_ID,provider,{webviewOptions:{retainContextWhenHidden:true}}));
   subscriptions.push(vscode.debug.registerDebugAdapterTrackerFactory(TYPE,{createDebugAdapterTracker:track}));
   subscriptions.push(vscode.debug.onDidStartDebugSession(session => { if (session.type === TYPE) {
-    sessions.set(session.id,session); model.start(session.id,session.name); publish();
+    sessions.set(session.id,session); startSession(session); publish();
   }}));
   subscriptions.push(vscode.debug.onDidTerminateDebugSession(session => { if (sessions.get(session.id) === session) {
     model.event(session.id,'terminated'); publish();
