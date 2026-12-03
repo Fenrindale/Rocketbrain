@@ -13,6 +13,8 @@ const { existingSourceLibraries, prepareExistingSourcesProject,
   createExistingSourcesProject } = require('./existing-sources-create');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
+const REVIEW_PENDING_MODEL_COMMAND = 'rocketbrain.java.reviewPendingImportModel';
+const CANCEL_PENDING_COMMAND = 'rocketbrain.java.cancelPendingImport';
 const OPEN_COMMAND = 'rocketbrain.java.openProject';
 const EXISTING_SOURCES_COMMAND = 'rocketbrain.java.projectFromExistingSources';
 const EXISTING_SOURCES_CHOICE_COMMAND = 'rocketbrain.desktop.existingSourcesChoiceDialog';
@@ -50,7 +52,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   configuredJdks, output, pendingState, onContinuationState, now = Date.now, autoResume = true,
   sourceDiscoveryMs = 15000 }) {
   const window = vscode.window;
-  let disposed = false, resumeInFlight;
+  let disposed = false, resumeInFlight, modelReviewInFlight;
 
   function continuation(record, state) {
     if (!record) return null;
@@ -60,6 +62,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       state: state || (record.state === 'retry-required'
         ? record.reason === 'engine' ? 'setup-needed' :
           record.reason === 'discovery' ? 'not-discovered' :
+          record.reason === 'model' ? 'model-review' :
+          record.reason === 'trust' ? 'trust-needed' :
           record.reason === 'indeterminate' ? 'review-required' : 'retry-required'
         : vscode.workspace.isTrusted ? 'pending' : 'trust-needed') };
   }
@@ -96,7 +100,15 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return null;
   }
 
+  async function persistPending(record, reason, state) {
+    const updated = { ...record, state: 'retry-required', reason };
+    await pendingState.update(pendingKey(record.root), updated);
+    publish(updated, state);
+    return updated;
+  }
+
   async function resumePendingImport({ manual = false } = {}) {
+    if (modelReviewInFlight) return { status: 'in-progress' };
     if (resumeInFlight) return resumeInFlight;
     resumeInFlight = (async () => {
       const record = await pendingForWorkspace();
@@ -104,6 +116,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (record.state === 'retry-required' && !manual) {
         publish(record);
         return { status: 'retry-required', root: record.root };
+      }
+      if (record.reason === 'model') {
+        publish(record, 'model-review');
+        return { status: 'model-review', root: record.root };
       }
       if (record.reason === 'indeterminate') {
         publish(record, 'review-required');
@@ -154,29 +170,29 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       try {
         publish(record, vscode.workspace.isTrusted ? 'syncing' : 'trust-needed');
         const result = await importProject({ uri: vscode.Uri.file(record.selected), workspaceRoot: record.root },
-          record, { silentUntrusted: !manual });
-        if (['imported', 'observed-sources', 'observed-in-parent',
-          'cancelled', 'model-ambiguous', 'descriptor-ambiguous', 'unsupported'].includes(result.status)) {
+          record, { silentUntrusted: !manual,
+            onBeforeConfiguration: () => pendingState.update(pendingKey(record.root),
+              { ...record, state: 'retry-required', reason: 'indeterminate' }) });
+        if (['imported', 'observed-sources', 'observed-in-parent', 'cancelled'].includes(result.status)) {
           await clearPending(record.root);
+        } else if (['model-ambiguous', 'descriptor-ambiguous', 'unsupported'].includes(result.status)) {
+          await persistPending(record, 'model', 'model-review');
         } else if (result.status === 'engine-not-ready') {
-          await pendingState.update(pendingKey(record.root), { ...record, state: 'retry-required', reason: 'engine' });
-          publish(record, 'setup-needed');
+          await persistPending(record, 'engine', 'setup-needed');
         } else if (result.status === 'not-discovered') {
-          await pendingState.update(pendingKey(record.root), { ...record, state: 'retry-required', reason: 'discovery' });
-          publish(record, 'not-discovered');
+          await persistPending(record, 'discovery', 'not-discovered');
         } else if (result.status === 'trust-needed') {
           publish(record, 'trust-needed');
         } else {
-          publish(record, 'retry-required');
+          await persistPending(record, 'import', 'retry-required');
         }
         return result;
       } catch (error) {
-        if (error.staleImport) await clearPending(record.root);
+        if (error.staleImport) await persistPending(record, 'model', 'model-review');
         else {
           const indeterminate = /may still be running/i.test(error.message || '');
-          await pendingState.update(pendingKey(record.root), { ...record, state: 'retry-required',
-            reason: indeterminate ? 'indeterminate' : 'import' });
-          publish(record, indeterminate ? 'review-required' : 'retry-required');
+          await persistPending(record, indeterminate ? 'indeterminate' : 'import',
+            indeterminate ? 'review-required' : 'retry-required');
         }
         output?.appendLine('Project import: ' + error.message);
         void window.showErrorMessage('Project import: ' + error.message)
@@ -186,6 +202,101 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     })();
     try { return await resumeInFlight; }
     finally { resumeInFlight = undefined; }
+  }
+
+  async function reviewPendingModel(argument) {
+    if (modelReviewInFlight) return modelReviewInFlight;
+    if (resumeInFlight) return { status: 'in-progress' };
+    modelReviewInFlight = (async () => {
+      const record = await pendingForWorkspace();
+      if (!record || argument?.root && !same(argument.root, record.root)) return { status: 'none' };
+      if (record.reason === 'indeterminate') {
+        publish(record, 'review-required');
+        return { status: 'review-required', root: record.root };
+      }
+      let review;
+      try {
+        review = reviewProjectSelection(record.projectRoot || record.root);
+        projectWorkspaceRoot({ workspaceRoot: record.root }, review.root);
+      } catch (error) {
+        await persistPending(record, 'model', 'model-review');
+        throw error;
+      }
+      const sourceModel = !review.available.length && review.existingSources?.triggerFile &&
+        !review.existingSources.nestedBuildFile
+        ? { model: 'sources', file: path.relative(review.root, review.existingSources.triggerFile) }
+        : null;
+      const selectedModel = sourceModel || review.available.length && await chooseProjectModel(review);
+      if (!selectedModel) {
+        if (!review.available.length) await window.showWarningMessage(
+          'No Maven, Gradle, Eclipse or Java source project is available here. Choose another project folder or stop this import.');
+        publish(record, 'model-review');
+        return { status: review.available.length ? 'cancelled' : 'model-review', root: record.root };
+      }
+      const nextRecord = {
+        version: 1, root: record.root, ...(record.origin === 'clone' && { origin: 'clone' }),
+        ...(!same(record.root, review.root) && { projectRoot: review.root }),
+        selected: review.selected, reviewId: review.reviewId,
+        model: { model: selectedModel.model, file: selectedModel.file, digest: selectedModel.digest },
+        createdAt: now(), state: 'open-requested'
+      };
+      let result;
+      try {
+        result = await importProject({ uri: vscode.Uri.file(review.selected), workspaceRoot: record.root },
+          undefined, { origin: record.origin,
+            onBeforeConfiguration: () => pendingState.update(pendingKey(record.root),
+              { ...nextRecord, state: 'retry-required', reason: 'indeterminate' }),
+            ...(sourceModel ? {} : { reviewedModel: { reviewId: review.reviewId,
+              file: selectedModel.file, model: selectedModel.model, digest: selectedModel.digest } }) });
+      } catch (error) {
+        const indeterminate = /may still be running/i.test(error.message || '');
+        const modelChanged = /reviewed project changed|selected external model changed|selected project descriptor changed|project build files changed/i
+          .test(error.message || '');
+        await persistPending(nextRecord, indeterminate ? 'indeterminate' : modelChanged ? 'model' : 'import',
+          indeterminate ? 'review-required' : modelChanged ? 'model-review' : 'retry-required');
+        throw error;
+      }
+      if (['imported', 'observed-sources', 'observed-in-parent'].includes(result.status)) {
+        await clearPending(record.root);
+      } else if (result.status === 'cancelled') {
+        publish(record, 'model-review');
+      } else if (['model-ambiguous', 'descriptor-ambiguous', 'unsupported'].includes(result.status)) {
+        await persistPending(nextRecord, 'model', 'model-review');
+      } else if (result.status === 'engine-not-ready' || result.status === 'setup-needed') {
+        await persistPending(nextRecord, 'engine', 'setup-needed');
+      } else if (result.status === 'not-discovered') {
+        await persistPending(nextRecord, 'discovery', 'not-discovered');
+      } else if (result.status === 'opened' && result.safeMode) {
+        await persistPending(nextRecord, 'trust', 'trust-needed');
+      } else if (result.status === 'trust-needed') {
+        await pendingState.update(pendingKey(record.root), nextRecord);
+        publish(nextRecord, 'trust-needed');
+      } else {
+        await persistPending(nextRecord, 'import', 'retry-required');
+      }
+      return result;
+    })();
+    try { return await modelReviewInFlight; }
+    finally { modelReviewInFlight = undefined; }
+  }
+
+  async function cancelPendingImport(argument) {
+    if (resumeInFlight || modelReviewInFlight) return { status: 'in-progress' };
+    const record = await pendingForWorkspace();
+    if (!record || argument?.root && !same(argument.root, record.root)) return { status: 'none' };
+    const choice = await window.showWarningMessage('Stop Java project import?', {
+      modal: true,
+      detail: 'The cloned files and open folder stay on disk. This removes the pending Java import from this workspace.'
+    }, 'Stop Import');
+    if (choice !== 'Stop Import') return { status: 'cancelled', root: record.root };
+    if (resumeInFlight || modelReviewInFlight) return { status: 'in-progress' };
+    const current = await pendingForWorkspace();
+    if (!current || !same(current.root, record.root) || current.createdAt !== record.createdAt ||
+        current.reviewId !== record.reviewId || current.model.digest !== record.model.digest) {
+      return { status: 'changed', root: record.root };
+    }
+    await clearPending(record.root);
+    return { status: 'stopped', root: record.root };
   }
 
   function verifyReviewedProject(review, pending, selectedModel) {
@@ -465,7 +576,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return root;
   }
 
-  async function importProject(argument, pending, { silentUntrusted = false, reviewedModel, origin } = {}) {
+  async function importProject(argument, pending, { silentUntrusted = false, reviewedModel, origin,
+    onBeforeConfiguration } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
       title: 'Open an Existing Java Project', openLabel: 'Review Project',
@@ -646,6 +758,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     verifyReviewedProject(review, pending, selectedModel);
     projectWorkspaceRoot(argument, review.root);
     if (existingSources) return observeExistingSources(review);
+    if (onBeforeConfiguration) await onBeforeConfiguration();
     const result = await window.withProgress({
       location: vscode.ProgressLocation.Notification,
       title: 'Import ' + review.name + ' · ' + selectedModel.label,
@@ -939,12 +1052,29 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         const picked = typeof selected === 'string' ? selected : selected?.fsPath;
         const record = await pendingForWorkspace();
         if (record && (!argument || (picked && (same(picked, record.selected) || same(picked, record.root))))) {
+          if (record.reason === 'model') return reviewPendingModel({ root: record.root });
           return resumePendingImport({ manual: true });
         }
         return await importProject(argument);
       } catch (error) {
         output?.appendLine('Project import: ' + error.message);
         await window.showErrorMessage('Project import: ' + error.message);
+        return { status: 'error', message: error.message };
+      }
+    }),
+    vscode.commands.registerCommand(REVIEW_PENDING_MODEL_COMMAND, async argument => {
+      try { return await reviewPendingModel(argument); }
+      catch (error) {
+        output?.appendLine('Project model review: ' + error.message);
+        await window.showErrorMessage('Project model review: ' + error.message);
+        return { status: 'error', message: error.message };
+      }
+    }),
+    vscode.commands.registerCommand(CANCEL_PENDING_COMMAND, async argument => {
+      try { return await cancelPendingImport(argument); }
+      catch (error) {
+        output?.appendLine('Stop Java import: ' + error.message);
+        await window.showErrorMessage('Stop Java import: ' + error.message);
         return { status: 'error', message: error.message };
       }
     }),
@@ -981,6 +1111,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   if (onContinuationState) void pendingForWorkspace().then(record => publish(record)).catch(error =>
     output?.appendLine('Project import status: ' + error.message));
   return { openProject, importProject, projectFromExistingSources, resumePendingImport,
+    reviewPendingModel, cancelPendingImport,
     reviewSourceRoots, editSourceRoots, reviewProjectModules,
     dispose() {
       disposed = true;
@@ -990,5 +1121,6 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 }
 
 module.exports = { registerProjectImport, OPEN_COMMAND, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
+  REVIEW_PENDING_MODEL_COMMAND, CANCEL_PENDING_COMMAND,
   EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
   ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };

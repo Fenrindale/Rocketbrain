@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { pathToFileURL } = require('node:url');
 const { registerProjectImport } = require('../src/java/project-import-vscode');
 const { reviewProjectSelection, verifyProjectReview } = require('../src/java/project-import');
 
@@ -224,4 +226,172 @@ test('Gradle settings changes remain rejected after a review', t => {
   assert.equal(verifyProjectReview(review).root, root);
   fs.appendFileSync(path.join(root, 'settings.gradle'), '\n// changed after review\n');
   assert.throws(() => verifyProjectReview(review), /changed/);
+});
+
+function pendingCloneFixture(t) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-clone-continuation-')));
+  t.after(() => {
+    assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(root), /^rb-clone-continuation-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(root, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>');
+  fs.writeFileSync(path.join(root, 'build.gradle'), "plugins { id 'java' }");
+  const review = reviewProjectSelection(root), model = review.available.find(item => item.model === 'maven');
+  const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+    .update(path.resolve(root).toLowerCase()).digest('hex');
+  const pending = new Map([[key, { version: 1, root, origin: 'clone', selected: review.selected,
+    reviewId: review.reviewId, model: { model: model.model, file: model.file, digest: model.digest },
+    createdAt: Date.now(), state: 'open-requested' }]]);
+  const pendingState = { get: name => pending.get(name), async update(name, value) {
+    if (value === undefined) pending.delete(name);
+    else pending.set(name, value);
+  } };
+  return { root, key, pending, pendingState };
+}
+
+test('clone folder opening persists Java continuation across a new window without claiming import success', async t => {
+  const { root, key, pending, pendingState } = pendingCloneFixture(t);
+  const openedFolders = [];
+  const firstWindow = {
+    Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
+    window: { async showWarningMessage() { return 'Continue'; } },
+    commands: {
+      registerCommand() { return { dispose() {} }; },
+      async executeCommand(name, value) {
+        if (name === 'rocketbrain.desktop.projectModelDialog') {
+          const model = value.models.find(item => item.model === 'maven');
+          return { status: 'selected', file: model.file, model: model.model };
+        }
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        if (name === 'vscode.openFolder') { openedFolders.push(value.fsPath); return true; }
+        throw Error('Unexpected command ' + name);
+      },
+    },
+  };
+  const original = registerProjectImport(firstWindow, {
+    java: { getState: () => ({ javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [], configuredJdks: () => [], pendingState, autoResume: false,
+  });
+  const opened = await original.importProject({ uri: firstWindow.Uri.file(root), openInNewWindow: true },
+    undefined, { origin: 'clone' });
+  original.dispose();
+  assert.deepEqual(openedFolders, [root]);
+  assert.deepEqual({ status: opened.status, requiresContinuation: opened.requiresContinuation },
+    { status: 'opened', requiresContinuation: true });
+  assert.equal(pending.get(key).origin, 'clone');
+
+  const states = [];
+  let engineReady = false, engineStarts = 0, imports = 0;
+  const newWindow = {
+    Uri: firstWindow.Uri, workspace: { isTrusted: true },
+    ProgressLocation: { Notification: 1 },
+    window: { async showWarningMessage() {}, async showErrorMessage() {},
+      async showInformationMessage() {},
+      async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+    commands: { registerCommand() { return { dispose() {} }; } },
+  };
+  const resumed = registerProjectImport(newWindow, {
+    java: { getState: () => ({ state: engineReady ? 'running' : 'configuration-required' }),
+      async start() { engineStarts++; return this.getState(); } },
+    workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+    onContinuationState: state => states.push(state),
+    getSnapshot: () => ({ projects: [{}] }),
+    async resyncProject() {
+      assert.equal(pending.get(key).reason, 'indeterminate',
+        'a restart during Java configuration must not automatically replay the build');
+      imports++;
+      return { projects: [{ root, uri: pathToFileURL(root).href, sourceRoots: [] }] };
+    },
+  });
+  t.after(() => resumed.dispose());
+  const result = await resumed.resumePendingImport({ manual: true });
+  assert.equal(result.status, 'engine-not-ready');
+  assert.equal(pending.get(key).reason, 'engine');
+  assert.equal(states.at(-1).state, 'setup-needed');
+  assert.equal(engineStarts, 1);
+  assert.equal(imports, 0);
+  engineReady = true;
+  const imported = await resumed.resumePendingImport({ manual: true });
+  assert.equal(imported.status, 'imported');
+  assert.equal(imports, 1);
+  assert.equal(pending.size, 0);
+  assert.equal(states.at(-1), null);
+});
+
+test('opened clone keeps a changed model pending until a fresh model review imports it', async t => {
+  const { root, key, pending, pendingState } = pendingCloneFixture(t);
+  fs.appendFileSync(path.join(root, 'pom.xml'), '\n<!-- descriptor changed after opening -->\n');
+  const commands = new Map(), states = [], resyncs = [], events = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath }) },
+    workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
+    window: {
+      async showWarningMessage(title) { events.push(title); return title === 'Review Java project import' ? 'Continue' : undefined; },
+      async showInformationMessage() {}, async showErrorMessage() {},
+      async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); },
+    },
+    commands: {
+      registerCommand(name, fn) { commands.set(name, fn); return { dispose() { commands.delete(name); } }; },
+      async executeCommand(name, request) {
+        if (name === 'rocketbrain.desktop.projectModelDialog') {
+          events.push('model-choice');
+          const model = request.models.find(item => item.model === 'gradle');
+          return { status: 'selected', file: model.file, model: model.model };
+        }
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        throw Error('Unexpected command ' + name);
+      },
+    },
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+    onContinuationState: state => states.push(state),
+    getSnapshot: () => ({ projects: [{}] }),
+    async resyncProject(options) {
+      assert.equal(pending.get(key).reason, 'indeterminate');
+      assert.equal(pending.get(key).model.model, 'gradle');
+      resyncs.push(options);
+      return { projects: [{ root, uri: pathToFileURL(root).href, sourceRoots: [] }] };
+    },
+  });
+  t.after(() => importer.dispose());
+  await new Promise(resolve => setImmediate(resolve));
+  const stale = await importer.resumePendingImport({ manual: true });
+  assert.equal(stale.status, 'error');
+  assert.equal(pending.get(key).reason, 'model');
+  assert.equal(states.at(-1).state, 'model-review');
+  assert.equal(resyncs.length, 0, 'stale model must not execute build configuration');
+  const result = await commands.get('rocketbrain.java.reviewPendingImportModel')({ root });
+  assert.equal(result.status, 'imported');
+  assert.equal(result.tool, 'gradle');
+  assert.equal(resyncs.length, 1);
+  assert.equal(path.basename(resyncs[0].configurationFile), 'build.gradle');
+  assert.ok(events.indexOf('model-choice') < events.indexOf('Review Java project import'));
+  assert.equal(pending.size, 0);
+  assert.equal(states.at(-1), null);
+});
+
+test('stop pending clone import needs confirmation and leaves cloned files intact', async t => {
+  const { root, key, pending, pendingState } = pendingCloneFixture(t);
+  const commands = new Map();
+  let answer;
+  const vscode = {
+    workspace: { isTrusted: false },
+    window: { async showWarningMessage() { return answer; }, async showErrorMessage() {} },
+    commands: { registerCommand(name, fn) { commands.set(name, fn); return { dispose() {} }; } },
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({}) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], pendingState, autoResume: false,
+  });
+  t.after(() => importer.dispose());
+  assert.equal((await commands.get('rocketbrain.java.cancelPendingImport')({ root: path.dirname(root) })).status, 'none');
+  assert.equal((await commands.get('rocketbrain.java.cancelPendingImport')({ root })).status, 'cancelled');
+  assert.ok(pending.has(key));
+  answer = 'Stop Import';
+  assert.equal((await commands.get('rocketbrain.java.cancelPendingImport')({ root })).status, 'stopped');
+  assert.equal(pending.size, 0);
+  assert.ok(fs.existsSync(path.join(root, 'pom.xml')));
 });

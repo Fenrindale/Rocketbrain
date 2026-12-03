@@ -49,6 +49,8 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
   if(value===undefined)persisted.delete(name);else persisted.set(name,value);
  }};
  s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ const focused=[];
+ s.vscode.commands.executeCommand=async command=>{focused.push(command);};
  const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
  t.after(()=>api.dispose());
  await new Promise(resolve=>setImmediate(resolve));
@@ -60,10 +62,39 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
  const actions=api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item));
  assert.deepEqual(actions.map(item=>[item.label,item.command.command]),[
   ['Open Java Setup','rocketbrain.java.setup'],
-  ['Retry Java Import','rocketbrain.java.importProject']
+  ['Review Project Model','rocketbrain.java.reviewPendingImportModel'],
+  ['Retry Java Import','rocketbrain.java.importProject'],
+  ['Stop Java Import','rocketbrain.java.cancelPendingImport']
  ]);
- assert.equal(actions[1].command.arguments[0].uri.fsPath,f.root);
+ assert.equal(actions[1].command.arguments[0].root,f.root);
+ assert.equal(actions[2].command.arguments[0].uri.fsPath,f.root);
+ assert.equal(actions[3].command.arguments[0].root,f.root);
+ assert.deepEqual(focused,['rocketbrain.javaProjects.focus']);
  assert.equal(persisted.size,1,'showing an import status must not execute or clear the pending import');
+});
+
+test('Java Projects keeps a cloned project with a changed model visible for explicit review or stop', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const key='rocketbrain.java.pendingProjectImport.v1.'+
+  createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
+ const persisted=new Map([[key,{version:1,root:f.root,origin:'clone',selected:review.selected,reviewId:review.reviewId,
+  model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
+  state:'retry-required',reason:'model'}]]);
+ s.context.globalState={get:name=>persisted.get(name),async update(name,value){
+  if(value===undefined)persisted.delete(name);else persisted.set(name,value);
+ }};
+ s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ s.vscode.commands.executeCommand=async()=>{};
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ await new Promise(resolve=>setImmediate(resolve));
+ const status=api.getTreeChildren()[0];
+ assert.equal(status.state,'model-review');
+ assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java import needs model review');
+ assert.deepEqual(api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item).label),
+  ['Review Project Model','Stop Java Import']);
+ assert.equal(persisted.size,1);
+ assert.equal(s.requests.some(request=>request.name==='java.project.changeImportedProjects'),false);
 });
 
 test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {

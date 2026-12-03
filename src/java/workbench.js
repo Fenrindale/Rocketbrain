@@ -11,7 +11,8 @@ const {registerMavenResolution}=require('./maven-resolution-vscode');
 const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
-const { registerProjectImport, IMPORT_COMMAND } = require('./project-import-vscode');
+const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
+ CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
 const { registerProjectStructure } = require('./project-structure-vscode');
 const IMPORT_BUDGET_MS=180000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
@@ -117,22 +118,28 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const label = { pending: 'Java import pending', syncing: 'Importing Java project',
    'trust-needed': 'Java import needs trust', 'setup-needed': 'Java setup needed',
    'retry-required': 'Java import needs retry', 'not-discovered': 'Java sources not discovered',
-   'review-required': 'Java import outcome uncertain' }[state] || 'Java import needs attention';
+   'review-required': 'Java import outcome uncertain',
+   'model-review': 'Java import needs model review' }[state] || 'Java import needs attention';
   const originLabel = importContinuation.origin === 'clone' ? 'Cloned project · ' : '';
   const actions = [];
   const action = (suffix, name, command) => actions.push(node('importAction', {
    id: 'rocketbrain:java-import:' + suffix, name, command, path: root }));
   if (state === 'trust-needed') action('trust', 'Manage Project Trust', 'workbench.trust.manage');
   if (state === 'setup-needed') action('setup', 'Open Java Setup', 'rocketbrain.java.setup');
-  if (state !== 'syncing') action('continue', state === 'retry-required' || state === 'setup-needed'
+  if (state !== 'syncing' && state !== 'review-required')
+   action('model', 'Review Project Model', REVIEW_PENDING_MODEL_COMMAND);
+  if (state !== 'syncing' && state !== 'model-review') action('continue', state === 'retry-required' || state === 'setup-needed'
    ? 'Retry Java Import' : state === 'not-discovered' ? 'Retry Java Discovery' :
    state === 'review-required' ? 'Check Java Project Status' : 'Continue Java Import', IMPORT_COMMAND);
+  if (state !== 'syncing' && state !== 'review-required')
+   action('cancel', 'Stop Java Import', CANCEL_PENDING_COMMAND);
   const status = node('importStatus', { id: 'rocketbrain:java-import', name: originLabel + label, state, model,
    description: model.charAt(0).toUpperCase() + model.slice(1) + ' · ' +
     ({ pending: 'Waiting to continue', syncing: 'Reading project model',
      'trust-needed': 'Trust required', 'setup-needed': 'Engine unavailable',
      'retry-required': 'Review Java output', 'not-discovered': 'No source root reported by JDT',
-     'review-required': 'Review Java output before new import' }[state] || 'Review required'), path: root }, actions);
+     'review-required': 'Review Java output before new import',
+     'model-review': 'Choose a current project model' }[state] || 'Review required'), path: root }, actions);
   return [status, ...projects];
  }
  let configWrites=Promise.resolve();
@@ -185,7 +192,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     result.tooltip = item.name + '\n' + item.description + '\n' + item.path;
    }
    if (item.kind === 'importAction') result.command = { command: item.command, title: item.name,
-    ...(item.command === IMPORT_COMMAND && { arguments: [{ uri: vscode.Uri.file(item.path) }] }) };
+    ...(item.command === IMPORT_COMMAND && { arguments: [{ uri: vscode.Uri.file(item.path) }] }),
+    ...([REVIEW_PENDING_MODEL_COMMAND, CANCEL_PENDING_COMMAND].includes(item.command) &&
+     { arguments: [{ root: item.path }] }) };
    if (item.kind === 'project') result.description = [item.tool, item.buildOnly && item.packaging,
     item.compliance && 'Java ' + item.compliance,
     item.languages?.includes('kotlin') && 'Kotlin', item.languages?.includes('groovy') && 'Groovy'].filter(Boolean).join(' · ');
@@ -611,9 +620,21 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  };
  handlers.runAnythingDebug = runAnything.debug;
  for(const [name,handler]of Object.entries(handlers))subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.workbench.'+name,arg=>track(async()=>{try{trusted();return await handler(arg);}catch(error){output.appendLine('Java Projects: '+error.message);await vscode.window.showErrorMessage('Rocketbrain Java Projects: '+error.message);return null;}})));
+ let lastFocusedImport;
  const importer=registerProjectImport(vscode,{java,workspaceRoots:roots,resyncProject,chooseProject,getSnapshot,refresh,
   configuredJdks:()=>config().get('projectJdks',[])||[],output,pendingState:context.globalState,
-  onContinuationState:state=>{importContinuation=state;refreshTree();}});
+  onContinuationState:state=>{
+   importContinuation=state;refreshTree();
+   const attention=state?.origin==='clone' && ['trust-needed','setup-needed','retry-required',
+    'not-discovered','review-required','model-review'].includes(state.state);
+   if(!attention)lastFocusedImport=undefined;
+   const key=attention ? state.root+'|'+state.state : null;
+   if(key && key!==lastFocusedImport && typeof vscode.commands.executeCommand==='function'){
+    lastFocusedImport=key;
+    void Promise.resolve(vscode.commands.executeCommand('rocketbrain.javaProjects.focus')).catch(error=>
+     output.appendLine('Java import view: '+error.message));
+   }
+  }});
  subscriptions.push(importer);
  subscriptions.push(registerProjectStructure(vscode,{getSnapshot,refresh,workspaceRoots:roots,java,output}));
  if(vscode.workspace.onDidChangeWorkspaceFolders)subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{generation++;runAnything.close();sharedRuns.clear();mavenResolution.cancel();sourceTarget.clear();snapshot={...snapshot,projects:[]};importContinuation=null;tasks.catalog.clear();refreshTree();void stop().then(()=>onWorkspaceReset?.({ok:true}),error=>{output.appendLine('Java Projects workspace reset: '+error.message);return onWorkspaceReset?.({ok:false});}).catch(error=>output.appendLine('Java Projects workspace reset callback: '+error.message));}));
