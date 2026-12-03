@@ -249,6 +249,32 @@ Object.assign(env, { RB_KEYMAP_MODE: mode, RB_KEYMAP_MONITOR: monitor, RB_KEYMAP
     { RB_KEYMAP_JAVA_FILE: javaFile }),
   GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' });
 
+async function startKeyProbe(page) {
+  await page.evaluate(() => {
+    const probe = { keydowns: [], alerts: [], focusBeforeKeys: [], activeBefore: {
+      tag: document.activeElement?.tagName,
+      className: String(document.activeElement?.className || '')
+    } };
+    window.__rocketbrainKeyProbe = probe;
+    document.addEventListener('keydown', event => {
+      if (!['F10', 'F5', 'KeyG', 'KeyB', 'KeyD'].includes(event.code)) return;
+      setTimeout(() => probe.keydowns.push({ key: event.key, code: event.code,
+        ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey,
+        defaultPrevented: event.defaultPrevented,
+        target: event.target?.tagName, targetClass: String(event.target?.className || '')
+      }), 0);
+    }, true);
+    const captureAlerts = () => {
+      for (const element of document.querySelectorAll('[role="alert"], .notifications-toasts')) {
+        const text = element.textContent?.trim().slice(0, 500);
+        if (text && !probe.alerts.includes(text) && probe.alerts.length < 20) probe.alerts.push(text);
+      }
+    };
+    new MutationObserver(captureAlerts).observe(document.body, { childList: true, subtree: true, characterData: true });
+    captureAlerts();
+  });
+}
+
 async function main() {
   console.log('Private evidence: ' + evidence);
   const isolated = ['extensions-dir', 'shared-data-dir', 'agents-user-data-dir', 'agents-extensions-dir',
@@ -299,36 +325,12 @@ async function main() {
     if (mode === 'java') {
       const editor = page.locator('.editor-instance:visible .monaco-editor textarea').first();
       await editor.focus();
-      await page.evaluate(() => {
-        const probe = { keydowns: [], alerts: [], activeBefore: {
-          tag: document.activeElement?.tagName,
-          className: String(document.activeElement?.className || '')
-        } };
-        window.__rocketbrainKeyProbe = probe;
-        document.addEventListener('keydown', event => {
-          if (event.code !== 'F10') return;
-          setTimeout(() => probe.keydowns.push({ key: event.key, code: event.code,
-            ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey,
-            defaultPrevented: event.defaultPrevented,
-            target: event.target?.tagName, targetClass: String(event.target?.className || '')
-          }), 0);
-        }, true);
-        const captureAlerts = () => {
-          for (const element of document.querySelectorAll('[role="alert"], .notifications-toasts')) {
-            const text = element.textContent?.trim().slice(0, 500);
-            if (text && !probe.alerts.includes(text) && probe.alerts.length < 20) probe.alerts.push(text);
-          }
-        };
-        new MutationObserver(captureAlerts).observe(document.body, { childList: true, subtree: true, characterData: true });
-        captureAlerts();
-      });
+      await startKeyProbe(page);
       await editor.press('Control+Shift+F10');
       const result = await waitFor(() => {
         const current = readMonitor();
         return current?.lastReport?.state === 'completed' && current;
       }, 180000, 'Ctrl+Shift+F10 did not complete a Java test run.');
-      fs.writeFileSync(path.join(evidence, 'keypress-diagnostics.json'), JSON.stringify(
-        await page.evaluate(() => window.__rocketbrainKeyProbe), null, 2));
       assert.ok(result.lastReport.projects?.some(item => item.summary?.testsSucceeded >= 1 &&
         item.summary?.testsFailed === 0),
       'The completed Java run did not pass the selected test.');
@@ -345,7 +347,17 @@ async function main() {
       const tree = page.getByRole('tree', { name: 'Database Explorer' });
       const source = tree.getByRole('treeitem', { name: new RegExp(sourceName) });
       await source.waitFor({ state: 'visible', timeout: 30000 });
-      const press = async key => { await source.click(); await tree.focus(); await tree.press(key); };
+      const press = async key => {
+        await source.click();
+        await tree.focus();
+        await page.evaluate(key => {
+          const focused = document.activeElement;
+          window.__rocketbrainKeyProbe.focusBeforeKeys.push({ key, tag: focused?.tagName,
+            className: String(focused?.className || ''), role: focused?.getAttribute('role') });
+        }, key);
+        await tree.press(key);
+      };
+      await startKeyProbe(page);
       await press('Control+Shift+F5');
       const refreshed = await waitFor(() => readMonitor()?.tables?.includes(tableName) && readMonitor(),
         30000, 'Ctrl+Shift+F5 did not load newly created table metadata.');
@@ -378,12 +390,14 @@ async function main() {
         keysPressed: ['Control+Shift+F5', 'Control+Alt+Shift+G', 'Control+Alt+Shift+B', 'Control+D']
       }, null, 2));
     }
+    fs.writeFileSync(path.join(evidence, 'keypress-diagnostics.json'), JSON.stringify(
+      await page.evaluate(() => window.__rocketbrainKeyProbe), null, 2));
     console.log('PASS installed ' + mode + ' keymap shortcuts');
   } catch (error) {
     fs.writeFileSync(path.join(evidence, 'failure.json'), JSON.stringify({
       mode, desktopVersion, message: error.stack || String(error),
       monitor: readMonitor({ allowError: true }), rendererErrors, output,
-      keypressDiagnostics: mode === 'java' && page && !page.isClosed()
+      keypressDiagnostics: page && !page.isClosed()
         ? await page.evaluate(() => window.__rocketbrainKeyProbe).catch(() => null) : null
     }, null, 2));
     if (page && !page.isClosed()) await page.screenshot({ path: path.join(evidence, 'failure.png') }).catch(() => {});
