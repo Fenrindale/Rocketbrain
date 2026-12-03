@@ -1083,6 +1083,73 @@
 	-webkit-app-region: no-drag;
 }
 
+.monaco-workbench.rb-workbench .rb-vcs-operations-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 10001;
+	background: rgba(0, 0, 0, .24);
+	-webkit-app-region: no-drag;
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-popup {
+	box-sizing: border-box;
+	position: absolute;
+	top: min(18vh, 150px);
+	left: 50%;
+	transform: translateX(-50%);
+	width: min(410px, calc(100vw - 24px));
+	max-height: calc(100vh - 40px);
+	display: flex;
+	flex-direction: column;
+	color: var(--vscode-foreground);
+	background: var(--vscode-editor-background);
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+	border-radius: 6px;
+	box-shadow: 0 12px 44px rgba(0, 0, 0, .45);
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-title {
+	margin: 0;
+	padding: 11px 13px 7px;
+	font-size: 13px;
+	font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-search {
+	box-sizing: border-box;
+	margin: 0 10px 8px;
+	min-height: 29px;
+	padding: 4px 8px;
+	color: var(--vscode-input-foreground);
+	background: var(--vscode-input-background);
+	border: 1px solid var(--vscode-input-border, var(--rb-border));
+	font: inherit;
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-list { overflow: auto; padding: 3px 5px 6px; }
+.monaco-workbench.rb-workbench .rb-vcs-operations-item {
+	display: block;
+	width: 100%;
+	padding: 7px 10px;
+	color: var(--vscode-foreground);
+	background: transparent;
+	border: 0;
+	border-radius: 3px;
+	text-align: left;
+	font: inherit;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-item:hover,
+.monaco-workbench.rb-workbench .rb-vcs-operations-item:focus-visible {
+	color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+	background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-item:disabled { opacity: .5; cursor: default; }
+.monaco-workbench.rb-workbench .rb-vcs-operations-status,
+.monaco-workbench.rb-workbench .rb-vcs-operations-empty {
+	margin: 0;
+	padding: 7px 13px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+.monaco-workbench.rb-workbench .rb-vcs-operations-status:empty { display: none; }
+
 .monaco-workbench.rb-workbench .rb-existing-sources-dialog {
 	box-sizing: border-box;
 	width: min(580px, 100%);

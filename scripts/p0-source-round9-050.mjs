@@ -184,12 +184,12 @@ const decisions = [
     ['partial', 'The installer may restart/reopen, but defer/channel/What-is-New state is not shown in the expected flow.']
   )),
   screen('043', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openEnableVersionControlIntegration', 'Java-mode VCS/Git menu and Settings offer a Git-only activation and mapping entry.'),
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openVcsOperationsPopup', 'Alt+` opens a Java-mode VCS Operations popup before a Git repository exists; VCS/Git menus also reach activation.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderIdeaDirectoryMappingsPage', 'Shows Java-mode Add/Edit/Remove and unregistered/ignored root controls with staged Apply/Cancel.'),
     result: evidence('src/vcs/idea-directory-mappings-vscode.js', 'enableVersionControlIntegration', 'Initializes Git only after explicit confirmation, persists mappings and refreshes Git tool windows.')
-  }, 'A Java-mode Git mapping path now exists, separate from DataGrip. Alt+` VCS Operations, other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; installed parity is unpaired.',
-  'Observe IDEA activation and mapping transactions with Craft CLI, add the missing popup/notification branches, then compare source, installed Git/Commit results and restart.', gates(
-    ['partial', 'Java Settings and VCS/Git menu open IDEA mapping and activation; Alt+` popup and Add roots notification entry are missing.'],
+  }, 'A Java-mode Git mapping path and Alt+` popup now exist, separate from DataGrip. Other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; popup placement and installed parity are unpaired.',
+  'Observe IDEA popup placement and activation with Craft CLI, add the missing sharing/notification branches, then compare installed Git/Commit results and restart.', gates(
+    ['bounded', 'Java Settings, VCS/Git menu and Alt+` popup open the Git-only activation and mapping paths; Add roots notification entry is missing.'],
     ['partial', 'Trusted local roots and Git API are checked, but other VCS plugins and all nested-root conditions are not covered.'],
     ['partial', 'Git-only Enable dialog and Settings table provide mapping controls; reference layout and project-settings sharing prompt are missing.'],
     ['partial', 'Settings stages Add/Edit/Remove, None, Ignore/Unignore and Apply/Cancel; Enable initializes only after OK, but sharing settings is absent.'],
