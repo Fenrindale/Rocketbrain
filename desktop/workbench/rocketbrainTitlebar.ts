@@ -232,6 +232,16 @@ type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' |
 type ToolbarSection = 'java' | 'database' | 'common';
 type ToolbarState = { java: string[]; database: string[]; common: string[]; icons: Record<string, string> };
 const toolbarStateStorageKey = 'rocketbrain.workbench.mainToolbar.v1';
+type MainMenuSection = 'view' | 'appearance';
+type MainMenuOverride = { order: string[]; hidden: string[] };
+type MainMenuState = Partial<Record<MainMenuSection, MainMenuOverride>>;
+const mainMenuStateStorageKey = 'rocketbrain.workbench.mainMenu.v1';
+const mainMenuSections = [
+	{ key: 'view', label: 'View', menu: MenuId.MenubarViewMenu },
+	{ key: 'appearance', label: 'Appearance', menu: MenuId.MenubarAppearanceMenu },
+] as const;
+const menuSeparatorPrefix = 'separator:';
+let appliedMainMenuState: MainMenuState = {};
 const toolbarSeparator = '--separator--';
 const toolbarDefaultLabels: Record<ToolbarSection, string[]> = {
 	java: ['Run Java', 'Debug Java', 'Stop'], database: ['Run SQL'],
@@ -258,7 +268,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
 	], note: 'Theme, main menu arrangement, and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
-		note: 'Configure Main Toolbar actions for Java and Database modes. Main Menu action editing is not available yet.' },
+		note: 'Configure View and View > Appearance in the Main Menu, or Main Toolbar actions. Other Main Menu groups and Main Menu icon editing are not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
@@ -469,7 +479,7 @@ const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
 const nativeViewToolGroups = new Set(['3_sidebar', '4_auxbar', '5_panel']);
 const movedFindCommands = new Set(['actions.find', 'editor.action.startFindReplaceAction',
 	'workbench.action.findInFiles', 'workbench.action.replaceInFiles']);
-MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
+const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) => nativeMenuItems(menu)
 	.filter(item => menu !== MenuId.MenubarFileMenu ||
 		('submenu' in item || !['workbench.action.files.newUntitledFile',
 			'workbench.action.files.openFolder'].includes(item.command.id)))
@@ -485,6 +495,52 @@ MenuRegistry.getMenuItems = menu => nativeMenuItems(menu)
 	.map(item => 'command' in item && item.alt && !desktopCommandAvailable(item.alt.id) ? { ...item, alt: undefined } : item)
 	.map(item => menu === MenuId.MenubarMainMenu && 'submenu' in item && item.submenu === MenuId.MenubarGoMenu
 		? { ...item, title: 'Navigate' } : item);
+
+type DesktopMenuItem = ReturnType<typeof defaultDesktopMenuItems>[number];
+const menuItemKey = (item: DesktopMenuItem): string => 'submenu' in item
+	? `submenu:${item.submenu.id}` : `command:${item.command.id}`;
+const menuItemTitle = (item: DesktopMenuItem): string => {
+	const title = 'submenu' in item ? item.title : item.command.title;
+	return typeof title === 'string' ? title : title?.value || menuItemKey(item);
+};
+const mainMenuCatalog = (): Map<string, DesktopMenuItem> => {
+	const catalog = new Map<string, DesktopMenuItem>();
+	for (const section of mainMenuSections) {
+		for (const item of defaultDesktopMenuItems(section.menu)) catalog.set(menuItemKey(item), item);
+	}
+	return catalog;
+};
+const mainMenuRows = (section: MainMenuSection, state: MainMenuState): string[] => {
+	const target = mainMenuSections.find(item => item.key === section)!;
+	const baseline = defaultDesktopMenuItems(target.menu).map(menuItemKey);
+	const override = state[section];
+	if (!override) return baseline;
+	const catalog = mainMenuCatalog();
+	const rows = override.order.filter(key => key.startsWith(menuSeparatorPrefix) || catalog.has(key));
+	for (const key of baseline) if (!rows.includes(key) && !override.hidden.includes(key)) rows.push(key);
+	return rows;
+};
+const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], items: DesktopMenuItem[]): DesktopMenuItem[] => {
+	const target = mainMenuSections.find(item => item.menu === menu);
+	const override = target && appliedMainMenuState[target.key];
+	if (!override) return items;
+	const catalog = mainMenuCatalog();
+	let group = 0;
+	return mainMenuRows(target.key, appliedMainMenuState).flatMap((key, order) => {
+		if (key.startsWith(menuSeparatorPrefix)) { group++; return []; }
+		const item = catalog.get(key);
+		return item ? [{ ...item, group: `rocketbrain_custom_${String(group).padStart(3, '0')}`, order }] : [];
+	});
+};
+MenuRegistry.getMenuItems = menu => customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+const notifyMainMenuChanged = (): void => {
+	// MenuService rebuilds a menu after its registry emits a change. Both
+	// registration and disposal fire before a user can open the refreshed menu.
+	for (const section of mainMenuSections) {
+		MenuRegistry.appendMenuItem(section.menu, { group: 'rocketbrain_refresh',
+			command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } }).dispose();
+	}
+};
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
@@ -664,6 +720,7 @@ class RocketbrainWorkbench {
 	private readonly toolbarButtons = new Map<ToolbarSection, Map<string, HTMLButtonElement>>();
 	private readonly toolbarMoreButtons = new Map<ToolbarSection, HTMLButtonElement>();
 	private toolbarState: ToolbarState = defaultToolbarState();
+	private mainMenuState: MainMenuState = {};
 	private readonly javaMode: HTMLButtonElement;
 	private readonly databaseMode: HTMLButtonElement;
 	private readonly projectWidget: HTMLButtonElement;
@@ -862,6 +919,9 @@ class RocketbrainWorkbench {
 			}
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
+		this.mainMenuState = this.loadMainMenuState();
+		appliedMainMenuState = this.mainMenuState;
+		if (Object.keys(this.mainMenuState).length) notifyMainMenuChanged();
 		this.titleBar = layout.getContainer(window, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-container') ?? undefined;
 		const activityBar = layout.getContainer(window, Parts.ACTIVITYBAR_PART);
 
@@ -3733,6 +3793,43 @@ class RocketbrainWorkbench {
 			}
 		}
 		return state;
+	}
+
+	private normalizeMainMenuState(saved: unknown): MainMenuState {
+		const state: MainMenuState = {};
+		if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return state;
+		const source = saved as Record<string, unknown>;
+		const valid = new Set(mainMenuCatalog().keys());
+		for (const section of mainMenuSections) {
+			const value = source[section.key];
+			if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+			const draft = value as Record<string, unknown>;
+			if (!Array.isArray(draft.order) || !Array.isArray(draft.hidden)) continue;
+			const seen = new Set<string>();
+			const order = draft.order.slice(0, 128).filter((key): key is string => {
+				if (typeof key !== 'string' || seen.has(key) ||
+					!(valid.has(key) || /^separator:\d+$/.test(key))) return false;
+				seen.add(key); return true;
+			});
+			const hidden = draft.hidden.slice(0, 128).filter((key): key is string =>
+				typeof key === 'string' && valid.has(key) && !seen.has(key));
+			state[section.key] = { order, hidden: [...new Set(hidden)] };
+		}
+		return state;
+	}
+
+	private loadMainMenuState(): MainMenuState {
+		try { return this.normalizeMainMenuState(JSON.parse(this.layoutStorage?.getItem(mainMenuStateStorageKey) || 'null')); }
+		catch { return {}; }
+	}
+
+	private saveMainMenuState(next: MainMenuState): void {
+		const normalized = this.normalizeMainMenuState(next);
+		if (!this.layoutStorage) throw new Error('Main Menu settings storage is unavailable.');
+		this.layoutStorage.setItem(mainMenuStateStorageKey, JSON.stringify(normalized));
+		this.mainMenuState = normalized;
+		appliedMainMenuState = normalized;
+		notifyMainMenuChanged();
 	}
 
 	private loadToolbarState(): ToolbarState {
@@ -6922,6 +7019,10 @@ class RocketbrainWorkbench {
 		let toolbarDraft: ToolbarState | undefined;
 		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
 		let toolbarIndex = -1;
+		let mainMenuDraft: MainMenuState | undefined;
+		let mainMenuSection: MainMenuSection = 'view';
+		let mainMenuIndex = -1;
+		let customizationKind: 'toolbar' | 'menu' = 'toolbar';
 		let keymapSearch = '';
 		let expandedKeymapRow: string | undefined;
 		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey));
@@ -6942,11 +7043,11 @@ class RocketbrainWorkbench {
 		let message = '';
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
-		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 || Boolean(toolbarDraft);
+		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 || Boolean(toolbarDraft) || Boolean(mainMenuDraft);
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
-			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size + (toolbarDraft ? 1 : 0)} pending changes` : '');
+			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size + (toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -6957,7 +7058,7 @@ class RocketbrainWorkbench {
 			closed = true; this.closeDialog = undefined;
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
-			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
+			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined; mainMenuDraft = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
@@ -7280,12 +7381,121 @@ class RocketbrainWorkbench {
 			filter.addEventListener('input', () => { keymapSearch = filter.value; renderRows(); });
 			renderRows();
 		};
+		const renderMainMenuPage = () => {
+			const note = this.element('p', 'rb-settings-note');
+			note.textContent = 'View and View > Appearance actions are editable. Other Main Menu groups, Main Menu icon editing, and actions outside these menus are not available yet.';
+			content.append(note);
+			const tree = this.element('div', 'rb-settings-menu-tree'); tree.setAttribute('role', 'tree');
+			for (const section of mainMenuSections) {
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button';
+				button.textContent = section.key === 'appearance' ? 'View › Appearance' : 'View';
+				button.setAttribute('role', 'treeitem'); button.setAttribute('aria-selected', String(mainMenuSection === section.key));
+				button.addEventListener('click', () => { mainMenuSection = section.key; mainMenuIndex = -1; renderPage(); });
+				tree.append(button);
+			}
+			content.append(tree);
+			const state = mainMenuDraft ?? this.mainMenuState;
+			const rows = mainMenuRows(mainMenuSection, state);
+			const catalog = mainMenuCatalog();
+			const list = this.element('div', 'rb-settings-toolbar-list'); list.setAttribute('role', 'listbox');
+			list.setAttribute('aria-label', `${mainMenuSection} menu actions`);
+			for (const [index, key] of rows.entries()) {
+				const row = this.element('button', 'rb-settings-toolbar-row'); row.type = 'button';
+				row.textContent = key.startsWith(menuSeparatorPrefix) ? '──────── Separator' : menuItemTitle(catalog.get(key)!);
+				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(mainMenuIndex === index));
+				row.addEventListener('click', () => { mainMenuIndex = index; renderPage(); }); list.append(row);
+			}
+			content.append(list);
+			const clone = (): MainMenuState => {
+				const next: MainMenuState = {};
+				for (const section of mainMenuSections) if (state[section.key]) next[section.key] = {
+					order: [...state[section.key]!.order], hidden: [...state[section.key]!.hidden],
+				};
+				if (!next[mainMenuSection]) next[mainMenuSection] = { order: [...rows], hidden: [] };
+				return next;
+			};
+			const stage = (next: MainMenuState) => {
+				mainMenuDraft = this.normalizeMainMenuState(next); message = ''; renderPage(); updateFooter();
+			};
+			const controls = this.element('div', 'rb-settings-toolbar-controls');
+			const control = (label: string, enabled: boolean, onClick: () => void) => {
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
+				button.disabled = !enabled || busy; button.addEventListener('click', onClick); controls.append(button);
+			};
+			const popup = (title: string) => {
+				const panel = this.element('div', 'rb-settings-toolbar-popup'); panel.setAttribute('role', 'dialog');
+				panel.setAttribute('aria-label', title);
+				const caption = this.element('h4', ''); caption.textContent = title; panel.append(caption);
+				content.append(panel); return panel;
+			};
+			control('Add…', true, () => {
+				const panel = popup('Add Action');
+				for (const [key, item] of catalog) {
+					if (rows.includes(key) || 'submenu' in item) continue;
+					const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
+					button.textContent = menuItemTitle(item); button.addEventListener('click', () => {
+						const next = clone(); const override = next[mainMenuSection]!;
+						const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
+						override.order.splice(at, 0, key);
+						override.hidden = override.hidden.filter(hidden => hidden !== key);
+						mainMenuIndex = at; stage(next);
+					}); panel.append(button);
+				}
+				const separator = this.element('button', 'rb-settings-toolbar-choice'); separator.type = 'button';
+				separator.textContent = 'Separator'; separator.addEventListener('click', () => {
+					const next = clone(); const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
+					let sequence = 1; while (rows.includes(`${menuSeparatorPrefix}${sequence}`)) sequence++;
+					next[mainMenuSection]!.order.splice(at, 0, `${menuSeparatorPrefix}${sequence}`);
+					mainMenuIndex = at; stage(next);
+				}); panel.append(separator);
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove()); panel.append(dismiss);
+			});
+			control('Remove', mainMenuIndex >= 0 && mainMenuIndex < rows.length, () => {
+				const next = clone(); const override = next[mainMenuSection]!;
+				const [removed] = override.order.splice(mainMenuIndex, 1);
+				if (!removed.startsWith(menuSeparatorPrefix)) override.hidden.push(removed);
+				mainMenuIndex = Math.min(mainMenuIndex, override.order.length - 1); stage(next);
+			});
+			control('Move Up', mainMenuIndex > 0, () => {
+				const next = clone(); const order = next[mainMenuSection]!.order;
+				[order[mainMenuIndex - 1], order[mainMenuIndex]] = [order[mainMenuIndex], order[mainMenuIndex - 1]];
+				mainMenuIndex--; stage(next);
+			});
+			control('Move Down', mainMenuIndex >= 0 && mainMenuIndex < rows.length - 1, () => {
+				const next = clone(); const order = next[mainMenuSection]!.order;
+				[order[mainMenuIndex + 1], order[mainMenuIndex]] = [order[mainMenuIndex], order[mainMenuIndex + 1]];
+				mainMenuIndex++; stage(next);
+			});
+			control('Restore Actions…', true, () => {
+				const panel = popup('Restore Actions');
+				const selected = this.element('button', 'rb-settings-toolbar-choice'); selected.type = 'button';
+				selected.textContent = 'Restore Selected Menu'; selected.addEventListener('click', () => {
+					const next = clone(); delete next[mainMenuSection]; mainMenuIndex = -1; stage(next);
+				});
+				const all = this.element('button', 'rb-settings-toolbar-choice'); all.type = 'button';
+				all.textContent = 'Restore All Menus'; all.addEventListener('click', () => {
+					mainMenuIndex = -1; stage({});
+				});
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
+				panel.append(selected, all, dismiss);
+			});
+			content.append(controls);
+		};
 		const renderToolbarPage = () => {
 			const heading = this.element('h3', 'rb-settings-heading');
 			heading.textContent = 'Appearance & Behavior › Menus and Toolbars'; content.append(heading);
 			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'Main Toolbar actions in Java and Database modes. Menu action editing and imported icons are not available yet.';
-			content.append(note);
+			note.textContent = 'Select Main Menu or Main Toolbar to edit its actions.'; content.append(note);
+			const categoryBar = this.element('div', 'rb-settings-toolbar-sections');
+			for (const [kind, label] of [['menu', 'Main Menu'], ['toolbar', 'Main Toolbar']] as const) {
+				const button = this.element('button', 'rb-clone-button'); button.type = 'button'; button.textContent = label;
+				button.setAttribute('aria-pressed', String(customizationKind === kind));
+				button.addEventListener('click', () => { customizationKind = kind; renderPage(); }); categoryBar.append(button);
+			}
+			content.append(categoryBar);
+			if (customizationKind === 'menu') { renderMainMenuPage(); return; }
 			const sectionBar = this.element('div', 'rb-settings-toolbar-sections');
 			for (const [id, label] of [['java', 'Java Main Toolbar'], ['database', 'Database Main Toolbar'],
 				['common', 'Common Main Toolbar']] as const) {
@@ -7494,6 +7704,10 @@ class RocketbrainWorkbench {
 			if (toolbarDraft) {
 				try { this.saveToolbarState(toolbarDraft); toolbarDraft = undefined; applied++; }
 				catch (error) { failed++; message = `Main Toolbar: ${String(error)}`; }
+			}
+			if (mainMenuDraft) {
+				try { this.saveMainMenuState(mainMenuDraft); mainMenuDraft = undefined; applied++; }
+				catch (error) { failed++; message = `Main Menu: ${String(error)}`; }
 			}
 			for (const [id, draft] of [...pluginDrafts]) {
 				try {

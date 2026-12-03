@@ -493,7 +493,10 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
   button('Menus and Toolbars').click();
   assert.ok(button('Java Main Toolbar'));
   assert.ok(button('Add…'));
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Menu action editing')));
+  assert.ok(button('Main Menu'));
+  button('Main Menu').click();
+  assert.ok(button('View'));
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Other Main Menu groups')));
   button('Advanced Settings').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
   assert.equal(button('Apply').disabled, true);
@@ -545,6 +548,91 @@ test('Menus and Toolbars edits change the real header only after Apply and survi
   assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
   button('Apply').click(); await flush();
   assert.deepEqual(labels(), original);
+});
+
+test('Main Menu edits stage View and Appearance actions, apply to the actual menus, and persist', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const ids = menu => workbench.menuRegistry.getMenuItems(menu).filter(item => item.command).map(item => item.command.id);
+  const toolbarAction = 'rocketbrain.desktop.toggleToolbar';
+  assert.ok(ids('appearance').includes(toolbarAction));
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('View › Appearance').click();
+  button('Toolbar').click(); button('Remove').click();
+  assert.ok(ids('appearance').includes(toolbarAction), 'a draft must not change View > Appearance');
+  button('Cancel').click();
+  assert.equal(profileStorage.has('rocketbrain.workbench.mainMenu.v1'), false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('View › Appearance').click();
+  button('Toolbar').click(); button('Remove').click();
+  button('Apply').click(); await flush();
+  assert.ok(dialog(), 'Apply leaves Settings open');
+  assert.equal(ids('appearance').includes(toolbarAction), false);
+  button('View').click(); button('Add…').click();
+  button('Toolbar').click(); button('Move Up').click();
+  assert.equal(ids('view').includes(toolbarAction), false, 'the second draft waits for Apply');
+  button('OK').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.ok(ids('view').includes(toolbarAction), 'View gains a working action');
+  assert.equal(workbench.menuRegistry.getMenuItems('view').at(-2)?.command?.id, toolbarAction,
+    'Move Up changes the resulting View menu order');
+  assert.equal(ids('appearance').includes(toolbarAction), false);
+  assert.ok(profileStorage.has('rocketbrain.workbench.mainMenu.v1'));
+
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.ok(ids('view').includes(toolbarAction), 'menu changes survive a new window');
+  assert.equal(ids('appearance').includes(toolbarAction), false);
+  const viewToolbarAction = workbench.menuRegistry.getMenuItems('view').find(item => item.command?.id === toolbarAction);
+  assert.equal(viewToolbarAction?.command?.title, 'Toolbar');
+  assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), false);
+  await workbench.commands.executeCommand(viewToolbarAction.command.id);
+  assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), true,
+    'the action added under View must trigger the real toolbar toggle');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('Restore Actions…').click(); button('Restore All Menus').click();
+  assert.ok(ids('view').includes(toolbarAction), 'Restore is a draft until Apply');
+  button('Apply').click(); await flush();
+  assert.equal(ids('view').includes(toolbarAction), false);
+  assert.ok(ids('appearance').includes(toolbarAction));
+  button('View › Appearance').click(); button('Toolbar').click(); button('Remove').click();
+  button('Apply').click(); await flush();
+  assert.equal(ids('appearance').includes(toolbarAction), false);
+  button('Restore Actions…').click(); button('Restore Selected Menu').click();
+  assert.equal(ids('appearance').includes(toolbarAction), false, 'selected restore is staged');
+  button('Apply').click(); await flush();
+  assert.ok(ids('appearance').includes(toolbarAction));
+  button('Toolbar').click(); button('Add…').click(); button('Separator').click();
+  button('Apply').click(); await flush();
+  const appearance = workbench.menuRegistry.getMenuItems('appearance');
+  const toolbarIndex = appearance.findIndex(item => item.command?.id === toolbarAction);
+  assert.notEqual(appearance[toolbarIndex].group, appearance[toolbarIndex + 1].group,
+    'a separator divides the rendered menu groups');
+});
+
+test('failed Main Menu persistence retains the draft and leaves View unchanged', async () => {
+  const profileStorage = new Map();
+  profileStorage.set = (key, value) => {
+    if (key === 'rocketbrain.workbench.mainMenu.v1') throw Error('storage failed');
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const appearanceIds = () => workbench.menuRegistry.getMenuItems('appearance')
+    .filter(item => item.command).map(item => item.command.id);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('View › Appearance').click();
+  button('Toolbar').click(); button('Remove').click();
+  button('Apply').click(); await flush();
+  assert.ok(appearanceIds().includes('rocketbrain.desktop.toggleToolbar'));
+  assert.equal(button('Apply').disabled, false);
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('storage failed')));
 });
 
 test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
@@ -1136,7 +1224,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       return { dispose() { const index = menus.indexOf(row); if (index >= 0) menus.splice(index, 1); } };
     },
     getMenuItems(menu) {
-      if (menu === 'view') return [...nativeMenus, ...nativeViewMenus];
+      if (menu === 'view') return [...nativeMenus, ...nativeViewMenus,
+        ...menus.filter(row => row.id === menu).map(row => row.item)];
+      if (menu === 'appearance') return menus.filter(row => row.id === menu).map(row => row.item);
       if (menu === 'file') return [...nativeMenus, { command: { id: 'workbench.action.files.newUntitledFile' } }];
       if (menu === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' }];
       return nativeMenus;
