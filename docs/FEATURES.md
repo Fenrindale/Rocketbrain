@@ -6,6 +6,8 @@
 
 0.46 통합 소스에는 GitHub Enterprise 계정의 서버 저장소 검색, Main Toolbar 편집, PostgreSQL 탐색기 객체의 읽기 전용 결과, Java Debug Watch 자동 평가·재실행 보존을 연결했다. 소유 PostgreSQL 서버에서 중앙 Test·Apply→탐색기·콘솔·결과 두 행과 승인된 셀 편집을 확인했다. MySQL·MariaDB 중앙 대화상자의 후속 실서버 재시험도 3/3 통과했다. 각 변경의 상세 범위와 남은 화면 관문은 [Enterprise 검색](idea-enterprise-server-search-046-source.md), [Toolbar 설정](settings-menus-toolbar-046-source.md), [PostgreSQL 결과](postgresql-explorer-result-source-046.md), [Debug 창](idea-debug-window-source-2026-12-03.md)에 기록했다. 이 실서버·소스 검사는 원본과 Rocketbrain 설치본의 UI 동등성을 입증하지 않는다.
 
+기존 비공개 대형 시험 저장소에서는 비대화형 Git 자격으로 원격을 읽었고, 같은 자격으로 0.46 계정 API 로그인과 정확·이름 검색이 성공했다. 기존 체크아웃의 Gradle 모델 후보도 확인했다. 실제 UI의 Clone→Open→Java 탐색 연속 실행과 사용자의 가져오기 실패 원인은 여전히 미확인이다. [실제 서비스 headless 검사](enterprise-headless-live-046.md)
+
 0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
 0.35.0도 별도 설치·내장 확장 해시·시작 로그 범위에서 확인했다. 전체 오프라인 회귀는 3,036건 중 2,728건 통과·실패 0건이며, 임시 MySQL·MariaDB의 설계 DDL 백엔드 테스트도 각각 통과했다. 잠금 상태라 새 메뉴·팝업·키 입력의 설치본 직접 조작과 원본 대조는 아직 없다. [0.35.0 검사](desktop-0350-package-verification-20261203.md)
