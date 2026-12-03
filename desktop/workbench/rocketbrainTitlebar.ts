@@ -44,6 +44,15 @@ type WorkspaceMode = 'java' | 'database';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
+type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
+const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
+	{ id: 'dock-pinned', label: 'Dock Pinned' },
+	{ id: 'dock-unpinned', label: 'Dock Unpinned' },
+	{ id: 'undock', label: 'Undock' },
+	{ id: 'float', label: 'Float' },
+	{ id: 'window', label: 'Window' },
+];
+const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 type LayoutPreference = 'default' | 'custom';
 interface ModeLayoutSnapshot {
 	locations: Record<string, ViewContainerLocation>;
@@ -52,6 +61,7 @@ interface ModeLayoutSnapshot {
 	visible: Partial<Record<'sidebar' | 'auxiliary' | 'panel', string>>;
 	parts: Record<'sidebar' | 'auxiliary' | 'panel', boolean>;
 	structureVisible: boolean;
+	projectViewMode?: ProjectToolWindowViewMode;
 	panelPosition?: Position;
 	sideBarPosition?: Position;
 	sizes?: Partial<Record<'sidebar' | 'auxiliary' | 'panel', { width: number; height: number }>>;
@@ -609,6 +619,8 @@ class RocketbrainWorkbench {
 	private readonly toolActions: WorkbenchAction[];
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
+	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
+	private projectUnpinnedFocusCheck: number | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private projectStructureMenuItem: { dispose(): void } | undefined;
@@ -692,6 +704,8 @@ class RocketbrainWorkbench {
 		let layoutStorage: Storage | undefined;
 		try {
 			layoutStorage = window.localStorage;
+			const savedProjectViewMode = layoutStorage.getItem(projectToolWindowViewModeStorageKey);
+			if (savedProjectViewMode === 'dock-unpinned') this.projectToolWindowViewMode = savedProjectViewMode;
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
 			this.firstRunComplete = layoutStorage.getItem(firstRunKey) === 'true';
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
@@ -1005,7 +1019,10 @@ class RocketbrainWorkbench {
 				accessor.get(IFileDialogService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
 			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
-		const recordToolFocus = () => this.recordToolFocus();
+		const recordToolFocus = () => {
+			this.recordToolFocus();
+			this.scheduleProjectUnpinnedVisibility();
+		};
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
 		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => {
@@ -1059,6 +1076,7 @@ class RocketbrainWorkbench {
 			this.closeDialog?.();
 			this.closeToolWindowMenu?.();
 			this.closeToolWindowDrag?.();
+			if (this.projectUnpinnedFocusCheck !== undefined) window.clearTimeout(this.projectUnpinnedFocusCheck);
 		} });
 		const captureBeforeClose = () => {
 			if (!this.disposed && this.appliedMode === this.currentMode()) this.captureVisibleLayoutIfChanged();
@@ -4088,6 +4106,7 @@ class RocketbrainWorkbench {
 			}
 			this.appliedMode = mode;
 			await this.ensureJavaProjectVisible();
+			this.scheduleProjectUnpinnedVisibility();
 			this.updateToolWindowMenu(mode);
 		}).catch(error => this.notifications.error(error));
 	}
@@ -4477,6 +4496,11 @@ class RocketbrainWorkbench {
 	private async resetToolWindowLayout(): Promise<void> {
 		this.restoreStructure = false;
 		const mode = this.currentMode();
+		if (mode === 'java') {
+			this.projectToolWindowViewMode = 'dock-pinned';
+			try { this.layoutStorage?.setItem(projectToolWindowViewModeStorageKey, 'dock-pinned'); }
+			catch { /* Keep the default for this window. */ }
+		}
 		this.toolWindowBarsHidden = mode === 'database';
 		this.sideToolWindowBarsHidden.set(mode, this.toolWindowBarsHidden);
 		this.sideToolWindowBarsExplicit.set(mode, false);
@@ -4589,6 +4613,7 @@ class RocketbrainWorkbench {
 			locations, viewLocations, visible, parts,
 			outlineContainer: this.descriptors.getViewContainerByViewId('outline')?.id,
 			structureVisible: this.views.isViewVisible('outline') && parts.auxiliary,
+			...(mode === 'java' ? { projectViewMode: this.projectToolWindowViewMode } : {}),
 			panelPosition: this.layout.getPanelPosition(),
 			sideBarPosition: this.layout.getSideBarPosition(), sizes,
 		};
@@ -4618,6 +4643,12 @@ class RocketbrainWorkbench {
 		if (!snapshot) {
 			await this.preserveCustomLayout(mode);
 			return;
+		}
+		if (mode === 'java' && (snapshot.projectViewMode === 'dock-pinned' ||
+			snapshot.projectViewMode === 'dock-unpinned')) {
+			this.projectToolWindowViewMode = snapshot.projectViewMode;
+			try { this.layoutStorage?.setItem(projectToolWindowViewModeStorageKey, snapshot.projectViewMode); }
+			catch { /* Keep the restored mode for this window. */ }
 		}
 		const validLocation = (value: unknown): value is ViewContainerLocation =>
 			value === ViewContainerLocation.Sidebar || value === ViewContainerLocation.AuxiliaryBar || value === ViewContainerLocation.Panel;
@@ -4674,6 +4705,7 @@ class RocketbrainWorkbench {
 				this.layout.setSize(part, size);
 			}
 		}
+		if (mode === 'java') this.scheduleProjectUnpinnedVisibility();
 	}
 
 	private async ensureJavaProjectVisible(): Promise<void> {
@@ -4722,6 +4754,7 @@ class RocketbrainWorkbench {
 			return descriptor && this.descriptors.getViewContainerLocation(descriptor);
 		};
 		return this.layout.isVisible(Parts.SIDEBAR_PART)
+			&& (mode !== 'java' || this.projectToolWindowViewMode === 'dock-pinned')
 			&& this.layout.isVisible(Parts.ACTIVITYBAR_PART) !== this.toolWindowBarsHidden
 			&& this.layout.getSideBarPosition() === Position.LEFT
 			&& (this.defaultSideBarWidths.get(mode) === undefined ||
@@ -5131,6 +5164,40 @@ class RocketbrainWorkbench {
 		if (part && id && desktopCommandAvailable(id)) {
 			this.lastTools.set(this.currentMode(), id);
 		}
+	}
+
+	private scheduleProjectUnpinnedVisibility(): void {
+		if (this.projectToolWindowViewMode !== 'dock-unpinned' || this.currentMode() !== 'java') return;
+		const window = this.root.ownerDocument.defaultView!;
+		if (this.projectUnpinnedFocusCheck !== undefined) window.clearTimeout(this.projectUnpinnedFocusCheck);
+		this.projectUnpinnedFocusCheck = window.setTimeout(() => {
+			this.projectUnpinnedFocusCheck = undefined;
+			if (this.disposed || this.currentMode() !== 'java' ||
+				this.projectToolWindowViewMode !== 'dock-unpinned' || this.closeToolWindowMenu) return;
+			const project = this.descriptors.getViewContainerById(projectContainer);
+			const location = project && this.descriptors.getViewContainerLocation(project);
+			const part = location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
+				: location === ViewContainerLocation.AuxiliaryBar ? Parts.AUXILIARYBAR_PART
+					: location === ViewContainerLocation.Panel ? Parts.PANEL_PART : undefined;
+			if (part && this.layout.isVisible(part) && this.views.isViewContainerVisible(projectContainer) &&
+				!this.layout.hasFocus(part)) {
+				this.layout.setPartHidden(true, part);
+				this.updateToolButtons();
+			}
+		}, 0);
+	}
+
+	private async setProjectToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
+		// The native Code OSS view host has only docked locations. Do not save a mode
+		// whose overlay or independent window has not been implemented.
+		if (mode !== 'dock-pinned' && mode !== 'dock-unpinned') return;
+		this.projectToolWindowViewMode = mode;
+		try { this.layoutStorage?.setItem(projectToolWindowViewModeStorageKey, mode); }
+		catch { /* Keep the selected mode for this window. */ }
+		await this.views.openViewContainer(projectContainer, true);
+		this.rememberLayout('custom', 'java');
+		this.captureModeLayout('java');
+		this.updateToolButtons();
 	}
 
 	private async focusLastTool(): Promise<void> {
@@ -6157,15 +6224,21 @@ class RocketbrainWorkbench {
 		submenu.setAttribute('role', 'menu');
 		submenu.setAttribute('aria-label', 'Move to');
 		submenu.hidden = true;
+		let viewMode: HTMLButtonElement | undefined;
+		let viewModeSubmenu: HTMLElement | undefined;
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
 			document.removeEventListener('keydown', keydown, true);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
-		const openSubmenu = () => {
-			submenu.hidden = false;
-			move.setAttribute('aria-expanded', 'true');
+		const openSubmenu = (selected: 'move' | 'viewMode') => {
+			submenu.hidden = selected !== 'move';
+			move.setAttribute('aria-expanded', String(selected === 'move'));
+			if (viewMode && viewModeSubmenu) {
+				viewModeSubmenu.hidden = selected !== 'viewMode';
+				viewMode.setAttribute('aria-expanded', String(selected === 'viewMode'));
+			}
 		};
 		const outside = (event: PointerEvent) => {
 			if (!menu.contains(event.target as Node)) close();
@@ -6176,20 +6249,58 @@ class RocketbrainWorkbench {
 				event.stopPropagation();
 				close();
 				button.focus();
-			} else if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') && document.activeElement === move) {
+		} else if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') &&
+			(document.activeElement === move || document.activeElement === viewMode)) {
 				event.preventDefault();
-				openSubmenu();
-				(submenu.firstElementChild as HTMLElement | null)?.focus();
-			} else if (event.key === 'ArrowLeft' && submenu.contains(document.activeElement)) {
+				const selected = document.activeElement === viewMode ? 'viewMode' : 'move';
+				openSubmenu(selected);
+				((selected === 'viewMode' ? viewModeSubmenu : submenu)?.firstElementChild as HTMLElement | null)?.focus();
+			} else if (event.key === 'ArrowLeft' &&
+				(submenu.contains(document.activeElement) || viewModeSubmenu?.contains(document.activeElement))) {
 				event.preventDefault();
 				submenu.hidden = true;
 				move.setAttribute('aria-expanded', 'false');
-				move.focus();
+				if (viewModeSubmenu && viewMode) {
+					viewModeSubmenu.hidden = true;
+					viewMode.setAttribute('aria-expanded', 'false');
+				}
+				(submenu.contains(document.activeElement) ? move : viewMode)?.focus();
 			}
 		};
-		move.addEventListener('click', openSubmenu);
-		move.addEventListener('mouseenter', openSubmenu);
+		move.addEventListener('click', () => openSubmenu('move'));
+		move.addEventListener('mouseenter', () => openSubmenu('move'));
 		moveRow.append(move, submenu);
+		if (id === projectContainer && kind === 'container' && this.currentMode() === 'java') {
+			const row = this.element('div', 'rb-tool-window-context-parent');
+			viewMode = this.element('button', 'rb-tool-window-context-item');
+			viewMode.type = 'button';
+			viewMode.textContent = 'View Mode';
+			viewMode.setAttribute('role', 'menuitem');
+			viewMode.setAttribute('aria-haspopup', 'menu');
+			viewMode.setAttribute('aria-expanded', 'false');
+			viewModeSubmenu = this.element('div', 'rb-tool-window-context-submenu');
+			viewModeSubmenu.setAttribute('role', 'menu');
+			viewModeSubmenu.setAttribute('aria-label', 'View Mode');
+			viewModeSubmenu.hidden = true;
+			viewMode.addEventListener('click', () => openSubmenu('viewMode'));
+			viewMode.addEventListener('mouseenter', () => openSubmenu('viewMode'));
+			for (const option of projectToolWindowViewModes) {
+				const item = this.element('button', 'rb-tool-window-context-item');
+				item.type = 'button';
+				item.textContent = option.label;
+				item.setAttribute('role', 'menuitemradio');
+				item.setAttribute('aria-checked', String(this.projectToolWindowViewMode === option.id));
+				item.disabled = option.id !== 'dock-pinned' && option.id !== 'dock-unpinned';
+				if (item.disabled) item.setAttribute('aria-disabled', 'true');
+				else item.addEventListener('click', () => {
+					close();
+					void this.setProjectToolWindowViewMode(option.id).catch(error => this.notifications.error(error));
+				});
+				viewModeSubmenu.append(item);
+			}
+			row.append(viewMode, viewModeSubmenu);
+			menu.append(row);
+		}
 		for (const destination of ['left', 'right', 'top', 'bottom'] as const) {
 			const item = this.element('button', 'rb-tool-window-context-item');
 			const destinationLabel = destination[0].toUpperCase() + destination.slice(1);
@@ -6238,7 +6349,7 @@ class RocketbrainWorkbench {
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeToolWindowMenu = close;
-		move.focus();
+		(menu.firstElementChild?.firstElementChild as HTMLElement | null)?.focus();
 	}
 
 	private async moveToolWindow(id: string, kind: 'view' | 'container', destination: ToolWindowDestination): Promise<void> {

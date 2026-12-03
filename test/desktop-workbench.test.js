@@ -1713,7 +1713,7 @@ test('a tool button context menu moves only its own container or view and Escape
     clientX: 24, clientY: 80, preventDefault() {}, stopPropagation() {},
   });
   const choose = destination => {
-    const row = popup().children[0];
+    const row = popup().children.find(child => child.children[0]?.textContent === 'Move to');
     row.children[0].listeners.get('mouseenter')();
     row.children[1].children.find(item => item.attributes.get('aria-label') === destination)
       .listeners.get('click')();
@@ -1721,7 +1721,8 @@ test('a tool button context menu moves only its own container or view and Escape
 
   open('Project');
   assert.equal(popup().attributes.get('aria-label'), 'Project tool window');
-  assert.deepEqual(popup().children[0].children[1].children.map(item => item.textContent),
+  assert.deepEqual(popup().children.find(child => child.children[0]?.textContent === 'Move to')
+    .children[1].children.map(item => item.textContent),
     ['Left', 'Right', 'Top', 'Bottom']);
   choose('Right');
   await flush();
@@ -1758,8 +1759,9 @@ test('the active tool header exposes its own Options menu and saves a move immed
   options.listeners.get('click')({ stopPropagation() {} });
   let popup = root.children.find(child => child.className === 'rb-tool-window-context-menu');
   assert.equal(popup.attributes.get('aria-label'), 'Project tool window');
-  popup.children[0].children[0].listeners.get('mouseenter')();
-  popup.children[0].children[1].children.find(item => item.textContent === 'Right').listeners.get('click')();
+  const move = popup.children.find(child => child.children[0]?.textContent === 'Move to');
+  move.children[0].listeners.get('mouseenter')();
+  move.children[1].children.find(item => item.textContent === 'Right').listeners.get('click')();
   await flush();
   assert.deepEqual(moveCalls.at(-1), ['container', 'workbench.view.extension.rocketbrain', 2]);
   assert.equal(JSON.parse(profileStorage.get('rocketbrain.workbench.layoutState.java'))
@@ -1781,6 +1783,72 @@ test('the active tool header exposes its own Options menu and saves a move immed
   popup = root.children.find(child => child.className === 'rb-tool-window-context-menu');
   assert.equal(popup.attributes.get('aria-label'), 'Database Explorer tool window');
   assert.equal(kinds.get('workbench.view.extension.rocketbrain-database'), 0);
+});
+
+test('Project Options shows the observed View Mode order and only selects supported dock modes', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const modeRow = () => popup().children.find(child => child.children[0]?.textContent === 'View Mode');
+  const choices = () => modeRow().children[1].children;
+  options.click();
+  assert.equal(popup().children[0].children[0].textContent, 'View Mode');
+  modeRow().children[0].listeners.get('mouseenter')();
+  assert.equal(modeRow().children[1].hidden, false);
+  assert.deepEqual(choices().map(item => item.textContent),
+    ['Dock Pinned', 'Dock Unpinned', 'Undock', 'Float', 'Window']);
+  assert.deepEqual(choices().map(item => item.attributes.get('aria-checked')),
+    ['true', 'false', 'false', 'false', 'false']);
+  assert.deepEqual(choices().map(item => item.disabled), [false, false, true, true, true]);
+  choices()[1].click();
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-unpinned');
+  assert.equal(JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.layoutState.java')).projectViewMode,
+    'dock-unpinned');
+  workbench.focus('workbench.parts.editor');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.visible.has(0), false, 'Project closes after focus leaves Dock Unpinned');
+  assert.ok(workbench.button('Project'), 'the tool bar retains the Project button');
+  const unpinnedProfile = new Map(workbench.profileStorage);
+  const restoredUnpinned = createWorkbench('intellij', false, 1, [], { profileStorage: unpinnedProfile });
+  await flush(); await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(restoredUnpinned.visible.has(0), false);
+  restoredUnpinned.button('Project').click();
+  restoredUnpinned.focus('workbench.parts.sidebar', 'rocketbrain.project');
+  await flush();
+  assert.equal(restoredUnpinned.visible.get(0), 'workbench.view.extension.rocketbrain');
+  const restoredUnpinnedOptions = restoredUnpinned.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  restoredUnpinnedOptions.click();
+  const restoredUnpinnedPopup = restoredUnpinned.root.children.find(child =>
+    child.className === 'rb-tool-window-context-menu');
+  assert.equal(restoredUnpinnedPopup.children[0].children[1].children[1].attributes.get('aria-checked'), 'true',
+    'the same Project mode remains selected after a profile restart');
+  workbench.button('Project').click();
+  await flush();
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  options.click();
+  modeRow().children[0].listeners.get('mouseenter')();
+  assert.equal(choices()[1].attributes.get('aria-checked'), 'true');
+  choices()[0].click();
+  await flush();
+  workbench.focus('workbench.parts.editor');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain',
+    'Dock Pinned remains visible when the editor gains focus');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
+  const restarted = createWorkbench('intellij', false, 1, [], { profileStorage: workbench.profileStorage });
+  await flush();
+  const restoredOptions = restarted.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  restoredOptions.click();
+  const restoredPopup = restarted.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  assert.equal(restoredPopup.children[0].children[1].children[0].attributes.get('aria-checked'), 'true');
+  await restarted.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
+  assert.equal(restarted.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
 });
 
 test('Java Project stays active when the native Explorer resumes and an older snapshot restores', async () => {
@@ -1847,7 +1915,7 @@ test('tool button Hide closes the selected view without moving its peers', async
   button('Project').listeners.get('contextmenu')({ clientX: 24, clientY: 80,
     preventDefault() {}, stopPropagation() {} });
   const menu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[1].listeners.get('click')();
+  menu.children.find(child => child.textContent === 'Hide').listeners.get('click')();
   assert.deepEqual(events.at(-1), ['close-container', 'workbench.view.extension.rocketbrain']);
   assert.equal(visible.has(0), false);
   assert.equal(kinds.get('rocketbrain.bookmarks.view'), 0);
@@ -3430,7 +3498,7 @@ test('a Java Project moved right returns right after Database uses its own defau
   button('Project').listeners.get('contextmenu')({ clientX: 20, clientY: 70,
     preventDefault() {}, stopPropagation() {} });
   const menu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  const move = menu.children[0];
+  const move = menu.children.find(child => child.children[0]?.textContent === 'Move to');
   move.children[0].listeners.get('mouseenter')();
   move.children[1].children.find(item => item.attributes.get('aria-label') === 'Right')
     .listeners.get('click')();
