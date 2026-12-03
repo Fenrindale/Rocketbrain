@@ -69,12 +69,15 @@ async function activate(context) {
   database.attachSavedConnectionTree(dbConnections.tree);
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
     { database, dbConnections, getMode: () => workspaceMode });
+  const defaultDataGripProject = require('./db/datagrip-default-project').createDefaultProject(
+    require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath);
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
-    { isDataGripMode: () => workspaceMode === 'datagrip' });
+    { defaultProject: defaultDataGripProject, isDataGripMode: () => workspaceMode === 'datagrip' });
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
-    { database, dbConnections });
+    { database, dbConnections, defaultProject: defaultDataGripProject,
+      isDataGripMode: () => workspaceMode === 'datagrip' });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
   if (ideaDirectoryMappings) context.subscriptions.push(ideaDirectoryMappings);

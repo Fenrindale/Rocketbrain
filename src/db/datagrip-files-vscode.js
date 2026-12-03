@@ -24,7 +24,8 @@ const scratchLanguages = [
   { label: 'Plain Text', extension: 'txt' }
 ];
 
-function registerDataGripFiles(context, vscode, { database, dbConnections } = {}) {
+function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject,
+  isDataGripMode = () => true } = {}) {
   const events = new vscode.EventEmitter(), subscriptions = [events];
   const storageUri = localGlobalStorageUri(context, vscode);
   const managed = createManagedConsoleFiles(storageUri);
@@ -54,6 +55,11 @@ function registerDataGripFiles(context, vscode, { database, dbConnections } = {}
   scratches.id = 'rocketbrain.dbFiles.scratches';
   const consoles = node('Database Consoles', 'consoles', special, true);
   consoles.id = 'rocketbrain.dbFiles.consoles';
+  const defaultNode = node('default', 'defaultProject', undefined, true);
+  defaultNode.id = 'rocketbrain.dbFiles.defaultProject';
+  defaultNode.contextValue = 'rocketbrain.dbFiles.defaultProject';
+  defaultNode.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+  if (defaultProject) subscriptions.push(defaultProject.onDidChange(refresh));
 
   function sourceNode(profileId, name, saved) {
     const item = node(name, saved ? 'consoleSource' : 'consoleSourceOrphan', consoles, true);
@@ -82,14 +88,35 @@ function registerDataGripFiles(context, vscode, { database, dbConnections } = {}
     getTreeItem: item => item,
     getParent: item => item.parent,
     async getChildren(parent) {
-      if (!parent) return [
-        ...(vscode.workspace.workspaceFolders || []).map((folder, index) => {
+      if (!parent) {
+        const folders = vscode.workspace.workspaceFolders || [];
+        if (!folders.length && defaultProject && isDataGripMode()) {
+          await defaultProject.read();
+          special.parent = defaultNode;
+          return [defaultNode];
+        }
+        special.parent = undefined;
+        return [
+        ...folders.map((folder, index) => {
           const item = fileNode(folder.uri, folder.name, true);
           item.contextValue = index === 0 ? 'rocketbrain.dbFiles.projectRoot' : 'rocketbrain.dbFiles.attachedRoot';
           item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
           return item;
         }), special
-      ];
+        ];
+      }
+      if (parent.kind === 'defaultProject') {
+        const project = await defaultProject.read();
+        return [
+          ...project.attachedDirectories.map(directory => {
+            const item = fileNode(vscode.Uri.file(directory), path.basename(directory), true, parent);
+            item.kind = 'defaultAttachedRoot';
+            item.contextValue = 'rocketbrain.dbFiles.defaultAttachedRoot';
+            return item;
+          }),
+          special
+        ];
+      }
       if (parent.kind === 'special') return [scratches, consoles];
       if (parent.kind === 'consoles') {
         const profiles = (dbConnections?.list() || []).map(row => sourceNode(row.id, row.profile.name, true));
@@ -108,12 +135,14 @@ function registerDataGripFiles(context, vscode, { database, dbConnections } = {}
           throw error;
         }
       }
-      const directory = parent.kind === 'scratches' ? scratchDirectory : parent.kind === 'directory' ? parent.resourceUri : undefined;
+      const directory = parent.kind === 'scratches' ? scratchDirectory :
+        ['directory', 'defaultAttachedRoot'].includes(parent.kind) ? parent.resourceUri : undefined;
       if (!directory) return [];
       let children;
       try { children = await vscode.workspace.fs.readDirectory(directory); }
       catch (error) {
-        if (parent.kind === 'scratches' && error?.code === 'FileNotFound') return [];
+        if (['scratches', 'defaultAttachedRoot'].includes(parent.kind) &&
+            ['FileNotFound', 'ENOENT'].includes(error?.code)) return [];
         throw error;
       }
       return children.sort((a, b) => Number(b[1] === vscode.FileType.Directory) - Number(a[1] === vscode.FileType.Directory) ||

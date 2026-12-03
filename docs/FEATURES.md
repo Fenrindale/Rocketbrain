@@ -2,6 +2,8 @@
 
 0.56 통합 설치 후보는 Desktop `0.56.0`·내장 확장 `0.207.0`으로 패키징하고 격리 설치 파일의 Workbench·확장 해시를 확인했다. 통합 집중 시험 245건이 통과했지만 GUI 입력과 원본·설치본 동일 조건 수락은 아직 없다. [패키지 기록](desktop-0560-package-candidate-20261204.md)
 
+0.57 [DataGrip `default` 프로젝트의 파일 기반 첨부 목록](datagrip-default-project-057-source.md)은 폴더 없는 창의 Files 트리에 첨부 디렉터리와 기존 스크래치·콘솔 파일을 묶고, Attach/Detach와 재시작 복원을 소스로 연결한다. 데이터 소스 소유권과 원본·설치본 동일 조건 검증은 남아 있어 화면 수락 **0/315**는 그대로다.
+
 0.56 소스 후보는 DataGrip의 폴더 없는 가상 `default`에서 Alt+Backtick을 VCS Operations로 연결한다. 팝업은 폴더 부재를 알리고 New/Open Project로 이동하며 Enable Version Control Integration은 실행하지 않는다. 실제 기본 프로젝트 저장 구조와 원본·설치본 키 입력 대조는 남아 있다. [범위](datagrip-default-vcs-056-source.md)
 
 0.56 [JetBrains 설정 가져오기 소스 후보](first-run-jetbrains-exported-style-056.md)는 첫 실행의 JetBrains IDEs 선택에서 사용자가 내보낸 EditorConfig를 직접 고르고, 지원하는 전역 들여쓰기·줄 끝 항목을 검토·선택해 적용한다. 실제 이전 IDE 프로필 전체 가져오기는 아직 없다. 원본·설치본 동일 조건 수락 **0/315**는 유지한다.

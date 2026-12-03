@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { commands, viewId, registerDataGripFiles } = require('../src/db/datagrip-files-vscode');
+const { createDefaultProject } = require('../src/db/datagrip-default-project');
 
 const profileId = '4cd0c83a-629e-4870-852b-98a12f8ca589';
 const secondId = 'a1e0b951-2515-4f48-9fea-894f97e15f23';
@@ -20,7 +21,7 @@ class EventEmitter {
 }
 class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
 
-async function host({ storage, profiles, choose, onCommand } = {}) {
+async function host({ storage, profiles, choose, onCommand, blank = false } = {}) {
   const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
   const project = path.join(root, 'project');
   await fs.mkdir(project, { recursive: true });
@@ -36,7 +37,7 @@ async function host({ storage, profiles, choose, onCommand } = {}) {
     EventEmitter, TreeItem, ThemeIcon: class { constructor(id) { this.id = id; } },
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, FileType: { File: 1, Directory: 2 },
     Uri: { file: uri, joinPath(base, ...parts) { return uri(path.join(base.fsPath, ...parts)); } },
-    workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(project), name: 'project' }], textDocuments: openDocuments,
+    workspace: { isTrusted: true, workspaceFolders: blank ? [] : [{ uri: uri(project), name: 'project' }], textDocuments: openDocuments,
       fs: {
         async readDirectory(folder) {
           const entries = await fs.readdir(folder.fsPath, { withFileTypes: true });
@@ -87,11 +88,47 @@ async function host({ storage, profiles, choose, onCommand } = {}) {
     calls.released.push(file.toString()); return { state: 'unbound' };
   }, onDidChangeProfileSessions: events.changed.event };
   const dbConnections = { list: () => rows, onDidChange: events.changed.event };
-  const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode, { database, dbConnections });
-  return { root, project, vscode, api, database, calls, rows, handlers,
+  const defaultProject = blank ? createDefaultProject(root) : undefined;
+  const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode,
+    { database, dbConnections, defaultProject, isDataGripMode: () => true });
+  return { root, project, vscode, api, database, calls, rows, handlers, defaultProject,
     choose(value) { pick = value; },
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
 }
+
+test('blank DataGrip Files shows a durable default project with attached directories and scratches', async () => {
+  const first = await host({ blank: true });
+  const outside = first.root + '-attached';
+  try {
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, 'query.sql'), 'SELECT 7;\n');
+    assert.equal((await first.defaultProject.attach(outside)).state, 'attached-default');
+    await first.api.newScratch();
+    const [defaultNode] = await first.api.provider.getChildren();
+    assert.equal(defaultNode.label, 'default');
+    const [attached, special] = await first.api.provider.getChildren(defaultNode);
+    assert.equal(attached.contextValue, 'rocketbrain.dbFiles.defaultAttachedRoot');
+    assert.equal(special.label, 'Scratches and Consoles');
+    assert.equal((await first.api.provider.getChildren(attached))[0].label, 'query.sql');
+    first.vscode.workspace.workspaceFolders = [{ uri: uri(first.project), name: 'project' }];
+    assert.deepEqual((await first.api.provider.getChildren()).map(item => item.label),
+      ['project', 'Scratches and Consoles']);
+    first.vscode.workspace.workspaceFolders = [];
+    assert.deepEqual((await first.api.provider.getChildren()).map(item => item.label), ['default']);
+    const restarted = await host({ storage: first.root, blank: true });
+    try {
+      const [restored] = await restarted.api.provider.getChildren();
+      const [savedAttached, savedSpecial] = await restarted.api.provider.getChildren(restored);
+      assert.equal(savedAttached.resourceUri.fsPath, await fs.realpath(outside));
+      const [scratches] = await restarted.api.provider.getChildren(savedSpecial);
+      assert.equal((await restarted.api.provider.getChildren(scratches)).length, 1);
+    } finally { await restarted.dispose(); }
+  } finally {
+    await first.dispose();
+    assert.ok(path.basename(outside).startsWith('rb-dbfiles-'));
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+});
 
 test('Files keeps real per-source console files after restart and opens them with their source', async () => {
   const first = await host();
