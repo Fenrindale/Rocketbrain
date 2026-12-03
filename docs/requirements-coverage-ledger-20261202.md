@@ -22,6 +22,8 @@
 
 0.47 분리 브랜치의 [Main Menu View 소스 후보](settings-main-menu-view-047-source.md)는 Settings > Menus and Toolbars에서 Main Menu > View와 View > Appearance 직접 항목의 Add/Remove/Move/Restore 초안, Apply/Cancel/OK, 저장 실패 및 새 창 복원을 MenuRegistry 결과와 명령 실행으로 확인했다. 다른 Main Menu 그룹·세부 팝업·아이콘 편집과 원본/설치본 입력 비교는 남아 있다. 이 소스 후보는 `P0-SCREEN-020` 설치본 완료 관문으로 계산하지 않으며 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
 
+후속 [0.47 Main Menu 그룹 소스 후보](settings-main-menu-groups-047-source.md)는 현재 등록된 최상위 메뉴와 하위 메뉴의 실제 MenuRegistry 항목까지 편집 범위를 넓혔다. 모드에 따라 일시적으로 사라지는 명령의 저장값을 유지하고, 다른 메뉴로 추가한 동작의 실행과 재시작 복원을 소스 시험으로 확인했다. 원본 팝업 세부 구조와 없는 IntelliJ 메뉴·동작, 설치본 직접 입력 비교는 남아 있으며 `P0-SCREEN-020`의 완료 관문과 분모는 그대로다.
+
 0.45 분리 작업 브랜치의 [Desktop 업데이트 자동 발견 소스 후보](desktop-update-discovery-045-source.md)는 GitHub 릴리스 검사 후 새 버전 알림과 확인 주기를 추가한다. 실제 설치본에서 알림·다운로드·취소·설치를 누른 근거가 아니므로 기존 완료 관문 수는 올리지 않는다.
 0.45 분리 작업 브랜치의 [Java 소스 실행 진입점 소스 점검](java-run-entry-source-045.md)은 편집기 문맥 메뉴 Run·Debug를 실제 Java 컨텍스트 실행 명령에 연결했다. main gutter 아이콘과 팝업은 아직 없고, 원본·설치본의 같은 조건 검수를 하지 않았으므로 기존 완료 관문 수를 올리지 않는다.
 

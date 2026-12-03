@@ -496,7 +496,7 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
   assert.ok(button('Main Menu'));
   button('Main Menu').click();
   assert.ok(button('View'));
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Other Main Menu groups')));
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Registered Main Menu actions')));
   button('Advanced Settings').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
   assert.equal(button('Apply').disabled, true);
@@ -633,6 +633,76 @@ test('failed Main Menu persistence retains the draft and leaves View unchanged',
   assert.ok(appearanceIds().includes('rocketbrain.desktop.toggleToolbar'));
   assert.equal(button('Apply').disabled, false);
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('storage failed')));
+});
+
+test('Main Menu offers registered top-level and nested menus with staged cross-menu actions', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const ids = menu => workbench.menuRegistry.getMenuItems(menu).filter(item => item.command).map(item => item.command.id);
+  const toolbarAction = 'rocketbrain.desktop.toggleToolbar';
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click();
+  for (const label of ['File', 'Edit', 'Selection', 'View', 'Navigate', 'Run', 'Terminal',
+    'VCS', 'Window', 'Help', 'File › New', 'Edit › Find', 'View › Tool Windows',
+    'Window › Active Tool Window']) assert.ok(button(label), `${label} is in the menu tree`);
+  assert.equal(button('Git'), undefined, 'Git replaces VCS only when a repository is open');
+  workbench.updateContext('gitOpenRepositoryCount', '1');
+  button('Main Toolbar').click(); button('Main Menu').click();
+  assert.ok(button('Git'), 'the active Git root appears after repository context changes');
+  assert.equal(button('VCS'), undefined);
+  button('File').click(); button('Add…').click(); button('Toolbar').click();
+  assert.equal(ids('file').includes(toolbarAction), false, 'Add waits for Apply');
+  button('Apply').click(); await flush();
+  assert.ok(ids('file').includes(toolbarAction));
+  button('Cancel').click();
+
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.ok(ids('file').includes(toolbarAction), 'File action persists in a new window');
+  const fileToolbar = workbench.menuRegistry.getMenuItems('file').find(item => item.command?.id === toolbarAction);
+  await workbench.commands.executeCommand(fileToolbar.command.id);
+  assert.equal(workbench.root.classList.contains('rb-toolbar-hidden'), true, 'added action runs');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('File › New').click();
+  const newMenu = { id: 'RocketbrainFileNewMenu' };
+  assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'));
+  button('Project…').click(); button('Remove').click();
+  assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'), 'nested Remove waits for Apply');
+  button('Apply').click(); await flush();
+  assert.equal(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'), false);
+  button('Restore Actions…').click(); button('Restore Selected Menu').click();
+  button('Apply').click(); await flush();
+  assert.ok(ids(newMenu).includes('rocketbrain.desktop.newProjectDialog'));
+});
+
+test('Main Menu retains mode-dependent entries while another mode saves its menu', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const ids = menu => workbench.menuRegistry.getMenuItems(menu).filter(item => item.command).map(item => item.command.id);
+  assert.ok(ids('file').includes('rocketbrain.java.importProject'));
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('File').click(); button('Import Project…').click(); button('Remove').click();
+  button('Apply').click(); await flush();
+  assert.equal(ids('file').includes('rocketbrain.java.importProject'), false);
+  button('Cancel').click();
+
+  workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('Edit').click(); button('Add…').click(); button('Toolbar').click();
+  button('Apply').click(); await flush();
+  assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
+  button('Cancel').click();
+
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.equal(ids('file').includes('rocketbrain.java.importProject'), false,
+    'a Java-only hidden action survives a DataGrip save and Java restart');
+  assert.ok(ids('edit').includes('rocketbrain.desktop.toggleToolbar'));
 });
 
 test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
@@ -1196,6 +1266,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const moveCalls = [];
   const events = [];
   const menus = [];
+  const menuListeners = new Set();
+  const notifyMenu = id => { for (const listener of menuListeners) listener({ has: menu => menu === id }); };
   const nativeMenus = [
     { command: { id: 'workbench.action.files.openFolder' }, alt: { id: 'workbench.action.openWalkthrough' } },
     { command: { id: 'workbench.view.extensions' } },
@@ -1217,19 +1289,34 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     getQuickAccessProviders: () => providers,
   };
   const menuRegistry = {
-    appendMenuItems(items) { menus.push(...items); },
+    onDidChangeMenu(listener) {
+      menuListeners.add(listener);
+      return { dispose() { menuListeners.delete(listener); } };
+    },
+    appendMenuItems(items) {
+      menus.push(...items);
+      for (const row of items) notifyMenu(row.id);
+    },
     appendMenuItem(id, item) {
       const row = { id, item };
       menus.push(row);
-      return { dispose() { const index = menus.indexOf(row); if (index >= 0) menus.splice(index, 1); } };
+      notifyMenu(id);
+      return { dispose() {
+        const index = menus.indexOf(row); if (index >= 0) menus.splice(index, 1);
+        notifyMenu(id);
+      } };
     },
     getMenuItems(menu) {
-      if (menu === 'view') return [...nativeMenus, ...nativeViewMenus,
-        ...menus.filter(row => row.id === menu).map(row => row.item)];
-      if (menu === 'appearance') return menus.filter(row => row.id === menu).map(row => row.item);
-      if (menu === 'file') return [...nativeMenus, { command: { id: 'workbench.action.files.newUntitledFile' } }];
-      if (menu === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' }];
-      return nativeMenus;
+      const key = typeof menu === 'string' ? menu : menu?.id;
+      const registered = menus.filter(row => (typeof row.id === 'string' ? row.id : row.id?.id) === key)
+        .map(row => row.item);
+      if (key === 'view') return [...nativeMenus, ...nativeViewMenus,
+        { submenu: 'appearance', title: 'Appearance' }, ...registered];
+      if (key === 'appearance') return registered;
+      if (key === 'file') return [...nativeMenus,
+        { command: { id: 'workbench.action.files.newUntitledFile' } }, ...registered];
+      if (key === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' }, ...registered];
+      return [...nativeMenus, ...registered];
     },
     getCommand(id) { return menus.find(row => row.item.command?.id === id)?.item.command; },
   };
@@ -1453,7 +1540,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     L: { file: path => ({ scheme: 'file', fsPath: path, path }), parse: value => ({ toString: () => value }) },
     F: {
       MenubarFileMenu: 'file', MenubarEditMenu: 'edit', MenubarHelpMenu: 'help', MenubarMainMenu: 'main',
-      MenubarGoMenu: 'go',
+      MenubarGoMenu: 'go', MenubarSelectionMenu: 'selection', MenubarTerminalMenu: 'terminal',
       MenubarDebugMenu: 'run',
       MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance',
       SCMTitle: 'scm-title',

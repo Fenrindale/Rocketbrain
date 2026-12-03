@@ -232,14 +232,10 @@ type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' |
 type ToolbarSection = 'java' | 'database' | 'common';
 type ToolbarState = { java: string[]; database: string[]; common: string[]; icons: Record<string, string> };
 const toolbarStateStorageKey = 'rocketbrain.workbench.mainToolbar.v1';
-type MainMenuSection = 'view' | 'appearance';
+type MainMenuSection = string;
 type MainMenuOverride = { order: string[]; hidden: string[] };
 type MainMenuState = Partial<Record<MainMenuSection, MainMenuOverride>>;
 const mainMenuStateStorageKey = 'rocketbrain.workbench.mainMenu.v1';
-const mainMenuSections = [
-	{ key: 'view', label: 'View', menu: MenuId.MenubarViewMenu },
-	{ key: 'appearance', label: 'Appearance', menu: MenuId.MenubarAppearanceMenu },
-] as const;
 const menuSeparatorPrefix = 'separator:';
 let appliedMainMenuState: MainMenuState = {};
 const toolbarSeparator = '--separator--';
@@ -268,7 +264,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
 	], note: 'Theme, main menu arrangement, and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
-		note: 'Configure View and View > Appearance in the Main Menu, or Main Toolbar actions. Other Main Menu groups and Main Menu icon editing are not available yet.' },
+			note: 'Configure registered Main Menu groups and Main Toolbar actions. Main Menu icon editing is not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
@@ -497,21 +493,66 @@ const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 		? { ...item, title: 'Navigate' } : item);
 
 type DesktopMenuItem = ReturnType<typeof defaultDesktopMenuItems>[number];
+const mainMenuId = (menu: MenuId | undefined): string => !menu ? '' : typeof menu === 'string' ? menu : menu.id;
+const mainMenuSectionKey = (menu: MenuId): MainMenuSection => menu === MenuId.MenubarViewMenu ? 'view'
+	: menu === MenuId.MenubarAppearanceMenu ? 'appearance' : mainMenuId(menu);
 const menuItemKey = (item: DesktopMenuItem): string => 'submenu' in item
-	? `submenu:${item.submenu.id}` : `command:${item.command.id}`;
+	? `submenu:${mainMenuId(item.submenu)}` : `command:${item.command.id}`;
 const menuItemTitle = (item: DesktopMenuItem): string => {
 	const title = 'submenu' in item ? item.title : item.command.title;
 	return typeof title === 'string' ? title : title?.value || menuItemKey(item);
 };
+let cachedMainMenuSections: { key: MainMenuSection; label: string; menu: MenuId }[] | undefined;
+let cachedMainMenuCatalog: Map<string, DesktopMenuItem> | undefined;
+MenuRegistry.onDidChangeMenu(() => { cachedMainMenuSections = undefined; cachedMainMenuCatalog = undefined; });
+const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId }[] => {
+	if (cachedMainMenuSections) return cachedMainMenuSections;
+	const visibleTopLevel = new Set(defaultDesktopMenuItems(MenuId.MenubarMainMenu)
+		.filter((item): item is Extract<DesktopMenuItem, { submenu: MenuId }> => 'submenu' in item)
+		.map(item => mainMenuId(item.submenu)));
+	const roots = [
+		{ label: 'File', menu: MenuId.MenubarFileMenu },
+		{ label: 'Edit', menu: MenuId.MenubarEditMenu },
+		{ label: 'Selection', menu: MenuId.MenubarSelectionMenu },
+		{ label: 'View', menu: MenuId.MenubarViewMenu },
+		{ label: 'Navigate', menu: MenuId.MenubarGoMenu },
+		{ label: 'Run', menu: MenuId.MenubarDebugMenu },
+		{ label: 'Terminal', menu: MenuId.MenubarTerminalMenu },
+		{ label: 'VCS', menu: vcsMenu },
+		{ label: 'Git', menu: gitMenu },
+		{ label: 'Window', menu: windowMenu },
+		{ label: 'Help', menu: MenuId.MenubarHelpMenu },
+	];
+	const sections: { key: MainMenuSection; label: string; menu: MenuId }[] = [];
+	const visited = new Set<string>();
+	const visit = (menu: MenuId, label: string, depth: number): void => {
+		const id = mainMenuId(menu);
+		if (!id || visited.has(id) || sections.length >= 128) return;
+		visited.add(id);
+		const children = defaultDesktopMenuItems(menu);
+		if (!children.length) return;
+		sections.push({ key: mainMenuSectionKey(menu), label, menu });
+		if (depth >= 5) return;
+		for (const item of children) if ('submenu' in item) {
+			visit(item.submenu, `${label} › ${menuItemTitle(item)}`, depth + 1);
+		}
+	};
+	for (const root of roots) {
+		if ((root.menu === vcsMenu || root.menu === gitMenu) && !visibleTopLevel.has(mainMenuId(root.menu))) continue;
+		visit(root.menu, root.label, 0);
+	}
+	return cachedMainMenuSections = sections;
+};
 const mainMenuCatalog = (): Map<string, DesktopMenuItem> => {
+	if (cachedMainMenuCatalog) return cachedMainMenuCatalog;
 	const catalog = new Map<string, DesktopMenuItem>();
-	for (const section of mainMenuSections) {
+	for (const section of mainMenuSections()) {
 		for (const item of defaultDesktopMenuItems(section.menu)) catalog.set(menuItemKey(item), item);
 	}
-	return catalog;
+	return cachedMainMenuCatalog = catalog;
 };
 const mainMenuRows = (section: MainMenuSection, state: MainMenuState): string[] => {
-	const target = mainMenuSections.find(item => item.key === section)!;
+	const target = mainMenuSections().find(item => item.key === section)!;
 	const baseline = defaultDesktopMenuItems(target.menu).map(menuItemKey);
 	const override = state[section];
 	if (!override) return baseline;
@@ -521,9 +562,11 @@ const mainMenuRows = (section: MainMenuSection, state: MainMenuState): string[] 
 	return rows;
 };
 const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], items: DesktopMenuItem[]): DesktopMenuItem[] => {
-	const target = mainMenuSections.find(item => item.menu === menu);
-	const override = target && appliedMainMenuState[target.key];
+	const key = mainMenuSectionKey(menu);
+	const override = appliedMainMenuState[key];
 	if (!override) return items;
+	const target = mainMenuSections().find(item => item.key === key);
+	if (!target) return items;
 	const catalog = mainMenuCatalog();
 	let group = 0;
 	return mainMenuRows(target.key, appliedMainMenuState).flatMap((key, order) => {
@@ -533,10 +576,10 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 	});
 };
 MenuRegistry.getMenuItems = menu => customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
-const notifyMainMenuChanged = (): void => {
+const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 	// MenuService rebuilds a menu after its registry emits a change. Both
 	// registration and disposal fire before a user can open the refreshed menu.
-	for (const section of mainMenuSections) {
+	for (const section of mainMenuSections().filter(item => keys.includes(item.key))) {
 		MenuRegistry.appendMenuItem(section.menu, { group: 'rocketbrain_refresh',
 			command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } }).dispose();
 	}
@@ -921,7 +964,7 @@ class RocketbrainWorkbench {
 		this.layoutStorage = layoutStorage;
 		this.mainMenuState = this.loadMainMenuState();
 		appliedMainMenuState = this.mainMenuState;
-		if (Object.keys(this.mainMenuState).length) notifyMainMenuChanged();
+		if (Object.keys(this.mainMenuState).length) notifyMainMenuChanged(Object.keys(this.mainMenuState));
 		this.titleBar = layout.getContainer(window, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-container') ?? undefined;
 		const activityBar = layout.getContainer(window, Parts.ACTIVITYBAR_PART);
 
@@ -3799,21 +3842,23 @@ class RocketbrainWorkbench {
 		const state: MainMenuState = {};
 		if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return state;
 		const source = saved as Record<string, unknown>;
-		const valid = new Set(mainMenuCatalog().keys());
-		for (const section of mainMenuSections) {
-			const value = source[section.key];
+		const validKey = (key: unknown): key is string => typeof key === 'string' && key.length <= 256 &&
+			(/^(command|submenu):\S+$/.test(key) || /^separator:\d+$/.test(key));
+		for (const [section, value] of Object.entries(source).slice(0, 128)) {
+			// A mode-dependent action may be absent while this profile starts in the other mode.
+			// Retain only inert IDs; the live menu catalog must still supply a real command.
+			if (section.length > 160 || !/^[A-Za-z][A-Za-z0-9_.-]*$/.test(section)) continue;
 			if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
 			const draft = value as Record<string, unknown>;
 			if (!Array.isArray(draft.order) || !Array.isArray(draft.hidden)) continue;
 			const seen = new Set<string>();
 			const order = draft.order.slice(0, 128).filter((key): key is string => {
-				if (typeof key !== 'string' || seen.has(key) ||
-					!(valid.has(key) || /^separator:\d+$/.test(key))) return false;
+				if (!validKey(key) || seen.has(key)) return false;
 				seen.add(key); return true;
 			});
 			const hidden = draft.hidden.slice(0, 128).filter((key): key is string =>
-				typeof key === 'string' && valid.has(key) && !seen.has(key));
-			state[section.key] = { order, hidden: [...new Set(hidden)] };
+				validKey(key) && !key.startsWith(menuSeparatorPrefix) && !seen.has(key));
+			state[section] = { order, hidden: [...new Set(hidden)] };
 		}
 		return state;
 	}
@@ -3827,9 +3872,10 @@ class RocketbrainWorkbench {
 		const normalized = this.normalizeMainMenuState(next);
 		if (!this.layoutStorage) throw new Error('Main Menu settings storage is unavailable.');
 		this.layoutStorage.setItem(mainMenuStateStorageKey, JSON.stringify(normalized));
+		const changed = [...new Set([...Object.keys(this.mainMenuState), ...Object.keys(normalized)])];
 		this.mainMenuState = normalized;
 		appliedMainMenuState = normalized;
-		notifyMainMenuChanged();
+		notifyMainMenuChanged(changed);
 	}
 
 	private loadToolbarState(): ToolbarState {
@@ -7383,12 +7429,12 @@ class RocketbrainWorkbench {
 		};
 		const renderMainMenuPage = () => {
 			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'View and View > Appearance actions are editable. Other Main Menu groups, Main Menu icon editing, and actions outside these menus are not available yet.';
+			note.textContent = 'Registered Main Menu actions can be rearranged. Main Menu icon editing and actions outside these menus are not available yet.';
 			content.append(note);
 			const tree = this.element('div', 'rb-settings-menu-tree'); tree.setAttribute('role', 'tree');
-			for (const section of mainMenuSections) {
+			for (const section of mainMenuSections()) {
 				const button = this.element('button', 'rb-clone-button'); button.type = 'button';
-				button.textContent = section.key === 'appearance' ? 'View › Appearance' : 'View';
+				button.textContent = section.label;
 				button.setAttribute('role', 'treeitem'); button.setAttribute('aria-selected', String(mainMenuSection === section.key));
 				button.addEventListener('click', () => { mainMenuSection = section.key; mainMenuIndex = -1; renderPage(); });
 				tree.append(button);
@@ -7408,10 +7454,13 @@ class RocketbrainWorkbench {
 			content.append(list);
 			const clone = (): MainMenuState => {
 				const next: MainMenuState = {};
-				for (const section of mainMenuSections) if (state[section.key]) next[section.key] = {
-					order: [...state[section.key]!.order], hidden: [...state[section.key]!.hidden],
+				for (const [key, value] of Object.entries(state)) if (value) next[key] = {
+					order: [...value.order], hidden: [...value.hidden],
 				};
-				if (!next[mainMenuSection]) next[mainMenuSection] = { order: [...rows], hidden: [] };
+				const previous = next[mainMenuSection];
+				next[mainMenuSection] = { order: [...rows,
+					...(previous?.order ?? []).filter(key => !rows.includes(key))],
+					hidden: previous?.hidden ?? [] };
 				return next;
 			};
 			const stage = (next: MainMenuState) => {
