@@ -44,13 +44,26 @@ test('official JDT LS directly imports Maven and supplies completion, definition
   assert.ok(libraryUri?.startsWith('jdt:'), 'Library navigation supplies a jdt virtual document');
   const librarySource = await lsp.request('java/classFileContents', { uri: libraryUri });
   assert.ok(typeof librarySource === 'string' && /class String\b/.test(librarySource));
+  lsp.notify('textDocument/didOpen', { textDocument: {
+    uri: libraryUri, languageId: 'java', version: 1, text: librarySource
+  } });
+  const libraryMember = await until(async () => {
+    const response = await lsp.request('textDocument/definition', {
+      textDocument: { uri: libraryUri },
+      position: positionOf(librarySource, 'Objects.requireNonNull', 'Objects.'.length + 1)
+    });
+    const targets = Array.isArray(response) ? response : response ? [response] : [];
+    return targets.some(item => (item.targetUri || item.uri || '').startsWith('jdt://contents/') &&
+      (item.targetRange || item.range)) ? targets : false;
+  }, 30000);
+  assert.ok(libraryMember.length, 'A method inside JDT class source resolves to another library declaration.');
   const broken = source.replace('Greeter greeter = new Greeter();', 'Greeter greeter = new Greeter();\n        int broken = "wrong";');
   lsp.notify('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: broken }] });
   const equivalentUri = value => process.platform === 'win32' ? decodeURIComponent(value).toLowerCase() === decodeURIComponent(uri).toLowerCase() : value === uri;
   const diagnostics = await until(() => lsp.notifications.filter(item => item.method === 'textDocument/publishDiagnostics' && equivalentUri(item.params.uri)).at(-1)?.params.diagnostics.find(item => item.severity === 1 && /(?:String|int|convert|mismatch)/i.test(item.message)));
   const projects = await lsp.request('workspace/executeCommand', { command: 'java.project.getAll', arguments: [] });
   assert.ok(Array.isArray(projects) && projects.some(project => String(project).includes('maven')));
-  const report = { engine: 'Eclipse JDT LS 1.63.0', jdk: javaHome, serverPath, project: root, checks: ['Maven project imported', 'member completion', 'definition to another Java file', 'cross-file rename edits', 'JDK virtual document source', 'type mismatch diagnostic'], completionSample: completion.find(item => item.label.startsWith('greet')).label, definition, libraryUri, renameDocuments: edits.map(item => item.textDocument?.uri), diagnostic: diagnostics.message, projects };
+  const report = { engine: 'Eclipse JDT LS 1.63.0', jdk: javaHome, serverPath, project: root, checks: ['Maven project imported', 'member completion', 'definition to another Java file', 'cross-file rename edits', 'JDK virtual document source', 'JDT library member definition', 'type mismatch diagnostic'], completionSample: completion.find(item => item.label.startsWith('greet')).label, definition, libraryUri, libraryMember, renameDocuments: edits.map(item => item.textDocument?.uri), diagnostic: diagnostics.message, projects };
   fs.mkdirSync(path.resolve(__dirname, '../test-output'), { recursive: true }); fs.writeFileSync(path.resolve(__dirname, '../test-output/java-engine.json'), JSON.stringify(report, null, 2));
 });
 
