@@ -68,6 +68,12 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
 
 test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const requestWorkspaceCommand=s.java.requestWorkspaceCommand.bind(s.java);
+ s.java.requestWorkspaceCommand=async (name,args)=>{
+  const result=await requestWorkspaceCommand(name,args);
+  return name==='java.project.getSettings'?{...result,
+   'org.eclipse.jdt.ls.core.natureIds':['java','org.eclipse.m2e.core.maven2Nature']}:result;
+ };
  s.vscode.window.showWarningMessage=async()=>undefined;
  s.vscode.window.showInformationMessage=async()=>undefined;
  const key='rocketbrain.java.pendingProjectImport.v1.'+
