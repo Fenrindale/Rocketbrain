@@ -283,30 +283,39 @@ const equalUri = (a, b) => {
     return path.relative(first, second) === '';
   } catch { return false; }
 };
-const clickPoint = async (page, choice) => page.evaluate(({ lineText, symbol }) => {
+const clickPoint = async (page, choice) => waitFor(() => page.evaluate(({ lineText, symbol }) => {
   const normalize = value => value.replace(/\s+/g, '');
   const matches = [...document.querySelectorAll('.editor-instance .view-line')]
     .filter(element => element.getClientRects().length &&
       element.closest('.editor-instance')?.getClientRects().length &&
       normalize(element.textContent) === normalize(lineText));
-  if (matches.length !== 1) throw Error('The selected method call line is not uniquely visible.');
+  if (matches.length !== 1) return null;
   const element = matches[0], offset = element.textContent.indexOf(symbol);
   if (offset < 0 || element.textContent.indexOf(symbol, offset + symbol.length) >= 0)
     throw Error('The selected method name is ambiguous on the visible line.');
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  let remaining = offset;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (remaining < node.textContent.length) {
-      const range = document.createRange();
-      range.setStart(node, remaining);
-      range.setEnd(node, Math.min(node.textContent.length, remaining + 1));
-      const rect = range.getBoundingClientRect();
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  for (let character = offset; character < offset + symbol.length; character++) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let remaining = character;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (remaining < node.textContent.length) {
+        const range = document.createRange();
+        range.setStart(node, remaining);
+        range.setEnd(node, remaining + 1);
+        const rect = range.getBoundingClientRect();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        const target = document.elementFromPoint(x, y);
+        if (rect.width > 0 && rect.height > 0 && target?.closest('.monaco-editor') &&
+            !target.closest('.monaco-hover, .content-hover') && target.textContent?.includes(symbol)) {
+          return { x, y };
+        }
+        break;
+      }
+      remaining -= node.textContent.length;
     }
-    remaining -= node.textContent.length;
   }
-  throw Error('The selected method call has no rendered text node.');
-}, { lineText: fs.readFileSync(choice.file, 'utf8').split(/\r?\n/)[choice.line], symbol: choice.symbol });
+  return null;
+}, { lineText: fs.readFileSync(choice.file, 'utf8').split(/\r?\n/)[choice.line], symbol: choice.symbol }),
+5000, 'The selected method token did not become a visible click target.');
 
 async function main() {
   // Deliberately print only counts and an ignored evidence directory, never source or remote text.
@@ -363,15 +372,6 @@ async function main() {
         await waitFor(() => equalUri(readMonitor()?.activeUri, pathToFileURL(choice.file).href) &&
           readMonitor()?.index === caseIndex,
         30000, 'The chosen source did not open.');
-        const point = await clickPoint(page, choice);
-        const hit = await page.evaluate(({ x, y, symbol }) => {
-          const element = document.elementFromPoint(x, y);
-          return { tag: element?.tagName, className: String(element?.className || '').slice(0, 120),
-            insideEditor: Boolean(element?.closest('.monaco-editor')),
-            insideHover: Boolean(element?.closest('.monaco-hover, .content-hover')),
-            containsSymbol: Boolean(element?.textContent?.includes(symbol)) };
-        }, { ...point, symbol: choice.symbol });
-        fs.writeFileSync(path.join(evidence, 'hit-' + caseIndex + '.json'), JSON.stringify({ point, hit }));
         await page.evaluate(() => {
           window.__rbNavigationEvents = [];
           if (!window.__rbNavigationProbeInstalled) {
@@ -379,18 +379,42 @@ async function main() {
             for (const type of ['mousedown','mouseup','click']) document.addEventListener(type, event => {
               window.__rbNavigationEvents.push({ type, ctrl: event.ctrlKey,
                 target: event.target?.tagName,
-                targetClass: String(event.target?.className || '').slice(0, 120) });
+                targetClass: String(event.target?.className || '').slice(0, 120),
+                tokenHit: Boolean(event.target?.textContent?.includes(window.__rbNavigationExpectedSymbol)),
+                insideHover: Boolean(event.target?.closest('.monaco-hover, .content-hover')) });
             }, true);
           }
         });
         stage = 'click';
-        await page.mouse.move(5, 5);
-        await page.keyboard.down('Control');
-        try {
-          await page.mouse.click(point.x, point.y);
+        let tokenDown = false;
+        for (let attempt = 0; attempt < 3 && !tokenDown; attempt++) {
+          const point = await clickPoint(page, choice);
+          const hit = await page.evaluate(({ x, y, symbol }) => {
+            const element = document.elementFromPoint(x, y);
+            return { tag: element?.tagName, className: String(element?.className || '').slice(0, 120),
+              insideEditor: Boolean(element?.closest('.monaco-editor')),
+              insideHover: Boolean(element?.closest('.monaco-hover, .content-hover')),
+              containsSymbol: Boolean(element?.textContent?.includes(symbol)) };
+          }, { ...point, symbol: choice.symbol });
+          fs.writeFileSync(path.join(evidence, 'hit-' + caseIndex + '.json'), JSON.stringify({ point, hit }));
+          assert.ok(hit.insideEditor && !hit.insideHover && hit.containsSymbol,
+            'The calculated click point no longer covers the chosen method token.');
+          await page.evaluate(symbol => {
+            window.__rbNavigationEvents = [];
+            window.__rbNavigationExpectedSymbol = symbol;
+          }, choice.symbol);
+          await page.mouse.move(5, 5);
+          await page.keyboard.down('Control');
+          try {
+            await page.mouse.click(point.x, point.y);
+          } finally { await page.keyboard.up('Control'); }
           const events = await page.evaluate(() => window.__rbNavigationEvents || []);
           fs.writeFileSync(path.join(evidence, 'pointer-' + caseIndex + '.json'), JSON.stringify(events));
-        } finally { await page.keyboard.up('Control'); }
+          fs.writeFileSync(path.join(evidence, 'pointer-' + caseIndex + '-attempt-' + attempt + '.json'), JSON.stringify(events));
+          tokenDown = events.some(event => event.type === 'mousedown' && event.ctrl &&
+            event.tokenHit && !event.insideHover);
+        }
+        assert.ok(tokenDown, 'Ctrl+click did not land on the selected method token.');
         stage = 'destination';
         const destination = await waitFor(() => {
           const state = readMonitor();
