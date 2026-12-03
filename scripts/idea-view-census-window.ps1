@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][int]$TargetPid,
   [Parameter(Mandatory = $true)][datetime]$NotBeforeUtc,
-  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
+  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'TypePath', 'CtrlHover', 'CtrlClick', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
   [Parameter(Mandatory = $true)][string]$ExpectedClass,
   [AllowEmptyString()][string]$ExpectedTitle = '',
   [long]$WindowHandle = 0,
@@ -13,13 +13,21 @@ param(
   [int]$SecondClientY = -1,
   [int]$ThirdClientX = -1,
   [int]$ThirdClientY = -1,
-  [Parameter(Mandatory = $true)][string]$EvidenceDirectory
+  [string]$InputText = '',
+  [Parameter(Mandatory = $true)][string]$EvidenceDirectory,
+  [string]$EvidenceRoot = 'D:\Workspace\Rocketbrain-idea-view-census-041\research\captures\idea-view-settings-20261203\evidence'
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$privateEvidenceRoot = [IO.Path]::GetFullPath('D:\Workspace\Rocketbrain-idea-view-census-041\research\captures\idea-view-settings-20261203\evidence')
+$privateEvidenceRoot = [IO.Path]::GetFullPath($EvidenceRoot)
+$repositoryCaptureRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $PSScriptRoot) 'research\captures'))
+$legacyEvidenceRoot = [IO.Path]::GetFullPath('D:\Workspace\Rocketbrain-idea-view-census-041\research\captures\idea-view-settings-20261203\evidence')
+if (-not $privateEvidenceRoot.StartsWith($repositoryCaptureRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+    -not [string]::Equals($privateEvidenceRoot, $legacyEvidenceRoot, [StringComparison]::OrdinalIgnoreCase)) {
+  throw 'Evidence root must stay under this worktree or the legacy isolated observation directory.'
+}
 $evidencePath = [IO.Path]::GetFullPath($EvidenceDirectory)
 if (-not $evidencePath.StartsWith($privateEvidenceRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
   throw 'Evidence stage must be inside the ignored census evidence directory.'
@@ -140,6 +148,13 @@ if ($ExpectedClass -ne 'SunAwtWindow' -and $foregroundHandle -ne $handle) {
 
 $holdControl = $false
 try {
+if ($Action -eq 'TypePath') {
+  if ($ExpectedClass -ne '#32770' -or $ExpectedTitle -ne 'Open File or Project') { throw 'Typing is restricted to the observed IntelliJ file chooser.' }
+  $allowedInputRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $PSScriptRoot) 'research\captures'))
+  $resolvedInput = [IO.Path]::GetFullPath($InputText)
+  if (-not $resolvedInput.StartsWith($allowedInputRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+      $InputText -match '[\{\}\(\)\+\^%~]') { throw 'Input must be a simple path to this worktree synthetic fixture.' }
+}
 if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) {
   $bounds = New-Object IdeaViewCensusNative+Rect
   if (-not [IdeaViewCensusNative]::GetClientRect($handle, [ref]$bounds)) { throw 'Client bounds unavailable.' }
@@ -150,7 +165,7 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
   if ($Action -eq 'ClickTriple') { $points += [pscustomobject]@{ X = $ThirdClientX; Y = $ThirdClientY } }
   foreach ($pointSpec in $points) {
     if ($pointSpec.X -lt 0 -or $pointSpec.Y -lt 0 -or $pointSpec.X -ge $bounds.Right -or $pointSpec.Y -ge $bounds.Bottom) {
-      throw 'Click lies outside the exact target window client area.'
+      throw "Click ($($pointSpec.X),$($pointSpec.Y)) lies outside the exact target window client area ($($bounds.Right)x$($bounds.Bottom))."
     }
   }
   if ($Action -in @('CtrlHover', 'CtrlClick')) {
@@ -183,6 +198,11 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
     [IdeaViewCensusNative]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
     $holdControl = $false
   }
+} elseif ($Action -eq 'TypePath') {
+  Add-Type -AssemblyName System.Windows.Forms
+  [System.Windows.Forms.SendKeys]::SendWait('%n')
+  Start-Sleep -Milliseconds 150
+  [System.Windows.Forms.SendKeys]::SendWait($InputText)
 } elseif ($Action -eq 'CtrlAltS') {
   [IdeaViewCensusNative]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
   [IdeaViewCensusNative]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
@@ -244,6 +264,7 @@ $after = if (-not $processExited) { Get-Content -LiteralPath (Join-Path $Evidenc
   action = $Action
   clientX = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) { $ClientX } else { $null }
   clientY = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) { $ClientY } else { $null }
+  inputText = if ($Action -eq 'TypePath') { $InputText } else { $null }
   secondClientX = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientX } else { $null }
   secondClientY = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientY } else { $null }
   thirdClientX = if ($Action -eq 'ClickTriple') { $ThirdClientX } else { $null }
