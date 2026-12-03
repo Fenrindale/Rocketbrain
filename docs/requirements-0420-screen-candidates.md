@@ -17,7 +17,7 @@
 6. **성공 결과:** 한 Project 트리가 선택한 표면에만 나타나며, Window의 Alt+F4가 보조 창만 닫고 메인 편집기를 유지하는지 확인한다.
 7. **재시작·보존:** 선택 모드, 열림 상태, 크기·위치와 Project 트리를 재시작 뒤 대조한다.
 
-[원본 직접 관찰](idea-project-view-mode-direct-observation-20261203.md)은 다섯 메뉴, Undock, Float, Window의 일부 관문을 담는다. [0.42 소스 기록](project-tool-window-detached-host-042-source.md)과 후보 설치본에서 확인한 Undock 열기·편집기 클릭 닫기·버튼 복원은 별도 근거다. Float 메인 창 최소화와 앱 간 앞뒤 관계는 원본에서도 미관찰이다. 현재 같은 조건에서 양쪽 일곱 관문을 완료한 계약은 없다.
+[원본 직접 관찰](idea-project-view-mode-direct-observation-20261203.md)은 다섯 메뉴, Undock, Float, Window의 일부 관문을 담는다. [0.42 설치 후보 검사](desktop-0420-package-verification-20261203.md)에서는 다섯 선택지, Undock의 코드 클릭 닫기·버튼 복원, Float의 장식 없는 창, Window의 Alt+F4·버튼 복원·앱 재시작을 실제 눌렀다. Float 메인 창 최소화와 앱 간 앞뒤 관계는 원본에서도 미관찰이다. 현재 같은 조건에서 양쪽 일곱 관문을 완료한 계약은 없다.
 
 ## DataGrip 중앙 테이블 데이터 편집기: 수용 관문 제안
 
@@ -29,6 +29,6 @@
 6. **성공 결과:** MySQL·MariaDB에서 서버 행을 다시 읽어 변경을 검증하고, SQL 콘솔 결과는 계속 하단 Result에 남는지 확인한다.
 7. **재시작·보존:** 탭·필터·초안·거래 상태의 닫기·재연결·재시작 정책을 원본과 같은 조건으로 대조한다.
 
-[중앙 편집기 설계·검증 기록](datagrip-central-data-editor-design-20261203.md)에 소유 MySQL·MariaDB의 브라우저·실서버 편집, 빠른 재열기와 초안 복원 결과를 구분해 적었다. 원본 DataGrip의 캐시된 테이블 F4·더블클릭·Alt+8 위치는 관찰했지만 서버가 거절되어 실제 행 편집은 관찰하지 못했다. Rocketbrain 0.42 최종 설치본의 중앙 탭·그리드 입력도 아직 검수 중이다. SQLite 데모, 연관 행 미리보기, 원본의 연결 실패 시 탭 유지와 현재 구현의 차이는 남은 범위다.
+[중앙 편집기 설계·검증 기록](datagrip-central-data-editor-design-20261203.md)과 [0.42 설치 후보 검사](desktop-0420-package-verification-20261203.md)에 소유 MySQL·MariaDB의 중앙 탭, 빠른 재열기, 초안 복원·커밋과 하단 SQL 결과를 구분해 적었다. 원본 DataGrip의 캐시된 테이블 F4·더블클릭·Alt+8 위치는 관찰했지만 서버가 거절되어 실제 행 편집은 관찰하지 못했다. SQLite 데모, 연관 행 미리보기, 원본의 연결 실패 시 탭 유지와 현재 구현의 차이는 남은 범위다.
 
 두 후보는 기존 P0 계약을 대체하지 않는다. 정식 원장 편입 시 기존 화면과 링크를 붙이고, 각 관문의 원본·Rocketbrain·동일 조건 세 채널을 따로 기록해야 한다.
