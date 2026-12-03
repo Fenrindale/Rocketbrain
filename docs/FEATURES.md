@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.48 소스 후보는 Java 정의 요청의 대기를 클릭 시점부터 계산하고, 반복 Ctrl+Space의 추가 후보를 편집기 제안 목록에 표시하며, Settings > Appearance에서 메인 메뉴 배치 3종을 적용·저장한다. Java 시작·완성의 합성 시험과 실제 JDT 후보 계산 시험, 메인 메뉴의 합성 화면 시험은 통과했다. 사용자의 모든 Ctrl+클릭 실패, 실제 팝업 입력과 메뉴 위치는 원본·설치본의 같은 조건 검수 전까지 해결로 판정하지 않는다. [정의 대기](java-definition-wait-window-source-048.md) · [완성 팝업](java-inline-completion-source-048.md) · [메뉴 배치](idea-main-menu-placement-048-source.md) · [설치본 검사 순서](desktop-048-paired-qa-plan-20261203.md)
+
 후속 소스 후보에서 Enterprise Clone의 서버·공급자 전환 중 늦게 온 로그인·저장소 목록 응답을 현재 화면에 적용하지 않도록 수정했다. 이전 서버 토큰·저장소 선택도 전환 시 지운다. 합성 화면 시험과 빌드를 통과했지만 실제 Enterprise 가져오기와 원본·설치본 비교는 남아 있다. [소스 범위](idea-enterprise-account-switch-source-048.md)
 
 공식 2026.3 도움말과 기존 작업 흐름을 대조해 테스트 생성, Diff, IDE 복구, Services, 업데이트, VCS 매핑, 최근 프로젝트, 외부 파일 충돌의 화면 계약 8개를 더했다. 선택된 P0 화면은 45개·315관문이며 P0 작업 흐름 19개 각각에 화면 계약이 연결됐다. 원본·Rocketbrain 설치본의 같은 조건 완료는 0/315관문이다. [앞선 화면 계약](p0-screen-contracts-round7-20261203.md) · [새 화면 계약](p0-screen-contracts-round8-20261203.md)
