@@ -2771,7 +2771,7 @@ class RocketbrainWorkbench {
 		sdkChoices?: { name: string; path: string }[]; reviewId?: string; creationBlocker?: string }):
 		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[];
 			create?: boolean; libraries?: string[]; moduleName?: string; output?: string;
-			modules?: { root: string; name: string; sourceRoots: string[]; output: string }[];
+			modules?: { root: string; name: string; sourceRoots: string[]; output: string; dependsOn: string[] }[];
 			sdk?: { name: string; path: string }; frameworks?: string[] } |
 			{ status: 'back' | 'cancelled' }> {
 		const physicalPath = typeof request?.path === 'string' && request.path.length <= 4096 &&
@@ -2903,8 +2903,19 @@ class RocketbrainWorkbench {
 			outputInput.value = '.rocketbrain-out';
 			outputInput.setAttribute('aria-label', root + ' output directory');
 			outputDirectoryLabel.append(outputDirectoryCaption, outputInput);
-			row.append(moduleNameLabel, outputDirectoryLabel); moduleRows.append(row);
-			return { root, row, nameInput, outputInput };
+			const dependencyChoices = this.element('div', 'rb-existing-sources-dependencies');
+			const dependencyCaption = this.element('span', ''); dependencyCaption.textContent = root + ' · depends on';
+			dependencyChoices.append(dependencyCaption);
+			const dependencyInputs = groupRoots.filter(candidate => candidate !== root).map(candidate => {
+				const label = this.element('label', 'rb-existing-sources-choice');
+				const input = this.element('input', ''); input.type = 'checkbox'; input.value = candidate;
+				input.setAttribute('aria-label', root + ' depends on ' + candidate);
+				const caption = this.element('span', ''); caption.textContent = candidate;
+				label.append(input, caption); dependencyChoices.append(label);
+				return { root: candidate, input, label, caption };
+			});
+			row.append(moduleNameLabel, outputDirectoryLabel, dependencyChoices); moduleRows.append(row);
+			return { root, row, nameInput, outputInput, dependencyInputs };
 		});
 		moduleRows.hidden = true; modules.append(moduleRows);
 		const selectedGroups = () => groupInputs.map(group => ({
@@ -2920,9 +2931,21 @@ class RocketbrainWorkbench {
 			const split = splitAvailable && separateModules.checked;
 			moduleLabel.hidden = split; outputLabel.hidden = split;
 			moduleRows.hidden = !split;
-			for (const group of groupInputs) group.row.hidden = !split ||
-				!selectedGroups().some(item => item.root === group.root);
+			const active = new Set(selectedGroups().map(item => item.root));
+			const names = new Map(groupInputs.map(group => [group.root, group.nameInput.value.trim() || group.root]));
+			for (const group of groupInputs) {
+				group.row.hidden = !split || !active.has(group.root);
+				for (const dependency of group.dependencyInputs) {
+					const name = names.get(dependency.root) || dependency.root;
+					const display = name === dependency.root ? name : `${name} (${dependency.root})`;
+					dependency.caption.textContent = display;
+					dependency.input.setAttribute('aria-label', `${group.root} depends on ${display}`);
+					dependency.label.hidden = !active.has(dependency.root);
+					if (!active.has(dependency.root)) dependency.input.checked = false;
+				}
+			}
 		};
+		for (const group of groupInputs) group.nameInput.addEventListener('input', syncModuleChoices);
 		oneModule.addEventListener('change', syncModuleChoices);
 		separateModules.addEventListener('change', syncModuleChoices);
 		const sdks = this.element('section', 'rb-existing-sources-config-page');
@@ -2990,7 +3013,7 @@ class RocketbrainWorkbench {
 			const finish = (result: { status: 'selected'; name: string; location: string;
 				format: 'directory' | 'file'; sourceRoots: string[]; create?: boolean;
 				libraries?: string[]; moduleName?: string; output?: string;
-				modules?: { root: string; name: string; sourceRoots: string[]; output: string }[];
+				modules?: { root: string; name: string; sourceRoots: string[]; output: string; dependsOn: string[] }[];
 				sdk?: { name: string; path: string };
 				frameworks?: string[] } | { status: 'back' | 'cancelled' }) => {
 				if (done) return;
@@ -3018,7 +3041,8 @@ class RocketbrainWorkbench {
 							...(separateModules.checked && !separateModules.disabled && {
 								modules: selectedGroups().map(group => ({ root: group.root,
 									name: group.nameInput.value, sourceRoots: group.sourceRoots,
-									output: group.outputInput.value }))
+									output: group.outputInput.value,
+									dependsOn: group.dependencyInputs.filter(item => item.input.checked).map(item => item.root) }))
 							}),
 							sdk: sdkChoices[Number(sdkSelect.value)], frameworks: [] }) });
 					return;
@@ -3046,6 +3070,24 @@ class RocketbrainWorkbench {
 							/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(segment)));
 					if (outputInvalid) {
 						showError('Choose an output folder inside each module.'); outputInvalid.focus(); return;
+					}
+					if (separateModules.checked && !separateModules.disabled) {
+						const selected = selectedGroups();
+						const byRoot = new Map(selected.map(group => [group.root, group]));
+						const visiting = new Set<string>(), visited = new Set<string>();
+						const hasCycle = (root: string): boolean => {
+							if (visiting.has(root)) return true;
+							if (visited.has(root)) return false;
+							visiting.add(root);
+							for (const dependency of byRoot.get(root)?.dependencyInputs || []) {
+								if (dependency.input.checked && hasCycle(dependency.root)) return true;
+							}
+							visiting.delete(root); visited.add(root);
+							return false;
+						};
+						if (selected.some(group => hasCycle(group.root))) {
+							showError('Module dependencies cannot form a cycle.'); return;
+						}
 					}
 				}
 				if (currentPage === 4 && !sdkChoices[Number(sdkSelect.value)]) {
@@ -3076,7 +3118,8 @@ class RocketbrainWorkbench {
 						currentPage === 1 ? checkboxes : currentPage === 2 ? libraryCheckboxes :
 						currentPage === 3 ? separateModules.checked && !separateModules.disabled
 							? [oneModule, separateModules, ...selectedGroups().flatMap(group =>
-								[group.nameInput, group.outputInput])] : [oneModule, separateModules, moduleName, output]
+								[group.nameInput, group.outputInput, ...group.dependencyInputs.filter(item =>
+									!item.label.hidden).map(item => item.input)])] : [oneModule, separateModules, moduleName, output]
 							: currentPage === 4 ? [sdkSelect, addSdk] : []),
 						back, next, cancel];
 					const first = focusable[0], last = focusable.at(-1);

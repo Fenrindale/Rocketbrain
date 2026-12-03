@@ -1,6 +1,5 @@
 'use strict';
 const {randomUUID,randomBytes}=require('node:crypto');
-const path=require('node:path');
 const {createConnectionProfiles,normalizeProfile,persistedProfileOnFailure,profileRequiresClientPassphrase,profileUsesJksTrust,profileRequiresSshCredential}=require('./connection-profiles');
 const {MysqlService}=require('./mysql');
 const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = require('./openbao-credential');
@@ -11,6 +10,8 @@ const { createDataSourceDialogSession } = require('./data-source-dialog-session'
 const { providers } = require('./data-source-provider-catalog');
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
+const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
+const { duckDbObjectTableRequest } = require('./duckdb-object-data');
 const { createSqliteProfileTree } = require('./sqlite-profile-tree');
 const { sqliteObjectTableRequest } = require('./sqlite-object-data');
 const { createSqlServerDialogAdapter } = require('./sqlserver-dialog-adapter');
@@ -255,7 +256,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();}});
  const duckDbAdapter=duckdb&&createDuckDbDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
-  changed:()=>{events.fire();database.refreshDatabaseExplorer?.();}});
+  changed:()=>{
+   const session=duckdb.savedSession?.();
+   if(session&&!duckDbAdapter.list().some(row=>row.id===session.profileId&&
+    row.revision===session.revision&&row.profile.client===session.profileClient&&
+    row.profile.file===session.profileFile&&row.profile.name===session.name))duckdb.close?.();
+   events.fire();database.refreshDatabaseExplorer?.();
+  }});
  const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
@@ -314,27 +321,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const listSessions = database.profileSessionList || (() => []);
  const mysqlTree = createProfileTree(vscode, { changes: events.event, listProfiles: manager.list,
   activeProfile: database.activeConnectionProfile, listSessions });
+ const duckDbSource=duckDbAdapter&&duckdb&&createDuckDbProfileTree(vscode,{adapter:duckDbAdapter,duckdb});
  const tree = {...mysqlTree,getChildren(parent){
+  if(parent?.kind?.startsWith('duckdb-'))return duckDbSource?.getChildren(parent)||[];
   if(parent)return mysqlTree.getChildren(parent);
   const roots=mysqlTree.getChildren();
-  if(!duckDbAdapter||!vscode.workspace.isTrusted)return roots;
-  const {None}=vscode.TreeItemCollapsibleState;
-  return [...roots,...duckDbAdapter.list().map(row=>{
-   const node=new vscode.TreeItem(row.profile.name,None);
-   node.id='duckdb-profile:'+row.id;
-   node.kind='duckdb-profile';
-   node.profileId=row.id;
-   node.profileRevision=row.revision;
-   node.contextValue='rocketbrain.duckdbProfile';
-   node.iconPath=new vscode.ThemeIcon('database');
-   node.description='DuckDB · '+path.basename(row.profile.file)+' · read-only';
-   node.tooltip=row.profile.name+'\n'+row.profile.file+'\nOpen a read-only query from this saved data source.';
-   node.command={command:'rocketbrain.duckdb.openSavedQuery',title:'Open Read-Only Query',
-    arguments:[{profileId:row.id,revision:row.revision}]};
-   return node;
-  })];
+  return [...roots,...(duckDbSource?.getChildren()||[])];
  }};
  if(sqliteAdapter)database.attachSqliteSource?.(createSqliteProfileTree(vscode,{adapter:sqliteAdapter,sqlite}));
+ if(duckDbSource)database.attachDuckDbSource?.(duckDbSource);
  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter}));
  subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>{
   sqlServerConsoles.delete(document.uri.toString());
@@ -644,8 +639,25 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   trusted();
   const row=duckDbAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
   if(!row)throw Error('The DuckDB data source changed. Reopen Data Sources and Drivers.');
-  await duckdb.open(row.profile.client,row.profile.file);
+  const opened=await duckdb.open(row.profile.client,row.profile.file);
+  const latest=duckDbAdapter?.list().find(item=>item.id===row.id&&item.revision===row.revision);
+  if(!latest||latest.profile.client!==row.profile.client||latest.profile.file!==row.profile.file||
+   latest.profile.name!==row.profile.name){
+   duckdb.closeIfSession?.(opened.sessionToken);
+   throw Error('The DuckDB data source changed while opening. Reopen Data Sources and Drivers.');
+  }
+  duckdb.bindSavedProfile({profileId:row.id,revision:row.revision,name:row.profile.name,
+   profileClient:row.profile.client,profileFile:row.profile.file},opened);
+  events.fire();database.refreshDatabaseExplorer?.();
   return vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
+ });
+ command('rocketbrain.duckdb.openSavedObject',async target=>{
+  trusted();
+  const request=await duckDbObjectTableRequest({adapter:duckDbAdapter,duckdb,target});
+  if(database.openReadOnlyTableData)return database.openReadOnlyTableData(request);
+  const report=await request.load();
+  return database.publishJdbcResult?.({sql:request.sql,source:request.source,
+   report:{...report,columns:report.columns.map(name=>({name}))}});
  });
  command('rocketbrain.sqlite.openSavedObject',async target=>{
   trusted();

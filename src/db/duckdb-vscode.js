@@ -30,8 +30,8 @@ small{display:block;color:var(--vscode-descriptionForeground);font-weight:normal
 </head><body><h1>${text(title)}</h1><p role="status">${text(status)}</p><div class="rows">${table(headings, rows)}</div></body></html>`;
 }
 
-function registerDuckDb(context, vscode, { openDatabase = openDuckDb } = {}) {
-  let selected, generation = 0, panel;
+function registerDuckDb(context, vscode, { openDatabase = openDuckDb, publishResult } = {}) {
+  let selected, generation = 0, panel, savedBinding;
   let extensionChange = false;
   const operations = new Set();
   const queryBindings = new Map();
@@ -62,6 +62,7 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb } = {}) {
     generation++;
     for (const controller of operations) controller.abort();
     selected = undefined;
+    savedBinding = undefined;
     panel?.dispose();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.duckdbConnected', false);
   }
@@ -79,7 +80,7 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb } = {}) {
       if (generation !== expected || op.controller.signal.aborted) throw Error('The selected DuckDB file changed. Choose it again.');
       selected = result;
       void vscode.commands.executeCommand('setContext', 'rocketbrain.duckdbConnected', true);
-      return { ...selected.source };
+      return { ...selected.source, sessionToken: generation };
     } finally { op.release(); }
   }
 
@@ -103,7 +104,21 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb } = {}) {
     }
   }
 
-  const api = { open, close, source: () => selected && vscode.workspace.isTrusted ? { ...selected.source } : null,
+  const api = { open, close,
+    closeIfSession(token) { if (selected && token === generation) { close(); return true; } return false; },
+    source: () => selected && vscode.workspace.isTrusted ? { ...selected.source } : null,
+    bindSavedProfile(binding, opened) {
+      trusted();
+      if (!selected || typeof binding?.profileId !== 'string' || typeof binding.revision !== 'string' ||
+          typeof binding.name !== 'string' || !binding.name || opened?.sessionToken !== generation ||
+          opened.client !== selected.source.client || opened.path !== selected.source.path) {
+        throw Error('The DuckDB data source changed while opening. Reopen it from Database Explorer.');
+      }
+      savedBinding = { ...binding, sessionToken: generation, client: opened.client, path: opened.path };
+      return { ...savedBinding };
+    },
+    savedSession: () => selected && vscode.workspace.isTrusted && savedBinding?.sessionToken === generation
+      ? { ...savedBinding } : null,
     catalog: opts => use('catalog', [], opts), describe: (object, opts) => use('describe', [object], opts),
     functions: (search, opts) => use('functions', [search], opts), query: (sql, opts) => use('query', [sql], opts),
     previewFile: (file, opts) => use('previewFile', [file], opts), extensions: opts => use('extensions', [], opts),
@@ -162,9 +177,19 @@ function registerDuckDb(context, vscode, { openDatabase = openDuckDb } = {}) {
       throw Error('This DuckDB query editor belongs to a closed or different data source. Open a new query from the selected source.');
     }
     const sql = editor.selection.isEmpty ? editor.document.getText() : editor.document.getText(editor.selection);
+    const saved = api.savedSession();
+    const started = performance.now();
     const result = await progress('Running Read-Only DuckDB Query', options => api.query(sql, options));
-    show('DuckDB Query Results', result.rows.length + ' rows' + (result.truncated ? ' · row limit reached' : '') +
-      (result.clippedCells ? ' · ' + result.clippedCells + ' values shortened' : ''), result.columns, result.rows);
+    if (saved && (api.savedSession()?.sessionToken !== saved.sessionToken ||
+        api.savedSession()?.profileId !== saved.profileId || api.savedSession()?.revision !== saved.revision)) {
+      throw Error('The saved DuckDB data source changed. Run the query again from a current editor.');
+    }
+    if (saved && publishResult) {
+      await publishResult({ sql, source: saved.name, report: { ...result, durationMs: performance.now() - started }, editor });
+    } else {
+      show('DuckDB Query Results', result.rows.length + ' rows' + (result.truncated ? ' · row limit reached' : '') +
+        (result.clippedCells ? ' · ' + result.clippedCells + ' values shortened' : ''), result.columns, result.rows);
+    }
     return result;
   });
   command('previewFile', async (chosen) => {

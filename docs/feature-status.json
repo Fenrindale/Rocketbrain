@@ -1,11 +1,11 @@
 {
-  "version": "0.213.0",
+  "version": "0.214.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.62.0",
-    "extensionVersion": "0.213.0",
+    "desktopVersion": "0.63.0",
+    "extensionVersion": "0.214.0",
     "scope": "source-and-package-candidate",
     "cloneImportContinuationSourceTested": true,
     "initializedSubmoduleVcsRootsSourceTested": true,
@@ -14,6 +14,9 @@
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
     "isolatedQaPackageHashVerified": true,
+    "ciTenOfTenPassedSourceHead": "3e1365294e1caed6703c14524ab43af54f4e96c0",
+    "existingSourcesInterModuleDefinitionLiveJdtTested": true,
+    "duckDbSavedExplorerLiveCliSourceTested": true,
     "userProfileCtrlClickFailureCause": "unconfirmed",
     "historicalCtrlClickLogInstrumentation": "absent-in-0.33-bundle",
     "selectedP0Screens": 45,
@@ -27,6 +30,9 @@
       "docs/first-run-jetbrains-settings-062-source.md",
       "docs/datagrip-provider-source-matrix-062.md",
       "docs/desktop-0620-package-candidate-20261204.md",
+      "docs/existing-sources-module-dependencies-063-source.md",
+      "docs/datagrip-duckdb-central-explorer-063-source.md",
+      "docs/desktop-0630-package-candidate-20261204.md",
       "docs/java-ctrl-click-profile-forensics-20261203.md"
     ]
   },

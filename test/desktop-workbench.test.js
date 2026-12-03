@@ -3358,8 +3358,21 @@ test('existing-sources wizard splits physical source folders and accepts a newly
   assert.equal(split.disabled, false);
   merged.checked = false; split.checked = true; split.listeners.get('change')();
   field('api module name').value = 'Api';
+  field('api module name').listeners.get('input')();
   field('api output directory').value = 'target/classes';
   field('worker module name').value = 'Worker';
+  field('worker module name').listeners.get('input')();
+  assert.equal(field('worker depends on Api (api)').value, 'api');
+  field('worker depends on Api (api)').checked = true;
+  field('api depends on Worker (worker)').checked = true;
+  action('Next').click();
+  assert.equal(descendants(dialog).find(element => element.attributes.get('aria-label') === 'Modules').hidden, false);
+  assert.match(descendants(dialog).find(element => element.attributes.get('role') === 'alert').textContent, /cycle/);
+  field('api depends on Worker (worker)').checked = false;
+  action('Back').click();
+  assert.equal(descendants(dialog).find(element => element.attributes.get('aria-label') === 'Libraries').hidden, false);
+  action('Next').click();
+  assert.equal(field('worker depends on Api (api)').checked, true);
   action('Next').click();
   assert.equal(field('Project SDK').value, '');
   action('Add SDK…').click();
@@ -3369,8 +3382,10 @@ test('existing-sources wizard splits physical source folders and accepts a newly
   const selected = await pending;
   assert.equal(selected.status, 'selected');
   assert.deepEqual(JSON.parse(JSON.stringify(selected.modules)), [
-    { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'], output: 'target/classes' },
-    { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
+    { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'],
+      output: 'target/classes', dependsOn: [] },
+    { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'],
+      output: '.rocketbrain-out', dependsOn: ['api'] }
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(selected.sdk)), { name: 'JavaSE-25', path: 'C:\\JDK\\25' });
 });

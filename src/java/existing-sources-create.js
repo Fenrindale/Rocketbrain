@@ -65,6 +65,12 @@ function reviewedModules(current, config, choices) {
         output.length > 256) {
       throw fail('output', 'Choose a relative output folder inside each module.');
     }
+    const dependsOn = item.dependsOn === undefined ? [] : item.dependsOn;
+    if (!Array.isArray(dependsOn) || dependsOn.length >= MODULE_LIMIT ||
+        dependsOn.some(value => typeof value !== 'string') ||
+        new Set(dependsOn).size !== dependsOn.length) {
+      throw fail('modules', 'Review each module dependency only once.');
+    }
     const sources = [];
     for (const relative of item.sourceRoots) {
       const source = path.resolve(current.root, relative);
@@ -80,7 +86,8 @@ function reviewedModules(current, config, choices) {
       const target = path.resolve(directory, output);
       return relative !== '.' && (same(source, target) || nested(source, target) || nested(target, source));
     })) throw fail('output', 'The module output folder overlaps a source root.');
-    return Object.freeze({ root, name: item.name, sourceRoots: Object.freeze(sources), output });
+    return Object.freeze({ root, name: item.name, sourceRoots: Object.freeze(sources), output,
+      dependsOn: Object.freeze([...dependsOn]) });
   });
   if (assigned.size !== config.sourceRoots.length ||
       config.sourceRoots.some(relative => !assigned.has(relative))) {
@@ -92,6 +99,22 @@ function reviewedModules(current, config, choices) {
       throw fail('modules', 'Choose separate module directories without nesting.');
     }
   }
+  const byRoot = new Map(modules.map(module => [module.root, module]));
+  for (const module of modules) for (const dependency of module.dependsOn) {
+    if (dependency === module.root || !byRoot.has(dependency)) {
+      throw fail('modules', 'Choose other modules from this reviewed project as dependencies.');
+    }
+  }
+  const visiting = new Set(), visited = new Set();
+  const visit = module => {
+    if (visiting.has(module.root)) throw fail('modules', 'Module dependencies cannot form a cycle.');
+    if (visited.has(module.root)) return;
+    visiting.add(module.root);
+    for (const dependency of module.dependsOn) visit(byRoot.get(dependency));
+    visiting.delete(module.root);
+    visited.add(module.root);
+  };
+  for (const module of modules) visit(module);
   return Object.freeze(modules);
 }
 
@@ -192,12 +215,14 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
     ...(modules.length === 1 && { moduleName: modules[0].name }),
     modules: modules.map(item => ({ ...item })), sdk: sdk.name, sdkPath: fs.realpathSync.native(sdk.path),
     frameworks: [] };
+  const moduleByRoot = new Map(modules.map(module => [module.root, module]));
   const moduleFiles = modules.flatMap(module => {
     const directory = path.resolve(current.root, module.root);
     const within = relative => path.relative(directory, path.resolve(current.root, relative))
       .split(path.sep).join('/');
     const classpath = ['<?xml version="1.0" encoding="UTF-8"?>', '<classpath>',
       ...module.sourceRoots.map(relative => `  <classpathentry kind="src" path="${XML(relative === '.' ? '' : within(relative))}"/>`),
+      ...module.dependsOn.map(root => `  <classpathentry kind="src" path="/${XML(moduleByRoot.get(root).name)}"/>`),
       ...selected.map(item => {
         const relative = within(item.relative);
         const entry = relative.startsWith('../') || relative === '..'
@@ -208,7 +233,9 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
       `  <classpathentry kind="output" path="${XML(module.output)}"/>`, '</classpath>', ''].join('\n');
     const eclipse = ['<?xml version="1.0" encoding="UTF-8"?>', '<projectDescription>',
       `  <name>${XML(module.name)}</name>`, '  <comment></comment>',
-      '  <projects></projects>', '  <buildSpec>',
+      '  <projects>',
+      ...module.dependsOn.map(root => `    <project>${XML(moduleByRoot.get(root).name)}</project>`),
+      '  </projects>', '  <buildSpec>',
       '    <buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand>',
       '  </buildSpec>', '  <natures><nature>org.eclipse.jdt.core.javanature</nature></natures>',
       '</projectDescription>', ''].join('\n');

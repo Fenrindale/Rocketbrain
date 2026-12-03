@@ -55,7 +55,8 @@ async function activate(context) {
   }
   try {
   activeDatabase=database;
-  const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
+  const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode,
+    { publishResult: report => database.publishJdbcResult(report) });
   const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
   const mongoDb = require('./db/mongodb-vscode').registerMongoDb(context, vscode);
   const applicationStorage = desktop ? require('./db/local-storage-uri')

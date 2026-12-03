@@ -1962,6 +1962,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
     attachSqliteSource(source) { schemaTree.attachSqliteSource(source); },
+    attachDuckDbSource(source) { schemaTree.attachDuckDbSource(source); },
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
     attachSqlServerQueryRunner(runner) { sqlServerQueryRunner = runner; },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },
