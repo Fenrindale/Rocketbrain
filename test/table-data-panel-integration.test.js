@@ -32,7 +32,7 @@ test('central table tab restores a local draft and commits through its own MySQL
     await page?.close();
     await chrome?.close();
   });
-  await server.query('CREATE TABLE `' + table + '` (id INT PRIMARY KEY, title VARCHAR(80) NOT NULL) ENGINE=InnoDB');
+  await server.query('CREATE TABLE `' + table + '` (id INT PRIMARY KEY, title LONGTEXT NOT NULL) ENGINE=InnoDB');
   await server.query('INSERT INTO `' + table + '` VALUES (1,\'Before\')');
   service = new MysqlService(config);
   await service.openSession('central-table-test', { readOnly: true });
@@ -133,6 +133,39 @@ test('central table tab restores a local draft and commits through its own MySQL
   await page.waitForFunction(() => /committed/i.test(document.querySelector('#edit-status').textContent));
   const [rows] = await server.query('SELECT title FROM `' + table + '` WHERE id=1');
   assert.equal(rows[0].title, 'After');
+  const retained = results.tableRecord(table);
+  retained.localDraft = undefined;
+  retained.localDraftUnavailable = true;
+  retained.hasDraft = true;
+  results.send();
+  await page.getByText('Draft could not be restored · Discard Draft to continue').waitFor();
+  assert.equal(await page.locator('#discard').isEnabled(), true);
+  assert.equal(await page.locator('#submit-changes').isEnabled(), false);
+  await page.locator('#discard').click();
+  await page.waitForFunction(() => document.querySelector('#draft-count').textContent === '0 staged row changes');
+  assert.equal(results.tableRecord(table).hasDraft, false);
+  assert.equal(results.tableRecord(table).localDraftUnavailable, undefined);
+  await server.query('INSERT INTO `' + table + '` VALUES (2,\'Before\'),(3,\'Before\'),(4,\'Before\'),(5,\'Before\'),(6,\'Before\'),(7,\'Before\'),(8,\'Before\')');
+  await page.locator('#reload').click();
+  await page.waitForFunction(() => document.querySelectorAll('td[role="button"][aria-label$="column title"]').length === 8);
+  let rejectedOversize = false;
+  for (let index = 0; index < 8; index++) {
+    await page.locator('td[role="button"][aria-label$="column title"]').nth(index).dblclick();
+    await page.locator('#cell-value').fill('x'.repeat(120000));
+    await page.getByRole('button', { name: 'Stage Cell', exact: true }).click();
+    if (await page.locator('#cell-error').isVisible()) {
+      assert.match(await page.locator('#cell-error').textContent(), /recovery limit/);
+      rejectedOversize = true;
+      await page.locator('#cancel-cell').click();
+      break;
+    }
+    await lastPost;
+  }
+  assert.equal(rejectedOversize, true, 'a central tab must refuse a draft it cannot restore after closing');
+  assert.equal(results.tableRecord(table).localDraftUnavailable, undefined);
+  await page.locator('#discard').click();
+  await lastPost;
+  assert.equal(results.tableRecord(table).hasDraft, false);
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpected, []);
 });

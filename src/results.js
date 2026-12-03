@@ -41,6 +41,7 @@ class ResultsView {
     this.editAction = editAction; this.relatedAction = relatedAction; this.relatedReturn = relatedReturn; this.resultClosed = resultClosed;
     this.tablePanelClosed = tablePanelClosed;
     this.tablePanels = new Map();
+    this.retiredTablePanels = new Map();
     this.datasetAction = datasetAction;
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
@@ -125,6 +126,8 @@ class ResultsView {
     const v = this.vscode;
     const isTable = Number.isSafeInteger(tableId);
     const tableEntry = () => this.tablePanels.get(tableId);
+    const tableStateSurface = () => isTable &&
+      (tableEntry() || this.retiredTablePanels.get(tableId))?.panel === view;
     const activeRecord = () => isTable ? this.history.find(item => item.id === tableId && !item.closing) : this.activeResult();
     const liveSurface = () => isTable ? tableEntry()?.panel === view && tableEntry().ready && view.visible :
       this.view === view && this.viewReady && view.visible;
@@ -193,7 +196,8 @@ class ResultsView {
         return;
       }
       const record = this.history.find(h => h.id === msg.id);
-      if ((isTable ? !liveSurface() : this.view !== view) || !record ||
+      const tableDraftState = isTable && msg.type === 'draftChanged' && tableStateSurface();
+      if ((isTable ? !liveSurface() && !tableDraftState : this.view !== view) || !record ||
           (isTable ? record.id !== tableId : record.surface === 'table') ||
           (!record.result && !tabActions.has(msg.type))) return;
       if (msg.type === 'closeResult') {
@@ -362,6 +366,7 @@ class ResultsView {
     if (!record) throw Error('The table data editor is no longer available. Open the table again.');
     const previous = this.tablePanels.get(id);
     if (previous) { previous.panel.reveal?.(undefined, false); return previous.panel; }
+    this.retiredTablePanels.delete(id);
     const v = this.vscode;
     if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The central table data editor is unavailable.');
     const panel = v.window.createWebviewPanel('rocketbrain.tableData', record.tableName || record.clientLabel,
@@ -374,6 +379,7 @@ class ResultsView {
     panel.onDidDispose?.(() => {
       if (this.tablePanels.get(id) !== entry) return;
       this.tablePanels.delete(id);
+      this.retiredTablePanels.set(id, entry);
       const current = this.history.find(item => item.id === id && !item.closing);
       if (current) Promise.resolve(this.tablePanelClosed?.(current)).catch(error => {
         v.window?.showErrorMessage?.(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`);
@@ -384,6 +390,7 @@ class ResultsView {
   dropTableResult(id) {
     const entry = this.tablePanels.get(id);
     if (entry) { this.tablePanels.delete(id); entry.panel.dispose?.(); }
+    this.retiredTablePanels.delete(id);
     const record = this.history.find(item => item.id === id && item.surface === 'table');
     if (!record) return;
     this.history.splice(this.history.indexOf(record), 1);

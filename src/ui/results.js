@@ -310,6 +310,8 @@
       layouts: layoutState, filterBarHistory: [...filterBarHistory].slice(-50) });
   }
   const count = item => [...item.updates.keys()].filter(id => !item.deletes.has(id)).length + item.deletes.size + item.inserts.length;
+  const localDraftSnapshot = item => ({ ...item, updates: [...item.updates], deletes: [...item.deletes] });
+  const recoverableDraft = item => new TextEncoder().encode(JSON.stringify(localDraftSnapshot(item))).length <= 900000;
   function changes(item) {
     return { updates: [...item.updates].filter(([rowId]) => !item.deletes.has(rowId)).map(([rowId, values]) => ({ rowId, values })), deletes: [...item.deletes], inserts: item.inserts.map(row => ({ values: row.values })) };
   }
@@ -337,8 +339,8 @@
   }
   function changed(record, returnFocus) {
     const item = draft(record); item.revision++; record.review = undefined;
-    const snapshot = centralTable ? { ...item, updates: [...item.updates], deletes: [...item.deletes] } : undefined;
-    const retained = snapshot && new TextEncoder().encode(JSON.stringify(snapshot)).length <= 900000;
+    const snapshot = centralTable ? localDraftSnapshot(item) : undefined;
+    const retained = snapshot && recoverableDraft(item);
     vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item),
       draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
     if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
@@ -932,7 +934,8 @@
     $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !record.review;
     if (!model) return;
     const cellOpen = editingCell?.id === record.id;
-    const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown);
+    const unavailableDraft = centralTable && record.localDraftUnavailable && record.hasDraft && count(item) === 0;
+    const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft);
     const enabled = model.canEdit && !record.readOnly && !blocked;
     const dirty = count(item) > 0;
     $('enable-edit').hidden = !record.readOnly;
@@ -957,7 +960,7 @@
     for (const id of ['import-text','import-file','import-xlsx']) $(id).disabled = !enabled || dirty || cellOpen || model.insertable === false;
     $('import-stream').hidden = document.body.dataset.streamImport !== 'true';
     $('import-stream').disabled = !enabled || dirty || cellOpen || model.insertable === false;
-    $('discard').disabled = !dirty || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
+    $('discard').disabled = (!dirty && !unavailableDraft) || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
     $('apply').disabled = !enabled || !record.review || cellOpen;
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
@@ -967,9 +970,10 @@
       $('copy').disabled = $('export').disabled = true;
       $('copy').title = $('export').title = 'Apply or discard local drafts before copying the server result.';
     } else $('copy').title = $('export').title = 'Use all captured rows and columns, including hidden columns.';
-    $('draft-count').textContent = `${count(item)} staged row changes`;
+    $('draft-count').textContent = unavailableDraft ? 'Draft could not be restored · Discard Draft to continue' : `${count(item)} staged row changes`;
     $('edit-status').className = record.editError || session?.outcomeUnknown ? 'error' : '';
-    $('edit-status').textContent = record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes.' : 'Use Enter to edit a cell and Ctrl+Enter to submit pending changes. Preview Pending Changes shows the SQL first.');
+    $('edit-status').textContent = unavailableDraft ? 'The last local draft exceeded the recovery limit. Discard it explicitly before editing this table again.' :
+      record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes.' : 'Use Enter to edit a cell and Ctrl+Enter to submit pending changes. Preview Pending Changes shows the SQL first.');
     if (session?.outcomeUnknown) $('edit-status').textContent += ' Write outcome unknown. Inspect the server before retrying.';
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
     if (record.review) {
@@ -1354,6 +1358,9 @@
     } else candidate.updates.set(rowId, { ...candidate.updates.get(rowId), [column.name]: cell });
     if (new TextEncoder().encode(JSON.stringify(changes(candidate))).length > 1024 * 1024) {
       throw Error('The local change set must be at most 1 MiB. Apply the current batch first.');
+    }
+    if (centralTable && !recoverableDraft({ ...candidate, revision: item.revision + 1 })) {
+      throw Error('This change would exceed the table tab recovery limit. Submit a smaller batch first.');
     }
     item.updates = candidate.updates; item.inserts = candidate.inserts;
   }
@@ -2866,17 +2873,24 @@
           record.editError = 'The bulk draft no longer matches this page. Existing local changes were preserved.';
           continue;
         }
-        item.updates = new Map(bulk.updates.map(update => [update.rowId, update.values]));
-        if (!bulk.paste) {
-          item.deletes = new Set(bulk.deletes);
-          item.inserts = bulk.inserts.map(insert => ({ id: `new-${++item.next}`, values: insert.values }));
+        const updates = new Map(bulk.updates.map(update => [update.rowId, update.values]));
+        const deletes = bulk.paste ? item.deletes : new Set(bulk.deletes);
+        let next = item.next;
+        const inserts = bulk.paste ? item.inserts : bulk.inserts.map(insert => ({ id: `new-${++next}`, values: insert.values }));
+        if (centralTable && !recoverableDraft({ ...item, updates, deletes, inserts, next, revision: item.revision + 1 })) {
+          record.editError = 'This bulk change exceeds the table tab recovery limit. Split it into smaller batches.';
+          continue;
         }
+        item.updates = updates;
+        item.deletes = deletes;
+        item.inserts = inserts;
+        item.next = next;
         item.revision++;
         form.open = false;
         record.review = undefined;
         if (bulk.requiredColumns?.length) record.editMessage = 'Fill required new-row values before Review: ' + bulk.requiredColumns.join(', ');
-        const snapshot = centralTable ? { ...item, updates: [...item.updates], deletes: [...item.deletes] } : undefined;
-        const retained = snapshot && new TextEncoder().encode(JSON.stringify(snapshot)).length <= 900000;
+        const snapshot = centralTable ? localDraftSnapshot(item) : undefined;
+        const retained = snapshot && recoverableDraft(item);
         vscode.postMessage({ type: 'draftChanged', id: record.id, modelId: model.modelId, count: count(item),
           draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
         if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';

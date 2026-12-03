@@ -234,9 +234,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       void vscode.window.showErrorMessage('The table data tab closed after its draft exceeded the recovery limit. Unsubmitted cell values were not retained. The database session remains open; inspect it in Manage Console Sessions before continuing.');
       return;
     }
-    if (record.state === 'running' || record.editBusy || record.hasDraft || record.review || record.bulkDraft ||
-        session?.inTransaction || session?.outcomeUnknown) {
-      void vscode.window.showInformationMessage('The table data tab closed with pending work or a live transaction. Reopen the table or use Manage Console Sessions to resolve it.');
+    const pending = record.state === 'running' || record.editBusy || record.hasDraft || record.review ||
+      record.bulkDraft || session?.inTransaction || session?.outcomeUnknown;
+    if (pending || record.readOnly === false || session?.readOnly === false) {
+      void vscode.window.showInformationMessage(pending
+        ? 'The table data tab closed with pending work or a live transaction. Reopen the table or use Manage Console Sessions to resolve it.'
+        : 'The table data tab closed while editing was enabled. Its session remains open in case a final draft message is still arriving. Reopen the table or use Manage Console Sessions to close it.');
       return;
     }
     tableSessions.delete(binding.id);
@@ -1722,9 +1725,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       else if (action === 'Close Session') {
         const session = db.getSessionState(id);
         const editorCount = linkedEditors(id).length;
-        if (session.inTransaction || session.outcomeUnknown || editorCount > 1) {
+        const tableResult = tableSessions.get(id)?.resultId;
+        const tableRecord = results.history.find(record => record.id === tableResult);
+        if (session.inTransaction || session.outcomeUnknown || editorCount > 1 ||
+            tableRecord?.hasDraft || tableRecord?.review || tableRecord?.bulkDraft || tableRecord?.editBusy ||
+            tableRecord?.localDraftUnavailable || (Boolean(tableRecord) && session.readOnly === false)) {
           const detail = editorCount > 1 ? `This closes the session for all ${editorCount} linked editors. ` : '';
-          const accepted = await vscode.window.showWarningMessage(detail + 'Closing loses this session and rolls back uncommitted work. A previously interrupted write may already have committed; closing does not resolve its outcome.', { modal: true }, 'Close Session');
+          const draft = tableRecord?.hasDraft || tableRecord?.review || tableRecord?.bulkDraft || tableRecord?.localDraftUnavailable
+            ? 'This also discards the table data tab\'s unsubmitted draft. ' : '';
+          const pendingInput = tableRecord && session.readOnly === false && !draft
+            ? 'Editing is enabled; a final table draft message may still be arriving. ' : '';
+          const accepted = await vscode.window.showWarningMessage(detail + draft + pendingInput + 'Closing loses this session and rolls back uncommitted work. A previously interrupted write may already have committed; closing does not resolve its outcome.', { modal: true }, 'Close Session');
           if (accepted !== 'Close Session') return;
         }
         await closeConsoleBindings(id);

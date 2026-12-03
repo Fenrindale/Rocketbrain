@@ -65,15 +65,23 @@ test('table data owns its central panel and draft while SQL results stay in Data
 
   const draft = { modelId: 'model-1', updates: [['row-1', { name: { kind: 'value', text: 'Grace' } }]],
     deletes: [], inserts: [], next: 0, revision: 1 };
+  panel.visible = false;
   await panel.receive({ type: 'draftChanged', id: tableId, modelId: 'model-1', count: 1, draftRevision: 1, localDraft: draft });
   assert.deepEqual(edited, [{ id: tableId, type: 'draftChanged' }]);
   assert.deepEqual(results.tableRecord('catalog:people').localDraft, draft);
   panel.dispose();
   assert.deepEqual(panelClosed, [tableId]);
   assert.equal(results.tableRecord('catalog:people').id, tableId);
+  const delayed = { ...draft, revision: 2, updates: [['row-1', { name: { kind: 'value', text: 'Later' } }]] };
+  await panel.receive({ type: 'draftChanged', id: tableId, modelId: 'model-1', count: 1, draftRevision: 2, localDraft: delayed });
+  assert.deepEqual(results.tableRecord('catalog:people').localDraft, delayed,
+    'a state message already sent by the old panel can arrive after its close');
   const reopened = results.openTablePanel(tableId);
   await reopened.receive({ type: 'ready' });
-  assert.deepEqual(reopened.messages.filter(message => message.type === 'results').at(-1).history[0].localDraft, draft);
+  assert.deepEqual(reopened.messages.filter(message => message.type === 'results').at(-1).history[0].localDraft, delayed);
+  await panel.receive({ type: 'draftChanged', id: tableId, modelId: 'model-1', count: 0, draftRevision: 3 });
+  assert.deepEqual(results.tableRecord('catalog:people').localDraft, delayed,
+    'the retired panel cannot overwrite the draft after a new panel takes ownership');
   results.dropTableResult(tableId);
   assert.equal(reopened.disposed, true);
   assert.deepEqual(panelClosed, [tableId], 'programmatic cleanup does not trigger another close action');
