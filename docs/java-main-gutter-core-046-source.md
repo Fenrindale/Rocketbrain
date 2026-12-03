@@ -1,0 +1,11 @@
+# Java main gutter 클릭 소스 후보
+
+0.46 분리 브랜치는 [0.45 Java 소스 실행 진입점](java-run-entry-source-045.md)에서 남긴 main gutter 클릭을 Code OSS 코어와 내장 확장 사이에 연결한다. 기준은 이미 보관한 IntelliJ [실행 구성](https://www.jetbrains.com/help/idea/run-debug-configuration.html) 요구사항과 pinned Code OSS `e646868227c3e3a9e3f24277c8c7220be42c0be7`의 편집기 입력·테스트 gutter·중단점 소스다. JetBrains 프로그램 코드는 사용하지 않았다.
+
+Java 편집기가 활성화되면 내장 확장이 JDT의 `vscode.java.resolveMainMethod`로 **현재 소스에서 확인된** `static void main`만 찾는다. 확인된 파일 URI·줄·표시 이름을 Code OSS workbench에 등록하고, workbench가 왼쪽 glyph lane에 자체 CSS 실행 표식을 그린다. Java 테스트 소스는 기존 TestController gutter와 충돌하지 않도록 이 main 표식 대상에서 제외한다. 코어 명령을 사용할 수 없는 빌드에서는 표식을 보이지 않는다. 파일·모드·신뢰·문서·Java 프로젝트 모델 갱신 때 등록을 갱신하고, 실행 시 현재 문서 버전과 대상 줄을 다시 확인한다. 등록에는 증가하는 revision을 넣어 늦게 도착한 이전 결과를 버린다.
+
+`desktop/workbench/rocketbrainTitlebar.ts`의 workbench 기여는 **표식 DOM 자체**를 왼쪽 lane에서 클릭했을 때 작은 Run·Debug 메뉴를 연다. 메뉴 선택은 기존 JDT 확인·실행 구성·디버거 경로의 `rocketbrain.java.gutterLaunch`로 전달한다. pinned `breakpointEditorContribution.ts`에는 이 표식 클릭만 중단점 입력에서 제외하는 패치를 넣었다. 같은 main 줄의 오른쪽 lane과 빈 중단점 공간의 추가·제거 입력은 남는다. 오른쪽 클릭과 다른 줄·언어·모드는 실행 메뉴 경로에서 처리하지 않는다.
+
+배포 재현 경로는 기존 `desktop/patch-workbench.cjs`다. 파일은 pinned Code OSS 소스와 번들 SHA-256을 확인하고 workbench 기여 및 중단점 클릭 예외를 주입한다. **소스 검증**은 현재 `upstream` HEAD가 아닌 pinned commit `e646868227c3e3a9e3f24277c8c7220be42c0be7`의 파일 11개를 격리 복원해 수행했다. 중단점 원본 파일 해시는 `50a4e557e00bf25427cb952280f2731658e802088eacb2e0727674abe60b2848`이다. **번들 검증**은 VSCodium 원본 번들을 별도 복사해 패치하고 `node --check`를 통과했다. 원본 번들 해시는 `8d84032a329de378286c48b1524a126eb080b96b45ef5cf300c62f85884a1fd5`, 0.45 통합 브랜치에 다시 얹은 이 후보의 패치 번들 해시는 `76462db290be35ab9ab5c113150b9ac027a541b355149e4efa67ae65d71a18c9`이다. 원본 소스와 번들은 무시된 `research/captures/`에만 두고 저장소에 싣지 않는다.
+
+소스 시험은 JDT가 확인한 main 한 줄만 등록하고 다른 줄·중단점 표식 클릭은 무시하며 메뉴의 Debug가 해당 줄로 전달되는지 확인한다. pinned 중단점 클릭 조건의 source·compiled 변환과 같은 main 줄의 실행 표식 클릭·중단점 공간 클릭을 분리해 검사했다. 코어 명령이 없는 이전 빌드에서는 표식 등록을 하지 않는 것도 검사했다. 별도의 실제 Eclipse JDT LS 1.63·Java Debug Adapter 시험에서 두 main의 줄을 확인하고 두 번째 main에 대해 Run과 Debug를 시작해 해당 JVM 출력·중단점 위치를 확인했다. 이 결과는 편집기 클릭 화면의 설치본 시험이 아니다. Windows 잠금 상태에서 IntelliJ 원본의 실제 gutter 메뉴와 Rocketbrain 설치본의 표시 위치·클릭·Run/Debug 결과를 같은 조건으로 누르지 않았으므로 요구사항 원장의 설치본 동등성 관문은 그대로 0이다.

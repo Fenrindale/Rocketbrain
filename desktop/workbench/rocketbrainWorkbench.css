@@ -764,6 +764,12 @@
 .monaco-workbench.rb-workbench .rb-tool-drop-top { top: 48px; }
 .monaco-workbench.rb-workbench .rb-tool-drop-bottom { bottom: 32px; }
 
+.monaco-workbench.rb-workbench .monaco-editor .glyph-margin-widgets .codicon-rocketbrain-java-main {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2373c776' d='M4 2v12l10-6z'/%3E%3C/svg%3E") center center / 14px 14px no-repeat;
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .monaco-editor .glyph-margin-widgets .codicon-rocketbrain-java-main::before { content: ''; }
+
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu {
 	position: fixed;
 	z-index: 1000;
