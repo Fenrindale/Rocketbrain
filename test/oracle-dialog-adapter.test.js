@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { oracleJdbcEndpoint } = require('../src/db/oracle-jdbc-endpoint');
 const { createOracleDialogAdapter, storageKey } = require('../src/db/oracle-dialog-adapter');
 const { createOracleProfileTree } = require('../src/db/oracle-profile-tree');
+const { validateOracleSelect } = require('../src/db/oracle-read-query');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
@@ -20,7 +21,7 @@ const profile = (id = randomUUID()) => ({ id, name: 'Owned Oracle', host: 'db.ex
 const manager = () => ({ list: () => [], test() { assert.fail('MySQL test was called'); },
   save() { assert.fail('MySQL save was called'); }, remove() { assert.fail('MySQL remove was called'); } });
 
-function fixture() {
+function fixture(catalogProduct = 'Oracle') {
   const data = new Map(), calls = { approve: 0, examine: 0, run: [] };
   let trusted = true, allowed = true;
   const state = { get: (key, fallback) => data.get(key) ?? fallback,
@@ -30,9 +31,10 @@ function fixture() {
     async approve(plan) { calls.approve++; assert.equal(plan.sha256, digest); return allowed; },
     async examine(file, className) { calls.examine++; assert.equal(file, jar);
       assert.equal(className, 'oracle.jdbc.OracleDriver'); return driver; },
-    async run(request) { calls.run.push(request); return { connection: { product: 'Oracle', version: '23.1',
-      catalog: 'ORCL' }, objects: [{ catalog: 'ORCL', schema: 'DEVELOPER', name: 'TASKS', kind: 'TABLE' }],
-      truncated: false }; } });
+    async run(request) { calls.run.push(request);
+      if (request.operation === 'query') return { columns: [{ name: 'ID' }], rows: [['7']], truncated: false };
+      return { connection: { product: catalogProduct, version: '23.1', catalog: 'ORCL' },
+        objects: [{ catalog: 'ORCL', schema: 'DEVELOPER', name: 'TASKS', kind: 'TABLE' }], truncated: false }; } });
   return { state, data, calls, adapter, setTrusted(value) { trusted = value; },
     setAllowed(value) { allowed = value; } };
 }
@@ -116,8 +118,61 @@ test('saved Oracle Explorer first node connects with a fresh password and shows 
   assert.equal(node.command, undefined);
   assert.equal(tree.getChildren(node)[0].label, 'TASKS');
   assert.equal(explorer.getChildren(node)[0].label, 'TASKS');
+  const table = tree.getChildren(node)[0];
+  assert.equal(table.command.command, 'rocketbrain.oracle.openObject');
+  assert.equal(table.contextValue, 'rocketbrain.oracleTable');
+  const request = f.adapter.objectRequest(table.objectTarget);
+  assert.equal(request.sql, 'SELECT * FROM DEVELOPER.TASKS');
+  assert.deepEqual((await request.load()).rows, [['7']]);
+  assert.equal(f.calls.run.at(-1).credential.password, 'fresh');
   await f.adapter.remove({ id: saved.id, expectedRevision: saved.revision });
   assert.equal(tree.getChildren().length, 0);
+});
+
+test('Oracle console accepts only observed simple table SELECT and expires with its connection', async () => {
+  const f = fixture();
+  const saved = await f.adapter.save({ profile: profile() });
+  await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: 'one-time' });
+  const connectionId = f.adapter.active().connectionId;
+  const report = await f.adapter.querySaved({ connectionId, sql: 'SELECT ID FROM DEVELOPER.TASKS;' });
+  assert.deepEqual(report.rows, [['7']]);
+  assert.equal(f.calls.run.at(-1).operation, 'query');
+  assert.equal(f.calls.run.at(-1).profile.sha256, digest);
+  assert.equal(f.calls.run.at(-1).credential.password, 'one-time');
+  assert.equal(JSON.stringify(f.data.get(storageKey)).includes('one-time'), false);
+  for (const sql of ['DELETE FROM DEVELOPER.TASKS', 'CALL HACK()',
+    'SELECT HACK() FROM DEVELOPER.TASKS',
+    'SELECT * FROM DEVELOPER.UNKNOWN', 'SELECT * FROM DEVELOPER.TASKS WHERE ID=1',
+    'SELECT * FROM DEVELOPER.TASKS@REMOTE',
+    'SELECT /* comment */ * FROM DEVELOPER.TASKS',
+    'SELECT * FROM DEVELOPER.TASKS -- comment',
+    'SELECT * FROM DEVELOPER.TASKS; DELETE FROM DEVELOPER.TASKS']) {
+    await assert.rejects(f.adapter.querySaved({ connectionId, sql }), error =>
+      typeof error.code === 'string' && error.code.startsWith('ROCKETBRAIN_'));
+  }
+  assert.equal(f.calls.run.filter(item => item.operation === 'query').length, 1);
+  f.adapter.closeSaved();
+  await assert.rejects(f.adapter.querySaved({ connectionId, sql: 'SELECT * FROM DEVELOPER.TASKS' }), /changed/);
+  assert.equal(f.adapter.active(), null);
+});
+
+test('Oracle profile refuses a driver that reaches a different database product', async () => {
+  const f = fixture('MariaDB');
+  const saved = await f.adapter.save({ profile: profile() });
+  await assert.rejects(f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: 'ephemeral' }),
+    /did not report an Oracle database/);
+  assert.equal(f.adapter.active(), null);
+});
+
+test('Oracle projection rejects views, unobserved tables and executable SQL expressions', () => {
+  const objects = [{ schema: 'HR', name: 'PEOPLE', kind: 'TABLE' },
+    { schema: 'HR', name: 'ACTIVE', kind: 'VIEW' }];
+  assert.equal(validateOracleSelect('SELECT ID, NAME FROM HR.PEOPLE', objects).object.name, 'PEOPLE');
+  for (const sql of ['SELECT * FROM HR.ACTIVE', 'SELECT * FROM HR.MISSING',
+    'SELECT NEXTVAL FROM HR.PEOPLE WHERE 1=1', 'SELECT DBMS_LOCK.SLEEP(1) FROM HR.PEOPLE',
+    'SELECT * FROM HR.PEOPLE FOR UPDATE', 'SELECT * FROM HR.PEOPLE; DROP TABLE HR.PEOPLE']) {
+    assert.throws(() => validateOracleSelect(sql, objects));
+  }
 });
 
 test('Oracle service type edit keeps computed URL and strips the old SID', async () => {
