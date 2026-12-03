@@ -11,6 +11,8 @@
     "initializedSubmoduleVcsRootsSourceTested": true,
     "datagripProjectTrustSourceTested": true,
     "existingSourcesMultiModuleLiveJdtTested": true,
+    "userProfileCtrlClickFailureCause": "unconfirmed",
+    "historicalCtrlClickLogInstrumentation": "absent-in-0.33-bundle",
     "selectedP0Screens": 45,
     "sourcePresentBounded": 13,
     "sourcePartial": 32,
@@ -18,7 +20,8 @@
     "installedPairedProviderConnectionGates": 0,
     "evidence": [
       "docs/desktop-0600-source-candidate-20261204.md",
-      "docs/desktop-0610-package-candidate-20261204.md"
+      "docs/desktop-0610-package-candidate-20261204.md",
+      "docs/java-ctrl-click-profile-forensics-20261203.md"
     ]
   },
   "sourceAudit056RepairIde": {
