@@ -8,6 +8,7 @@ const {binaryAncestorEvidence,binaryProtectedItems} = require('./binary-ancestor
 const COMMAND = 'rocketbrain.java.secondBasicCompletion';
 const BASIC_COMMAND = 'rocketbrain.java.invokeBasicCompletion';
 const THIRD_COMMAND = 'rocketbrain.java.thirdBasicCompletion';
+const ACCEPT_COMMAND = 'rocketbrain.java.acceptExpandedCompletion';
 const SECOND_PICKER_CONTEXT = 'rocketbrain.java.secondCompletionPicker';
 const TYPE_SYMBOLS = new Set([5,10,11,23]);
 const TYPE_KEYWORDS = new Set(['class','enum','interface','record']);
@@ -554,6 +555,129 @@ async function projectTypeCandidates(vscode, searchSymbols, project, document, c
 function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHierarchy }) {
   if (typeof searchSymbols !== 'function') throw Error('A JDT language-server symbol request is required.');
 
+  let inlineRequest;
+  let nextChoice = 0;
+  const inlineChoices = new Map();
+  const hasInlineProvider = typeof vscode.languages?.registerCompletionItemProvider === 'function';
+  const clearInline = () => { inlineRequest = undefined; inlineChoices.clear(); };
+  const currentInline = request => inlineRequest === request && vscode.workspace.isTrusted &&
+    vscode.window.activeTextEditor === request.editor && !request.document.isClosed &&
+    request.editor.document === request.document && request.document.version === request.version &&
+    request.editor.selections.length === 1 && request.editor.selection.isEmpty &&
+    samePoint(request.position, request.editor.selection.active);
+
+  function beginInline(stage) {
+    const editor = vscode.window.activeTextEditor;
+    const document = editor?.document;
+    clearInline();
+    if (!vscode.workspace.isTrusted || document?.languageId !== 'java' || document.isClosed ||
+        !local(document.uri) || !vscode.workspace.getWorkspaceFolder(document.uri) ||
+        editor.selections.length !== 1 || !editor.selection.isEmpty) return;
+    const position = editor.selection.active;
+    const text = document.getText();
+    const offset = document.offsetAt(position);
+    const type = typeCompletionContext(text,offset);
+    const context = type || memberCompletionContext(text,offset) || staticMethodContext(text,offset);
+    inlineRequest = { editor, document, position, version:document.version, text, context, stage };
+    // Retriggering the editor's own list keeps the caret, selection and documentation
+    // controls in the same widget while the additional candidates are calculated.
+    return vscode.commands.executeCommand('editor.action.triggerSuggest');
+  }
+
+  async function inlineCandidates(document, position, cancellation) {
+    const request = inlineRequest;
+    if (!request || request.document !== document || !samePoint(request.position,position) ||
+        !request.context || !currentInline(request) || cancellation.isCancellationRequested) return [];
+    const runtime = await java.start();
+    if (runtime.state !== 'running' || !currentInline(request) || cancellation.isCancellationRequested) return [];
+    let project = findProject(java,document);
+    if (!project && java.workbench?.refresh) {
+      await java.workbench.refresh({cancellation});
+      if (!currentInline(request) || cancellation.isCancellationRequested) return [];
+      project = findProject(java,document);
+    }
+    if (!project) return [];
+    const context = request.context;
+    const type = typeCompletionContext(request.text,document.offsetAt(position));
+    const additional = context.kind === 'member' ?
+      privateMemberCandidates(vscode,java,requestHierarchy,project,document,request.text,context,cancellation) :
+      context.kind === 'staticMethod' ?
+        unimportedStaticCandidates(vscode,searchSymbols,project,document,context,cancellation) :
+        privateTypeCandidates(vscode,searchSymbols,project,document,context,cancellation);
+    const candidates = await additional;
+    if (request.stage >= 3 && type && !cancellation.isCancellationRequested) {
+      candidates.push(...await projectTypeCandidates(vscode,searchSymbols,project,document,type,cancellation));
+    }
+    if (!currentInline(request) || cancellation.isCancellationRequested ||
+        runtime.runtimeIdentity !== java.getState().runtimeIdentity) return [];
+    const seen = new Set();
+    inlineChoices.clear();
+    return candidates.filter(item => {
+      if (seen.has(item.fqn)) return false;
+      seen.add(item.fqn);
+      return true;
+    }).slice(0,MAX_RESULTS).sort((a,b) => a.fqn.localeCompare(b.fqn)).map(item => {
+      const id = String(++nextChoice);
+      inlineChoices.set(id,{request,runtime,item});
+      const kind = item.kind === 'method' ? vscode.CompletionItemKind?.Method :
+        item.kind === 'field' ? vscode.CompletionItemKind?.Field : vscode.CompletionItemKind?.Class;
+      const suggestion = new vscode.CompletionItem(item.name,kind);
+      suggestion.detail = item.fqn;
+      suggestion.documentation = item.visibility + (item.unimported || request.stage >= 3 && item.visibility === 'Project source' ?
+        ' · inserts qualified name' : ' · access must be changed separately');
+      suggestion.filterText = item.name;
+      suggestion.sortText = 'zz_' + item.name;
+      // Acceptance invokes a guarded edit. The list itself must not edit a stale
+      // Java file before its command can recheck the source and binary index.
+      suggestion.insertText = '';
+      suggestion.range = new vscode.Range(position,position);
+      suggestion.command = {command:ACCEPT_COMMAND,title:'Insert reviewed Java completion',arguments:[id]};
+      return suggestion;
+    });
+  }
+
+  async function acceptInline(id) {
+    const choice = inlineChoices.get(id);
+    if (!choice) return;
+    const {request,runtime,item:selected} = choice;
+    const {editor,document,text,context,position} = request;
+    const current = () => inlineRequest === request && vscode.workspace.isTrusted &&
+      vscode.window.activeTextEditor === editor && editor.document === document && !document.isClosed &&
+      document.getText() === text && editor.selections.length === 1 && editor.selection.isEmpty &&
+      samePoint(position,editor.selection.active) && java.getState().runtimeIdentity === runtime.runtimeIdentity &&
+      !selected.target.isClosed && (selected.target === document ? selected.target.getText() === text :
+        selected.target.version === selected.version) &&
+      !selected.evidence?.some(row => row.document.isClosed || row.document.version !== row.version) &&
+      (!selected.receiverSource || (!selected.receiverSource.isClosed &&
+        (selected.receiverSource === document ? selected.receiverSource.getText() === text :
+          selected.receiverSource.version === selected.receiverVersion)));
+    if (!current()) return;
+    if (selected.validateBinary) {
+      const indexCurrent = () => java.getState().indexGeneration === runtime.indexGeneration;
+      if (!indexCurrent() || !await selected.validateBinary(findProject(java,document)).catch(() => false) ||
+          !current() || !indexCurrent()) return;
+    }
+    const range = new vscode.Range(document.positionAt(context.start),document.positionAt(context.end));
+    const expected = text.slice(0,context.start) + selected.insert + text.slice(context.end);
+    if (await editor.edit(edit => edit.replace(range,selected.insert),{undoStopBefore:true,undoStopAfter:true}) &&
+        vscode.window.activeTextEditor === editor && document.getText() === expected) {
+      const caret = document.positionAt(context.start + selected.cursorOffset);
+      editor.selection = new vscode.Selection(caret,caret);
+    }
+    clearInline();
+  }
+
+  const inlineProvider = hasInlineProvider && vscode.languages.registerCompletionItemProvider(
+    {scheme:'file',language:'java'}, {async provideCompletionItems(document,position,token) {
+      try { return await inlineCandidates(document,position,token); }
+      catch (error) {
+        if (!token.isCancellationRequested && inlineRequest?.document === document)
+          void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message);
+        return [];
+      }
+    }});
+  const accept = hasInlineProvider && vscode.commands.registerCommand(ACCEPT_COMMAND,acceptInline);
+
   async function run(projectWide = false) {
     const editor = vscode.window.activeTextEditor;
     const document = editor?.document;
@@ -640,19 +764,21 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
   }
 
   const second = vscode.commands.registerCommand(COMMAND, async () => {
-    try { return await run(); }
+    try { return hasInlineProvider ? await beginInline(2) : await run(); }
     catch (error) { void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
   });
   const third = vscode.commands.registerCommand(THIRD_COMMAND, async () => {
     try {
+      if (hasInlineProvider) return await beginInline(3);
       await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
       return await run(true);
     } catch (error) { void vscode.window.showErrorMessage('Rocketbrain Java: ' + error.message); }
   });
-  return {dispose() { second?.dispose?.(); third?.dispose?.(); }};
+  return {clearInline,dispose() { clearInline(); second?.dispose?.(); third?.dispose?.();
+    accept?.dispose?.(); inlineProvider?.dispose?.(); }};
 }
 
-function registerBasicCompletionCycle(vscode) {
+function registerBasicCompletionCycle(vscode, expanded) {
   let previous;
   const command = vscode.commands.registerCommand(BASIC_COMMAND, ({suggestionsVisible = false} = {}) => {
     const editor = vscode.window.activeTextEditor;
@@ -660,10 +786,13 @@ function registerBasicCompletionCycle(vscode) {
     const context = ready && {editor,version:editor.document.version,position:editor.selection.active};
     const repeat = suggestionsVisible && context && previous?.editor === editor && previous.version === context.version &&
       samePoint(previous.position,context.position);
-    previous = !repeat && context;
-    return vscode.commands.executeCommand(repeat ? COMMAND : 'editor.action.triggerSuggest');
+    const stage = repeat ? Math.min(previous.stage + 1,3) : 1;
+    previous = context && {...context,stage};
+    if (!repeat) expanded?.clearInline?.();
+    return vscode.commands.executeCommand(stage === 1 ? 'editor.action.triggerSuggest' :
+      stage === 2 ? COMMAND : THIRD_COMMAND);
   });
-  const editorChanged = vscode.window.onDidChangeActiveTextEditor(() => { previous = undefined; });
+  const editorChanged = vscode.window.onDidChangeActiveTextEditor(() => { previous = undefined; expanded?.clearInline?.(); });
   const selectionChanged = vscode.window.onDidChangeTextEditorSelection(({textEditor,selections}) => {
     if (previous?.editor === textEditor && (selections.length !== 1 || !selections[0].isEmpty ||
         !samePoint(selections[0].active,previous.position))) previous = undefined;
@@ -671,7 +800,7 @@ function registerBasicCompletionCycle(vscode) {
   return {dispose() { command.dispose(); editorChanged.dispose(); selectionChanged.dispose(); }};
 }
 
-module.exports = { BASIC_COMMAND, COMMAND, THIRD_COMMAND, SECOND_PICKER_CONTEXT,
+module.exports = { BASIC_COMMAND, COMMAND, THIRD_COMMAND, ACCEPT_COMMAND, SECOND_PICKER_CONTEXT,
   memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType, observedProjectType,
   observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion, typeCompletionContext,
   exactAncestors, inheritedCandidates, staticMethodContext, observedUnimportedMethod };
