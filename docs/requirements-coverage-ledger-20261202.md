@@ -1,5 +1,15 @@
 # 요구사항 전수 원장
 
+0.45 [통합 소스 후보](desktop-045-source-integration.md)는 기존 Java 소스 생성, Settings·Keymap/Data Editor, 업데이트 발견, Java Run·Debug 문맥 메뉴, Spring Services 실행 프로세스 연결을 합쳤다. 소스·JDT·MySQL 일부 검증과 설치본 동등성은 구분하며, 설치본 동일 조건 완료 관문은 0이다.
+
+0.45 분리 브랜치의 [Settings·Keymap·Data Editor 소스 후보](settings-keymap-data-editor-045-source.md)는 현재 단축키의 검색·추가·변경·삭제·충돌 검토와 MySQL·MariaDB 신규 테이블 조회 행 수 설정을 실제 서비스에 연결했다. Menus and Toolbars·Advanced의 항목 편집, 사용자 키맵 스킴 관리, Data Editor의 다른 옵션과 원본/설치본 같은 조건 입력은 남아 있다. 이번 소스 테스트는 `P0-SCREEN-020`의 설치본 완료 관문으로 세지 않는다. 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
+
+0.45 분리 작업 브랜치의 [Desktop 업데이트 자동 발견 소스 후보](desktop-update-discovery-045-source.md)는 GitHub 릴리스 검사 후 새 버전 알림과 확인 주기를 추가한다. 실제 설치본에서 알림·다운로드·취소·설치를 누른 근거가 아니므로 기존 완료 관문 수는 올리지 않는다.
+
+0.45 분리 작업 브랜치의 [Java 소스 실행 진입점 소스 점검](java-run-entry-source-045.md)은 편집기 문맥 메뉴 Run·Debug를 실제 Java 컨텍스트 실행 명령에 연결했다. main gutter 아이콘과 팝업은 아직 없고, 원본·설치본의 같은 조건 검수를 하지 않았으므로 기존 완료 관문 수를 올리지 않는다.
+
+0.45 분리 작업의 [Spring Services 프로세스 연결 소스 후보](spring-services-pid-link-045-source.md)는 관리형 Java 실행 PID와 로컬 Actuator 수신 포트 소유 PID가 일치할 때만 관찰 결과를 해당 서비스에 표시한다. 원본·설치본의 같은 조건 대조가 없으므로 `P0-SCREEN-021`의 완료 관문 수는 올리지 않는다.
+
 0.44 분리 작업 브랜치의 [SQLite·SQL Server·Oracle 중앙 연결 소스 후보](datagrip-provider-source-044-integration.md)는 세 공급자의 일부 기본 입력·시험·프로필·탐색기 경로만 추가한다. 원본과 설치본의 같은 조건 검수, 실서버 확인, SQL Server·Oracle 콘솔·그리드는 남아 있다. 기존 원장의 기능·작업 흐름·화면·공급자 분모와 설치본 완료 관문 수는 바꾸지 않는다.
 
 0.43 작업 소스는 [가져오기 첫 분기](idea-existing-sources-first-step-043.md)와 [일반 소스 구성 초안](idea-existing-sources-configuration-043.md), [빈 DataGrip Home 진입](datagrip-home-entry-043-source.md), [중앙 테이블 직접 편집과 단축키](desktop-0430-source-status-20261203.md), 탐색기 단일 제목을 보완했다. [화면별 재검수 목록](ui-flow-census-043-source-audit-20261203.md)과 [전역 Ctrl+클릭 실패 감사](java-ctrl-click-global-failure-audit-20261203.md)에 남은 차이를 기록했다. 이는 기존 216개 기능 행의 설치본 완료 상태를 올리는 근거가 아니다. 0.43 설치본과 원본의 동일 조건 검수가 끝나기 전까지 완주 관문 수는 0으로 유지한다.

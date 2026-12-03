@@ -19,6 +19,7 @@ const localPath = (root,file) => {
   return !!relative && !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..'+path.sep);
 };
 const methodName = symbol => symbol?.name?.split('(')[0]?.trim();
+const contextTarget = value => value?.scheme && typeof value.toString === 'function' ? undefined : value;
 
 function mainCodeLensOffsets(source) {
   if (typeof source !== 'string' || source.length > MAX_SOURCE) return [];
@@ -207,7 +208,7 @@ function registerJavaContextLaunch(vscode,{java,testing,getMode = ()=>'intellij'
   }
 
   const commands = [[RUN_CONTEXT,false,false],[DEBUG_CONTEXT,true,false],[RUN_TEST_CONTEXT,false,true]].map(([id,debug,testOnly])=>vscode.commands.registerCommand(id,async target=>{
-    try { return await context(debug,target,{testOnly}); }
+    try { return await context(debug,contextTarget(target),{testOnly}); }
     catch (error) { if (!disposed) void vscode.window.showErrorMessage('Rocketbrain Java: '+error.message); }
   }));
   const lenses = vscode.languages?.registerCodeLensProvider?.({language:'java',scheme:'file'}, {

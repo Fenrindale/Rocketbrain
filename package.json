@@ -2279,6 +2279,8 @@
         { "command": "rocketbrain.sqlNotebook.unpinResult", "when": "notebookType == rocketbrain-sql-notebook && notebookCellType == code", "group": "rocketbrain" }
       ],
       "editor/context": [
+        { "command": "rocketbrain.java.runContextConfiguration", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java && !inDebugMode", "group": "run@1" },
+        { "command": "rocketbrain.java.debugContextConfiguration", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java && !inDebugMode", "group": "run@2" },
         { "command": "rocketbrain.db.editAsTable", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && (resourceExtname == .csv || resourceExtname == .tsv || resourceExtname == .xlsx) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.bookmarks.toggle", "when": "rocketbrain.bookmarks.available", "group": "navigation@10" },
         { "command": "rocketbrain.bookmarks.assign", "when": "rocketbrain.bookmarks.available", "group": "navigation@11" },
@@ -3099,6 +3101,13 @@
           "default": false,
           "scope": "resource",
           "description": "Database | Query Execution: open each SELECT query result in a new tab. When off, an unpinned result from the same SQL editor and session is replaced; pinned results are retained."
+        },
+        "rocketbrain.database.dataEditor.pageSize": {
+          "type": "number",
+          "default": 200,
+          "enum": [25, 50, 100, 200, 500],
+          "scope": "resource",
+          "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
         },
         "rocketbrain.docker.registryPermissionProfiles": {
           "type": "array",

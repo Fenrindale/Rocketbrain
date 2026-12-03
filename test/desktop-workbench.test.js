@@ -378,20 +378,132 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
 });
 
-test('unimplemented Keymap, Menus and Toolbars, and Advanced Settings pages report their limits', async () => {
+test('Keymap exposes the active bindings while Menus and Advanced still report their limits', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const find = predicate => descendants(dialog()).find(predicate);
   const button = label => find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Editing keymap schemes')));
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Keymap: Windows')));
+  assert.ok(find(element => element.attributes.get('aria-label') === 'Search actions and shortcuts'));
   assert.equal(button('Apply').disabled, true);
   button('Menus and Toolbars').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Editing menu and toolbar actions')));
   button('Advanced Settings').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
   assert.equal(button('Apply').disabled, true);
+});
+
+test('Keymap stages edits, checks conflicts, applies through persistent bindings, and survives reopening', async () => {
+  const rows = [
+    { command: 'rocketbrain.desktop.settingsDialog', isDefault: true, when: undefined,
+      resolvedKeybinding: { getUserSettingsLabel: () => 'ctrl+alt+s' } },
+    { command: 'rocketbrain.desktop.focusProjectToolWindow', isDefault: true, when: undefined,
+      resolvedKeybinding: { getUserSettingsLabel: () => 'alt+1' } },
+  ];
+  const writes = [];
+  const keybindingService = {
+    getKeybindings: () => rows, customKeybindingsCount: () => rows.filter(item => !item.isDefault).length,
+    resolveUserBinding: value => /^(ctrl|alt)(\+(ctrl|alt|shift))?\+[a-z0-9]$/.test(value)
+      ? [{ getUserSettingsLabel: () => value }] : [],
+  };
+  const keybindingEditingService = {
+    async addKeybinding(item, key) {
+      writes.push(['add', item.command, key]);
+      rows.push({ command: item.command, isDefault: false, when: item.when,
+        resolvedKeybinding: { getUserSettingsLabel: () => key } });
+    },
+    async editKeybinding(item, key) { writes.push(['edit', item.command, key]); item.resolvedKeybinding = { getUserSettingsLabel: () => key }; },
+    async removeKeybinding(item) { writes.push(['remove', item.command]); rows.splice(rows.indexOf(item), 1); },
+    async resetKeybinding(item) { writes.push(['reset', item.command]); rows.splice(rows.indexOf(item), 1); },
+  };
+  const settings = { keybindingService, keybindingEditingService };
+  let workbench = createWorkbench('intellij', false, 1, [], settings);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const capture = (command, key, modifiers) => {
+    const input = field(`Shortcut for ${command}`);
+    input.listeners.get('keydown')({ key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false,
+      preventDefault() {}, stopPropagation() {}, ...modifiers });
+  };
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  const filter = field('Search actions and shortcuts'); filter.value = 'settingsDialog'; filter.listeners.get('input')();
+  assert.ok(field('Add Shortcut: rocketbrain.desktop.settingsDialog'));
+  assert.ok(descendants(dialog()).some(element => element.className === 'rb-settings-keymap-action' &&
+    element.attributes.get('title') === 'rocketbrain.desktop.settingsDialog'), 'menu actions show their registered labels');
+  field('Add Shortcut: rocketbrain.desktop.settingsDialog').click();
+  capture('rocketbrain.desktop.settingsDialog', 'b', { ctrlKey: true });
+  assert.equal(field('Shortcut for rocketbrain.desktop.settingsDialog').value, 'ctrl+b');
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  field('Add Shortcut: rocketbrain.desktop.settingsDialog').click();
+  capture('rocketbrain.desktop.settingsDialog', 'b', { ctrlKey: true });
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [['add', 'rocketbrain.desktop.settingsDialog', 'ctrl+b']]);
+  assert.ok(dialog(), 'Apply keeps Settings open');
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Windows (custom shortcuts)')));
+  button('Cancel').click();
+
+  workbench = createWorkbench('intellij', false, 1, [], settings);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  const search = field('Search actions and shortcuts'); search.value = 'focusProjectToolWindow'; search.listeners.get('input')();
+  field('Add Shortcut: rocketbrain.desktop.focusProjectToolWindow').click();
+  capture('rocketbrain.desktop.focusProjectToolWindow', 'b', { ctrlKey: true });
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Also bound to: rocketbrain.desktop.settingsDialog')));
+  button('OK').click(); await flush();
+  assert.ok(dialog(), 'an unreviewed collision does not close Settings');
+  assert.match(String(descendants(dialog()).find(element => element.attributes.get('role') === 'status')?.textContent), /Review the shortcut conflict/);
+  field('Keep conflicting shortcut for rocketbrain.desktop.focusProjectToolWindow').checked = true;
+  field('Keep conflicting shortcut for rocketbrain.desktop.focusProjectToolWindow').listeners.get('change')();
+  button('OK').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(writes.at(-1), ['add', 'rocketbrain.desktop.focusProjectToolWindow', 'ctrl+b']);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  const settingsFilter = field('Search actions and shortcuts'); settingsFilter.value = 'settingsDialog';
+  settingsFilter.listeners.get('input')();
+  field('Reset Shortcut: rocketbrain.desktop.settingsDialog').click();
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Pending reset'));
+  field('Undo Shortcut Change: rocketbrain.desktop.settingsDialog').click();
+  assert.equal(button('Apply').disabled, true);
+  field('Reset Shortcut: rocketbrain.desktop.settingsDialog').click();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes.at(-1), ['reset', 'rocketbrain.desktop.settingsDialog']);
+  field('Change Shortcut: rocketbrain.desktop.settingsDialog').click();
+  capture('rocketbrain.desktop.settingsDialog', 'd', { ctrlKey: true });
+  button('OK').click(); await flush();
+  assert.deepEqual(writes.at(-1), ['edit', 'rocketbrain.desktop.settingsDialog', 'ctrl+d']);
+  assert.equal(dialog(), undefined);
+});
+
+test('Database Data Editor and Viewer page stages the real table page-size setting', async () => {
+  let value = 200;
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: ['rocketbrain.database.dataEditor.pageSize'] }),
+    inspect: () => ({ defaultValue: 200, userValue: value }),
+    async updateValue(key, next, target) { writes.push([key, next, target]); value = next; },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+  assert.equal(field('Page size').value, '200');
+  field('Page size').value = '50'; field('Page size').listeners.get('change')();
+  button('Cancel').click(); assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+  field('Page size').value = '50'; field('Page size').listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [['rocketbrain.database.dataEditor.pageSize', 50, 2]]);
+  assert.equal(field('Page size').value, '50');
+  button('OK').click(); await flush(); assert.equal(dialog(), undefined);
 });
 
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
@@ -836,6 +948,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (menu === 'main') return [...nativeMenus, { submenu: 'go', title: 'Go' }];
       return nativeMenus;
     },
+    getCommand(id) { return menus.find(row => row.item.command?.id === id)?.item.command; },
   };
   const registeredCommands = new Map();
   const commandRegistry = {
@@ -1046,6 +1159,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const galleryIdentifier = Symbol();
   const enablementIdentifier = Symbol();
   const fileDialogIdentifier = Symbol();
+  const keybindingIdentifier = Symbol();
+  const keybindingEditingIdentifier = Symbol();
   const trustIdentifier = () => {};
   const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
@@ -1092,6 +1207,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     Wc: galleryIdentifier,
     Ba: enablementIdentifier,
     yn: fileDialogIdentifier,
+    Fe: keybindingIdentifier,
+    spo: keybindingEditingIdentifier,
     YR: decorate,
     URL,
   });
@@ -1147,6 +1264,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         isEnabled: () => true, canChangeEnablement: () => false,
       };
       if (service === fileDialogIdentifier) return settings.fileDialogService ?? { showOpenDialog: async () => undefined };
+      if (service === keybindingIdentifier) return settings.keybindingService ?? {
+        getKeybindings: () => [], customKeybindingsCount: () => 0, resolveUserBinding: value => value ? [{ getUserSettingsLabel: () => value }] : [],
+      };
+      if (service === keybindingEditingIdentifier) return settings.keybindingEditingService ?? {
+        async addKeybinding() {}, async editKeybinding() {}, async removeKeybinding() {}, async resetKeybinding() {},
+      };
       assert.equal(service, historyIdentifier);
       return settings.history;
     } };
@@ -2515,6 +2638,51 @@ test('existing-sources configuration keeps Name, Location and Format through Bac
   cancel.click();
   assert.equal((await pending).status, 'cancelled');
   assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
+});
+
+test('existing-sources creation reviews libraries, module, SDK and frameworks with Back preserving choices', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', {
+    path: 'C:\\Projects\\source-app', name: 'source-app', creation: true,
+    sourceRoots: [{ relative: 'src/main/java', role: 'main source' }],
+    libraryCandidates: [{ relative: 'lib/api.jar', size: 12 }],
+    sdkChoices: [{ name: 'JavaSE-25', path: 'C:\\JDK\\25' }]
+  });
+  await flush();
+  const dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const page = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  field('Name').value = 'Standalone';
+  action('Next').click();
+  assert.equal(page('Source roots').hidden, false);
+  action('Next').click();
+  assert.equal(page('Libraries').hidden, false);
+  field('Library lib/api.jar').checked = true;
+  action('Next').click();
+  assert.equal(page('Modules').hidden, false);
+  field('Module name').value = 'Core';
+  action('Next').click();
+  assert.equal(page('SDK').hidden, false);
+  action('Back').click();
+  assert.equal(field('Module name').value, 'Core');
+  action('Back').click();
+  assert.equal(field('Library lib/api.jar').checked, true);
+  action('Next').click();
+  action('Next').click();
+  assert.equal(field('Project SDK').value, '0');
+  action('Next').click();
+  assert.equal(page('Frameworks').hidden, false);
+  assert.equal(action('Create')?.textContent, 'Create');
+  action('Create').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), {
+    status: 'selected', name: 'Standalone', location: 'C:\\Projects\\source-app',
+    format: 'directory', sourceRoots: ['src/main/java'], create: true,
+    libraries: ['lib/api.jar'], moduleName: 'Core',
+    sdk: { name: 'JavaSE-25', path: 'C:\\JDK\\25' }, frameworks: []
+  });
 });
 
 test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {

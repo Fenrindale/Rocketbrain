@@ -248,4 +248,4 @@ async function verifyFile(file, installer) {
   await pipeline(fs.createReadStream(file), check);
 }
 
-module.exports = { makeUpdater, parseVersion, verifyFile };
+module.exports = { makeUpdater, parseVersion, compareVersions, verifyFile };

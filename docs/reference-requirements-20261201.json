@@ -5852,7 +5852,17 @@
       "referenceSource": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
       "requirement": "Project from Existing Sources에서 기존 소스 경로를 고른 뒤 이름·형식·소스 루트·라이브러리·모듈·SDK를 지정한다.",
       "directReferenceInteractionObservation": "not-assessed",
-      "rocketbrainParityAssessmentThisRound": "not-assessed"
+      "rocketbrainParityAssessmentThisRound": "not-assessed",
+      "currentSourceProgress": {
+        "state": "partial-source-wired-jdt-verified",
+        "evidence": [
+          "src/java/existing-sources-create.js",
+          "src/java/project-import-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/java/existing-sources-create.test.js",
+          "test/existing-sources-jdt.integration.test.js"
+        ]
+      }
     },
     {
       "id": "IDEA-WF-NEW-PROJECT-001",

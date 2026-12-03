@@ -7,6 +7,9 @@ const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration } = require('./project-import');
+const { inspectJdk } = require('./new-project-core');
+const { existingSourceLibraries, prepareExistingSourcesProject,
+  createExistingSourcesProject } = require('./existing-sources-create');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
 const OPEN_COMMAND = 'rocketbrain.java.openProject';
@@ -781,10 +784,30 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         return selection;
       }
       let config;
+      const libraries = !verified.available.length && !verified.existingSources?.nestedBuildFile
+        ? existingSourceLibraries(verified) : [];
+      const sdkChoices = [];
+      const seenJdks = new Set();
+      for (const candidate of [...configuredJdks(),
+        ...(java.getState().javaHome ? [{ path: java.getState().javaHome }] : [])]) {
+        if (!candidate || typeof candidate.path !== 'string' || !path.isAbsolute(candidate.path)) continue;
+        let major;
+        try { major = await inspectJdk(candidate.path); }
+        catch { continue; }
+        const real = fs.realpathSync.native(candidate.path);
+        const name = major === 8 ? 'JavaSE-1.8' : 'JavaSE-' + major;
+        if (seenJdks.has(real.toLowerCase())) continue;
+        seenJdks.add(real.toLowerCase());
+        sdkChoices.push({ name, path: real });
+      }
       try {
         config = await vscode.commands.executeCommand(EXISTING_SOURCES_CONFIGURATION_COMMAND,
           { path: verified.root, name: verified.name, sourceRoots: verified.sourceRoots.length
-            ? verified.sourceRoots : [{ relative: '.', role: 'project root' }] });
+            ? verified.sourceRoots : [{ relative: '.', role: 'project root' }], creation: true,
+          libraryCandidates: libraries.map(item => ({ relative: item.relative, size: item.size })),
+          sdkChoices, ...((verified.available.length || verified.existingSources?.nestedBuildFile) && {
+            creationBlocker: 'This folder has an existing build model. Choose its external model import path.'
+          }) });
       } catch (error) {
         if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
       }
@@ -795,7 +818,38 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (config) {
         if (config.status !== 'selected') throw Error('Choose a valid project configuration.');
         selection.configuration = reviewExistingSourcesConfiguration(review, config);
-        await window.showInformationMessage('Project options reviewed. Library, module, SDK and framework steps are not available yet.');
+        if (config.create === true) {
+          const sdk = sdkChoices.find(item => item.name === config.sdk?.name &&
+            same(item.path, config.sdk?.path || ''));
+          if (!sdk) throw Error('Choose a configured Java SDK again.');
+          const choices = { moduleName: config.moduleName, libraries: config.libraries,
+            sdk, frameworks: config.frameworks };
+          const plan = await prepareExistingSourcesProject(review, selection.configuration, choices);
+          const trust = await projectTrustChoice(plan.root);
+          if (trust?.status === 'cancelled' || trust?.status === 'safe-mode') {
+            return { status: 'cancelled', step: 'trust', root: plan.root };
+          }
+          if (!vscode.workspace.isTrusted && trust?.status !== 'trusted') {
+            return { status: 'trust-needed', root: plan.root };
+          }
+          const created = await createExistingSourcesProject(review, selection.configuration,
+            choices, plan.reviewId);
+          if (created.status !== 'created') {
+            await window.showErrorMessage('Project creation: ' + created.message);
+            return { status: 'creation-failed', root: plan.root,
+              code: created.code, message: created.message };
+          }
+          let handoff;
+          try {
+            handoff = await importProject({ uri: vscode.Uri.file(path.join(plan.root, '.project')) });
+          } catch (error) {
+            output?.appendLine('Project created; Java import handoff: ' + error.message);
+            handoff = { status: 'error', message: error.message };
+          }
+          return { status: 'created', root: created.root, name: created.name,
+            metadataPath: created.metadataPath, handoff };
+        }
+        await window.showInformationMessage('Project options reviewed. Continue the remaining steps in Rocketbrain Desktop.');
       } else {
         await window.showInformationMessage('Import method reviewed. Project configuration steps are not available yet.');
       }

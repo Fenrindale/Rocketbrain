@@ -32,6 +32,26 @@ test('browse options reject injected identifiers, raw SQL, duplicate sort, inval
  const noPk={...definition,columns:definition.columns.map(c=>({...c,primaryKey:false}))};assert.throws(()=>browseQuery(noPk,{page:1},'app'),/primary key/);assert.equal(browseQuery(noPk,{},'app').pageable,false);
 });
 const {TableEditor}=require('../src/table-editor');
+test('new table previews use the configured Data Editor page size while existing previews keep their query', async () => {
+ let configured=50, nextId=0; const calls=[];
+ const db={getSessionState:()=>({readOnly:true}),previewTable:async(_table,query)=>{
+  calls.push({...query});return{edit:{modelId:`model-${calls.length}`,query},state:{readOnly:true}};
+ },retainTableSnapshot(){},releaseTableSnapshot(){}};
+ const results={history:[],begin(_sql,_label){const id=++nextId;this.history.push({id,state:'loading'});return id;},
+  finish(id,result){const record=this.history.find(item=>item.id===id);record.result=result;record.state='done';},
+  editState(){}};
+ const connection={mysql:true,db,epoch:1,label:'test'};
+ const editor=new TableEditor({results,connection:()=>connection,trusted:()=>true,withSession:async(_id,action)=>action(),pageSize:()=>configured});
+ await editor.open({table:'one',sessionId:'console',sql:'SELECT * FROM one'});
+ assert.equal(calls.at(-1).pageSize,50);
+ configured=500;
+ await editor.open({table:'two',sessionId:'console',sql:'SELECT * FROM two'});
+ assert.equal(calls.at(-1).pageSize,500);
+ assert.equal(editor.contexts.get(1).query.pageSize,50,'an existing table retains its query size');
+ configured=999;
+ await editor.open({table:'three',sessionId:'console',sql:'SELECT * FROM three'});
+ assert.equal(calls.at(-1).pageSize,200,'invalid external configuration falls back to the documented default');
+});
 function fakeHost(){
  const state={readOnly:true,inTransaction:false,transactionState:'idle',connected:true};let calls=0;const browseLog=[];
  const results={history:[{id:1,readOnly:true,state:'done',result:{edit:{modelId:'old'},state}}],finish(id,result){Object.assign(this.history[0],{result});},editState(id,patch){Object.assign(this.history[0],patch);},recordTableBrowse(id,result){browseLog.push({id,sql:result.browse.sql});}};

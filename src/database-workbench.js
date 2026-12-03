@@ -113,7 +113,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     tablePanelClosed: record => onTablePanelClosed(record)
   });
   tableEditor = new TableEditor({ results, connection: () => state, withSession, trusted: () => vscode.workspace.isTrusted,
-    catalogIdentity: liveCatalogIdentity, onStatus: () => updateStatus() });
+    catalogIdentity: liveCatalogIdentity,
+    pageSize: () => vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 200),
+    onStatus: () => updateStatus() });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 30);
   status.command = 'rocketbrain.sessionStatus'; status.show();
   const currentDocument = () => vscode.window.activeTextEditor?.document;
