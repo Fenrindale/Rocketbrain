@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.58 소스 후보는 DataGrip `default`와 로컬 프로젝트의 중앙 데이터 소스 메타데이터를 프로젝트별 파일에 보존한다. 기존 연결 정보는 최초 진입 때 복사하며, MySQL/MariaDB 암호는 프로젝트별로 다시 입력해야 한다. 프로젝트 전환·재시작과 저장 충돌의 헤드리스 시험을 마쳤고, 원본·설치본 동일 조건 수락 **0/315**는 유지한다. [범위](datagrip-project-sources-058-source.md)
+
 0.57 H2 중앙 데이터 소스에 Remote(loopback), 기존 Embedded 파일, 제한된 URL only를 연결했다. 사용자가 지정한 JDBC JAR와 H2 DB를 각각 승인하며, Test·Apply·Cancel, 탐색기와 제한된 읽기 전용 SELECT를 제공한다. 소유 DB의 세 경로에서 실제 JDBC 조회가 통과했다. In-memory는 지속 작업자 부재로 비활성화했다. 원본·설치본 같은 조건 검증은 없어 공급자 관문 **0/357**을 유지한다. [범위](h2-central-provider-source-057.md) · [단계 원장](datagrip-provider-source-matrix-057.md)
 
 0.57 통합 설치 후보는 DataGrip `default` 프로젝트의 파일 기반 첨부 목록과 H2 중앙 데이터 소스 제한 경로를 추가했다. 설치 파일의 격리 설치와 해시를 확인했으며 설치본·원본의 동일 조건 화면 입력은 아직 수락하지 않았다. [패키지 기록](desktop-0570-package-candidate-20261204.md) · [첨부 목록 기록](datagrip-default-project-057-source.md) · [H2 기록](h2-central-provider-source-057.md)
