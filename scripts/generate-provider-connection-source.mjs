@@ -98,6 +98,9 @@ const variantAdditionalUrls = {
   29: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   30: [article('jdbc-drivers')],
   31: [article('jdbc-drivers')],
+  32: [article('jdbc-drivers')],
+  33: [article('jdbc-drivers')],
+  34: [article('jdbc-drivers')],
   7: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   11: [article('jdbc-drivers')],
 };
@@ -1854,7 +1857,7 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
   const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number]
     ?? p2ConnectionDetails[number];
   const topic = officialTopicByUrl.get(proposed.officialUrl);
-  const basicProcedure = [30, 31].includes(number)
+  const basicProcedure = [30, 31, 32, 33, 34].includes(number)
     ? basicGenericProcedure(vendor.name, topic?.officialHtmlSha256) : null;
   if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
     throw new Error(`Detailed provider ${number} lacks a cached official article hash.`);

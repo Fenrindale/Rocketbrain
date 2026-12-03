@@ -13562,9 +13562,11 @@
       "supportTier": "basic",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [],
-      "documentationScope": "basic-generic-entry-only",
+      "documentationScope": "basic-generic-procedure-only",
       "unresolvedProviderDetails": [
         "authentication-methods",
         "jdbc-url-template",
@@ -13572,6 +13574,92 @@
         "driver-class-and-files",
         "error-and-persistence-results"
       ],
+      "officialDocumentedBasicProcedure": {
+        "evidenceKind": "official-2026.3-basic-generic-procedure",
+        "scope": "shared Basic Support workflow only; no provider-specific Connection type or successful result established",
+        "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+        "sourceArticleHtmlSha256": "696be87428f5b59903460dbfa8679486a73d265305118f19473fe829919a743f",
+        "genericEntryRoutes": [
+          "Data Sources and Drivers > Data Sources > Add > Other > vendor",
+          "Data Sources and Drivers > Drivers > vendor > Create Data Source",
+          "File or Database Explorer > Data Source from URL > choose driver"
+        ],
+        "genericDriverPreparation": [
+          "download missing driver files when offered",
+          "or add a user driver with Name, Custom JARs, Class, Apply and Create Data Source",
+          "add Native Library Path only if that JDBC driver requires native library files"
+        ],
+        "genericOutcomeFlow": {
+          "test": "Test Connection checks the supplied details.",
+          "save": "OK creates a data source in Database Explorer.",
+          "basicIntrospection": "JDBC metadata supplies objects and SQL 2016 highlighting; this does not prove vendor-specific completion or editing."
+        },
+        "providerSpecificUnknowns": [
+          "Connection type menu",
+          "General field names and defaults",
+          "Authentication choices and conditional fields",
+          "JDBC URL template and default port",
+          "driver class, file versions, required native libraries",
+          "error, cancel, success and restart outcomes"
+        ],
+        "documentedGenericAcceptanceQuestions": [
+          {
+            "check": "entry-and-driver-selection",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The Basic Support article lists the vendor, Other submenu, Drivers-tab Create Data Source and Data Source from URL routes.",
+              "installedQuestion": "For Apache Phoenix, which Other submenu and Drivers-tab entries open a source, and does Data Source from URL select the same driver?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "driver-files-class-and-conditions",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents download of missing files or user driver Name, Custom JARs, Class and Apply; native library paths depend on the driver.",
+              "installedQuestion": "For Apache Phoenix, which driver files, Class and optional native libraries are actually required, and what changes when they are missing?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "fields-authentication-and-url",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article says to enter connection details or a JDBC URL and credentials, but does not enumerate this vendor's fields, Authentication menu or URL template.",
+              "installedQuestion": "For Apache Phoenix, which Connection type, fields, Authentication choices and URL form actually appear, and how do edited fields affect the URL?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "test-apply-ok-cancel-escape",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents Test Connection and OK for the data source, and Apply for custom driver setup; Cancel and Escape results are not described.",
+              "installedQuestion": "For Apache Phoenix, after editing the driver or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "error-success-and-restart",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article links connection issues and says OK creates an Explorer source; provider-specific errors and restart retention are not described.",
+              "installedQuestion": "For Apache Phoenix, how do driver, URL and authentication errors appear, what Explorer scope succeeds, and which settings survive restart?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Apache Phoenix from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
@@ -13609,9 +13697,11 @@
       "supportTier": "basic",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [],
-      "documentationScope": "basic-generic-entry-only",
+      "documentationScope": "basic-generic-procedure-only",
       "unresolvedProviderDetails": [
         "authentication-methods",
         "jdbc-url-template",
@@ -13619,6 +13709,92 @@
         "driver-class-and-files",
         "error-and-persistence-results"
       ],
+      "officialDocumentedBasicProcedure": {
+        "evidenceKind": "official-2026.3-basic-generic-procedure",
+        "scope": "shared Basic Support workflow only; no provider-specific Connection type or successful result established",
+        "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+        "sourceArticleHtmlSha256": "696be87428f5b59903460dbfa8679486a73d265305118f19473fe829919a743f",
+        "genericEntryRoutes": [
+          "Data Sources and Drivers > Data Sources > Add > Other > vendor",
+          "Data Sources and Drivers > Drivers > vendor > Create Data Source",
+          "File or Database Explorer > Data Source from URL > choose driver"
+        ],
+        "genericDriverPreparation": [
+          "download missing driver files when offered",
+          "or add a user driver with Name, Custom JARs, Class, Apply and Create Data Source",
+          "add Native Library Path only if that JDBC driver requires native library files"
+        ],
+        "genericOutcomeFlow": {
+          "test": "Test Connection checks the supplied details.",
+          "save": "OK creates a data source in Database Explorer.",
+          "basicIntrospection": "JDBC metadata supplies objects and SQL 2016 highlighting; this does not prove vendor-specific completion or editing."
+        },
+        "providerSpecificUnknowns": [
+          "Connection type menu",
+          "General field names and defaults",
+          "Authentication choices and conditional fields",
+          "JDBC URL template and default port",
+          "driver class, file versions, required native libraries",
+          "error, cancel, success and restart outcomes"
+        ],
+        "documentedGenericAcceptanceQuestions": [
+          {
+            "check": "entry-and-driver-selection",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The Basic Support article lists the vendor, Other submenu, Drivers-tab Create Data Source and Data Source from URL routes.",
+              "installedQuestion": "For Apache Spark, which Other submenu and Drivers-tab entries open a source, and does Data Source from URL select the same driver?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "driver-files-class-and-conditions",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents download of missing files or user driver Name, Custom JARs, Class and Apply; native library paths depend on the driver.",
+              "installedQuestion": "For Apache Spark, which driver files, Class and optional native libraries are actually required, and what changes when they are missing?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "fields-authentication-and-url",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article says to enter connection details or a JDBC URL and credentials, but does not enumerate this vendor's fields, Authentication menu or URL template.",
+              "installedQuestion": "For Apache Spark, which Connection type, fields, Authentication choices and URL form actually appear, and how do edited fields affect the URL?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "test-apply-ok-cancel-escape",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents Test Connection and OK for the data source, and Apply for custom driver setup; Cancel and Escape results are not described.",
+              "installedQuestion": "For Apache Spark, after editing the driver or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "error-success-and-restart",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article links connection issues and says OK creates an Explorer source; provider-specific errors and restart retention are not described.",
+              "installedQuestion": "For Apache Spark, how do driver, URL and authentication errors appear, what Explorer scope succeeds, and which settings survive restart?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Apache Spark from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
@@ -13656,9 +13832,11 @@
       "supportTier": "basic",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [],
-      "documentationScope": "basic-generic-entry-only",
+      "documentationScope": "basic-generic-procedure-only",
       "unresolvedProviderDetails": [
         "authentication-methods",
         "jdbc-url-template",
@@ -13666,6 +13844,92 @@
         "driver-class-and-files",
         "error-and-persistence-results"
       ],
+      "officialDocumentedBasicProcedure": {
+        "evidenceKind": "official-2026.3-basic-generic-procedure",
+        "scope": "shared Basic Support workflow only; no provider-specific Connection type or successful result established",
+        "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+        "sourceArticleHtmlSha256": "696be87428f5b59903460dbfa8679486a73d265305118f19473fe829919a743f",
+        "genericEntryRoutes": [
+          "Data Sources and Drivers > Data Sources > Add > Other > vendor",
+          "Data Sources and Drivers > Drivers > vendor > Create Data Source",
+          "File or Database Explorer > Data Source from URL > choose driver"
+        ],
+        "genericDriverPreparation": [
+          "download missing driver files when offered",
+          "or add a user driver with Name, Custom JARs, Class, Apply and Create Data Source",
+          "add Native Library Path only if that JDBC driver requires native library files"
+        ],
+        "genericOutcomeFlow": {
+          "test": "Test Connection checks the supplied details.",
+          "save": "OK creates a data source in Database Explorer.",
+          "basicIntrospection": "JDBC metadata supplies objects and SQL 2016 highlighting; this does not prove vendor-specific completion or editing."
+        },
+        "providerSpecificUnknowns": [
+          "Connection type menu",
+          "General field names and defaults",
+          "Authentication choices and conditional fields",
+          "JDBC URL template and default port",
+          "driver class, file versions, required native libraries",
+          "error, cancel, success and restart outcomes"
+        ],
+        "documentedGenericAcceptanceQuestions": [
+          {
+            "check": "entry-and-driver-selection",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The Basic Support article lists the vendor, Other submenu, Drivers-tab Create Data Source and Data Source from URL routes.",
+              "installedQuestion": "For Databricks, which Other submenu and Drivers-tab entries open a source, and does Data Source from URL select the same driver?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "driver-files-class-and-conditions",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents download of missing files or user driver Name, Custom JARs, Class and Apply; native library paths depend on the driver.",
+              "installedQuestion": "For Databricks, which driver files, Class and optional native libraries are actually required, and what changes when they are missing?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "fields-authentication-and-url",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article says to enter connection details or a JDBC URL and credentials, but does not enumerate this vendor's fields, Authentication menu or URL template.",
+              "installedQuestion": "For Databricks, which Connection type, fields, Authentication choices and URL form actually appear, and how do edited fields affect the URL?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "test-apply-ok-cancel-escape",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents Test Connection and OK for the data source, and Apply for custom driver setup; Cancel and Escape results are not described.",
+              "installedQuestion": "For Databricks, after editing the driver or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "error-success-and-restart",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article links connection issues and says OK creates an Explorer source; provider-specific errors and restart retention are not described.",
+              "installedQuestion": "For Databricks, how do driver, URL and authentication errors appear, what Explorer scope succeeds, and which settings survive restart?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Databricks from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",

@@ -360,7 +360,8 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(['basic-generic-entry-only', 'basic-generic-procedure-only']
       .includes(contract.documentationScope));
     const basicProcedure = contract.officialDocumentedBasicProcedure;
-    if (['Amazon Athena', 'Apache Ignite'].includes(contract.provider)) {
+    if (['Amazon Athena', 'Apache Ignite', 'Apache Phoenix', 'Apache Spark',
+      'Databricks'].includes(contract.provider)) {
       basicGenericProcedureCount += 1;
       assert.equal(contract.documentationScope, 'basic-generic-procedure-only');
       assert.equal(basicProcedure?.evidenceKind, 'official-2026.3-basic-generic-procedure');
@@ -761,7 +762,7 @@ assert.equal(p1BranchAcceptanceCases, 36,
   'P1 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(p2BranchAcceptanceCases, 28,
   'P2 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(basicGenericProcedureCount, 2,
+assert.equal(basicGenericProcedureCount, 5,
   'Basic generic procedure questions must not be counted as provider modes');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
