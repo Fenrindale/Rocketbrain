@@ -39,6 +39,7 @@ test('saved SQLite tree object loads bounded table and view data from an owned f
     file: () => file,
     source: () => activeSource,
     catalog: () => snapshot.catalog(),
+    describe: name => snapshot.describe(name),
     async readTable(sql, options) {
       const review = await snapshot.prepare(sql, options);
       try { return await snapshot.execute(review.reviewId); }
@@ -53,9 +54,25 @@ test('saved SQLite tree object loads bounded table and view data from an owned f
   assert.equal(tableRequest.sql, `SELECT * FROM main.${quoteIdentifier(objectName)} LIMIT 501`);
   assert.deepEqual((await tableRequest.load()).rows, [['1', 'alpha'], ['2', 'beta']]);
   assert.equal((await tableRequest.load()).affectedRows, 0);
+  const selected = [];
+  const editable = await sqliteObjectTableRequest({ adapter, sqlite, target: target(tableIndex),
+    editCell: async value => { selected.push(value); return { canceled: true }; } });
+  await editable.load();
+  assert.deepEqual(await editable.editCell({ rowNumber: 1, column: 1, expectedValue: 'alpha' }),
+    { canceled: true });
+  assert.equal(selected.length, 1);
+  assert.deepEqual({ table: selected[0].table, key: selected[0].key, column: selected[0].column },
+    { table: objectName, key: '1', column: 'name' });
+  assert.equal(typeof selected[0].isCurrent, 'function');
+  await assert.rejects(editable.editCell({ rowNumber: 1, column: 1, expectedValue: 'stale' }),
+    /selected SQLite cell changed/u);
+  await assert.rejects(editable.editCell({ rowNumber: 1, column: 0, expectedValue: '1' }),
+    /selected SQLite cell changed/u);
   const viewIndex = objects.findIndex(object => object.name === 'projection');
   const viewRequest = await sqliteObjectTableRequest({ adapter, sqlite, target: target(viewIndex) });
   assert.deepEqual((await viewRequest.load()).rows, [['beta']]);
+  const reviewOnly = await sqliteObjectTableRequest({ adapter, sqlite, target: target(viewIndex), editCell: () => ({}) });
+  assert.equal(reviewOnly.editCell, undefined);
   assert.notEqual(viewRequest.key, tableRequest.key);
   const manyIndex = objects.findIndex(object => object.name === 'many');
   const manyRequest = await sqliteObjectTableRequest({ adapter, sqlite, target: target(manyIndex) });

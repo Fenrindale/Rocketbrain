@@ -451,7 +451,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.sqlite.openSavedObject',async target=>{
   trusted();
-  const request=await sqliteObjectTableRequest({adapter:sqliteAdapter,sqlite,target});
+  const request=await sqliteObjectTableRequest({adapter:sqliteAdapter,sqlite,target,
+   editCell:sqlite.editing?.editFromGrid});
   if(database.openReadOnlyTableData)return database.openReadOnlyTableData(request);
   const detail=await sqlite.describe(request.table);
   const document=await vscode.workspace.openTextDocument(vscode.Uri.parse(detail.schemaUri));
