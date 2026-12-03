@@ -67,6 +67,91 @@ test('file-based source import writes its selected format without replacing sour
   assert.equal(fs.existsSync(path.join(f.root, '.rocketbrain')), false);
 });
 
+test('a plain Java file at the selected root remains a valid one-module source project', async t => {
+  const f = fixture(t);
+  const root = path.join(f.base, 'root-source');
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, 'Example.java'), 'class Example {}\n');
+  const review = reviewProjectSelection(root);
+  assert.deepEqual(review.sourceRoots, []);
+  const config = reviewExistingSourcesConfiguration(review, { name: 'RootSource',
+    location: root, format: 'directory', sourceRoots: ['.'] });
+  const choices = { moduleName: 'RootSource', libraries: [], sdk: f.choices.sdk, frameworks: [] };
+  const plan = await prepareExistingSourcesProject(review, config, choices);
+  const created = await createExistingSourcesProject(review, config, choices, plan.reviewId);
+  assert.equal(created.status, 'created');
+  assert.match(fs.readFileSync(path.join(root, '.classpath'), 'utf8'), /kind="src" path=""/);
+});
+
+test('nested plain-source folders create separate JDT modules with owned roots and reviewed shared JARs', async t => {
+  const f = fixture(t);
+  const root = path.join(f.base, 'multi');
+  for (const name of ['api', 'worker']) {
+    const source = path.join(root, name, 'src/main/java');
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(source, 'Example.java'), 'class Example {}\n');
+  }
+  fs.mkdirSync(path.join(root, 'lib'));
+  fs.writeFileSync(path.join(root, 'lib', 'shared.jar'), Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  const review = reviewProjectSelection(root);
+  assert.deepEqual(review.sourceRoots.map(item => [item.relative, item.moduleRoot]),
+    [['api/src/main/java', 'api'], ['worker/src/main/java', 'worker']]);
+  assert.deepEqual(existingSourceLibraries(review).map(item => item.relative), ['lib/shared.jar']);
+  const configuration = reviewExistingSourcesConfiguration(review, { name: 'Multi',
+    location: root, format: 'directory', sourceRoots: review.sourceRoots.map(item => item.relative) });
+  const choices = { moduleName: 'Unused', libraries: ['lib/shared.jar'],
+    sdk: f.choices.sdk, frameworks: [], modules: [
+      { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'], output: 'target/classes' },
+      { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
+    ] };
+  const plan = await prepareExistingSourcesProject(review, configuration, choices);
+  assert.equal(plan.modules.length, 2);
+  const created = await createExistingSourcesProject(review, configuration, choices, plan.reviewId);
+  assert.equal(created.status, 'created');
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
+  for (const module of plan.modules) {
+    assert.match(fs.readFileSync(path.join(root, module.root, '.project'), 'utf8'),
+      new RegExp('<name>' + module.name + '</name>'));
+    const classpath = fs.readFileSync(path.join(root, module.root, '.classpath'), 'utf8');
+    assert.match(classpath, /kind="src" path="src\/main\/java"/);
+    assert.match(classpath, /kind="lib"/);
+    assert.ok(classpath.includes('kind="output" path="' + module.output + '"'));
+  }
+  const metadata = JSON.parse(fs.readFileSync(created.metadataPath, 'utf8'));
+  assert.equal(metadata.version, 2);
+  assert.deepEqual(metadata.modules.map(item => item.name), ['Api', 'Worker']);
+  assert.equal(fs.readdirSync(root).some(name => name.startsWith('.rocketbrain-import-')), false);
+});
+
+test('multi-module review rejects duplicated roots and collision without touching other modules', async t => {
+  const f = fixture(t);
+  const root = path.join(f.base, 'multi-collision');
+  for (const name of ['api', 'worker']) {
+    const source = path.join(root, name, 'src/main/java');
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(source, 'Example.java'), 'class Example {}\n');
+  }
+  const review = reviewProjectSelection(root);
+  const config = reviewExistingSourcesConfiguration(review, { name: 'Multi',
+    location: root, format: 'directory', sourceRoots: review.sourceRoots.map(item => item.relative) });
+  const modules = [
+    { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'], output: '.rocketbrain-out' },
+    { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
+  ];
+  const choices = { moduleName: 'Unused', libraries: [], sdk: f.choices.sdk, frameworks: [], modules };
+  await assert.rejects(prepareExistingSourcesProject(review, config,
+    { ...choices, modules: [modules[0], { ...modules[1], name: 'Api' }] }), /unique/);
+  await assert.rejects(prepareExistingSourcesProject(review, config,
+    { ...choices, modules: [modules[0], { ...modules[1], root: '../outside' }] }), /reviewed source tree/);
+  const plan = await prepareExistingSourcesProject(review, config, choices);
+  fs.writeFileSync(path.join(root, 'worker', '.classpath'), 'original');
+  const result = await createExistingSourcesProject(review, config, choices, plan.reviewId);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'metadata-exists');
+  assert.equal(fs.readFileSync(path.join(root, 'worker', '.classpath'), 'utf8'), 'original');
+  assert.equal(fs.existsSync(path.join(root, 'api', '.project')), false);
+});
+
 test('creation refuses changed libraries, metadata collisions and a separate output location', async t => {
   const changed = fixture(t);
   const planned = await prepareExistingSourcesProject(changed.review, changed.configuration, changed.choices);

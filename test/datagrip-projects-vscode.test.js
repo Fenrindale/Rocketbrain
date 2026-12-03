@@ -11,11 +11,11 @@ const attached = path.join(root, 'attached');
 
 function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
   trusted = true, openFolderResult, onOpenFolder, gitAvailable = true, gitInitFailure,
-  withDefaultProject = false, detachAnswer = 'Detach' } = {}) {
+  withDefaultProject = false, detachAnswer = 'Detach', trustResults = [], openProjectIn = 'ask' } = {}) {
   let currentDataGripMode = dataGrip;
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
-  const calls = { opened: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
+  const calls = { opened: [], trust: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
     errors: [], information: [], gitOpened: [], detachWarnings: [] };
   const defaultDirectories = [];
   const defaultProject = withDefaultProject ? {
@@ -37,6 +37,9 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
     Uri: { file: uri },
     workspace: {
       isTrusted: trusted,
+      getConfiguration(section) { return { get(key, fallback) {
+        return section === 'rocketbrain.datagrip' && key === 'openProjectIn' ? openProjectIn : fallback;
+      } }; },
       workspaceFolders: folders.map(value => ({ uri: uri(value), name: path.basename(value) })),
       updateWorkspaceFolders(start, remove, entry) {
         calls.attached.push({ start, remove, entry });
@@ -72,6 +75,10 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
     commands: {
       registerCommand(id, action) { commandsRegistered.set(id, action); return { dispose() { commandsRegistered.delete(id); } }; },
       async executeCommand(id, ...args) {
+        if (id === 'rocketbrain.desktop.projectTrustDialog') {
+          calls.trust.push(args[0]);
+          return { status: trustResults.shift() || 'trusted', path: args[0].path };
+        }
         calls.opened.push({ id, args });
         if (id === 'vscode.openFolder') {
           if (onOpenFolder) await onOpenFolder({ context, uri: args[0] });
@@ -135,6 +142,39 @@ test('Open offers This Window and New Window with real vscode.openFolder placeme
   const separate = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: project, toString: () => project }]], picks: ['newWindow'] });
   assert.equal((await separate.api.openProject()).state, 'new-window');
   assert.equal(separate.calls.opened[0].args[1].forceNewWindow, true);
+});
+
+test('Open and Recent review trust before opening; Safe Mode opens and Do not Open leaves state untouched', async () => {
+  const safe = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: project,
+    toString: () => project }]], picks: ['newWindow', project, 'newWindow'], trustResults: ['safe-mode'] });
+  assert.deepEqual(await safe.api.openProject(), { state: 'new-window', uri: project, safeMode: true });
+  assert.deepEqual(safe.calls.trust, [{ path: project }]);
+  assert.equal(safe.calls.opened.length, 1);
+  assert.deepEqual(safe.api.recentUris(), [project]);
+  const declined = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: project,
+    toString: () => project }]], picks: ['thisWindow'], trustResults: ['cancelled'] });
+  assert.equal((await declined.api.openProject()).state, 'cancelled');
+  assert.deepEqual(declined.calls.opened, []);
+  assert.deepEqual(declined.api.recentUris(), []);
+  assert.equal(declined.context.globalState.get('rocketbrain.desktop.lastMode'), undefined);
+  safe.calls.trust.length = 0;
+  assert.equal((await safe.api.recentProjects()).state, 'new-window');
+  assert.deepEqual(safe.calls.trust, [{ path: project }]);
+});
+
+test('configured project window policy skips Ask for later projects while explicit Attach still wins', async () => {
+  const separate = host({ folders: [root], openProjectIn: 'newWindow',
+    dialogs: [[{ scheme: 'file', fsPath: project, toString: () => project }]] });
+  assert.equal((await separate.api.openProject()).state, 'new-window');
+  assert.deepEqual(separate.calls.pickTitles, []);
+  assert.equal(separate.calls.opened[0].args[1].forceNewWindow, true);
+  const current = host({ folders: [root], openProjectIn: 'thisWindow',
+    dialogs: [[{ scheme: 'file', fsPath: project, toString: () => project }]] });
+  assert.equal((await current.api.openProject()).state, 'this-window');
+  assert.deepEqual(current.calls.pickTitles, []);
+  assert.equal(current.calls.opened[0].args[1].forceNewWindow, false);
+  assert.equal((await current.api.openProjectUri(current.uri(attached), 'attach')).state, 'attached');
+  assert.equal(current.calls.trust.length, 1, 'Attach does not open an independent project');
 });
 
 test('Attach adds a workspace folder in the current window and does not list it as a separate recent project', async () => {
@@ -340,7 +380,7 @@ test('DataGrip Git mapping save rolls back if the selected folder closes while p
 });
 
 test('cloned DataGrip project open preserves new-window, safe-mode and cancellation without Java import', async () => {
-  const opened = host({ folders: [root], onOpenFolder({ context }) {
+  const opened = host({ folders: [root], trustResults: ['safe-mode'], onOpenFolder({ context }) {
     assert.deepEqual(context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), [attached],
       'the clone root must be persisted before another extension host opens');
   } });
@@ -367,4 +407,9 @@ test('cloned DataGrip project open preserves new-window, safe-mode and cancellat
   const failed = host({ folders: [root], onOpenFolder() { throw Error('open failed'); } });
   await assert.rejects(failed.api.openClonedDirectory({ path: attached }), /open failed/);
   assert.equal(failed.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
+  const wrongTrust = host({ folders: [root], trustResults: ['safe-mode'] });
+  await assert.rejects(wrongTrust.api.openClonedDirectory({ path: attached }), /not trusted/);
+  assert.deepEqual(wrongTrust.calls.trust, [{ path: attached, verifyOnly: true }]);
+  assert.deepEqual(wrongTrust.calls.opened, []);
+  assert.equal(wrongTrust.context.globalState.get('rocketbrain.datagripClonedProjectRoots.v1'), undefined);
 });

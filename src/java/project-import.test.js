@@ -10,6 +10,7 @@ const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration } = require('./project-import');
 const { registerProjectImport, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
   EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
+  EXISTING_SOURCES_PICK_SDK_COMMAND,
   ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
   MODULES_COMMAND } = require('./project-import-vscode');
 const { registerJavaWorkbench } = require('./workbench');
@@ -246,6 +247,101 @@ test('plain-source Create writes a reviewed JDT project and hands its descriptor
   assert.match(fs.readFileSync(path.join(root, '.project'), 'utf8'), /<name>Core<\/name>/);
   assert.match(fs.readFileSync(path.join(root, '.classpath'), 'utf8'), /JavaSE-25/);
   assert.equal(fs.readFileSync(path.join(root, 'src/main/java/Example.java'), 'utf8'), 'class Example {}\n');
+});
+
+test('plain-source Add SDK accepts a newly reviewed physical JDK and creates the selected output path', async t => {
+  const root = fixture(t, []);
+  fs.writeFileSync(path.join(root, 'src/main/java/Example.java'), 'class Example {}\n');
+  const jdk = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-import-added-jdk-'));
+  t.after(() => {
+    assert.ok(path.relative(os.tmpdir(), jdk).startsWith('rocketbrain-import-added-jdk-'));
+    fs.rmSync(jdk, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(jdk, 'bin'));
+  fs.writeFileSync(path.join(jdk, 'release'), 'JAVA_VERSION="25.0.5"\n');
+  for (const tool of ['java', 'javac']) fs.writeFileSync(path.join(jdk, 'bin',
+    tool + (process.platform === 'win32' ? '.exe' : '')), 'fixture');
+  let host;
+  host = fakeVscode(root, {
+    openDialog: () => [{ fsPath: jdk }],
+    executeCommand: id => id === EXISTING_SOURCES_CHOICE_COMMAND
+      ? { status: 'selected', branch: 'sources' } : id === 'vscode.openFolder' ? true : undefined,
+    configure: async (_id, request) => {
+      assert.deepEqual(request.sdkChoices, []);
+      const sdk = await host.commands.get(EXISTING_SOURCES_PICK_SDK_COMMAND)({
+        reviewId: request.reviewId });
+      assert.equal(sdk.name, 'JavaSE-25');
+      return { status: 'selected', create: true, name: 'Standalone', location: root,
+        format: 'directory', sourceRoots: ['src/main/java'], libraries: [],
+        moduleName: 'Core', output: 'target/classes', sdk, frameworks: [] };
+    }
+  });
+  let registeredJdks = [];
+  host.vscode.ConfigurationTarget = { Global: 1 };
+  host.vscode.workspace.getConfiguration = () => ({
+    get: key => key === 'projectJdks' ? registeredJdks : undefined,
+    update: async (key, value, target) => {
+      assert.equal(key, 'projectJdks');
+      assert.equal(target, 1);
+      registeredJdks = value;
+    }
+  });
+  const controller = registerProjectImport(host.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], pendingState: pendingState(), output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await host.commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'created');
+  assert.match(fs.readFileSync(path.join(root, '.classpath'), 'utf8'),
+    /kind="output" path="target\/classes"/);
+  assert.deepEqual(registeredJdks.map(item => item.name), ['JavaSE-25']);
+});
+
+test('plain-source multi-module creation opens the repository root and continues through its first JDT module', async t => {
+  const root = fixture(t, []);
+  const modulePaths = ['api', 'worker'];
+  for (const name of modulePaths) {
+    const source = path.join(root, name, 'src/main/java');
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(source, 'Example.java'), 'class Example {}\n');
+  }
+  const jdk = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-import-multi-jdk-'));
+  t.after(() => {
+    assert.ok(path.relative(os.tmpdir(), jdk).startsWith('rocketbrain-import-multi-jdk-'));
+    fs.rmSync(jdk, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(jdk, 'bin'));
+  fs.writeFileSync(path.join(jdk, 'release'), 'JAVA_VERSION="25.0.5"\n');
+  for (const tool of ['java', 'javac']) fs.writeFileSync(path.join(jdk, 'bin',
+    tool + (process.platform === 'win32' ? '.exe' : '')), 'fixture');
+  const { vscode, commands, calls } = fakeVscode(root, {
+    executeCommand: id => id === EXISTING_SOURCES_CHOICE_COMMAND
+      ? { status: 'selected', branch: 'sources' } : id === 'vscode.openFolder' ? true : undefined,
+    configure: (_id, request) => {
+      assert.deepEqual(request.sourceRoots.filter(item => item.moduleRoot !== '.')
+        .map(item => item.moduleRoot), modulePaths);
+      return { status: 'selected', create: true, name: 'Multi', location: root,
+        format: 'directory', sourceRoots: modulePaths.map(name => name + '/src/main/java'),
+        libraries: [], moduleName: 'Merged', sdk: request.sdkChoices[0], frameworks: [],
+        modules: modulePaths.map(name => ({ root: name, name,
+          sourceRoots: [name + '/src/main/java'], output: '.rocketbrain-out' })) };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [{ name: 'JavaSE-25', path: jdk }],
+    pendingState: pendingState(), output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'created');
+  assert.equal(result.handoff.status, 'opened');
+  assert.equal(result.handoff.root, root);
+  assert.equal(result.handoff.projectRoot, path.join(root, 'api'));
+  assert.ok(calls.some(call => call[0] === 'vscode.openFolder' && call[1].fsPath === root));
+  assert.equal(fs.existsSync(path.join(root, 'api', '.project')), true);
+  assert.equal(fs.existsSync(path.join(root, 'worker', '.project')), true);
 });
 
 test('plain-source configuration Back returns to method choice and Cancel leaves the project untouched', async t => {

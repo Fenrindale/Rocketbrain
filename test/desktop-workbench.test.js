@@ -499,6 +499,31 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   action('Cancel').click();
 });
 
+test('DataGrip System Settings exposes the project window policy in its expected tree location', async () => {
+  const key = 'rocketbrain.datagrip.openProjectIn', writes = [];
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    inspect: selected => ({ defaultValue: selected === key ? 'ask' : undefined,
+      userValue: undefined, workspaceValue: undefined }),
+    async updateValue(selected, value, target) { writes.push([selected, value, target]); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog',
+    { page: 'system-settings-datagrip' });
+  const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  assert.ok(dialog);
+  const all = descendants(dialog);
+  assert.ok(all.some(item => item.textContent === 'System Settings'));
+  const policy = all.find(item => item.attributes.get('aria-label') === 'Open project in');
+  assert.ok(policy);
+  assert.equal(policy.value, 'ask');
+  policy.value = 'newWindow'; policy.listeners.get('change')();
+  all.find(item => item.tag === 'button' && item.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes, [[key, 'newWindow', 2]]);
+});
+
 test('Appearance settings stage View changes, Apply persists them, and View keeps the page in sync', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
@@ -3302,9 +3327,52 @@ test('existing-sources creation reviews libraries, module, SDK and frameworks wi
   assert.deepEqual(JSON.parse(JSON.stringify(await pending)), {
     status: 'selected', name: 'Standalone', location: 'C:\\Projects\\source-app',
     format: 'directory', sourceRoots: ['src/main/java'], create: true,
-    libraries: ['lib/api.jar'], moduleName: 'Core',
+    libraries: ['lib/api.jar'], moduleName: 'Core', output: '.rocketbrain-out',
     sdk: { name: 'JavaSE-25', path: 'C:\\JDK\\25' }, frameworks: []
   });
+});
+
+test('existing-sources wizard splits physical source folders and accepts a newly picked SDK', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.existingSources.pickSdk': request => {
+      assert.equal(request.reviewId, 'a'.repeat(64));
+      return { name: 'JavaSE-25', path: 'C:\\JDK\\25' };
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', {
+    path: 'C:\\Projects\\multi', name: 'multi', creation: true, reviewId: 'a'.repeat(64),
+    sourceRoots: [
+      { relative: 'api/src/main/java', role: 'main source', moduleRoot: 'api' },
+      { relative: 'worker/src/main/java', role: 'main source', moduleRoot: 'worker' }
+    ], libraryCandidates: [], sdkChoices: []
+  });
+  await flush();
+  const dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  action('Next').click(); action('Next').click(); action('Next').click();
+  const split = descendants(dialog).find(element => element.tag === 'input' && element.value === 'separate');
+  const merged = descendants(dialog).find(element => element.tag === 'input' && element.value === 'one');
+  assert.equal(split.disabled, false);
+  merged.checked = false; split.checked = true; split.listeners.get('change')();
+  field('api module name').value = 'Api';
+  field('api output directory').value = 'target/classes';
+  field('worker module name').value = 'Worker';
+  action('Next').click();
+  assert.equal(field('Project SDK').value, '');
+  action('Add SDK…').click();
+  await flush();
+  assert.equal(field('Project SDK').value, '0');
+  action('Next').click(); action('Create').click();
+  const selected = await pending;
+  assert.equal(selected.status, 'selected');
+  assert.deepEqual(JSON.parse(JSON.stringify(selected.modules)), [
+    { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'], output: 'target/classes' },
+    { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(selected.sdk)), { name: 'JavaSE-25', path: 'C:\\JDK\\25' });
 });
 
 test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {
@@ -4543,6 +4611,22 @@ test('Open Project trust dialog keeps cancel free of trust changes and supports 
   descendants(dialog).find(item => item.textContent === 'Preview in Safe Mode').click();
   assert.equal((await pending).status, 'safe-mode');
   assert.deepEqual(calls, [['C:\\Projects\\maven-two', false]]);
+});
+
+test('DataGrip clone verifies an already reviewed trust choice without a second dialog', async () => {
+  const workbench = createWorkbench('datagrip', false, 0, [], {
+    trustService: {
+      async setUrisTrust() { throw Error('verification must not change trust'); },
+      async getUriTrustInfo(uri) { return { uri, trusted: uri.fsPath.endsWith('trusted') }; },
+    },
+  });
+  const safe = await workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path: 'C:\\Projects\\preview', verifyOnly: true });
+  const trusted = await workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path: 'C:\\Projects\\trusted', verifyOnly: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(safe)), { status: 'safe-mode', path: 'C:\\Projects\\preview' });
+  assert.deepEqual(JSON.parse(JSON.stringify(trusted)), { status: 'trusted', path: 'C:\\Projects\\trusted' });
+  assert.equal(workbench.root.querySelector('.rb-project-trust-dialog'), undefined);
 });
 
 test('Open Project trust dialog keeps the project closed if a parent remains trusted in Safe Mode', async () => {

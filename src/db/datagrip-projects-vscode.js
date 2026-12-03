@@ -78,6 +78,8 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
 
   async function choosePlacement() {
     const hasProject = Boolean(vscode.workspace.workspaceFolders?.length);
+    const policy = vscode.workspace.getConfiguration?.('rocketbrain.datagrip')?.get('openProjectIn', 'ask');
+    if (hasProject && (policy === 'newWindow' || policy === 'thisWindow')) return policy;
     const items = [
       ...(hasProject || defaultProject ? [{ label: 'Attach', description: 'Add the folder to Files in this window', mode: 'attach' }] : []),
       { label: 'New Window', description: 'Keep the current project open', mode: 'newWindow' },
@@ -87,7 +89,21 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       placeHolder: 'Choose where to open the project' }))?.mode;
   }
 
-  async function openProjectUri(uri, mode) {
+  async function reviewProjectTrust(uri, expected) {
+    const result = await vscode.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+      { path: uri.fsPath, ...(expected && { verifyOnly: true }) });
+    if (!result || !['trusted', 'safe-mode', 'cancelled'].includes(result.status) ||
+        typeof result.path !== 'string' || !sameDirectory(result.path, uri.fsPath)) {
+      throw Error('Project trust could not be reviewed. Reopen the project from the desktop menu.');
+    }
+    if (expected && result.status !== expected) {
+      throw Error(expected === 'trusted' ? 'The cloned project is not trusted.' :
+        'Safe Mode is unavailable because the cloned project is already trusted.');
+    }
+    return result.status;
+  }
+
+  async function openProjectUri(uri, mode, { reviewedTrust } = {}) {
     ready();
     await existingDirectory(uri);
     const placement = mode ?? await choosePlacement();
@@ -110,6 +126,10 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       return { state: 'attached', uri: uri.toString() };
     }
     if (!['newWindow', 'thisWindow'].includes(placement)) throw Error('Choose Attach, New Window or This Window.');
+    const trust = await reviewProjectTrust(uri, reviewedTrust);
+    if (trust === 'cancelled') return { state: 'cancelled', uri: uri.toString() };
+    ready();
+    await existingDirectory(uri);
     const previousMode = context.globalState.get('rocketbrain.desktop.lastMode');
     await context.globalState.update('rocketbrain.desktop.lastMode', 'datagrip');
     let opened;
@@ -124,7 +144,8 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       return { state: 'cancelled', uri: uri.toString() };
     }
     await remember(uri);
-    return { state: placement === 'newWindow' ? 'new-window' : 'this-window', uri: uri.toString() };
+    return { state: placement === 'newWindow' ? 'new-window' : 'this-window', uri: uri.toString(),
+      ...(trust === 'safe-mode' && { safeMode: true }) };
   }
 
   async function newProject() {
@@ -225,7 +246,8 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       [uri.fsPath, ...roots.filter(value => !sameDirectory(value, uri.fsPath))].slice(0, 30));
     let result;
     try {
-      result = await openProjectUri(uri, input?.openInNewWindow === false ? 'thisWindow' : 'newWindow');
+      result = await openProjectUri(uri, input?.openInNewWindow === false ? 'thisWindow' : 'newWindow',
+        { reviewedTrust: input?.safeMode === true ? 'safe-mode' : 'trusted' });
     } catch (error) {
       await context.globalState.update(clonedProjectsKey, prior);
       throw error;

@@ -1,5 +1,11 @@
 # 요구사항 전수 원장
 
+0.61 [통합 설치 후보](desktop-0610-package-candidate-20261204.md)는 VSIX 41개 파일·CRC, Windows 설치 파일·패키지 영수증·설치본 번들 해시와 시험 설치의 셸 격리를 확인했다. 관련 소스 시험 293건과 실제 JDT LS 중첩 모듈 시험 1건이 통과했다. 원본·설치본 동일 조건 화면 입력은 아직 없어 선택 화면 **0/315**, 공급자 연결 **0/357**을 유지한다.
+
+0.61 [기존 소스 복수 모듈 후보](idea-existing-sources-multimodule-061-source.md)는 일반 Java 소스의 중첩 루트·모듈별 JAR 탐지, 물리적 폴더별 JDT 모듈 생성, 출력 폴더와 Add SDK를 연결했다. 실제 JDT LS에서 두 모듈·소스 루트·공용 JAR의 클래스패스를 확인했지만 임의 Merge/Split·별도 메타데이터 위치·프레임워크·원본/설치본 화면은 남아 있어 **0/315**를 유지한다.
+
+0.61 [DataGrip 프로젝트 열기·신뢰 소스 후보](datagrip-project-open-trust-061-source.md)는 New/Open/Recent의 Trust Project·Safe Mode·Don't Open과 System Settings의 Open project in 정책을 연결했다. Clone은 앞서 검토한 신뢰 상태를 다시 읽어 확인한다. 원본·설치본 동일 조건 검사는 아직 없으므로 선택 화면 **0/315**를 유지한다.
+
 0.60 통합 소스는 Clone 뒤 새 창에서 Java 가져오기 상태를 이어받아 신뢰, 엔진 설정, 모델 재검토, 재시도, 중단을 Java Projects에 표시한다. 초기화된 중첩 하위 모듈은 Git 도구창과 Directory Mappings의 기본 VCS 루트로 발견한다. 프로젝트 모듈 등록은 별개다. 관련 소스 시험 210건과 확장 빌드가 통과했으나 원본 IntelliJ/DataGrip 설치본과 Rocketbrain 설치본의 동일 입력 비교는 아직 없다. 선택 화면 0/315, 공급자 연결 0/357을 유지한다. 가져오기 관련 P0 화면 8개의 동일 조건 수락도 0/56관문이다.
 
 0.60 [IntelliJ Clone 하위 모듈 기본 동작 재점검](idea-clone-submodule-fidelity-060-source.md)은 공식 2026.3 문서에 맞춰 기본 하위 모듈 자동 복제를 복원하고 메인 화면의 별도 선택 항목을 제거했다. 원본 오류 화면·하위 모듈 프로젝트 루트 등록과 Rocketbrain 설치본은 미검증이라 선택 화면 **0/315**를 유지한다.
