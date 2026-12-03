@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.196.0과 Desktop 0.42.0 통합 소스 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 공개된 최신 버전은 [0.41.0 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.41.0)다. 원본 제품의 전수 요구사항을 계속 조사한다.
+Rocketbrain 확장 0.196.0과 Desktop 0.42.0 [공개 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.42.0) 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품의 전수 요구사항을 계속 조사한다.
 
 0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
@@ -24,7 +24,7 @@ DB 공급자 51종의 선택 목록 중 중앙 연결 화면의 실제 어댑터
 
 0.41.0 최종3 격리 설치본에서는 Settings의 `Ctrl+Alt+S`·지원 설정 Apply/Cancel·재시작, Java 테스트 `Ctrl+Shift+F10`, MySQL·MariaDB의 강제 새로고침·DDL 복사/콘솔 삽입·데이터 소스 복제 키를 실제 입력으로 확인했다. 비공개 대형 Java 프로젝트에서는 실제 메서드 토큰의 Ctrl+클릭→정의→뒤로 가기 세 범주가 통과했고, Java Projects가 메타데이터 재시도 뒤 프로젝트 16개·소스 루트 44개로 자동 채워졌다. MySQL 테이블 단일 클릭은 선택만 하고 더블클릭·F4가 열지만, 여전히 SQL 편집기와 하단 결과를 열어 DataGrip 문서의 중앙 데이터 편집기와 다르다. 원본 IDEA의 Main menu Apply/Cancel/재시작과 Project View Mode 다섯 메뉴도 별도 격리 관찰로 기록했다. [0.41.0 설치 검사](desktop-0410-package-verification-20261203.md) · [원본 View/Settings](idea-view-settings-cli-followup-20261203.md)
 
-0.42.0 설치 후보에서는 원본 IntelliJ에서 직접 본 Project View Mode 다섯 행을 같은 위치에 두고 Dock Unpinned·Undock·Float·Window의 숨김·복원·분리 창 입력을 확인했다. DataGrip 테이블은 더블클릭·F4로 중앙 편집기 탭을 열며, 소유 MySQL·MariaDB에서 초안 복원과 행 커밋을 확인했다. SQL 콘솔 결과는 하단 Database Output에 남는다. 비공개 대형 Java 프로젝트의 실제 메서드 세 호출에서 빠른 Ctrl+클릭과 600ms 호버 후 클릭의 선언 이동·뒤로 가기가 통과했다. Java Setup의 자동 열기는 작업공간별 첫 시작 한 번으로 제한했으며 최종 설치본 재시작 검사를 남겨 두었다. 원본 DataGrip 실제 행 편집과 두 제품의 전체 화면 동등성은 아직 검증되지 않았다. [0.42.0 설치 후보 검사](desktop-0420-package-verification-20261203.md)
+0.42.0 최종4 격리 설치본에서는 원본 IntelliJ에서 직접 본 Project View Mode 다섯 행을 같은 위치에서 선택했고, 별도 Window의 Alt+F4·복원·재시작 뒤 활성 pom.xml 탭 보존을 확인했다. DataGrip 테이블은 더블클릭·F4로 중앙 편집기 탭을 열며, 소유 MySQL·MariaDB에서 초안 복원과 행 커밋, SQL 하단 결과를 확인했다. MySQL 미리보기 실패 뒤에는 오류 탭을 유지하고 Retry Table Load로 같은 탭을 복원했다. 앞선 0.42 후보의 비공개 대형 Java 프로젝트에서는 실제 메서드 세 호출의 Ctrl+클릭 선언 이동·뒤로 가기를 확인했다. Java Setup 자동 열기는 작업공간별 첫 시작 한 번으로 제한했고 최종4 설치본 재시작에서 활성 POM 탭을 확인했다. 원본 DataGrip과 Rocketbrain은 같은 소유 MySQL 서버의 행을 각각 바꾸는 데 성공했지만 편집 입력·툴바·Files 배치가 다르다. 기존 0.41.0 설치본의 앱 내부 0.42.0 업데이트 검사는 Windows 잠금 상태라 아직 진행하지 못했다. [0.42.0 설치·릴리스 검사](desktop-0420-package-verification-20261203.md) · [동일 서버 비교](datagrip-central-table-live-pair-20261203.md)
 
 원본 DataGrip 2026.3의 격리 프로젝트와 소유 MySQL 8.4 서버에서 DB 탐색기 키 네 개를 실제로 눌렀다. `Ctrl+Shift+F5` 뒤 외부에서 추가한 테이블이 탐색기에 나타났고, `Ctrl+Alt+Shift+G`는 선택 테이블·소스의 DDL을 각각 복사했다. `Ctrl+Alt+Shift+B`는 테이블에서 새 DDL 콘솔을 열었으나 소스 선택에서는 화면 변화가 확인되지 않았다. `Ctrl+D`는 소스 복제 초안을 열었고 Cancel은 초안을 버렸으며 Apply 후 바꾼 이름이 남았다. 이는 **원본 설치본 관찰**이다. Rocketbrain 설치본의 같은 네 입력과 결과가 일치한다는 판정은 아니다. [원본 입력·화면 기록](datagrip-db-keys-cli-observation-20261203.md)
 
