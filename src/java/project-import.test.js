@@ -156,11 +156,11 @@ test('Open Project keeps a repository root open when bounded Java discovery exce
   assert.ok(calls.some(call => call[0] === 'information' && /Choose its build file/.test(call[1])));
 });
 
-test('prefers the build model when Eclipse metadata accompanies it, but reviewing Eclipse explicitly remains bounded', t => {
+test('offers the observed Maven and Eclipse models for one folder', t => {
   const root = fixture(t, ['pom.xml', '.project']);
   const directory = reviewProjectSelection(root);
-  assert.deepEqual(directory.available.map(item => item.model), ['maven']);
-  assert.equal(directory.ambiguous, false);
+  assert.deepEqual(directory.available.map(item => item.model), ['maven', 'eclipse']);
+  assert.equal(directory.ambiguous, true);
   const eclipse = reviewProjectSelection(path.join(root, '.project'));
   assert.deepEqual(eclipse.available.map(item => item.model), ['eclipse']);
   assert.equal(eclipse.ambiguous, true);
@@ -992,6 +992,56 @@ test('multiple build models import the explicitly selected Gradle descriptor', a
   controller.dispose();
 });
 
+test('mixed Maven and Eclipse folder uses the central model choice and submits the selected Eclipse descriptor', async t => {
+  const root = fixture(t, ['pom.xml', '.project']);
+  const choices = [], sync = [];
+  const { vscode, project } = fakeVscode(root, {
+    executeCommand: (command, request) => {
+      if (command !== 'rocketbrain.desktop.projectModelDialog') return undefined;
+      choices.push(request);
+      return { status: 'selected', file: '.project', model: 'eclipse' };
+    },
+    quickPick: () => { throw Error('The standalone model choice must use the central dialog.'); }
+  });
+  project.tool = 'eclipse';
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }) },
+    workspaceRoots: () => [root], resyncProject: async options => { sync.push(options); return { projects: [project] }; },
+    chooseProject: async () => project, getSnapshot: () => ({ projects: [project] }), refresh: async () => {},
+    configuredJdks: () => [], output: { appendLine() {} }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.importProject({ uri: root });
+  assert.equal(result.status, 'imported');
+  assert.deepEqual(choices[0].models.map(item => item.label), ['Maven project', 'Eclipse project']);
+  assert.equal(sync.length, 1);
+  assert.equal(sync[0].configurationFile, path.join(root, '.project'));
+  assert.equal(sync[0].expectedModel, 'eclipse');
+});
+
+test('central model choice cancellation and an unknown descriptor cannot start import', async t => {
+  const root = fixture(t, ['pom.xml', '.project']);
+  for (const choice of [{ status: 'cancelled' },
+    { status: 'selected', file: 'other.xml', model: 'eclipse' }]) {
+    const { vscode } = fakeVscode(root, { executeCommand: command =>
+      command === 'rocketbrain.desktop.projectModelDialog' ? choice : undefined });
+    let syncs = 0;
+    const controller = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+      resyncProject: async () => { syncs++; }, configuredJdks: () => []
+    });
+    if (choice.status === 'cancelled') {
+      assert.deepEqual(await controller.importProject({ uri: root }),
+        { status: 'cancelled', step: 'model' });
+    } else {
+      await assert.rejects(controller.importProject({ uri: root }),
+        /model choice did not match/);
+    }
+    assert.equal(syncs, 0);
+    controller.dispose();
+  }
+});
+
 test('cancelling a Maven/Gradle model choice leaves the build untouched', async t => {
   const root = fixture(t, ['pom.xml', 'build.gradle']);
   const { vscode, project } = fakeVscode(root, { quickPick: () => undefined });
@@ -1061,6 +1111,31 @@ test('JDT switches a reviewed single-module project from Gradle to Maven without
   assert.deepEqual(mutation.args, [[pathToFileURL(fs.realpathSync.native(pom)).href], [], [f.uri]]);
   assert.equal(result.projects.find(item => item.root === f.root).tool, 'maven');
   assert.ok(fs.existsSync(path.join(f.root, 'src', 'main', 'java', 'demo', 'Main.java')));
+});
+
+test('JDT confirms a selected Eclipse project when Maven metadata also exists', async t => {
+  const f = workbenchFixture.fixture(t), s = workbenchFixture.fakeVscode(f);
+  const eclipseFile = path.join(f.root, '.project');
+  fs.writeFileSync(eclipseFile, '<projectDescription><name>sample</name></projectDescription>');
+  const natureKey = 'org.eclipse.jdt.ls.core.natureIds';
+  let nature = 'org.eclipse.m2e.core.maven2Nature';
+  const original = s.java.requestWorkspaceCommand;
+  s.java.requestWorkspaceCommand = async (name, args, token) => {
+    if (name === 'java.project.getSettings') {
+      return { ...await original(name, args, token), [natureKey]: [nature] };
+    }
+    if (name === 'java.project.changeImportedProjects') nature = 'org.eclipse.jdt.core.javanature';
+    return original(name, args, token);
+  };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+  t.after(() => api.dispose());
+  const result = await api.resyncProject({ projectUri: f.uri, configurationFile: eclipseFile,
+    expectedDescriptorDigest: hash(fs.readFileSync(eclipseFile, 'utf8')),
+    expectedFingerprint: buildFingerprint(f.root), expectedModel: 'eclipse', allowProjectExecution: true });
+  const mutation = s.requests.find(item => item.name === 'java.project.changeImportedProjects');
+  assert.deepEqual(mutation.args,
+    [[pathToFileURL(fs.realpathSync.native(eclipseFile)).href], [], [f.uri]]);
+  assert.equal(result.projects.find(item => item.root === f.root).tool, 'eclipse');
 });
 
 test('matching Maven model updates in place and rejects an unreviewed mismatched descriptor', async t => {

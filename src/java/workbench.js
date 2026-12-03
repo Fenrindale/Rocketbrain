@@ -238,17 +238,24 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    }
   }
   const expectedModel=options.expectedModel||null;
+  const observedModel=natures=>M.projectToolFromNatures(natures)||
+   (expectedModel==='eclipse'&&Array.isArray(natures)&&
+    natures.includes('org.eclipse.jdt.core.javanature')&&
+    !natures.includes('org.eclipse.m2e.core.maven2Nature')&&
+    !natures.includes('org.eclipse.buildship.core.gradleprojectnature')?'eclipse':null);
   if(expectedModel){
    const selectedName=selectedDescriptor&&path.basename(selectedDescriptor);
    const descriptorModel=selectedName==='pom.xml'?'maven':
-    ['build.gradle','build.gradle.kts'].includes(selectedName)?'gradle':null;
+    ['build.gradle','build.gradle.kts'].includes(selectedName)?'gradle':
+    selectedName==='.project'?'eclipse':null;
    if(!options.expectedFingerprint||!options.expectedDescriptorDigest||descriptorModel!==expectedModel){
-    throw M.fail('Select and review the exact Maven or Gradle build file before changing its imported model.');
+    throw M.fail('Select and review the exact Maven or Gradle build file, or Eclipse project file, before changing its imported model.');
    }
   }
-   const packaging=expectedModel==='gradle'?null:M.mavenBuildOnlyPackaging(root);
+   const packaging=expectedModel==='gradle'||expectedModel==='eclipse'?null:M.mavenBuildOnlyPackaging(root);
   const buildIdentity=packaging&&M.buildFingerprint(root);
-   const graph=expectedModel||packaging==='pom'
+   const buildModel=expectedModel==='maven'||expectedModel==='gradle'?expectedModel:null;
+   const graph=buildModel||packaging==='pom'
     ?M.verifiedModuleGraph(root,expectedModel||'maven',workspace):undefined;
    if(options.expectedModuleFingerprint&&graph?.fingerprint!==options.expectedModuleFingerprint){
     throw M.fail('The reviewed project module graph changed. Review the import again.');
@@ -276,13 +283,13 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     if(!updates.includes(uri)){
      for(const memberUri of updates){
       const settings=await request('java.project.getSettings',[memberUri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
-      if(M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel){
+      if(observedModel(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel){
        throw M.fail('Switching build models for an already imported multi-module project is not supported. No model was changed.');
       }
      }
     }else{
      const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
-     replaceModel=M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel;
+     replaceModel=observedModel(settings?.['org.eclipse.jdt.ls.core.natureIds'])!==expectedModel;
     }
    if(replaceModel){
     const entries=await request('java.project.getAll',args,options.cancellation,operation);
@@ -305,7 +312,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    while(true){
     if((await observed(true)).length){
      const settings=await request('java.project.getSettings',[uri,['org.eclipse.jdt.ls.core.natureIds']],options.cancellation,operation);
-     if(M.projectToolFromNatures(settings?.['org.eclipse.jdt.ls.core.natureIds'])===expectedModel)break;
+     if(observedModel(settings?.['org.eclipse.jdt.ls.core.natureIds'])===expectedModel)break;
     }
     await new Promise(resolve=>setTimeout(resolve,200));
    }
@@ -317,9 +324,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    const imported=result.projects.find(project=>project.root===root);
     const modulesConfirmed=requiredMembers?.length&&requiredMembers.every(member=>
       result.projects.some(project=>project.root===member&&
-        M.projectToolFromNatures(project.natures)===expectedModel));
+        observedModel(project.natures)===expectedModel));
     if(requiredMembers?.length?!modulesConfirmed:
-      M.projectToolFromNatures(imported?.natures)!==expectedModel){
+      observedModel(imported?.natures)!==expectedModel){
     throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
    }
   }

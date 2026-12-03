@@ -1356,7 +1356,7 @@ function layoutDialog(root) {
 
 async function completeSyntheticClone(workbench) {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const homeClone = descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'Clone');
+  const homeClone = descendants(workbench.homeSidebar).find(element => element.attributes.get('aria-label') === 'Clone Repository');
   homeClone.click();
   await flush();
   const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
@@ -2889,23 +2889,22 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(workbench.button('Home').attributes.get('aria-label'), 'Home');
   assert.equal(workbench.header.children[1].children[0].hidden, true);
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
-  for (const label of ['Open', 'New', 'Clone', 'Import', 'All Recent']) assert.ok(action(label));
+  for (const label of ['Open', 'New', 'Clone Repository', 'All Recent']) assert.ok(action(label));
   assert.deepEqual(homeSidebar.children[1].children.map(button => button.attributes.get('aria-label')),
-    ['Open', 'New', 'Clone', 'Import']);
+    ['Open', 'New', 'Clone Repository']);
   assert.equal(homeEditor.querySelector('.rb-home-center').children.length, 1,
     'The center of Home only contains the quick actions');
   assert.ok(descendants(homeSidebar).some(element => element.textContent === 'Orders'));
   assert.equal(events.some(event => event[1] === 'rocketbrain.java.setup'), false);
 
   for (const [label, command] of [
-    ['Open', 'rocketbrain.java.openProject'], ['New', 'rocketbrain.spring.createProject'],
-    ['Import', 'rocketbrain.java.importProject']
+    ['Open', 'rocketbrain.java.openProject'], ['New', 'rocketbrain.spring.createProject']
   ]) {
     action(label).click();
     await flush();
     assert.ok(events.some(event => event[0] === 'command' && event[1] === command));
   }
-  action('Clone').click();
+  action('Clone Repository').click();
   await flush();
   const cloneDialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
   assert.ok(cloneDialog, 'Home Clone opens the central repository dialog');
@@ -3117,6 +3116,42 @@ test('Open Project trust dialog follows observed choices and confirms the chosen
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { status: 'trusted', path: 'C:\\Projects\\maven-one' });
   assert.ok(calls.some(call => call[0] === 'set' && call[1] === 'C:\\Projects' && call[2] === true));
   assert.equal(descendants(workbench.root).includes(dialog), false);
+});
+
+test('Open or Import Project shows the observed Maven and Eclipse radio choices', async () => {
+  const workbench = createWorkbench('intellij', false, 0);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\mixed-app', models: [
+    { file: 'pom.xml', model: 'maven', label: 'Maven project' },
+    { file: '.project', model: 'eclipse', label: 'Eclipse project' }
+  ] };
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.projectModelDialog', request);
+  await flush();
+  const dialog = descendants(workbench.root).find(item => item.className === 'rb-project-model-dialog');
+  assert.ok(dialog);
+  assert.equal(dialog.attributes.get('aria-label'), 'Open or Import Project');
+  const all = descendants(dialog);
+  assert.ok(all.some(item => item.textContent === "Found 2 project configurations in 'mixed-app':"));
+  assert.ok(all.some(item => item.textContent === 'Open as:'));
+  const radios = all.filter(item => item.tag === 'input' && item.type === 'radio');
+  assert.equal(radios.length, 2);
+  assert.deepEqual(radios.map(item => item.value), ['pom.xml', '.project']);
+  assert.equal(radios[0].checked, true);
+  assert.ok(all.some(item => item.textContent === 'Maven project'));
+  assert.ok(all.some(item => item.textContent === 'Eclipse project'));
+  radios[1].checked = true;
+  radios[1].listeners.get('change')();
+  assert.equal(radios[0].checked, false);
+  all.find(item => item.textContent === 'OK').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)),
+    { status: 'selected', file: '.project', model: 'eclipse' });
+  assert.equal(descendants(workbench.root).includes(dialog), false);
+
+  const cancelled = workbench.commands.executeCommand('rocketbrain.desktop.projectModelDialog', request);
+  await flush();
+  const second = descendants(workbench.root).find(item => item.className === 'rb-project-model-dialog');
+  descendants(second).find(item => item.textContent === 'Cancel').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await cancelled)), { status: 'cancelled' });
 });
 
 test('Open Project trust dialog keeps cancel free of trust changes and supports Safe Mode', async () => {

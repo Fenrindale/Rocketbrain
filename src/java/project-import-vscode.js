@@ -154,8 +154,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     finally { resumeInFlight = undefined; }
   }
 
-  function verifyReviewedProject(review, pending) {
-    try { return verifyProjectReview(review); }
+  function verifyReviewedProject(review, pending, selectedModel) {
+    try {
+      const current = verifyProjectReview(review);
+      if (selectedModel?.digest && !current.available.some(item =>
+        item.file === selectedModel.file && item.model === selectedModel.model &&
+        item.digest === selectedModel.digest)) {
+        throw Error('The selected project descriptor changed. Review the import again.');
+      }
+      return current;
+    }
     catch (error) {
       if (pending) error.staleImport = true;
       throw error;
@@ -378,6 +386,34 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return choice;
   }
 
+  async function chooseProjectModel(review) {
+    const candidates = review.available;
+    if (candidates.length === 1) return candidates[0];
+    if (typeof vscode.commands.executeCommand === 'function') {
+      try {
+        const choice = await vscode.commands.executeCommand('rocketbrain.desktop.projectModelDialog', {
+          path: review.root,
+          models: candidates.map(item => ({ file: item.file, model: item.model,
+            label: item.model === 'maven' ? 'Maven project' : item.label }))
+        });
+        if (choice?.status === 'cancelled') return null;
+        if (choice !== undefined) {
+          const selected = choice?.status === 'selected' &&
+            candidates.find(item => item.file === choice.file && item.model === choice.model);
+          if (!selected) throw Error('The project model choice did not match the reviewed configurations.');
+          return selected;
+        }
+      } catch (error) {
+        // The VSIX can still be used outside the standalone Desktop shell.
+        if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
+      }
+    }
+    return (await window.showQuickPick(candidates.map(item => ({
+      label: item.label, description: item.file, item
+    })), { title: review.name + ' · Select Project Model',
+      placeHolder: 'Review one local build configuration' }))?.item;
+  }
+
   async function importProject(argument, pending, { silentUntrusted = false } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
@@ -410,10 +446,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const selectedModel = pending
       ? [sourceModel, ...review.available].filter(Boolean).find(item => item.model === pending.model.model &&
         item.file === pending.model.file && item.digest === pending.model.digest)
-      : sourceModel || (review.available.length === 1 ? review.available[0] :
-        (await window.showQuickPick(review.available.map(item => ({
-          label: item.label, description: item.file, item
-        })), { title: review.name + ' · Select Project Model', placeHolder: 'Review one local build configuration' }))?.item);
+      : sourceModel || await chooseProjectModel(review);
     if (pending && !selectedModel) {
       const error = Error('The reviewed build model changed. Start import again.');
       error.staleImport = true;
@@ -429,7 +462,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       const trust = await projectTrustChoice(review.root);
       if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: review.root };
       if (trust?.status === 'safe-mode') {
-        verifyReviewedProject(review, pending);
+        verifyReviewedProject(review, pending, selectedModel);
         const roots = workspaceRoots();
         if (roots.some(root => inside(root, review.root))) {
           return { status: 'opened', root: review.root, safeMode: true, requiresContinuation: false };
@@ -446,7 +479,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         return opened === false ? { status: 'cancelled', step: 'open-folder', root: review.root } :
           { status: 'opened', root: review.root, safeMode: true, requiresContinuation: false };
       }
-      verifyReviewedProject(review, pending);
+      verifyReviewedProject(review, pending, selectedModel);
     }
 
     const engineJdk = java.getState().javaHome || null;
@@ -477,7 +510,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       }
       if (approved !== 'Continue') return { status: 'cancelled', step: 'review' };
     }
-    verifyReviewedProject(review, pending);
+    verifyReviewedProject(review, pending, selectedModel);
 
     const roots = workspaceRoots();
     if (!roots.some(root => inside(root, review.root))) {
@@ -488,7 +521,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           { label: 'Open in New Window', newWindow: true }
         ], { title: 'Open ' + review.name, placeHolder: 'Import resumes after the folder opens' });
       if (!windowChoice) return { status: 'cancelled', step: 'window' };
-      verifyReviewedProject(review, pending);
+      verifyReviewedProject(review, pending, selectedModel);
       if (!pendingState) throw Error('Import continuation storage is unavailable. The project was not opened.');
       await pendingState.update(pendingKey(review.root), {
         version: 1, root: review.root, selected: review.selected, reviewId: review.reviewId,
@@ -519,10 +552,6 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (trust === 'Manage Trust') await vscode.commands.executeCommand('workbench.trust.manage');
       return { status: 'trust-needed', root: review.root };
     }
-    if (review.ambiguous && selectedModel.model === 'eclipse') {
-      await window.showWarningMessage('This folder also has Maven or Gradle build files. Selecting Eclipse metadata while a build model is present is not supported yet. No project scripts were run.');
-      return { status: 'model-ambiguous', root: review.root, selectedModel: selectedModel.model };
-    }
     let state = java.getState().state === 'running' ? java.getState() : await java.start();
     if (state?.message === 'Switch to Java mode to start the Java engine.') {
       const admissionDeadline = Date.now() + 30_000;
@@ -547,7 +576,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         .catch(error => output?.appendLine('Java Setup notice: ' + error.message));
       return { status: 'engine-not-ready', root: review.root };
     }
-    verifyReviewedProject(review, pending);
+    verifyReviewedProject(review, pending, selectedModel);
     if (existingSources) return observeExistingSources(review);
     const result = await window.withProgress({
       location: vscode.ProgressLocation.Notification,
@@ -559,7 +588,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       expectedDescriptorDigest: selectedModel.digest,
       expectedFingerprint: review.fingerprint,
        expectedModuleFingerprint: selectedModel.moduleGraph?.fingerprint,
-      ...(selectedModel.model !== 'eclipse' && { expectedModel: selectedModel.model }),
+      expectedModel: selectedModel.model,
       allowProjectExecution: true,
       cancellation
     }));
@@ -587,7 +616,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   async function openProject(argument) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
-      title: 'Open Project', openLabel: 'Open',
+      title: 'Open File or Project', openLabel: 'Select Folder',
       canSelectFiles: true, canSelectFolders: true, canSelectMany: false
     }))?.[0];
     if (!picked) return { status: 'cancelled', step: 'selection' };

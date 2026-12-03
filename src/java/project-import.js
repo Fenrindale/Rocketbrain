@@ -112,18 +112,22 @@ function reviewProjectSelection(selection) {
   const sourceRoots = sourceCandidates(root);
   const fingerprint = buildFingerprint(root);
   const buildModels = available.filter(item => item.model !== 'eclipse');
-  const selectedModels = chosenFile ? available.filter(item => item.file === chosenFile) :
-    buildModels.length ? buildModels : available;
+  const selectedModels = chosenFile ? available.filter(item => item.file === chosenFile) : available;
+  // JDT may create .project while importing an already-reviewed Maven or Gradle
+  // project. Keep that generated descriptor out of the review identity, while
+  // still offering pre-existing Eclipse metadata as an explicit model choice.
+  const identityModels = chosenFile === '.project' || !buildModels.length ? selectedModels :
+    selectedModels.filter(item => item.model !== 'eclipse');
   const existingSources = !available.length && !chosenFile ? existingSourceEvidence(root) : null;
   return Object.freeze({
     selected, root, name: path.basename(root),
     available: Object.freeze(selectedModels
       .map(item => Object.freeze(item))),
-    ambiguous: buildModels.length > 1 || Boolean(chosenFile === '.project' && buildModels.length),
+    ambiguous: selectedModels.length > 1 || Boolean(chosenFile === '.project' && buildModels.length),
     sourceRoots: Object.freeze(sourceRoots.map(item => Object.freeze(item))),
     existingSources,
     fingerprint,
-    reviewId: hash([root, chosenFile, selectedModels.map(item => [item.file, item.digest,
+    reviewId: hash([root, chosenFile, identityModels.map(item => [item.file, item.digest,
       item.moduleGraph?.fingerprint]),
       sourceRoots, existingSources, fingerprint])
   });
