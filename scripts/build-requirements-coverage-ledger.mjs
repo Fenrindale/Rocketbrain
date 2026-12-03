@@ -325,18 +325,41 @@ function providerConnectionContracts(vendors, articleRecords) {
     }
     const basic = vendor.supportTier === 'basic';
     if (basic && (contract.documentedVariantKeys.length
-      || contract.documentationScope !== 'basic-generic-entry-only'
+      || !['basic-generic-entry-only', 'basic-generic-procedure-only']
+        .includes(contract.documentationScope)
       || !contract.unresolvedProviderDetails.includes('provider-default-fields'))
       || !basic && !['provider-article-entry-only',
         'provider-article-with-selected-branch-seeds'].includes(contract.documentationScope)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} overstates its documentation`);
     }
     const hasDetailedSource = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-      15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
+      15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
       .includes(index + 1);
     const detail = contract.officialDocumentedConnectionDetails;
     if (hasDetailedSource !== Boolean(detail)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} has unexpected detailed source`);
+    }
+    const hasBasicProcedure = [30, 31].includes(index + 1);
+    const basicProcedure = contract.officialDocumentedBasicProcedure;
+    if (hasBasicProcedure !== Boolean(basicProcedure)
+      || hasBasicProcedure && (!basic
+        || contract.documentationScope !== 'basic-generic-procedure-only'
+        || detail
+        || basicProcedure.evidenceKind !== 'official-2026.3-basic-generic-procedure'
+        || basicProcedure.sourceArticle !== contract.referenceArticle
+        || !/^[\da-f]{64}$/.test(basicProcedure.sourceArticleHtmlSha256)
+        || !Array.isArray(basicProcedure.genericEntryRoutes)
+        || basicProcedure.genericEntryRoutes.length !== 3
+        || !Array.isArray(basicProcedure.genericDriverPreparation)
+        || basicProcedure.genericDriverPreparation.length !== 3
+        || !Array.isArray(basicProcedure.providerSpecificUnknowns)
+        || basicProcedure.providerSpecificUnknowns.length < 5
+        || basicProcedure.documentedGenericAcceptanceQuestions?.length !== 5
+        || !basicProcedure.documentedGenericAcceptanceQuestions.every((question) =>
+          question.installedOriginalResult === 'not-observed'
+          && question.installedRocketbrainResult === 'not-compared'
+          && question.documented?.evidenceLimit?.includes('provider-specific UI and result unknown')))) {
+      throw new Error(`${providerConnectionSourceFile}: ${id} overstates the Basic Support procedure`);
     }
     if (detail) {
       const connectionKeys = detail.connectionTypes?.map((type) => type.key);

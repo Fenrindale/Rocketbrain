@@ -309,8 +309,9 @@ const p2DocumentedConnectionTypes = new Map([
     'db2-legacy-type-4', 'db2-legacy-type-2', 'db2-legacy-url-only',
     'jtopen-default', 'jtopen-url-only']],
   ['Sybase ASE', ['sybase-default', 'sybase-url-only', 'jtds-default', 'jtds-url-only']],
+  ['Vertica', ['default', 'url-only']],
 ]);
-assert.equal(p2DocumentedConnectionTypes.size, 9);
+assert.equal(p2DocumentedConnectionTypes.size, 10);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
@@ -326,11 +327,12 @@ const p2DocumentedPorts = new Map([
   ['Apache Cassandra', 9042], ['Apache Hive', 10000],
   ['ClickHouse', 8123], ['CockroachDB', 26257],
   ['Couchbase Query Service', 11210], ['Exasol', null], ['Greenplum', 5432],
-  ['IBM Db2 LUW', 50000], ['Sybase ASE', 5000],
+  ['IBM Db2 LUW', 50000], ['Sybase ASE', 5000], ['Vertica', 5433],
 ]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
 let p2BranchAcceptanceCases = 0;
+let basicGenericProcedureCount = 0;
 for (const [index, contract] of connectionContracts.entries()) {
   const provider = providerMatrix.providers[index];
   assert.equal(contract.id, `DG-PROV-CONNECT-${String(index + 1).padStart(3, '0')}`);
@@ -355,7 +357,41 @@ for (const [index, contract] of connectionContracts.entries()) {
   if (contract.supportTier === 'basic') {
     assert.deepEqual(contract.documentedVariantKeys, [],
       `${contract.id} infers Basic provider fields without documentation`);
-    assert.equal(contract.documentationScope, 'basic-generic-entry-only');
+    assert.ok(['basic-generic-entry-only', 'basic-generic-procedure-only']
+      .includes(contract.documentationScope));
+    const basicProcedure = contract.officialDocumentedBasicProcedure;
+    if (['Amazon Athena', 'Apache Ignite'].includes(contract.provider)) {
+      basicGenericProcedureCount += 1;
+      assert.equal(contract.documentationScope, 'basic-generic-procedure-only');
+      assert.equal(basicProcedure?.evidenceKind, 'official-2026.3-basic-generic-procedure');
+      assert.equal(basicProcedure.sourceArticle, contract.referenceArticle);
+      assert.equal(basicProcedure.sourceArticleHtmlSha256,
+        officialTopicByUrl.get(contract.referenceArticle)?.officialHtmlSha256);
+      if (officialCache) {
+        const slug = new URL(contract.referenceArticle).pathname.split('/').at(-1);
+        const body = fs.readFileSync(path.join(officialCache, slug));
+        assert.equal(createHash('sha256').update(body).digest('hex'),
+          basicProcedure.sourceArticleHtmlSha256);
+      }
+      assert.equal(basicProcedure.genericEntryRoutes.length, 3);
+      assert.equal(basicProcedure.genericDriverPreparation.length, 3);
+      assert.ok(contract.provenance.officialUrls.includes(
+        'https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html'));
+      assert.equal(basicProcedure.documentedGenericAcceptanceQuestions.length, 5);
+      assert.deepEqual(basicProcedure.documentedGenericAcceptanceQuestions.map((row) => row.check),
+        ['entry-and-driver-selection', 'driver-files-class-and-conditions',
+          'fields-authentication-and-url', 'test-apply-ok-cancel-escape',
+          'error-success-and-restart']);
+      assert.ok(basicProcedure.documentedGenericAcceptanceQuestions.every((row) =>
+        row.documented.sourceArticle === contract.referenceArticle
+        && row.documented.documentedBasis.length > 30
+        && row.installedOriginalResult === 'not-observed'
+        && row.installedRocketbrainResult === 'not-compared'));
+      assert.equal(contract.officialDocumentedConnectionDetails, undefined);
+    } else {
+      assert.equal(contract.documentationScope, 'basic-generic-entry-only');
+      assert.equal(basicProcedure, undefined);
+    }
   }
   assert.ok(contract.unresolvedProviderDetails.length > 0);
   const detail = contract.officialDocumentedConnectionDetails;
@@ -607,6 +643,14 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.documentationConfidence.domainCredentials.startsWith('ambiguous:'));
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('not a fifth Connection type')));
   }
+  if (contract.provider === 'Vertica') {
+    assert.equal(contract.priority, 'P2');
+    assert.deepEqual(detail.authenticationByConnectionType.default,
+      ['User & Password', 'No auth']);
+    assert.ok(detail.documentationConfidence.urlOnlyCredentialVisibility.startsWith('uncertain:'));
+    assert.ok(detail.documentationConfidence.resultGridEditing.startsWith('unknown:'));
+    assert.ok(detail.urlExamples.includes('jdbc:vertica://127.0.0.1:5433/myDatabase'));
+  }
   if (contract.provider === 'Amazon DynamoDB') {
     assert.ok(detail.documentationConfidence.urlOnlyProfileVisibility.startsWith('ambiguous:'));
     assert.ok(detail.conditionalFieldsByAuthentication['AWS Profile'].includes('Profile'));
@@ -675,7 +719,7 @@ for (const [index, contract] of connectionContracts.entries()) {
     'Apache Cassandra', 'Apache Derby', 'Apache Hive', 'ClickHouse',
     'CockroachDB', 'Couchbase Query Service', 'Exasol', 'Greenplum',
     'Google BigQuery', 'H2', 'HSQLDB', 'IBM Db2 LUW', 'MongoDB',
-    'Redis', 'Sybase ASE'].includes(contract.provider)) {
+    'Redis', 'Sybase ASE', 'Vertica'].includes(contract.provider)) {
     assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
       detail.connectionTypes.map((branch) => branch.key));
     assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
@@ -715,8 +759,10 @@ assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(p1BranchAcceptanceCases, 36,
   'P1 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p2BranchAcceptanceCases, 26,
+assert.equal(p2BranchAcceptanceCases, 28,
   'P2 documented connection modes must not be conflated with 357 paired gates');
+assert.equal(basicGenericProcedureCount, 2,
+  'Basic generic procedure questions must not be counted as provider modes');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>
     row.currentVerification.pairedSameConditions[gate] === 'observed').length, 0));

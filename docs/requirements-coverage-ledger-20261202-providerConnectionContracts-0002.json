@@ -1778,15 +1778,345 @@
       "supportTier": "complete",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
-      "additionalOfficialUrls": [],
-      "documentedVariantKeys": [],
-      "documentationScope": "provider-article-entry-only",
-      "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
+      "documentedVariantKeys": [
+        "default",
+        "url-only"
+      ],
+      "documentationScope": "provider-article-with-selected-branch-seeds",
+      "unresolvedProviderDetails": [
+        "actual default and URL-only fields, credentials and generated URL transitions",
+        "driver acquisition, authentication or network errors and result-grid edit availability",
+        "Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "saved database, schemas, URL and credential policy after restart"
+      ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesFieldsAndAuthentication": "high: the 2026.3 Vertica article directly lists both connection types and authentication choices",
+          "urlOnlyCredentialVisibility": "uncertain: URL only says only URL, while the procedure also lists Authentication, User and Password",
+          "resultGridEditing": "unknown: this provider article describes viewing data, not an observed edit result",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "7.1-9.1",
+        "defaultPort": 5433,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable jdbc:vertica:// URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "Default uses Host, Port (article default 5433), Database and an editable jdbc:vertica:// URL.",
+          "URL only uses the entered JDBC URL as is; its procedure lists User and Password although its summary says only URL.",
+          "The Authentication menu is documented as User & Password or No auth for both connection types.",
+          "The provider article describes opening the data viewer, but does not establish result-grid editing for this provider.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add databases and schemas beyond the defaults.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do unavailable server, wrong port or database fail, what Explorer scope succeeds, and which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?",
+            "errorSuccessRestart": "How do malformed URL and bad credentials fail, what Explorer scope succeeds, and which URL settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:vertica://127.0.0.1:5433/myDatabase"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual default and URL-only fields, credentials and generated URL transitions",
+          "driver acquisition, authentication or network errors and result-grid edit availability",
+          "Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "saved database, schemas, URL and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "dda78a1aede08fba32c0ac1af9dc18ad0c561046e684d27d82df0e54d548d2eb",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-029/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable jdbc:vertica:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+            "sourceArticleHtmlSha256": "dda78a1aede08fba32c0ac1af9dc18ad0c561046e684d27d82df0e54d548d2eb",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable jdbc:vertica:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do unavailable server, wrong port or database fail, what Explorer scope succeeds, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-029/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
+            "sourceArticleHtmlSha256": "dda78a1aede08fba32c0ac1af9dc18ad0c561046e684d27d82df0e54d548d2eb",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add databases and schemas beyond the defaults.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL and bad credentials fail, what Explorer scope succeeds, and which URL settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Vertica from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1824,9 +2154,11 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/vertica.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
-        "documentationLevel": "provider-article-entry-only"
+        "documentationLevel": "provider-article-with-selected-branch-seeds"
       },
       "currentVerification": "not-observed"
     },
@@ -1836,9 +2168,11 @@
       "supportTier": "basic",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [],
-      "documentationScope": "basic-generic-entry-only",
+      "documentationScope": "basic-generic-procedure-only",
       "unresolvedProviderDetails": [
         "authentication-methods",
         "jdbc-url-template",
@@ -1846,6 +2180,92 @@
         "driver-class-and-files",
         "error-and-persistence-results"
       ],
+      "officialDocumentedBasicProcedure": {
+        "evidenceKind": "official-2026.3-basic-generic-procedure",
+        "scope": "shared Basic Support workflow only; no provider-specific Connection type or successful result established",
+        "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+        "sourceArticleHtmlSha256": "696be87428f5b59903460dbfa8679486a73d265305118f19473fe829919a743f",
+        "genericEntryRoutes": [
+          "Data Sources and Drivers > Data Sources > Add > Other > vendor",
+          "Data Sources and Drivers > Drivers > vendor > Create Data Source",
+          "File or Database Explorer > Data Source from URL > choose driver"
+        ],
+        "genericDriverPreparation": [
+          "download missing driver files when offered",
+          "or add a user driver with Name, Custom JARs, Class, Apply and Create Data Source",
+          "add Native Library Path only if that JDBC driver requires native library files"
+        ],
+        "genericOutcomeFlow": {
+          "test": "Test Connection checks the supplied details.",
+          "save": "OK creates a data source in Database Explorer.",
+          "basicIntrospection": "JDBC metadata supplies objects and SQL 2016 highlighting; this does not prove vendor-specific completion or editing."
+        },
+        "providerSpecificUnknowns": [
+          "Connection type menu",
+          "General field names and defaults",
+          "Authentication choices and conditional fields",
+          "JDBC URL template and default port",
+          "driver class, file versions, required native libraries",
+          "error, cancel, success and restart outcomes"
+        ],
+        "documentedGenericAcceptanceQuestions": [
+          {
+            "check": "entry-and-driver-selection",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The Basic Support article lists the vendor, Other submenu, Drivers-tab Create Data Source and Data Source from URL routes.",
+              "installedQuestion": "For Amazon Athena, which Other submenu and Drivers-tab entries open a source, and does Data Source from URL select the same driver?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "driver-files-class-and-conditions",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents download of missing files or user driver Name, Custom JARs, Class and Apply; native library paths depend on the driver.",
+              "installedQuestion": "For Amazon Athena, which driver files, Class and optional native libraries are actually required, and what changes when they are missing?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "fields-authentication-and-url",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article says to enter connection details or a JDBC URL and credentials, but does not enumerate this vendor's fields, Authentication menu or URL template.",
+              "installedQuestion": "For Amazon Athena, which Connection type, fields, Authentication choices and URL form actually appear, and how do edited fields affect the URL?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "test-apply-ok-cancel-escape",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents Test Connection and OK for the data source, and Apply for custom driver setup; Cancel and Escape results are not described.",
+              "installedQuestion": "For Amazon Athena, after editing the driver or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "error-success-and-restart",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article links connection issues and says OK creates an Explorer source; provider-specific errors and restart retention are not described.",
+              "installedQuestion": "For Amazon Athena, how do driver, URL and authentication errors appear, what Explorer scope succeeds, and which settings survive restart?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Amazon Athena from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1883,9 +2303,10 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
-        "documentationLevel": "basic-generic-entry-only"
+        "documentationLevel": "basic-generic-procedure-only"
       },
       "currentVerification": "not-observed"
     },
@@ -1895,9 +2316,11 @@
       "supportTier": "basic",
       "priority": "P2",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [],
-      "documentationScope": "basic-generic-entry-only",
+      "documentationScope": "basic-generic-procedure-only",
       "unresolvedProviderDetails": [
         "authentication-methods",
         "jdbc-url-template",
@@ -1905,6 +2328,92 @@
         "driver-class-and-files",
         "error-and-persistence-results"
       ],
+      "officialDocumentedBasicProcedure": {
+        "evidenceKind": "official-2026.3-basic-generic-procedure",
+        "scope": "shared Basic Support workflow only; no provider-specific Connection type or successful result established",
+        "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+        "sourceArticleHtmlSha256": "696be87428f5b59903460dbfa8679486a73d265305118f19473fe829919a743f",
+        "genericEntryRoutes": [
+          "Data Sources and Drivers > Data Sources > Add > Other > vendor",
+          "Data Sources and Drivers > Drivers > vendor > Create Data Source",
+          "File or Database Explorer > Data Source from URL > choose driver"
+        ],
+        "genericDriverPreparation": [
+          "download missing driver files when offered",
+          "or add a user driver with Name, Custom JARs, Class, Apply and Create Data Source",
+          "add Native Library Path only if that JDBC driver requires native library files"
+        ],
+        "genericOutcomeFlow": {
+          "test": "Test Connection checks the supplied details.",
+          "save": "OK creates a data source in Database Explorer.",
+          "basicIntrospection": "JDBC metadata supplies objects and SQL 2016 highlighting; this does not prove vendor-specific completion or editing."
+        },
+        "providerSpecificUnknowns": [
+          "Connection type menu",
+          "General field names and defaults",
+          "Authentication choices and conditional fields",
+          "JDBC URL template and default port",
+          "driver class, file versions, required native libraries",
+          "error, cancel, success and restart outcomes"
+        ],
+        "documentedGenericAcceptanceQuestions": [
+          {
+            "check": "entry-and-driver-selection",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The Basic Support article lists the vendor, Other submenu, Drivers-tab Create Data Source and Data Source from URL routes.",
+              "installedQuestion": "For Apache Ignite, which Other submenu and Drivers-tab entries open a source, and does Data Source from URL select the same driver?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "driver-files-class-and-conditions",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents download of missing files or user driver Name, Custom JARs, Class and Apply; native library paths depend on the driver.",
+              "installedQuestion": "For Apache Ignite, which driver files, Class and optional native libraries are actually required, and what changes when they are missing?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "fields-authentication-and-url",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article says to enter connection details or a JDBC URL and credentials, but does not enumerate this vendor's fields, Authentication menu or URL template.",
+              "installedQuestion": "For Apache Ignite, which Connection type, fields, Authentication choices and URL form actually appear, and how do edited fields affect the URL?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "test-apply-ok-cancel-escape",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article documents Test Connection and OK for the data source, and Apply for custom driver setup; Cancel and Escape results are not described.",
+              "installedQuestion": "For Apache Ignite, after editing the driver or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          },
+          {
+            "check": "error-success-and-restart",
+            "documented": {
+              "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
+              "documentedBasis": "The generic article links connection issues and says OK creates an Explorer source; provider-specific errors and restart retention are not described.",
+              "installedQuestion": "For Apache Ignite, how do driver, URL and authentication errors appear, what Explorer scope succeeds, and which settings survive restart?",
+              "evidenceLimit": "generic Basic Support procedure; provider-specific UI and result unknown"
+            },
+            "installedOriginalResult": "not-observed",
+            "installedRocketbrainResult": "not-compared"
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Apache Ignite from Other or Drivers and record the exact File, Database Explorer and central-dialog entry route.",
@@ -1942,9 +2451,10 @@
         "proposalFile": "docs/datagrip-provider-specific-census-proposal-20261203.md",
         "officialUrls": [
           "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html",
-          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html"
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
         ],
-        "documentationLevel": "basic-generic-entry-only"
+        "documentationLevel": "basic-generic-procedure-only"
       },
       "currentVerification": "not-observed"
     },

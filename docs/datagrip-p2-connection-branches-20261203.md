@@ -1,6 +1,6 @@
-# DataGrip 연결 계약: P2 아홉 공급자 (2026-12-03)
+# DataGrip 연결 계약: P2 열 공급자 (2026-12-03)
 
-[공급자 연결 원장](datagrip-provider-connection-contracts-20261203.json)에 P2 아홉 공급자의 공식 DataGrip 2026.3 연결 유형 **26개와 검수 질문 130개**를 기록했다. IBM Db2 LUW와 Sybase ASE는 드라이버별 연결 유형을 따로 센다. 다음 내용은 문서 근거이며 설치본에서 같은 화면·동작을 확인한 결과가 아니다.
+[공급자 연결 원장](datagrip-provider-connection-contracts-20261203.json)에 P2 열 공급자의 공식 DataGrip 2026.3 연결 유형 **28개와 검수 질문 140개**를 기록했다. IBM Db2 LUW와 Sybase ASE는 드라이버별 연결 유형을 따로 센다. 다음 내용은 문서 근거이며 설치본에서 같은 화면·동작을 확인한 결과가 아니다.
 
 | 공급자 | default 입력·인증·URL | 별도 조건과 검수할 차이 |
 | --- | --- | --- |
@@ -13,5 +13,6 @@
 | [Greenplum](https://www.jetbrains.com/help/datagrip/2026.3/greenplum.html) | Host·Port(문서값 5432)·Database·URL, pgpass·User & Password·No auth, `jdbc:postgresql://` | 같은 페이지의 Kerberos 절차는 티켓과 Advanced의 JAAS VM 옵션·`gsslib=sspi` 설정을 설명한다. 인증 메뉴의 별도 항목으로 적혀 있지는 않다. |
 | [IBM Db2 LUW](https://www.jetbrains.com/help/datagrip/2026.3/ibm-db2-luw.html) | IBM Db2·IBM Db2 for 9.X, 10.X 드라이버는 각각 Type 4(Host·Port·Database·URL), Type 2(Database·URL), URL only(User·Password·URL)를 제공한다. IBM Db2 (JTOpen)은 default(Host·Port·Database·URL), URL only를 제공한다. 문서 포트는 50000이며 모든 유형에 User & Password·No auth가 적혀 있다. | 공식 페이지는 JTOpen URL을 `jdbc:as400://`로 제시하지만 LUW 서버와의 호환 범위는 설명하지 않는다. 문서 지원 버전 10–12와 9.X·10.X 드라이버 이름도 완전한 호환 표가 아니다. 세 드라이버·8개 모드의 실제 표시와 성공 조건을 분리해 검수한다. |
 | [Sybase ASE](https://www.jetbrains.com/help/datagrip/2026.3/sybase-ase.html) | Sybase ASE와 Sybase ASE (jTds) 두 드라이버 모두 default(Host·Port·Database·URL)와 URL only(User·Password·URL)를 제공한다. 문서 포트는 5000이다. 일반 드라이버는 User & Password·No auth, jTds는 추가 Domain credentials·Domain 필드를 문서화한다. | 일반 드라이버 절차에도 Domain credentials가 나타나지만 `(jTds only)`라는 단서가 붙어 실제 메뉴 표시가 미확정이다. 두 드라이버의 URL 스킴이 다르며 named instance는 jTds URL only의 `instance` 매개변수다. 이는 다섯 번째 연결 유형이 아니다. |
+| [Vertica](https://www.jetbrains.com/help/datagrip/2026.3/vertica.html) | default: Host·Port(문서값 5433)·Database·URL, User & Password·No auth, `jdbc:vertica://`. URL only: User·Password·URL, 같은 인증 목록. | URL only 소개는 URL만 사용한다고 하지만 절차에는 User·Password가 나온다. 공식 문서는 데이터 보기 경로를 설명하며 Vertica 결과 그리드의 편집 가능 여부는 확정하지 않는다. |
 
-아홉 공급자의 URL only는 문서에서 직접 입력한 URL이 설정·로그에 평문으로 남을 수 있다고 설명한다. 각 모드에 메뉴·필드, 인증, URL 편집, Test·Apply·OK·Cancel·Escape, 오류·성공·재시작의 다섯 질문을 뒀다. 문서에 명시된 Test Connection, Schemas 선택, OK 후 Database Explorer 표시와 설치본에서 실제 눌렀을 때의 결과를 분리했다. 원본과 Rocketbrain의 동일 조건 비교는 수행하지 않았으며 각 질문은 `installedOriginalResult=not-observed`, `installedRocketbrainResult=not-compared`다.
+열 공급자의 URL only는 문서에서 직접 입력한 URL이 설정·로그에 평문으로 남을 수 있다고 설명한다. 각 모드에 메뉴·필드, 인증, URL 편집, Test·Apply·OK·Cancel·Escape, 오류·성공·재시작의 다섯 질문을 뒀다. 문서에 명시된 Test Connection, Schemas 선택, OK 후 Database Explorer 표시와 설치본에서 실제 눌렀을 때의 결과를 분리했다. 원본과 Rocketbrain의 동일 조건 비교는 수행하지 않았으며 각 질문은 `installedOriginalResult=not-observed`, `installedRocketbrainResult=not-compared`다.

@@ -59,6 +59,7 @@ const documentedVariants = {
   27: ['file', 'url-only', 'wsl-file', 'memory-url'],
   28: ['sybase-default', 'sybase-url-only', 'jtds-default',
     'jtds-url-only', 'jtds-domain-credentials', 'jtds-named-instance'],
+  29: ['default', 'url-only'],
 };
 const variantAdditionalUrls = {
   1: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -94,6 +95,9 @@ const variantAdditionalUrls = {
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   27: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   28: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  29: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  30: [article('jdbc-drivers')],
+  31: [article('jdbc-drivers')],
   7: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   11: [article('jdbc-drivers')],
 };
@@ -1605,7 +1609,114 @@ const p2ConnectionDetails = {
       'saved driver, URL, domain, schema and credential policy after restart',
     ],
   },
+  29: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesFieldsAndAuthentication: 'high: the 2026.3 Vertica article directly lists both connection types and authentication choices',
+      urlOnlyCredentialVisibility: 'uncertain: URL only says only URL, while the procedure also lists Authentication, User and Password',
+      resultGridEditing: 'unknown: this provider article describes viewing data, not an observed edit result',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '7.1-9.1',
+    defaultPort: 5433,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'Host, Port and Database generate an editable jdbc:vertica:// URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['User & Password', 'No auth'],
+      'url-only': ['User & Password', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'No auth': [],
+    },
+    providerSpecificBranches: [
+      'Default uses Host, Port (article default 5433), Database and an editable jdbc:vertica:// URL.',
+      'URL only uses the entered JDBC URL as is; its procedure lists User and Password although its summary says only URL.',
+      'The Authentication menu is documented as User & Password or No auth for both connection types.',
+      'The provider article describes opening the data viewer, but does not establish result-grid editing for this provider.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add databases and schemas beyond the defaults.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do unavailable server, wrong port or database fail, what Explorer scope succeeds, and which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'Are User and Password visible beside URL, and what do Test, Apply, OK, Cancel and Escape retain after editing them?',
+        errorSuccessRestart: 'How do malformed URL and bad credentials fail, what Explorer scope succeeds, and which URL settings survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:vertica://127.0.0.1:5433/myDatabase'],
+    unresolvedForInstalledComparison: [
+      'actual default and URL-only fields, credentials and generated URL transitions',
+      'driver acquisition, authentication or network errors and result-grid edit availability',
+      'Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'saved database, schemas, URL and credential policy after restart',
+    ],
+  },
 };
+// The Basic Support article names these vendors and a shared driver workflow,
+// but no vendor-specific Connection type, field, authentication or URL format.
+// These are generic procedure questions, not documented provider modes.
+function basicGenericProcedure(provider, articleHash) {
+  const checks = [
+    ['entry-and-driver-selection',
+      'The Basic Support article lists the vendor, Other submenu, Drivers-tab Create Data Source and Data Source from URL routes.',
+      `For ${provider}, which Other submenu and Drivers-tab entries open a source, and does Data Source from URL select the same driver?`],
+    ['driver-files-class-and-conditions',
+      'The generic article documents download of missing files or user driver Name, Custom JARs, Class and Apply; native library paths depend on the driver.',
+      `For ${provider}, which driver files, Class and optional native libraries are actually required, and what changes when they are missing?`],
+    ['fields-authentication-and-url',
+      'The generic article says to enter connection details or a JDBC URL and credentials, but does not enumerate this vendor\'s fields, Authentication menu or URL template.',
+      `For ${provider}, which Connection type, fields, Authentication choices and URL form actually appear, and how do edited fields affect the URL?`],
+    ['test-apply-ok-cancel-escape',
+      'The generic article documents Test Connection and OK for the data source, and Apply for custom driver setup; Cancel and Escape results are not described.',
+      `For ${provider}, after editing the driver or URL, what do Test, Apply, OK, Cancel and Escape retain?`],
+    ['error-success-and-restart',
+      'The generic article links connection issues and says OK creates an Explorer source; provider-specific errors and restart retention are not described.',
+      `For ${provider}, how do driver, URL and authentication errors appear, what Explorer scope succeeds, and which settings survive restart?`],
+  ];
+  return {
+    evidenceKind: 'official-2026.3-basic-generic-procedure',
+    scope: 'shared Basic Support workflow only; no provider-specific Connection type or successful result established',
+    sourceArticle: basicUrl,
+    sourceArticleHtmlSha256: articleHash,
+    genericEntryRoutes: [
+      'Data Sources and Drivers > Data Sources > Add > Other > vendor',
+      'Data Sources and Drivers > Drivers > vendor > Create Data Source',
+      'File or Database Explorer > Data Source from URL > choose driver',
+    ],
+    genericDriverPreparation: [
+      'download missing driver files when offered',
+      'or add a user driver with Name, Custom JARs, Class, Apply and Create Data Source',
+      'add Native Library Path only if that JDBC driver requires native library files',
+    ],
+    genericOutcomeFlow: {
+      test: 'Test Connection checks the supplied details.',
+      save: 'OK creates a data source in Database Explorer.',
+      basicIntrospection: 'JDBC metadata supplies objects and SQL 2016 highlighting; this does not prove vendor-specific completion or editing.',
+    },
+    providerSpecificUnknowns: ['Connection type menu', 'General field names and defaults',
+      'Authentication choices and conditional fields', 'JDBC URL template and default port',
+      'driver class, file versions, required native libraries', 'error, cancel, success and restart outcomes'],
+    documentedGenericAcceptanceQuestions: checks.map(([check, documentedBasis, installedQuestion]) => ({
+      check,
+      documented: { sourceArticle: basicUrl, documentedBasis, installedQuestion,
+        evidenceLimit: 'generic Basic Support procedure; provider-specific UI and result unknown' },
+      installedOriginalResult: 'not-observed',
+      installedRocketbrainResult: 'not-compared',
+    })),
+  };
+}
 // These are direct observations of the untouched General page only. Opening a
 // Connection type menu, editing a field, clicking Test/Apply/Cancel and saving
 // a data source were not observed in these original-product captures.
@@ -1743,8 +1854,13 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
   const details = p0ConnectionDetails[number] ?? p1ConnectionDetails[number]
     ?? p2ConnectionDetails[number];
   const topic = officialTopicByUrl.get(proposed.officialUrl);
+  const basicProcedure = [30, 31].includes(number)
+    ? basicGenericProcedure(vendor.name, topic?.officialHtmlSha256) : null;
   if (details && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
     throw new Error(`Detailed provider ${number} lacks a cached official article hash.`);
+  }
+  if (basicProcedure && (!topic?.officialHtmlCached || !/^[\da-f]{64}$/.test(topic.officialHtmlSha256))) {
+    throw new Error(`Basic provider ${number} lacks a cached official article hash.`);
   }
   return {
     id: `DG-PROV-CONNECT-${String(number).padStart(3, '0')}`,
@@ -1754,7 +1870,8 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
     referenceArticle: proposed.officialUrl,
     additionalOfficialUrls: secondary,
     documentedVariantKeys: documentedVariants[number] ?? [],
-    documentationScope: basic ? 'basic-generic-entry-only'
+    documentationScope: basic ? basicProcedure
+      ? 'basic-generic-procedure-only' : 'basic-generic-entry-only'
       : documentedVariants[number]?.length ? 'provider-article-with-selected-branch-seeds'
         : 'provider-article-entry-only',
     unresolvedProviderDetails: details
@@ -1772,6 +1889,7 @@ const contracts = inventory.vendorCoverage.map((vendor, index) => {
       ...(originalInitialGeneral[number]
         ? { originalInitialGeneralObservation: originalInitialGeneral[number] } : {}),
     } } : {}),
+    ...(basicProcedure ? { officialDocumentedBasicProcedure: basicProcedure } : {}),
     gates: gatesFor(vendor.name, basic),
   };
 });
