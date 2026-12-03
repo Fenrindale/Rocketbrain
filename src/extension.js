@@ -55,16 +55,17 @@ async function activate(context) {
   }
   try {
   activeDatabase=database;
-  const applicationStorage = require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath;
-  const firstFolder = vscode.workspace.workspaceFolders?.[0]?.uri;
+  const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
+  const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
+  const mongoDb = require('./db/mongodb-vscode').registerMongoDb(context, vscode);
+  const applicationStorage = desktop ? require('./db/local-storage-uri')
+    .localGlobalStorageUri(context, vscode).fsPath : undefined;
+  const firstFolder = desktop ? vscode.workspace.workspaceFolders?.[0]?.uri : undefined;
   const localProject = !firstFolder || firstFolder.scheme === 'file' && !firstFolder.authority &&
     typeof firstFolder.fsPath === 'string';
   const profileState = desktop && localProject ? await require('./db/datagrip-project-profile-state')
     .createDataGripProjectProfileState({ storageDirectory: applicationStorage,
       workspaceState: context.workspaceState, projectRoot: firstFolder?.fsPath }) : context.workspaceState;
-  const duckdb = require('./db/duckdb-vscode').registerDuckDb(context, vscode);
-  const sqlite = require('./db/sqlite-file-vscode').registerSqliteFile(context, vscode, database);
-  const mongoDb = require('./db/mongodb-vscode').registerMongoDb(context, vscode);
   const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState });
   oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
     { jdbc, getMode: () => workspaceMode });
@@ -77,7 +78,7 @@ async function activate(context) {
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
     { database, dbConnections, getMode: () => workspaceMode });
   const defaultDataGripProject = require('./db/datagrip-default-project').createDefaultProject(
-    applicationStorage);
+    applicationStorage ?? require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath);
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
     { defaultProject: defaultDataGripProject, isDataGripMode: () => workspaceMode === 'datagrip' });
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
