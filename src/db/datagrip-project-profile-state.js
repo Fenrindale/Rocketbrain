@@ -1,0 +1,321 @@
+'use strict';
+
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash, randomUUID } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
+const { normalizeProfile } = require('./connection-profiles');
+const { normalizeStoredProfiles } = require('./jdbc-profiles');
+const { normalize: sqliteProfile } = require('./sqlite-dialog-adapter');
+const { normalize: sqlServerProfile } = require('./sqlserver-dialog-adapter');
+const { normalize: oracleProfile } = require('./oracle-dialog-adapter');
+const { h2Profile } = require('./h2-jdbc-route');
+
+// These are the metadata records read by the central Data Sources dialog.
+// MySQL/MariaDB passwords continue to use VS Code Secret Storage.
+const profileKeys = Object.freeze([
+  'rocketbrain.database.profiles.v1',
+  'rocketbrain.database.secretScope.v1',
+  'rocketbrain.jdbc.profiles.v1',
+  'rocketbrain.sqlite.profiles.v1',
+  'rocketbrain.sqlserver.profiles.v1',
+  'rocketbrain.oracle.profiles.v1',
+  'rocketbrain.h2.profiles.v1'
+]);
+const mysqlKey = 'rocketbrain.database.profiles.v1';
+const secretScopeKey = 'rocketbrain.database.secretScope.v1';
+const allowed = new Set(profileKeys);
+const migrationKey = 'rocketbrain.datagripProjectProfileMigration.v2';
+const legacyOwnerKey = 'rocketbrain.datagripProjectProfileLegacyOwner.v1';
+const maxBytes = 4 * 1024 * 1024;
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DATAGRIP_PROJECT_PROFILES' });
+const stale = () => Object.assign(fail('Project data sources changed in another window. Reopen the project before editing them.'),
+  { code: 'ROCKETBRAIN_DATAGRIP_PROJECT_PROFILES_STALE' });
+const clone = value => JSON.parse(JSON.stringify(value));
+const secretField = /(?:password|passphrase|token|secret|credential|privatekey|apikey|pwd)/iu;
+const safeReferenceFields = new Set(['rememberPassword', 'passwordLifetime', 'privateKeyPath',
+  'secretPath', 'credentialSource', 'credentialOrigin']);
+const urlCredential = /(?:[?;&](?:password|pwd|token|secret|api[_-]?key|user)=|:\/\/[^/\s@]+:[^/\s@]+@)/iu;
+
+function checkedLegacy(value) {
+  const copy = clone(value);
+  const inspect = item => {
+    if (typeof item === 'string') {
+      if (urlCredential.test(item)) throw fail('Legacy data source metadata contains URL credentials. Review it before migration.');
+    } else if (Array.isArray(item)) {
+      for (const part of item) inspect(part);
+    } else if (item && typeof item === 'object') {
+      for (const [key, part] of Object.entries(item)) {
+        if (secretField.test(key) && !safeReferenceFields.has(key)) {
+          throw fail('Legacy data source metadata contains a credential field. Review it before migration.');
+        }
+        inspect(part);
+      }
+    }
+  };
+  inspect(copy);
+  return copy;
+}
+
+const uuid = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
+const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
+function profileCollection(value, maximum) {
+  if (value?.version !== 1 || !Array.isArray(value.profiles) || value.profiles.length > maximum) {
+    throw fail('The legacy data source record is invalid. Review it before migration.');
+  }
+  return value.profiles;
+}
+function approval(value, driverClass, jar) {
+  if (value?.driverClass !== driverClass || value.jar !== jar || !hash(value.sha256) ||
+      !hash(value.classpathFingerprint) || !Number.isInteger(value.size) ||
+      value.size < 1 || value.size > 64 * 1024 * 1024 ||
+      !Array.isArray(value.libraries) || value.libraries.length !== 0) {
+    throw fail('The legacy JDBC driver approval is invalid. Review it before migration.');
+  }
+  return { jar, sha256: value.sha256, size: value.size, driverClass,
+    classpathFingerprint: value.classpathFingerprint, libraries: [] };
+}
+function migratedValue(key, value) {
+  const safe = checkedLegacy(value);
+  try {
+    if (key === mysqlKey) {
+      if (!Array.isArray(safe) || safe.length > 32) throw Error('invalid MySQL profile list');
+      return safe.map(item => ({ profile: normalizeProfile(item?.profile, { allowUnconfigured: true }),
+        revision: Number.isInteger(item.revision) && item.revision > 0 ? item.revision : 1,
+        rememberPassword: false, verifiedAt: null, observed: null }));
+    }
+    if (key === 'rocketbrain.jdbc.profiles.v1') return normalizeStoredProfiles(safe);
+    if (key === 'rocketbrain.sqlite.profiles.v1') return { version: 1,
+      profiles: profileCollection(safe, 32).map(item => {
+        if (!uuid(item.revision)) throw Error('invalid SQLite revision');
+        return { ...sqliteProfile(item), revision: item.revision };
+      }) };
+    if (key === 'rocketbrain.sqlserver.profiles.v1') return { version: 1,
+      profiles: profileCollection(safe, 32).map(item => {
+        if (!uuid(item.revision)) throw Error('invalid SQL Server revision');
+        const profile = sqlServerProfile(item);
+        return { ...profile, revision: item.revision,
+          approved: approval(item.approved, 'com.microsoft.sqlserver.jdbc.SQLServerDriver', profile.jar) };
+      }) };
+    if (key === 'rocketbrain.oracle.profiles.v1') return { version: 1,
+      profiles: profileCollection(safe, 32).map(item => {
+        if (!uuid(item.revision)) throw Error('invalid Oracle revision');
+        const { jdbcUrl, ...profile } = oracleProfile(item);
+        if (!hash(profile.sha256)) throw Error('invalid Oracle approval');
+        return { ...profile, revision: item.revision };
+      }) };
+    if (key === 'rocketbrain.h2.profiles.v1') return { version: 1,
+      profiles: profileCollection(safe, 20).map(item => {
+        if (!uuid(item.revision)) throw Error('invalid H2 revision');
+        const profile = h2Profile(item);
+        return { ...profile, revision: item.revision,
+          approved: approval(item.approved, 'org.h2.Driver', profile.jar) };
+      }) };
+  } catch {
+    throw fail('The legacy data source metadata is invalid. Review it before migration.');
+  }
+  throw fail('Unknown legacy data source setting.');
+}
+
+async function withLock(fileSystem, lockPath, action) {
+  let handle;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try { handle = await fileSystem.open(lockPath, 'wx'); break; }
+    catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      if (attempt === 29) throw fail('Project migration is locked by another window. Reopen after it finishes.');
+      await delay(100);
+    }
+  }
+  try { return await action(); }
+  finally {
+    try { await handle.close(); }
+    finally { await fileSystem.unlink(lockPath); }
+  }
+}
+
+async function regularDirectoryPath(fileSystem, directory) {
+  const absolute = path.resolve(directory);
+  const volume = path.parse(absolute).root;
+  let current = volume;
+  for (const segment of absolute.slice(volume.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    const info = await fileSystem.lstat(current);
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      throw fail('Project data source storage must not contain a link or junction.');
+    }
+  }
+  return absolute;
+}
+
+function checkedRecord(contents, identity, scopeId) {
+  if (Buffer.byteLength(contents, 'utf8') > maxBytes) throw fail('The project data source record is too large.');
+  let record;
+  try { record = JSON.parse(contents); }
+  catch { throw fail('The project data source record is invalid. Restore it before opening connections.'); }
+  if (record?.version !== 1 || record.identity !== identity || !record.values ||
+      typeof record.values !== 'object' || Array.isArray(record.values) ||
+      Object.keys(record.values).some(key => !allowed.has(key)) ||
+      record.values[secretScopeKey] !== 'datagrip-' + scopeId) {
+    throw fail('The project data source record does not match this project. Restore it before opening connections.');
+  }
+  return record.values;
+}
+
+async function createDataGripProjectProfileState({ storageDirectory, workspaceState, projectRoot,
+  fileSystem = fs } = {}) {
+  if (typeof storageDirectory !== 'string' || !path.isAbsolute(storageDirectory) ||
+      storageDirectory === path.parse(storageDirectory).root ||
+      typeof workspaceState?.get !== 'function' || typeof workspaceState?.update !== 'function') {
+    throw fail('Local application storage and workspace state are required for project data sources.');
+  }
+  if (projectRoot !== undefined && projectRoot !== null &&
+      (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot))) {
+    throw fail('Choose a local project directory for project data sources.');
+  }
+  let canonical = null;
+  if (projectRoot) {
+    try {
+      canonical = await fileSystem.realpath(projectRoot);
+      if (!(await fileSystem.stat(canonical)).isDirectory()) throw Error('not a directory');
+    } catch { throw fail('The project directory is unavailable. Open it before loading its data sources.'); }
+  }
+  const identity = canonical ? 'project:' + (process.platform === 'win32' ? canonical.toLowerCase() : canonical) : 'default';
+  const scopeId = sha256(identity);
+  const markerKey = migrationKey + '.' + scopeId;
+  const directory = path.join(path.resolve(storageDirectory), 'datagrip-project-sources');
+  const recordPath = path.join(directory, scopeId + '.json');
+  await fileSystem.mkdir(directory, { recursive: true });
+  await regularDirectoryPath(fileSystem, directory);
+
+  async function readRecord() {
+    try {
+      const info = await fileSystem.lstat(recordPath);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > maxBytes) {
+        throw fail('The project data source record must be a regular file up to 4 MiB.');
+      }
+      return await fileSystem.readFile(recordPath, 'utf8');
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
+  }
+  let contents = await readRecord();
+
+  let values;
+  async function replace(next, expectedHash) {
+    const text = JSON.stringify({ version: 1, identity, values: next }, null, 2) + '\n';
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) throw fail('The project has too many data source settings.');
+    const temp = path.join(directory, '.' + scopeId + '.' + randomUUID() + '.tmp');
+    const lockPath = recordPath + '.lock';
+    await regularDirectoryPath(fileSystem, directory);
+    let lock;
+    try {
+      try { lock = await fileSystem.open(lockPath, 'wx'); }
+      catch (error) {
+        if (error?.code === 'EEXIST') {
+          throw Object.assign(fail('Project data sources are locked by another window. Reopen the project after its edit finishes.'),
+            { code: 'ROCKETBRAIN_DATAGRIP_PROJECT_PROFILES_LOCKED' });
+        }
+        throw error;
+      }
+      await fileSystem.writeFile(temp, text, { flag: 'wx' });
+      const current = await readRecord();
+      if ((current === undefined ? null : sha256(current)) !== expectedHash) {
+        throw stale();
+      }
+      await fileSystem.rename(temp, recordPath);
+    } finally {
+      try { await fileSystem.unlink(temp).catch(error => { if (error?.code !== 'ENOENT') throw error; }); }
+      finally {
+        if (lock) {
+          try { await lock.close(); }
+          finally { await fileSystem.unlink(lockPath); }
+        }
+      }
+    }
+    return { text, hash: sha256(text) };
+  }
+
+  const marker = () => workspaceState.get(markerKey);
+  const checkedMarker = value => {
+    if (value !== undefined && value !== 'pending' && value !== 'complete') {
+      throw fail('The project migration marker is invalid. Restore it before opening connections.');
+    }
+    return value;
+  };
+  if (contents !== undefined) {
+    values = checkedRecord(contents, identity, scopeId);
+    if (checkedMarker(marker()) !== 'complete') await workspaceState.update(markerKey, 'complete');
+  } else {
+    if (checkedMarker(marker()) === 'complete') {
+      throw fail('The project data source record is missing. Restore it before opening connections.');
+    }
+    await withLock(fileSystem, path.join(directory, 'legacy-migration.lock'), async () => {
+      // Recheck inside the shared migration lock. Another project window can
+      // finish the same first-open while this one waits for the lock.
+      contents = await readRecord();
+      if (contents !== undefined) {
+        values = checkedRecord(contents, identity, scopeId);
+      } else {
+        if (checkedMarker(marker()) === 'complete') {
+          throw fail('The project data source record is missing. Restore it before opening connections.');
+        }
+        let owner = workspaceState.get(legacyOwnerKey);
+        if (owner !== undefined && (typeof owner !== 'string' || !/^[a-f0-9]{64}$/u.test(owner))) {
+          throw fail('The legacy data source owner is invalid. Restore it before opening connections.');
+        }
+        if (!owner && identity !== 'default') {
+          await workspaceState.update(legacyOwnerKey, scopeId);
+          owner = scopeId;
+        }
+        if (marker() === undefined) await workspaceState.update(markerKey, 'pending');
+        values = { [secretScopeKey]: 'datagrip-' + scopeId };
+        // An ordinary root can receive legacy profiles only if it claimed the
+        // workspace donor first. Default may make one separate metadata copy.
+        if (owner === scopeId || identity === 'default') {
+          for (const key of profileKeys) {
+            if (key === secretScopeKey) continue;
+            const value = workspaceState.get(key);
+            if (value === undefined) continue;
+            // Persist only provider-validated DTO fields. Unknown legacy
+            // fields and credentials must never be copied into app storage.
+            values[key] = migratedValue(key, value);
+          }
+        }
+        const created = await replace(values, null);
+        contents = created.text;
+      }
+      await workspaceState.update(markerKey, 'complete');
+    });
+  }
+
+  let committedHash = sha256(contents);
+  let pending = Promise.resolve();
+  const state = {
+    scopeId, recordPath, identity,
+    get(key, fallback) {
+      if (!allowed.has(key)) throw fail('Unknown project data source setting: ' + key);
+      return Object.hasOwn(values, key) ? clone(values[key]) : fallback;
+    },
+    update(key, value) {
+      if (!allowed.has(key)) return Promise.reject(fail('Unknown project data source setting: ' + key));
+      if (key === secretScopeKey && value !== 'datagrip-' + scopeId) {
+        return Promise.reject(fail('The project credential scope cannot be changed.'));
+      }
+      const operation = pending.then(async () => {
+        const next = { ...values };
+        if (value === undefined) delete next[key];
+        else next[key] = clone(value);
+        const saved = await replace(next, committedHash);
+        values = next;
+        committedHash = saved.hash;
+      });
+      pending = operation.catch(() => {});
+      return operation;
+    }
+  };
+  return state;
+}
+
+module.exports = { createDataGripProjectProfileState, profileKeys, migrationKey, checkedRecord };
