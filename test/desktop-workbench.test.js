@@ -420,6 +420,70 @@ test('Appearance settings stage View changes, Apply persists them, and View keep
   assert.equal(restored.activityBarVisible, true);
 });
 
+test('Appearance moves the actual main menu among merged, separate, and hamburger positions', async () => {
+  const profileStorage = new Map();
+  let visibility = 'visible';
+  let workbench;
+  let compact;
+  const configurationService = {
+    keys: () => ({ default: [] }), inspect: () => ({}),
+    getValue: key => key === 'window.menuBarVisibility' ? visibility : undefined,
+    async updateValue(key, value, target) {
+      assert.equal(key, 'window.menuBarVisibility'); assert.equal(target, 2);
+      visibility = value;
+      if (value === 'compact') {
+        compact = workbench.part('workbench.parts.activitybar').ownerDocument.createElement('div');
+        compact.className = 'menubar';
+        workbench.part('workbench.parts.activitybar').prepend(compact);
+      } else compact?.remove();
+    },
+  };
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage, configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  const field = () => find(element => element.attributes.get('aria-label') === 'Main menu');
+  const placementKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
+  const left = workbench.part('workbench.parts.titlebar').children[0].children[0];
+  assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  assert.deepEqual(field().children.map(option => option.textContent),
+    ['Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar']);
+  assert.equal(field().value, 'merge');
+  field().value = 'above'; field().listeners.get('change')();
+  button('Cancel').click();
+  assert.equal(profileStorage.has(placementKey), false);
+  assert.equal(workbench.root.classList.contains('rb-main-menu-above'), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  assert.equal(field().value, 'merge', 'Cancel discards the selected placement');
+  field().value = 'above'; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.ok(dialog(), 'Apply leaves Settings open');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-above'), true);
+  assert.equal(profileStorage.get(placementKey), 'above');
+  assert.equal(visibility, 'visible');
+  button('OK').click(); await flush();
+  assert.equal(dialog(), undefined);
+  const restarted = createWorkbench('intellij', false, 1, [], { profileStorage, configurationService });
+  assert.equal(restarted.root.classList.contains('rb-main-menu-above'), true,
+    'the separate menu row survives a new window');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  field().value = 'hamburger'; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.equal(visibility, 'compact');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-hamburger'), true);
+  assert.equal(compact.parentElement, left, 'the compact Code OSS menu moves into the top left title bar');
+  assert.equal(profileStorage.get(placementKey), 'hamburger');
+  field().value = 'merge'; field().listeners.get('change')();
+  button('OK').click(); await flush();
+  assert.equal(visibility, 'visible');
+  assert.equal(compact.parentElement, undefined, 'the old compact menu is removed by Code OSS');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
+  assert.equal(profileStorage.get(placementKey), 'merge');
+});
+
 test('Editor Appearance and Editor Tabs keep the original hierarchy and persist supported controls', async () => {
   const defaults = new Map([
     ['editor.fontSize', 14], ['editor.tabSize', 4],
@@ -1573,7 +1637,10 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const clipboardIdentifier = Symbol();
   const scmIdentifier = Symbol();
   const actionWidgetIdentifier = Symbol();
-  const configurationIdentifier = Symbol();
+  const configurationIdentifier = () => {};
+  const configurationService = settings.configurationService ?? {
+    keys: () => ({ default: [] }), inspect: () => ({}), async updateValue() {},
+  };
   const extensionsIdentifier = Symbol();
   const galleryIdentifier = Symbol();
   const enablementIdentifier = Symbol();
@@ -1671,9 +1738,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (service === clipboardIdentifier) return { async writeText(text) { events.push(['clipboard', text]); } };
       if (service === scmIdentifier) return settings.scm;
       if (service === actionWidgetIdentifier) return settings.actionWidgetService ?? {isVisible:false,getFocusedElement:() => undefined};
-      if (service === configurationIdentifier) return settings.configurationService ?? {
-        keys: () => ({ default: [] }), inspect: () => ({}), async updateValue() {},
-      };
+      if (service === configurationIdentifier) return configurationService;
       if (service === extensionsIdentifier) return settings.extensionsService ?? {
         whenInitialized: Promise.resolve(), queryLocal: async () => [], queryGallery: async () => ({ firstPage: [] }),
         async install() {}, async setEnablement() {}, async updateRunningExtensions() {},
@@ -1858,6 +1923,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async getUriTrustInfo(uri) { return { uri, trusted: false }; },
     },
     auxiliaryWindowService,
+    configurationService,
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -3469,6 +3535,85 @@ test('Enterprise repository search ignores a late result from the prior query', 
   await flush();
   assert.equal(field('Search repositories').value, 'newer');
   assert.equal(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'team/older'), false);
+});
+
+test('Enterprise login ignores an old server response after the server changes', async () => {
+  let resolveOldLogin;
+  const oldLogin = new Promise(resolve => { resolveOldLogin = resolve; });
+  const logins = [], cancellations = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => {
+      logins.push(request);
+      return logins.length === 1 ? oldLogin : { status: 'connected', accountLabel: 'New account' };
+    },
+    'rocketbrain.cancelCloneAuthentication': () => {
+      cancellations.push('cancel-requested'); return { status: 'cancel-requested' };
+    },
+    'rocketbrain.cloneListRepositories': request => ({ status: 'listed', repositories: [
+      { name: 'team/new', url: `${request.server}/team/new.git` }
+    ] })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://old.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'old-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush();
+  field('Server').value = 'https://new.example.invalid'; field('Server').listeners.get('input')();
+  assert.deepEqual(cancellations, ['cancel-requested']);
+  assert.equal(field('Token').value, '', 'a token entered for the previous server is cleared');
+  resolveOldLogin({ status: 'connected', accountLabel: 'Old account' });
+  await flush();
+  assert.equal(field('Search repositories'), undefined, 'the old server must not connect the new server UI');
+  assert.equal(action('Log In').disabled, false);
+  field('Token').value = 'new-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush();
+  assert.deepEqual(logins.map(request => request.server), [
+    'https://old.example.invalid', 'https://new.example.invalid'
+  ]);
+  assert.ok(action('team/new'));
+  assert.equal(action('team/old'), undefined);
+});
+
+test('Enterprise repository refresh ignores a late list after leaving and returning to the account', async () => {
+  let resolveOldList;
+  const oldList = new Promise(resolve => { resolveOldList = resolve; });
+  let listings = 0;
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Team' }
+    ] }),
+    'rocketbrain.cloneListRepositories': () => ++listings === 1 ? oldList :
+      { status: 'listed', repositories: [
+        { name: 'team/current', url: 'https://ghe.example.invalid/team/current.git' }
+      ] }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const tab = label => descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === label));
+  tab('GitHub Enterprise').click(); await flush();
+  assert.equal(listings, 1);
+  tab('Repository URL').click();
+  tab('GitHub Enterprise').click(); await flush(); await flush();
+  assert.equal(listings, 2);
+  assert.ok(action('team/current'));
+  resolveOldList({ status: 'listed', repositories: [
+    { name: 'team/stale', url: 'https://ghe.example.invalid/team/stale.git' }
+  ] });
+  await flush();
+  assert.ok(action('team/current'));
+  assert.equal(action('team/stale'), undefined);
 });
 
 test('closing Clone during Enterprise account sign-in requests backend cancellation', async () => {

@@ -49,6 +49,8 @@ type WorkspaceMode = 'java' | 'database';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
+type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
+const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
 	{ id: 'dock-pinned', label: 'Dock Pinned' },
@@ -258,11 +260,18 @@ interface SearchEverywhereResponse {
 
 const settingsPages: SettingsPage[] = [
 	{ id: 'appearance', path: ['Appearance & Behavior', 'Appearance'], fields: [
+		{ key: mainMenuPlacementStorageKey, label: 'Main menu', kind: 'select', source: 'layout',
+			description: 'Choose where the main menu appears relative to the main toolbar.',
+			options: [
+				{ value: 'hamburger', label: 'Hide under Hamburger Button' },
+				{ value: 'merge', label: 'Merge with Main Toolbar' },
+				{ value: 'above', label: 'Show above Main Toolbar' },
+			] },
 		{ key: 'rocketbrain.workbench.compactMode', label: 'Compact mode', kind: 'checkbox', source: 'layout',
 			description: 'Reduce toolbar, tool window header, and button spacing.' },
 		{ key: 'rocketbrain.workbench.toolWindowBarsVisible', label: 'Show tool window bars', kind: 'checkbox', source: 'layout',
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
-	], note: 'Theme, main menu arrangement, and individual tool window sizing are not available on this page yet.' },
+	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions. Main Menu icon editing is not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
@@ -794,6 +803,7 @@ class RocketbrainWorkbench {
 	private readonly toolActions: WorkbenchAction[];
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
+	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private projectUnpinnedFocusCheck: number | undefined;
 	private projectDetachedHost: ProjectDetachedHost | undefined;
@@ -887,6 +897,7 @@ class RocketbrainWorkbench {
 		@IWorkspacesService private readonly workspaces: IWorkspacesService,
 		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
 		@IAuxiliaryWindowService private readonly auxiliaryWindows: IAuxiliaryWindowService,
+		@IConfigurationService private readonly configuration: IConfigurationService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
@@ -909,6 +920,10 @@ class RocketbrainWorkbench {
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
 			this.firstRunComplete = layoutStorage.getItem(firstRunKey) === 'true';
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
+			const savedMenuPlacement = layoutStorage.getItem(mainMenuPlacementStorageKey);
+			if (savedMenuPlacement === 'hamburger' || savedMenuPlacement === 'merge' || savedMenuPlacement === 'above') {
+				this.mainMenuPlacement = savedMenuPlacement;
+			}
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
 			if (savedStatusBar === 'true' || savedStatusBar === 'false') this.statusBarHidden = savedStatusBar === 'true';
@@ -1146,18 +1161,26 @@ class RocketbrainWorkbench {
 		this.installFirstRun();
 		this.installToolWindowHeaders();
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
+		this.applyMainMenuPlacementVisuals();
+		this.ensureMainMenuVisibility();
 		this.root.classList.toggle('rb-toolbar-hidden', this.toolbarHidden);
 		this.root.classList.toggle('rb-compact-mode', this.compactMode);
 		if (this.statusBarHidden !== undefined && this.layout.isVisible(Parts.STATUSBAR_PART) === this.statusBarHidden) {
 			this.layout.setPartHidden(this.statusBarHidden, Parts.STATUSBAR_PART);
 		}
 		window.requestAnimationFrame?.(() => {
-			if (!this.disposed && this.titleBar) this.layout.layout();
+			if (!this.disposed && this.titleBar) {
+				this.syncCompactMenubar();
+				this.layout.layout();
+			}
 		});
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.closeToolbarMenu?.();
 			this.root.classList.remove('rb-workbench');
+			this.root.classList.remove('rb-main-menu-hamburger');
+			this.root.classList.remove('rb-main-menu-merge');
+			this.root.classList.remove('rb-main-menu-above');
 			this.root.classList.remove('rb-toolbar-hidden');
 			this.root.classList.remove('rb-compact-mode');
 			this.root.classList.remove('rb-distraction-free');
@@ -3113,6 +3136,7 @@ class RocketbrainWorkbench {
 			knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string }[],
 			pendingTrust: 'trust' as 'trust' | 'safeMode',
 			accountLabels: {} as Partial<Record<CloneProvider, string>>,
+			accountServers: {} as Partial<Record<CloneProvider, string>>,
 			repositories: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
 			repositoryListTruncated: {} as Partial<Record<CloneProvider, boolean>>,
 			repositorySearchQuery: {} as Partial<Record<CloneProvider, string>>,
@@ -3128,7 +3152,20 @@ class RocketbrainWorkbench {
 		let pollTimer: number | undefined;
 		let repositorySearchTimer: number | undefined;
 		let repositorySearchGeneration = 0;
+		let accountRequestGeneration = 0;
 		const win = document.defaultView;
+		const accountServer = (provider: CloneProvider) =>
+			provider === 'github' ? 'https://github.com' : state.server.trim();
+		const connectedAccount = (provider: CloneProvider) =>
+			Boolean(state.accountLabels[provider] && state.accountServers[provider] === accountServer(provider));
+		const invalidateAccountRequest = () => {
+			accountRequestGeneration++;
+			if (state.authenticating) {
+				void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
+			}
+			state.authenticating = false;
+			state.busy = false;
+		};
 		const clearRepositorySearch = (provider?: CloneProvider) => {
 			if (repositorySearchTimer !== undefined) win?.clearTimeout(repositorySearchTimer);
 			repositorySearchTimer = undefined;
@@ -3150,6 +3187,7 @@ class RocketbrainWorkbench {
 			closed = true;
 			stopPolling();
 			clearRepositorySearch();
+			accountRequestGeneration++;
 			if (state.authenticating) {
 				void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			}
@@ -3218,7 +3256,7 @@ class RocketbrainWorkbench {
 		};
 		const validDestination = () => /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(state.destination.trim());
 		const validClone = () => !state.busy && Boolean(state.url.trim()) && validDestination() &&
-			(state.provider === 'url' || Boolean(state.accountLabels[state.provider] &&
+			(state.provider === 'url' || Boolean(connectedAccount(state.provider) &&
 				state.selectedRepository[state.provider] === state.url)) &&
 			(!state.shallow || Number.isInteger(state.depth) && state.depth >= 1 && state.depth <= 1000000);
 		const pollStatus = async () => {
@@ -3269,7 +3307,8 @@ class RocketbrainWorkbench {
 		const reloadRepositories = async (provider: CloneProvider) => {
 			if (state.busy) return;
 			clearRepositorySearch(provider);
-			const server = state.server.trim();
+			const server = accountServer(provider);
+			const generation = ++accountRequestGeneration;
 			state.repositories[provider] = [];
 			state.repositoryListTruncated[provider] = false;
 			state.busy = true;
@@ -3277,20 +3316,25 @@ class RocketbrainWorkbench {
 			state.info = 'Loading repositories…';
 			render();
 			const listed = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined });
-			if (closed) return;
+			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
+				accountServer(provider) !== server) return;
 			state.busy = false;
 			state.info = '';
 			if (listed.status === 'listed') {
 				state.repositories[provider] = listed.repositories ?? [];
 				state.repositoryListTruncated[provider] = listed.truncated === true;
 				const known = state.knownAccounts.find(account => account.provider === provider && account.server === server);
-				if (known) state.accountLabels[provider] = known.accountLabel;
+				if (known) {
+					state.accountLabels[provider] = known.accountLabel;
+					state.accountServers[provider] = server;
+				}
 			}
 			else if (listed.status === 'cancelled') state.info = 'Repository listing cancelled.';
 			else {
 				state.error = listed.message || 'Repository list could not be loaded.';
 				if (listed.code === 'authentication-required' || listed.code === 'authentication-failed') {
 					state.accountLabels[provider] = undefined;
+					state.accountServers[provider] = undefined;
 				}
 			}
 			render();
@@ -3312,6 +3356,7 @@ class RocketbrainWorkbench {
 			if (activeSearch) content.querySelector<HTMLInputElement>('.rb-clone-repository-search')?.focus();
 		};
 		const switchProvider = (provider: CloneProvider) => {
+			invalidateAccountRequest();
 			clearRepositorySearch(state.provider);
 			state.urlByProvider[state.provider] = state.url;
 			state.serverByProvider[state.provider] = state.server;
@@ -3320,10 +3365,14 @@ class RocketbrainWorkbench {
 			state.server = state.serverByProvider[provider] ?? known?.server ??
 				(provider === 'gitlab' ? 'https://gitlab.com' : '');
 			state.url = state.urlByProvider[provider] ?? state.selectedRepository[provider] ?? '';
+			if (provider !== 'url' && !connectedAccount(provider)) {
+				state.selectedRepository[provider] = undefined;
+				state.url = '';
+			}
 			updateDestination();
 			state.token = '';
 			state.error = ''; state.info = ''; render();
-			if (provider !== 'url' && known && !state.accountLabels[provider])
+			if (provider !== 'url' && known && !connectedAccount(provider))
 				void reloadRepositories(provider);
 		};
 		const authenticate = async () => {
@@ -3334,22 +3383,25 @@ class RocketbrainWorkbench {
 			}
 			const token = state.token;
 			state.token = '';
+			const provider = state.provider;
+			const server = accountServer(provider);
+			const generation = ++accountRequestGeneration;
 			state.busy = true;
 			state.authenticating = true;
 			state.error = '';
 			state.info = 'Connecting account…';
 			render();
-			const provider = state.provider;
 			const result = await command('rocketbrain.cloneAuthenticate', {
-				provider, server: state.server.trim() || undefined,
+				provider, server: server || undefined,
 				token: token || undefined, rememberToken: state.rememberToken
 			});
+			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
+				accountServer(provider) !== server) return;
 			state.authenticating = false;
-			if (closed) return;
 			state.busy = false;
 			if (result.status === 'connected') {
 				state.accountLabels[provider] = result.accountLabel || 'Connected';
-				const server = state.server.trim() || (provider === 'github' ? 'https://github.com' : '');
+				state.accountServers[provider] = server;
 				state.knownAccounts = state.knownAccounts.filter(account =>
 					account.provider !== provider || account.server !== server);
 				state.knownAccounts.push({ provider, server, accountLabel: state.accountLabels[provider]! });
@@ -3489,7 +3541,8 @@ class RocketbrainWorkbench {
 					if (item.provider !== 'url') {
 						const account = this.element('span', 'rb-clone-account');
 						const knownCount = state.knownAccounts.filter(saved => saved.provider === item.provider).length;
-						account.textContent = state.accountLabels[item.provider] ||
+						account.textContent = (item.provider === state.provider && connectedAccount(item.provider)
+							? state.accountLabels[item.provider] : undefined) ||
 							(knownCount ? `${knownCount} saved account${knownCount === 1 ? '' : 's'}` : 'No accounts');
 						button.append(account);
 					}
@@ -3544,7 +3597,7 @@ class RocketbrainWorkbench {
 					content.append(shallow);
 					cloneButton.disabled = !validClone();
 					actions.append(cloneButton, makeButton('Cancel', finish));
-				} else if (!state.accountLabels[state.provider]) {
+				} else if (!connectedAccount(state.provider)) {
 					const heading = this.element('h3', 'rb-clone-provider-heading');
 					heading.textContent = `Log In to ${tabItems.find(item => item.provider === state.provider)?.label}`;
 					content.append(heading);
@@ -3559,8 +3612,11 @@ class RocketbrainWorkbench {
 						}
 						saved.value = savedAccounts.some(account => account.server === state.server) ? state.server : savedAccounts[0].server;
 						const useSaved = makeButton('Use saved account', () => {
+							invalidateAccountRequest();
 							state.server = saved.value;
 							state.serverByProvider[state.provider] = state.server;
+							state.selectedRepository[state.provider] = undefined;
+							state.url = '';
 							void reloadRepositories(state.provider);
 						}, false, state.busy);
 						const savedRow = this.element('div', 'rb-clone-saved-accounts');
@@ -3569,7 +3625,20 @@ class RocketbrainWorkbench {
 					}
 					if (state.provider !== 'github') {
 						const serverInput = makeInput(state.server, 'Server', value => {
-							state.server = value; generate.disabled = !/^https:\/\//i.test(value.trim());
+							if (state.server !== value) {
+								invalidateAccountRequest();
+								state.server = value;
+								state.token = '';
+								state.accountLabels[state.provider] = undefined;
+								state.accountServers[state.provider] = undefined;
+								state.selectedRepository[state.provider] = undefined;
+								state.url = '';
+								tokenInput.value = '';
+								state.info = '';
+								renderStatus();
+								login.disabled = false;
+							}
+							generate.disabled = !/^https:\/\//i.test(value.trim());
 						});
 						const serverRow = makeRow('Server:', serverInput);
 						content.append(serverRow);
@@ -3639,17 +3708,22 @@ class RocketbrainWorkbench {
 						accountSelect.value = state.server;
 						accountSelect.setAttribute('aria-label', 'Account server');
 						accountSelect.addEventListener('change', () => {
+							invalidateAccountRequest();
 							state.server = accountSelect.value;
 							state.serverByProvider[state.provider] = state.server;
 							state.selectedRepository[state.provider] = undefined;
 							state.url = '';
 							state.accountLabels[state.provider] = undefined;
+							state.accountServers[state.provider] = undefined;
 							void reloadRepositories(state.provider);
 						});
 						content.append(accountSelect);
 					}
 					const addAccount = makeButton('Add account…', () => {
+						invalidateAccountRequest();
+						clearRepositorySearch(state.provider);
 						state.accountLabels[state.provider] = undefined;
+						state.accountServers[state.provider] = undefined;
 						state.server = state.provider === 'gitlab' ? 'https://gitlab.com' : '';
 						state.token = '';
 						state.selectedRepository[state.provider] = undefined;
@@ -3787,7 +3861,7 @@ class RocketbrainWorkbench {
 					if (account) account.textContent = count ? `${count} saved account${count === 1 ? '' : 's'}` : 'No accounts';
 				}
 			} else render();
-			if (state.provider !== 'url' && !state.accountLabels[state.provider] && !state.busy &&
+			if (state.provider !== 'url' && !connectedAccount(state.provider) && !state.busy &&
 				state.knownAccounts.some(account => account.provider === state.provider)) {
 				void reloadRepositories(state.provider);
 			}
@@ -3892,6 +3966,54 @@ class RocketbrainWorkbench {
 	private loadToolbarState(): ToolbarState {
 		try { return this.normalizeToolbarState(JSON.parse(this.layoutStorage?.getItem(toolbarStateStorageKey) || 'null')); }
 		catch { return defaultToolbarState(); }
+	}
+
+	private applyMainMenuPlacementVisuals(): void {
+		this.root.classList.toggle('rb-main-menu-hamburger', this.mainMenuPlacement === 'hamburger');
+		this.root.classList.toggle('rb-main-menu-merge', this.mainMenuPlacement === 'merge');
+		this.root.classList.toggle('rb-main-menu-above', this.mainMenuPlacement === 'above');
+		this.syncCompactMenubar();
+	}
+
+	private ensureMainMenuVisibility(): void {
+		const visibility = this.mainMenuPlacement === 'hamburger' ? 'compact' : 'visible';
+		const current = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		if (current === visibility || current === undefined) return;
+		void this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER)
+			.then(() => { if (!this.disposed) { this.syncCompactMenubar(); this.layout.layout(); } })
+			.catch(error => this.notifications.error(error));
+	}
+
+	private syncCompactMenubar(): void {
+		if (this.mainMenuPlacement !== 'hamburger' || !this.titleBar) return;
+		const left = this.titleBar.querySelector<HTMLElement>(':scope > .titlebar-left');
+		const activity = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.ACTIVITYBAR_PART);
+		const compact = activity?.querySelector<HTMLElement>(':scope > .menubar');
+		if (left && compact && compact.parentElement !== left) left.prepend(compact);
+	}
+
+	private async saveMainMenuPlacement(value: string): Promise<void> {
+		if (value !== 'hamburger' && value !== 'merge' && value !== 'above') {
+			throw new Error('Choose a supported main menu placement.');
+		}
+		if (!this.layoutStorage) throw new Error('Main menu placement storage is unavailable.');
+		const previousVisibility = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		const visibility = value === 'hamburger' ? 'compact' : 'visible';
+		if (previousVisibility !== visibility) {
+			await this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER);
+		}
+		try {
+			this.layoutStorage.setItem(mainMenuPlacementStorageKey, value);
+		} catch (error) {
+			if (previousVisibility !== visibility) {
+				await this.configuration.updateValue('window.menuBarVisibility', previousVisibility, ConfigurationTarget.USER);
+			}
+			throw error;
+		}
+		this.mainMenuPlacement = value;
+		this.applyMainMenuPlacementVisuals();
+		this.layout.layout();
+		this.root.ownerDocument.defaultView?.requestAnimationFrame(() => this.syncCompactMenubar());
 	}
 
 	private renderToolbar(): void {
@@ -7110,7 +7232,8 @@ class RocketbrainWorkbench {
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
 		const pages = settingsPages.filter(page => page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable));
-		const layoutValue = (key: string): boolean => {
+		const layoutValue = (key: string): boolean | string => {
+			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 			throw new Error(`Unknown layout setting: ${key}`);
@@ -7813,7 +7936,10 @@ class RocketbrainWorkbench {
 				try {
 					const value = draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true' : draft.value;
-					if (draft.field.source === 'layout') applyLayoutValue(draft.field.key, Boolean(value));
+					if (draft.field.source === 'layout') {
+						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
+						else applyLayoutValue(draft.field.key, Boolean(value));
+					}
 					else await configuration.updateValue(draft.field.key, value, draft.target);
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }

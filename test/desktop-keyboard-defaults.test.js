@@ -185,9 +185,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.match(secondSqlCompletion, /editorTextFocus.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip.*!editorHasSelection/);
   assert.doesNotMatch(secondSqlCompletion, /!suggestWidgetVisible/);
   assert.deepEqual(keys('toggleSuggestionDetails'), ['ctrl+space','ctrl+q']);
-  assert.deepEqual(keys('rocketbrain.java.thirdBasicCompletion'), ['ctrl+space']);
-  assert.match(source.find(row=>row[1]==='rocketbrain.java.thirdBasicCompletion')[2],
-    /inQuickInput && rocketbrain\.java\.secondCompletionPicker && rocketbrain\.workspaceMode == intellij && isWorkspaceTrusted/u);
+  assert.deepEqual(keys('rocketbrain.java.thirdBasicCompletion'), [],
+    'the third Ctrl+Space press stays in the editor cycle instead of switching to Quick Pick');
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='toggleSuggestionDetails')[2],
     /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && editorLangId == java/u);
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='rocketbrain.desktop.previewIntention')[2],

@@ -207,7 +207,6 @@ const newBindings = [
   ['alt+up', 'rocketbrain.sql.previousRoutine', databaseSqlEditor],
   ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && !suggestWidgetVisible'],
   ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && suggestWidgetVisible', {suggestionsVisible:true}],
-  ['ctrl+space', 'rocketbrain.java.thirdBasicCompletion', 'inQuickInput && rocketbrain.java.secondCompletionPicker && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
   ['ctrl+shift+space', 'rocketbrain.java.expandExpectedValue', 'inQuickInput && rocketbrain.java.expectedCompletionPicker && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlCompletion],

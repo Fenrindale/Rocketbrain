@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath,pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { BASIC_COMMAND, COMMAND, THIRD_COMMAND, SECOND_PICKER_CONTEXT, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
+const { BASIC_COMMAND, COMMAND, THIRD_COMMAND, ACCEPT_COMMAND, SECOND_PICKER_CONTEXT, memberCompletionContext, observedInstanceReceiver, observedPackagePrivateType,
   observedPrivateMembers, observedPrivateNestedType, registerBasicCompletionCycle, registerSecondBasicCompletion,
   typeCompletionContext, staticMethodContext, observedUnimportedMethod, observedProjectType } = require('../src/java/second-basic-completion');
 const { resolveLaunch,serverSettings } = require('../src/java/runtime');
@@ -188,6 +188,8 @@ test('repeat Ctrl+Space expands only a previous explicit completion at the same 
   await press(visible);
   await press(visible);
   assert.deepEqual(calls.splice(0),[trigger,COMMAND]);
+  await press(visible);
+  assert.deepEqual(calls.splice(0),[THIRD_COMMAND]);
   await press();
   await press();
   editor.document.version++;
@@ -198,6 +200,86 @@ test('repeat Ctrl+Space expands only a previous explicit completion at the same 
   await press(visible);
   assert.deepEqual(calls.splice(0),[trigger,trigger,trigger,trigger,trigger]);
   registered.dispose();
+});
+
+test('repeated Java completion adds reviewed candidates to the editor suggestion list without a Quick Pick', async () => {
+  const root=path.resolve('inline-completion-project');
+  const uri=file=>({scheme:'file',fsPath:file,path:pathToFileURL(file).pathname,toString:()=>pathToFileURL(file).href});
+  const original=uri(path.join(root,'editor','consumer','Current.java'));
+  const hiddenUri=uri(path.join(root,'editor','hidden','LayerSecondHidden.java'));
+  const visibleUri=uri(path.join(root,'editor','hidden','LayerSecondVisible.java'));
+  let buffer=source;
+  const pointAt=offset=>{
+    const lines=buffer.slice(0,offset).split('\n');
+    return {line:lines.length-1,character:lines.at(-1).length,offset};
+  };
+  const document={uri:original,languageId:'java',version:1,isClosed:false,
+    getText:()=>buffer,offsetAt:point=>point.offset,positionAt:pointAt};
+  class Selection {constructor(anchor,active){this.active=active;this.isEmpty=anchor.offset===active.offset;}}
+  const editor={document,selection:new Selection(pointAt(contextOffset),pointAt(contextOffset)),
+    get selections(){return [this.selection];},
+    async edit(work){work({replace(range,value){
+      buffer=buffer.slice(0,range.start.offset)+value+buffer.slice(range.end.offset);
+      document.version++;
+    }});return true;}};
+  const target=(file,text)=>({uri:file,languageId:'java',version:1,isClosed:false,getText:()=>text});
+  const targets=new Map([[hiddenUri.toString(),target(hiddenUri,hidden)],[visibleUri.toString(),target(visibleUri,visible)]]);
+  const handlers=new Map(), commands=[], state={state:'running',runtimeIdentity:'inline-fixture',indexGeneration:1};
+  let provider,quickPickCount=0;
+  const disposable=()=>({dispose(){}});
+  const vscode={
+    CompletionItem:class {constructor(label,kind){this.label=label;this.kind=kind;}},
+    CompletionItemKind:{Class:6,Method:1,Field:4},
+    Range:class {constructor(start,end){this.start=start;this.end=end;}},Selection,
+    CancellationTokenSource:class {token={isCancellationRequested:false,onCancellationRequested:()=>disposable()};cancel(){}dispose(){}},
+    Uri:{parse:value=>uri(fileURLToPath(value))},
+    languages:{registerCompletionItemProvider(selector,entry){
+      assert.deepEqual(selector,{scheme:'file',language:'java'});provider=entry;return disposable();}},
+    window:{activeTextEditor:editor,showQuickPick(){quickPickCount++;assert.fail('inline completion opened Quick Pick');},
+      showErrorMessage:message=>assert.fail(message),
+      onDidChangeActiveTextEditor:()=>disposable(),onDidChangeTextEditorSelection:()=>disposable()},
+    workspace:{isTrusted:true,getWorkspaceFolder:()=>({uri:uri(root)}),
+      openTextDocument:async value=>targets.get(value.toString())},
+    commands:{registerCommand(id,handler){handlers.set(id,handler);return disposable();},
+      async executeCommand(id,...args){commands.push(id);return handlers.get(id)?.(...args);}}
+  };
+  const java={start:async()=>({...state}),getState:()=>({...state}),
+    workbench:{getSnapshot:()=>({projects:[{name:'inline-fixture',sourceRoots:[{path:path.join(root,'editor')}]}]})}};
+  const indexed=(text,name,file)=>({...index(text,name),location:{
+    ...index(text,name).location,uri:file.toString()}});
+  const expanded=registerSecondBasicCompletion(vscode,{java,searchSymbols:async()=>[
+    indexed(hidden,'LayerSecondHidden',hiddenUri),indexed(visible,'LayerSecondVisible',visibleUri)]});
+  const basic=registerBasicCompletionCycle(vscode,expanded);
+  const press=handlers.get(BASIC_COMMAND);
+  const cancellation={isCancellationRequested:false,onCancellationRequested:()=>disposable()};
+  try {
+    await press();
+    await press({suggestionsVisible:true});
+    assert.deepEqual(commands.splice(0),['editor.action.triggerSuggest',COMMAND,'editor.action.triggerSuggest']);
+    const second=await provider.provideCompletionItems(document,editor.selection.active,cancellation);
+    assert.deepEqual(second.map(item=>item.label),['LayerSecondHidden']);
+    assert.equal(second[0].insertText,'');
+    assert.equal(second[0].command.command,ACCEPT_COMMAND);
+    assert.equal(second[0].range.start,editor.selection.active);
+    assert.equal(buffer,source,'candidates must not edit the document before acceptance');
+
+    await press({suggestionsVisible:true});
+    assert.deepEqual(commands.splice(0),[THIRD_COMMAND,'editor.action.triggerSuggest']);
+    const third=await provider.provideCompletionItems(document,editor.selection.active,cancellation);
+    assert.deepEqual(third.map(item=>item.label),['LayerSecondHidden','LayerSecondVisible']);
+    const chosen=third.find(item=>item.label==='LayerSecondVisible');
+    await vscode.commands.executeCommand(chosen.command.command,...chosen.command.arguments);
+    assert.equal(buffer,source.replace('LayerSec','editor.hidden.LayerSecondVisible'));
+    assert.equal(editor.selection.active.offset,source.indexOf('LayerSec')+'editor.hidden.LayerSecondVisible'.length);
+    assert.equal(quickPickCount,0);
+
+    buffer=source;document.version++;editor.selection=new Selection(pointAt(contextOffset),pointAt(contextOffset));
+    await press();await press({suggestionsVisible:true});
+    const stale=(await provider.provideCompletionItems(document,editor.selection.active,cancellation))[0];
+    buffer+='\n// changed';document.version++;
+    await vscode.commands.executeCommand(stale.command.command,...stale.command.arguments);
+    assert.equal(buffer,source+'\n// changed','a stale completion must not edit the Java source');
+  } finally { basic.dispose();expanded.dispose(); }
 });
 
 for (const mode of ['type','member','project']) test('expanded completion edits only the indexed ' +

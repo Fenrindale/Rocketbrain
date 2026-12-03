@@ -427,6 +427,27 @@
 	max-width: 38px;
 }
 
+.monaco-workbench.rb-workbench:is(.rb-main-menu-merge, .rb-main-menu-above)
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar {
+	width: max-content;
+	max-width: none;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-hamburger
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar {
+	width: 38px;
+	max-width: 38px;
+	height: 0;
+	min-height: 0;
+	padding: 0;
+	overflow: visible;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-hamburger
+	.part.titlebar > .titlebar-container > .titlebar-left .menubar .menubar-menu-button {
+	height: 42px;
+}
+
 .monaco-workbench.rb-workbench .part.titlebar > .titlebar-container > .titlebar-center {
 	grid-column: 2;
 	min-width: 0;
@@ -437,6 +458,26 @@
 	grid-column: 3;
 	z-index: 1;
 	justify-content: end;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above .part.titlebar > .titlebar-container {
+	grid-template-rows: 42px 42px;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above .part.titlebar > .titlebar-container > .titlebar-left,
+.monaco-workbench.rb-workbench.rb-main-menu-above .part.titlebar > .titlebar-container > .titlebar-right {
+	grid-row: 1;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above .part.titlebar > .titlebar-container > .rb-workbench-header {
+	grid-column: 1 / 4;
+	grid-row: 2;
+	padding-left: 8px;
+	border-top: 1px solid var(--rb-border);
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above .part.titlebar > .titlebar-container > .titlebar-drag-region {
+	height: 84px;
 }
 
 .monaco-workbench.rb-workbench .part.titlebar li.action-item.menu-entry:has(> a.action-label:is(

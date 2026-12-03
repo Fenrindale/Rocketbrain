@@ -3,6 +3,22 @@
   "asOf": "2026-12-03",
   "total": 216,
   "fullProductParityVerified": false,
+  "requirementsCensusCurrent": {
+    "date": "2026-12-03",
+    "ledger": "docs/requirements-coverage-ledger-20261202.json",
+    "baselineFeatureTopics": 216,
+    "distinctAdditionalWorkflowGroups": 181,
+    "selectedP0ScreenContracts": 45,
+    "selectedP0ScreenGates": 315,
+    "p0WorkflowGroupsWithSelectedScreenContract": 19,
+    "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
+    "heterogeneousRequirementUnits": 442,
+    "currentPairedInstalledScreenGates": 0,
+    "providerConnectionContracts": 51,
+    "providerConnectionGates": 357,
+    "currentPairedInstalledProviderConnectionGates": 0,
+    "evidence": "docs/p0-screen-contracts-round8-20261203.md"
+  },
   "desktopAudit": {
     "baseline": "0.25.0 installed package and source",
     "date": "2026-12-02",
@@ -193,6 +209,7 @@
     "runConfigurationDialogUi": "docs/run-config-dialog-ui-round-20261202.md",
     "enterpriseDirectClone": "docs/enterprise-import-direct-url-round-20261202.md",
     "enterpriseCloneSourceGap": "docs/idea-enterprise-clone-gap-20261203.md",
+    "enterpriseAccountSwitchSource": "docs/idea-enterprise-account-switch-source-048.md",
     "databaseOutputUi": "docs/database-output-ui-round-20261202.md",
     "javaNavigationActivation": "docs/java-navigation-activation-audit-20261202.md",
     "importNavigationJourney": "docs/idea-import-navigation-journey-audit-20261203.md",
@@ -236,11 +253,11 @@
     "originalProductParityVerified": false
   },
   "p0ScreenContractAudit": {
-    "date": "2026-12-02",
-    "documentedScreens": 30,
-    "sevenCheckpointSlots": 210,
+    "date": "2026-12-03",
+    "documentedScreens": 45,
+    "sevenCheckpointSlots": 315,
     "sameFlowOriginalAndInstalledVerified": 0,
-    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md", "docs/p0-screen-contracts-round3-20261202.md", "docs/p0-screen-contracts-round4-20261202.md", "docs/p0-screen-contracts-round5-20261202.md", "docs/p0-screen-contracts-round6-20261203.md"]
+    "evidence": ["docs/p0-screen-contracts-provider-audit-20261202.md", "docs/p0-screen-contracts-round2-20261202.md", "docs/p0-screen-contracts-round3-20261202.md", "docs/p0-screen-contracts-round4-20261202.md", "docs/p0-screen-contracts-round5-20261202.md", "docs/p0-screen-contracts-round6-20261203.md", "docs/p0-screen-contracts-round7-20261203.md", "docs/p0-screen-contracts-round8-20261203.md"]
   },
   "projectImportAudit": {
     "date": "2026-12-02",

@@ -1191,6 +1191,539 @@
         ]
       },
       "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-031",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA 첫 실행 Import Settings와 Home",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-112"
+      ],
+      "relatedWorkflowGroupIds": [
+        "BOTH-WF-FIRST-RUN-001"
+      ],
+      "acceptance": {
+        "entryPoint": "독립 새 프로필에서 앱을 처음 실행해 Import Settings 첫 화면을 열고, 건너뛴 프로필에서는 수동 가져오기 메뉴 진입을 찾는다.",
+        "enabledConditions": "이전 JetBrains IDE·VS Code 설정 유무, 여러 버전, 다른 사용자 프로필, 오프라인 상태를 나눈다.",
+        "dialogOrPopup": "원본의 이전 IDE 목록·Other Options·Visual Studio Code·Skip Import, 항목 선택·완료 알림, 이어지는 Home의 위치와 초점을 기록한다.",
+        "inputAndCancel": "출처와 가져올 항목을 바꾸고 Import Settings·Skip Import·뒤로·닫기를 각각 실행해 어느 단계에서 프로필이 작성되는지 확인한다.",
+        "errorOutcome": "읽을 수 없는 이전 설정·가져오기 실패·중도 취소에서 메시지와 새 프로필의 부분 변경·재시도 진입점을 확인한다.",
+        "successOutcome": "실제 선택한 키맵·테마·플러그인·최근 프로젝트만 반영되고 Home의 New Project·Open·Clone Repository가 열리는지 확인한다.",
+        "restartOrPersistence": "가져오기·건너뛰기 각각의 프로필을 재실행해 첫 실행 창 재표시 여부와 설정·최근 프로젝트 보존을 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 1. IntelliJ IDEA 첫 실행 Import Settings와 Home",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/run-for-the-first-time.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-032",
+      "unit": "acceptance-overlay",
+      "product": "DataGrip",
+      "title": "DataGrip 첫 실행 Import Settings와 기본 프로젝트",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "DG-094",
+        "DG-095"
+      ],
+      "relatedWorkflowGroupIds": [
+        "BOTH-WF-FIRST-RUN-001"
+      ],
+      "acceptance": {
+        "entryPoint": "독립 새 프로필에서 앱을 처음 실행해 Import Settings를 열고, Skip 뒤 수동 ZIP 설정 가져오기 경로를 연다.",
+        "enabledConditions": "이전 DataGrip·다른 JetBrains IDE·VS Code 설정 유무, 복수 이전 버전과 네트워크 없는 시작을 나눈다.",
+        "dialogOrPopup": "이전 IDE 선택·Other Options·Visual Studio Code·Skip Import, 항목 선택·완료 알림과 기본 프로젝트 Welcome 탭의 화면 소유권·위치를 기록한다.",
+        "inputAndCancel": "이전 IDE/VS Code 출처·선택 항목을 변경하고 Import Settings, Skip Import, 취소·닫기를 각각 실행한다.",
+        "errorOutcome": "이전 설정 파일 손상·읽기 실패·중간 취소에서 오류·부분 설정·다시 가져오기 경로를 확인한다.",
+        "successOutcome": "선택한 설정만 적용되고 기본 프로젝트 Welcome에서 데이터 소스 진입, 테마·키맵·설정 진입이 동작하는지 확인한다.",
+        "restartOrPersistence": "가져오기·건너뛰기 후 재실행해 첫 실행 화면, 기본 프로젝트, Welcome 탭과 설정의 복원 범위를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 2. DataGrip 첫 실행 Import Settings와 기본 프로젝트",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/run-for-the-first-time.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-033",
+      "unit": "acceptance-overlay",
+      "product": "DataGrip",
+      "title": "DataGrip 프로젝트 New·Open·Recent와 Files 첨부",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "DG-094",
+        "DG-095"
+      ],
+      "relatedWorkflowGroupIds": [
+        "DG-WF-PROJECT-001"
+      ],
+      "acceptance": {
+        "entryPoint": "프로젝트 위젯·File > New > Project·File > Open·File > Recent Projects, Files 헤더의 Attach Directory를 각각 연다.",
+        "enabledConditions": "빈 기본 프로젝트·기존 프로젝트·이미 열린 프로젝트·기존 `.idea` 유무·같은 폴더 중복 첨부를 구분한다.",
+        "dialogOrPopup": "이름/위치 선택창, Attach·New Window·This Window 선택, Files 오른쪽 트리와 첨부 버튼·창 전환 위치를 기록한다.",
+        "inputAndCancel": "프로젝트 경로 변경·열기 방식 선택·첨부 디렉터리 선택을 시험하고 각 선택창에서 Cancel/Escape·뒤로를 누른다.",
+        "errorOutcome": "없는/읽기 전용 폴더, 이미 열린 경로, 잘못된 첨부 경로에서 메시지와 현재 프로젝트·데이터 소스 보존을 확인한다.",
+        "successOutcome": "선택한 폴더가 프로젝트 또는 Files의 첨부 노드로 열리고 SQL 파일의 편집·데이터 소스 선택 진입이 맞는 창에서 동작하는지 확인한다.",
+        "restartOrPersistence": "프로젝트·첨부 목록·최근 목록·열린 창·Files 배치와 Open project in 설정을 재실행 뒤 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 3. DataGrip 프로젝트 New·Open·Recent와 Files 첨부",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/create-open-and-move-projects.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/use-files-tool-window.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-034",
+      "unit": "acceptance-overlay",
+      "product": "DataGrip",
+      "title": "DataGrip Clone Repository와 기존 프로젝트 Files 첨부",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "DG-088",
+        "DG-094",
+        "DG-095"
+      ],
+      "relatedWorkflowGroupIds": [
+        "DG-WF-VCS-CLONE-001"
+      ],
+      "acceptance": {
+        "entryPoint": "Git/VCS > Clone/Get from Version Control, File > New > Project from Version Control, Settings > Version Control > GitHub, Files Attach를 각각 연다.",
+        "enabledConditions": "직접 URL·Enterprise 계정 로그인 전후, Git/GitHub 플러그인, 기존 DataGrip 프로젝트·대상 폴더 충돌을 나눈다.",
+        "dialogOrPopup": "URL/호스팅 목록·대상·Shallow clone, Enterprise Server/Token/Add Account, Trust/Don't Open, Files Attach와 Directory Mappings의 위치·순서를 기록한다.",
+        "inputAndCancel": "계정·URL·대상·깊이를 바꿔 Clone/Cancel, 복제 후 새 창/기존 창/Don't Open, Attach와 매핑 추가·취소를 각각 시험한다.",
+        "errorOutcome": "인증·TLS·Git 실행·대상 충돌·첨부/매핑 실패에서 재시도 위치와 원래 프로젝트·데이터 소스·부분 복제 폴더 상태를 확인한다.",
+        "successOutcome": "새 프로젝트에는 Git 루트와 파일이, 기존 프로젝트에는 Files 첨부 노드와 VCS 매핑이 생기고 SQL 파일·데이터 소스가 같은 프로젝트에서 쓰이는지 확인한다.",
+        "restartOrPersistence": "Enterprise 계정·최근 저장소·첨부 디렉터리·VCS 매핑·신뢰 상태가 다시 열릴 때 어떻게 보존되는지 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 4. DataGrip Clone Repository와 기존 프로젝트 Files 첨부",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-git-repository.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-github-account.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-035",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Run Anything 팝업",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-073"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-101"
+      ],
+      "acceptance": {
+        "entryPoint": "Java 프로젝트 편집기·Project·Home에서 Ctrl을 두 번 누르고, 사용자 도구막대에 추가한 Run Anything 버튼에서도 연다.",
+        "enabledConditions": "실행 구성·Maven/Gradle 작업·최근 프로젝트·HTTP 요청 유무, 파일/모듈 문맥과 키맵의 double modifier 활성 상태를 나눈다.",
+        "dialogOrPopup": "입력란·제안 목록·문맥 선택·최근 항목의 위치와 선택 초점, 도구막대 진입 후 같은 팝업인지 기록한다.",
+        "inputAndCancel": "구성 이름, `?`, Maven/Gradle 명령, 최근 프로젝트를 입력하고 화살표·Space·Enter·Esc, Shift 디버그·Alt 작업 디렉터리 변경을 시험한다.",
+        "errorOutcome": "없는 구성/명령, 잘못된 명령 인수, 실행 도구 부재에서 팝업 메시지·터미널 위임·실행 실패 표시를 확인한다.",
+        "successOutcome": "선택 항목이 올바른 Run/Debug 구성·빌드 작업·명령·프로젝트에 연결되고 Run/Debug 창과 실제 종료 코드가 대응하는지 확인한다.",
+        "restartOrPersistence": "최근 명령·프로젝트·문맥, 도구막대 위치·사용자 키맵 변경이 앱 재실행 뒤 유지되는 범위를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 5. IntelliJ IDEA Run Anything 팝업",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/running-anything.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-036",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Find·Replace in Files 대화창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-003"
+      ],
+      "relatedWorkflowGroupIds": [
+        "BOTH-WF-FIND-REPLACE-001"
+      ],
+      "acceptance": {
+        "entryPoint": "Java 편집기와 Project 트리에서 Edit > Find의 파일·프로젝트 찾기/바꾸기, Ctrl+F/R·Ctrl+Shift+F/R을 각각 연다.",
+        "enabledConditions": "선택 텍스트, 여러 모듈, 범위와 파일 마스크, 읽기 전용 파일·검색 결과 0건을 나눈다.",
+        "dialogOrPopup": "파일 내부 검색 줄, Find/Replace in Files의 입력·필터·범위·미리보기·Open in Find Window와 하단 새 탭 선택 위치를 기록한다.",
+        "inputAndCancel": "검색어·정규식·범위·마스크를 바꾸고 단일/전체 교체·미리보기·Esc·Undo를 눌러 실제 파일 변경을 대조한다.",
+        "errorOutcome": "잘못된 정규식, 읽기 전용/삭제 파일, 변경된 파일에서 오류·부분 교체·취소 후 파일 보존 상태를 확인한다.",
+        "successOutcome": "미리보기/Find 도구창 결과 수·파일·줄이 실제 내용과 같고 선택한 대상만 교체되는지 확인한다.",
+        "restartOrPersistence": "검색 기록·범위·새 결과 탭·대화창 옵션의 보존 범위를 재열기 뒤 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 6. IntelliJ IDEA Find·Replace in Files 대화창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-project.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-037",
+      "unit": "acceptance-overlay",
+      "product": "DataGrip",
+      "title": "DataGrip SQL 파일 Find·Replace in Files 대화창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "DG-038",
+        "DG-061"
+      ],
+      "relatedWorkflowGroupIds": [
+        "BOTH-WF-FIND-REPLACE-001"
+      ],
+      "acceptance": {
+        "entryPoint": "SQL 편집기·Files의 프로젝트/첨부 폴더·결과 그리드 포커스에서 Edit > Find와 Ctrl+F/R·Ctrl+Shift+F/R을 각각 연다.",
+        "enabledConditions": "프로젝트 루트·첨부 디렉터리·SQL 파일·스크래치/콘솔, 결과 그리드 포커스와 선택 텍스트를 나눈다.",
+        "dialogOrPopup": "파일 내부 검색 줄, Find/Replace in Files의 범위·File mask·검색/교체 입력·미리보기·Find 도구창과 그리드 검색 위치를 구분해 기록한다.",
+        "inputAndCancel": "SQL 파일 검색/교체, 첨부 폴더 범위·마스크·정규식·미리보기·Esc·Undo를 시험하고 그리드의 Ctrl+F는 파일 교체와 분리한다.",
+        "errorOutcome": "0건·잘못된 정규식·읽기 전용/삭제 파일·변경된 파일에서 메시지와 적용 전후 SQL 파일 보존을 확인한다.",
+        "successOutcome": "Find 도구창 결과가 실제 SQL 파일·줄로 열리고 선택한 파일만 수정되며 결과 그리드 검색은 데이터·파일을 바꾸지 않는지 확인한다.",
+        "restartOrPersistence": "검색 기록·범위·Find 결과 탭·그리드 검색값의 보존 범위를 재열기 뒤 제품별로 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round7-20261203.md",
+        "sourceHeading": "## 7. DataGrip SQL 파일 Find·Replace in Files 대화창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/finding-and-replacing-text-in-project.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-038",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Create Test 대화창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-001"
+      ],
+      "acceptance": {
+        "entryPoint": "Java 클래스에서 Alt+Enter > Create Test와 Ctrl+Shift+T의 Create New Test 진입, 테스트 루트의 New > Java Class 및 Alt+Insert > Test Method를 각각 연다.",
+        "enabledConditions": "Maven·Gradle, 이미 있는 테스트, 테스트 루트 유무, JUnit/TestNG 라이브러리 유무와 다른 메서드 수를 나눈다.",
+        "dialogOrPopup": "Create Test의 Testing library, Fix, Class name, Superclass, Destination package, setUp/tearDown, inherited methods, 대상 메서드 목록과 초점을 기록한다.",
+        "inputAndCancel": "라이브러리·이름·패키지·메서드·fixture를 바꾸고 Fix, OK, Cancel, Escape를 실행해 적용 시점과 파일·빌드 설정의 변경 여부를 확인한다.",
+        "errorOutcome": "라이브러리 획득 실패, 같은 이름의 클래스, 쓰기 불가 테스트 루트와 생성 중 취소에서 오류 문구와 파일·의존성의 부분 변경을 확인한다.",
+        "successOutcome": "선택한 테스트 클래스·메서드가 Test Sources Root에 생성되고 Maven의 의존성 추가와 Gradle의 수동 설정 안내가 실제 빌드 결과에 맞는지 확인한다.",
+        "restartOrPersistence": "생성 파일·테스트 루트·선택 프레임워크·Ctrl+Shift+T의 프로덕션↔테스트 이동이 재열기 뒤 유지되는지 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 1. IntelliJ IDEA Create Test 대화창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/create-tests.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-039",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Compare Files·Folders·Clipboard와 Diff Viewer",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-002",
+        "IDEA-090"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-002"
+      ],
+      "acceptance": {
+        "entryPoint": "Project에서 두 파일·두 폴더를 선택해 Ctrl+D, 한 파일에서 Compare With…, 편집기에서 Compare with Clipboard, 빈 Diff의 붙여넣기 경로를 각각 연다.",
+        "enabledConditions": "파일/폴더 선택 수, 로컬·VCS 버전, 텍스트·바이너리·외부 파일, 클립보드 비어 있음, 쓰기 가능 여부를 나눈다.",
+        "dialogOrPopup": "비교 대상 선택창, 두/세 화면 파일 Diff, 폴더의 위 파일 목록·아래 내용 Diff, 필터·동기화·Swap Sides·별도 창 배치를 기록한다.",
+        "inputAndCancel": "대상 파일을 바꾸고 Diff의 탐색·Swap Sides·세 번째 파일·폴더 필터·선택/전체 동기화와 Esc/Cancel을 실행한다. 변경 적용은 소유 시험 파일에서만 한다.",
+        "errorOutcome": "없는 대상, 읽기 전용 파일, 대량/바이너리 비교, 비교 중 외부 수정에서 메시지·부분 적용·원본 파일 보존을 확인한다.",
+        "successOutcome": "차이 행·줄과 좌우 방향이 실제 파일에 맞고, 승인한 변경만 대상 파일에 적용되며 닫기 뒤 원래 편집 상태가 맞는지 확인한다.",
+        "restartOrPersistence": "열려 있던 Diff 탭/창, 비교 대상·폴더 필터·뷰어 옵션과 승인한 파일 변경의 재열기 결과를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 2. IntelliJ IDEA Compare Files·Folders·Clipboard와 Diff Viewer",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html",
+          "https://www.jetbrains.com/help/idea/2026.3/differences-viewer.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-040",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Repair IDE 단계와 Invalidate Caches",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-015",
+        "IDEA-071"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-003"
+      ],
+      "acceptance": {
+        "entryPoint": "File > Cache Recovery > Repair IDE, Project 파일의 Repair IDE on File, File > Invalidate Caches를 각각 연다.",
+        "enabledConditions": "열린 프로젝트·단일 파일 선택, 인덱싱 중/완료, 공유 인덱스 유무, 여러 프로젝트가 열린 상태를 나눈다.",
+        "dialogOrPopup": "복구 알림의 Everything Works Now·Rescan Project Indexes·Reopen Project and Re-sync·Drop Shared Indexes·전체 재색인·More와 Invalidate Caches 대화창 옵션을 단계별로 기록한다.",
+        "inputAndCancel": "각 단계 뒤 완료/계속을 선택하고 Invalidate and Restart·Just restart·닫기를 나눠 프로젝트·다른 프로젝트 캐시의 영향을 확인한다.",
+        "errorOutcome": "색인·재동기화 실패, 재시작 실패, 복구 도중 취소/종료에서 메시지·재진입 단계·프로젝트 파일 보존을 확인한다.",
+        "successOutcome": "선택한 단계가 실제 파일 동기화·인덱스·프로젝트 모델을 갱신하고 Java 선언 탐색이 복구되는지 동일한 호출 위치로 확인한다.",
+        "restartOrPersistence": "재시작 뒤 프로젝트와 Java 모델, 복구 알림/진행 단계, 선택한 캐시 범위의 재생성 상태를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 3. IntelliJ IDEA Repair IDE 단계와 Invalidate Caches",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html",
+          "https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-041",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Services 도구창의 실행 구성과 DB 세션",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-073",
+        "IDEA-074",
+        "IDEA-105"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-020"
+      ],
+      "acceptance": {
+        "entryPoint": "View > Tool Windows > Services/Alt+8, 실행 구성의 Add Service, DB 탐색기 연결 뒤 Services와 Query Console에서 각각 연다.",
+        "enabledConditions": "Run/Debug 유형의 Services 포함 여부, 데이터 소스/세션 연결 여부, DB 플러그인·Ultimate 조건, 실행 중 프로세스와 쿼리 결과 설정을 나눈다.",
+        "dialogOrPopup": "왼쪽 서비스 트리와 Group By·Filter·Open in New Tab·Configure Services Tool Window, 오른쪽 실행/세션 상세·툴바, 데이터 소스→세션→클라이언트 계층을 기록한다.",
+        "inputAndCancel": "실행 구성 추가·숨기기·별도 창 이동, Run/Debug/Stop/Rerun, 세션 연결·해제·콘솔 선택·트랜잭션 선택과 취소/되돌리기를 실행한다.",
+        "errorOutcome": "실행 구성 누락, DB 연결 실패, 세션 끊김, 실행·쿼리 오류에서 해당 서비스 노드·상세·결과 영역과 재시도 진입점을 확인한다.",
+        "successOutcome": "선택한 구성·DB 세션만 제어되고 실제 프로세스/연결·클라이언트·출력 위치와 Services의 상태 표시가 일치하는지 확인한다.",
+        "restartOrPersistence": "포함/숨김 유형·그룹/별도 탭, 구성·데이터 소스·세션 껍데기와 실제 재연결/재실행 여부를 구분해 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 4. IntelliJ IDEA Services 도구창의 실행 구성과 DB 세션",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/services-tool-window.html",
+          "https://www.jetbrains.com/help/idea/2026.3/managing-connection-sessions.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-042",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Updates 설정·알림·확인 창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001",
+        "IDEA-112"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-059"
+      ],
+      "acceptance": {
+        "entryPoint": "상단 Update IntelliJ IDEA 알림, Help > Check for Updates, Settings > Appearance & Behavior > System Settings > Updates를 독립 설치와 Toolbox 관리 설치에서 구분한다.",
+        "enabledConditions": "사용 가능한 업데이트 없음/있음, 오프라인, 무시한 버전, 안정/베타/EAP 채널, Toolbox 관리 여부와 플러그인 업데이트를 나눈다.",
+        "dialogOrPopup": "업데이트 알림·버전/릴리스 설명·선택 버튼, Settings의 확인 주기/채널/무시 목록, 다운로드 진행과 재시작 안내의 위치·초점을 기록한다.",
+        "inputAndCancel": "Check for Updates·업데이트/별도 설치/연기/무시, 채널 변경·무시 해제, 다운로드 중 취소·닫기와 재시작 승인/연기를 시험한다.",
+        "errorOutcome": "네트워크 단절, 손상된/서명 불일치 패키지, 디스크 공간 부족, 설치 권한 실패에서 기존 앱 유지·재시도·롤백 메시지를 확인한다.",
+        "successOutcome": "소유 Rocketbrain 시험 릴리스에서 승인한 버전만 설치되고 재시작 뒤 표시 버전·내장 확장·사용자 설정이 일치하는지 확인한다. 원본은 화면 흐름만 관찰한다.",
+        "restartOrPersistence": "업데이트 적용/연기·무시/채널 설정·최근 프로젝트·What's New 탭의 재시작 결과를 설치 방식별로 기록한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 5. IntelliJ IDEA Updates 설정·알림·확인 창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/update.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-043",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA VCS 활성화와 Directory Mappings",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-090"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-088"
+      ],
+      "acceptance": {
+        "entryPoint": "VCS/Alt+` > Enable Version Control Integration, Settings > Version Control > Directory Mappings, 미등록 루트 알림의 Add roots를 각각 연다.",
+        "enabledConditions": "VCS 플러그인 유무, 루트 `.git` 유무, 여러 루트·중첩 저장소, 이미 연결된 루트·무효 경로를 나눈다.",
+        "dialogOrPopup": "VCS 선택창과 프로젝트 설정 파일 공유 알림, Directory Mappings 표·Add/Edit/Remove·Unregistered roots 표시·경로 선택창을 기록한다.",
+        "inputAndCancel": "Git 연결, 하위/다른 루트 추가·VCS 변경·None·Remove, Add roots·Ignore, Apply/Cancel 후 매핑·Git 창 변화를 확인한다.",
+        "errorOutcome": "Git 실행 파일 없음, 없는/이동된 루트, 중복·중첩 매핑, 권한 문제에서 메시지·기존 매핑·변경 목록 보존을 확인한다.",
+        "successOutcome": "각 디렉터리가 선택한 VCS에만 연결되고 Git/Commit 창의 브랜치·변경 파일·로그가 실제 저장소와 일치하는지 확인한다.",
+        "restartOrPersistence": "루트 매핑·Ignore·프로젝트 설정 파일 선택과 Git/Commit 상태가 재열기 뒤 보존·재탐지되는지 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 6. IntelliJ IDEA VCS 활성화와 Directory Mappings",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/enabling-version-control.html",
+          "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-directory-mappings.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-044",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA 최근 프로젝트와 창 전환",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-001"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-119"
+      ],
+      "acceptance": {
+        "entryPoint": "Home 최근 프로젝트 검색/그룹, File > Recent Projects, 상단 프로젝트 위젯, Window > 프로젝트/Next/Previous Window를 각각 연다.",
+        "enabledConditions": "프로젝트 0/1/여러 개, 이미 열린 프로젝트, 최근 경로 이동·삭제, Open project in=Ask/New/Current와 Reopen projects on startup을 나눈다.",
+        "dialogOrPopup": "Home 목록·검색·그룹 메뉴, 최근 프로젝트 팝업, 현재/새 창 선택, Window 메뉴의 창 목록·활성 표시를 기록한다.",
+        "inputAndCancel": "최근 항목 선택/그룹 이동·검색, 창 전환 Ctrl+Alt+]/[, 프로젝트 열기/닫기·취소·현재/새 창 선택을 각각 실행한다.",
+        "errorOutcome": "최근 경로 없음·프로젝트 설정 손상·이미 열린 창·열기 실패에서 메시지와 기존 창·프로젝트 상태 보존을 확인한다.",
+        "successOutcome": "선택한 프로젝트가 요청한 창에서 활성화되고 최근 목록·그룹·열린 창 수·프로젝트 트리가 실제 상태와 일치하는지 확인한다.",
+        "restartOrPersistence": "다시 열기 설정별로 열린 여러 프로젝트/창, Home 표시, 최근 목록·그룹·마지막 활성 프로젝트가 보존되는 범위를 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 7. IntelliJ IDEA 최근 프로젝트와 창 전환",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+          "https://www.jetbrains.com/help/idea/2026.3/system-settings.html"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-045",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA 외부 파일 변경과 미저장 버퍼 충돌 창",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-013"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-OFFICIAL-GAP-130"
+      ],
+      "acceptance": {
+        "entryPoint": "열린 파일에 저장 전 편집을 남기고 별도 프로세스에서 같은 파일을 바꾼 뒤 IDE 창/탭 재활성화와 Project Synchronize를 각각 시험한다.",
+        "enabledConditions": "깨끗한/더러운 버퍼, 외부 수정/삭제/이동, 동기화 설정·자동 저장, 같은 내용으로 되돌린 파일과 읽기 전용 상태를 나눈다.",
+        "dialogOrPopup": "충돌 알림/창의 파일 경로·메모리/디스크 버전·Load FS Changes·Keep Memory Changes·Show Difference 후보, Diff/병합 화면과 초점을 기록한다.",
+        "inputAndCancel": "디스크 버전 수용, 메모리 버전 유지, 차이 보기/선택적 병합, 닫기·재시도·다시 열기를 각각 수행해 버퍼와 디스크 해시를 비교한다.",
+        "errorOutcome": "외부 파일 삭제·동기화 실패·충돌 중 추가 수정·쓰기 거부에서 메시지와 보존된 버전·복구 진입점을 확인한다.",
+        "successOutcome": "선택한 버전만 버퍼/디스크에 남고 미선택 편집을 조용히 덮지 않으며 Diff 결과와 Undo/Local History가 일치하는지 확인한다.",
+        "restartOrPersistence": "해결/미해결 충돌, 동기화·자동 저장 설정, 편집 버퍼와 실제 파일 내용이 재열기 뒤 어떻게 복원되는지 확인한다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round8-20261203.md",
+        "sourceHeading": "## 8. IntelliJ IDEA 외부 파일 변경과 미저장 버퍼 충돌 창",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/system-settings.html",
+          "https://support.jetbrains.com/hc/en-us/articles/40251374219282--File-cache-conflict-popup-steals-focus-when-using-Git-from-a-terminal"
+        ],
+        "rocketbrainStaticPaths": [],
+        "evidenceKinds": [
+          "D: official documentation"
+        ]
+      },
+      "currentVerification": "not-observed"
     }
   ]
 }

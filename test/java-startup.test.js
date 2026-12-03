@@ -429,3 +429,17 @@ test('default Java import wait still accepts a definition after thirty seconds',
   readiness.complete();
   assert.equal(await waiting, true);
 });
+
+test('a Java definition clicked after the server wait window gets a fresh import wait', async () => {
+  let time = 0;
+  const token = { isCancellationRequested: false,
+    onCancellationRequested() { return { dispose() {} }; } };
+  const readiness = createDefinitionReadiness(20, () => time);
+  time = 21;
+  let settled = false;
+  const lateClick = readiness.wait(token).then(value => { settled = true; return value; });
+  await tick();
+  assert.equal(settled, false, 'a late click must wait instead of immediately returning no definition');
+  readiness.complete();
+  assert.equal(await lateClick, true);
+});
