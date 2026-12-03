@@ -34,8 +34,16 @@ test('table data owns its central panel and draft while SQL results stay in Data
     }, showErrorMessage: error => { throw Error(error); } }
   };
   const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] }, {
-    editAction: async (id, message) => edited.push({ id, type: message.type }),
-    resultClosed: id => closed.push(id), tablePanelClosed: record => panelClosed.push(record.id)
+    editAction: async (id, message) => {
+      edited.push({ id, type: message.type });
+      if (message.type === 'draftChanged') results.editState(id, {
+        hasDraft: message.count > 0, draftRevision: message.draftRevision
+      });
+    },
+    resultClosed: id => closed.push(id), tablePanelClosed: record => {
+      panelClosed.push(record.id);
+      record.draftRecoveryPending = true;
+    }
   });
   const output = surface();
   results.resolveWebviewView(output);
@@ -72,19 +80,26 @@ test('table data owns its central panel and draft while SQL results stay in Data
   panel.dispose();
   assert.deepEqual(panelClosed, [tableId]);
   assert.equal(results.tableRecord('catalog:people').id, tableId);
+  const reopened = results.openTablePanel(tableId);
+  await reopened.receive({ type: 'ready' });
+  assert.equal(results.tableRecord('catalog:people').draftRecoveryPending, true);
+  reopened.dispose();
+  const latest = results.openTablePanel(tableId);
+  await latest.receive({ type: 'ready' });
   const delayed = { ...draft, revision: 2, updates: [['row-1', { name: { kind: 'value', text: 'Later' } }]] };
   await panel.receive({ type: 'draftChanged', id: tableId, modelId: 'model-1', count: 1, draftRevision: 2, localDraft: delayed });
   assert.deepEqual(results.tableRecord('catalog:people').localDraft, delayed,
-    'a state message already sent by the old panel can arrive after its close');
-  const reopened = results.openTablePanel(tableId);
-  await reopened.receive({ type: 'ready' });
-  assert.deepEqual(reopened.messages.filter(message => message.type === 'results').at(-1).history[0].localDraft, delayed);
+    'a state message already sent by the old panel can arrive after repeated reopening');
+  assert.equal(results.tableRecord('catalog:people').draftRecoveryPending, true);
+  assert.deepEqual(latest.messages.filter(message => message.type === 'results').at(-1).history[0].localDraft, delayed);
+  await latest.receive({ type: 'resumeRecoveredDraft', id: tableId, modelId: 'model-1', draftRevision: 2 });
+  assert.equal(results.tableRecord('catalog:people').draftRecoveryPending, undefined);
   await panel.receive({ type: 'draftChanged', id: tableId, modelId: 'model-1', count: 0, draftRevision: 3 });
   assert.deepEqual(results.tableRecord('catalog:people').localDraft, delayed,
     'the retired panel cannot overwrite the draft after a new panel takes ownership');
   results.dropTableResult(tableId);
-  assert.equal(reopened.disposed, true);
-  assert.deepEqual(panelClosed, [tableId], 'programmatic cleanup does not trigger another close action');
+  assert.equal(latest.disposed, true);
+  assert.deepEqual(panelClosed, [tableId, tableId], 'programmatic cleanup does not trigger another close action');
   assert.deepEqual(closed, [tableId]);
   assert.deepEqual(output.messages.filter(message => message.type === 'results').at(-1).history.map(row => row.id), [queryId]);
 });

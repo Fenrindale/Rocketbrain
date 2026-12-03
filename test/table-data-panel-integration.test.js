@@ -133,7 +133,54 @@ test('central table tab restores a local draft and commits through its own MySQL
   await page.waitForFunction(() => /committed/i.test(document.querySelector('#edit-status').textContent));
   const [rows] = await server.query('SELECT title FROM `' + table + '` WHERE id=1');
   assert.equal(rows[0].title, 'After');
+  await page.locator('td[role="button"][aria-label$="column title"]').first().dblclick();
+  await page.locator('#cell-value').fill('Pending before close');
+  await page.getByRole('button', { name: 'Stage Cell', exact: true }).click();
+  await lastPost;
+  const beforeClose = structuredClone(results.tableRecord(table).localDraft);
+  panels[1].dispose();
+  results.tableRecord(table).draftRecoveryPending = true;
+  await page.close();
+  page = await chrome.newPage({ viewport: { width: 1300, height: 800 } });
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.route('**/*', async route => {
+    const name = route.request().url().split('/').at(-1);
+    if (name === 'results.js' || name === 'results.css') await route.fulfill({
+      contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+      body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8')
+    });
+    else { unexpected.push(route.request().url()); await route.abort(); }
+  });
+  await page.exposeFunction('__postToHost', message => activePanel.receive(message));
+  await page.evaluate(() => {
+    window.acquireVsCodeApi = () => ({ postMessage: message => window.__postToHost(message),
+      getState: () => window.__savedState, setState: value => { window.__savedState = structuredClone(value); } });
+  });
+  lastPost = Promise.resolve();
+  results.openTablePanel(id);
+  await page.setContent(panels[2].webview.html, { waitUntil: 'networkidle' });
+  await page.getByText('Previous tab draft pending · Resume or discard to continue').waitFor();
+  assert.equal(await page.locator('#submit-changes').isEnabled(), false);
+  const delayed = { ...beforeClose, revision: beforeClose.revision + 1,
+    updates: beforeClose.updates.map(([rowId, values]) => [rowId, { ...values, title: { kind: 'value', text: 'Recovered after close' } }]) };
+  await panels[1].receive({ type: 'draftChanged', id, modelId: delayed.modelId, count: 1,
+    draftRevision: delayed.revision, localDraft: delayed });
+  await page.getByText('Recovered after close', { exact: true }).waitFor();
+  await page.locator('#resume-draft').click();
+  await page.waitForFunction(() => document.querySelector('#submit-changes').disabled === false);
+  assert.equal(results.tableRecord(table).draftRecoveryPending, undefined);
+  await page.locator('#discard').click();
+  await lastPost;
   const retained = results.tableRecord(table);
+  retained.draftRecoveryPending = true;
+  retained.hasDraft = true;
+  results.send();
+  await page.getByText('Previous tab draft pending · Resume or discard to continue').waitFor();
+  assert.equal(await page.locator('#discard').isEnabled(), true);
+  assert.equal(await page.locator('#resume-draft').isVisible(), false);
+  await page.locator('#discard').click();
+  await lastPost;
+  assert.equal(retained.draftRecoveryPending, undefined);
   retained.localDraft = undefined;
   retained.localDraftUnavailable = true;
   retained.hasDraft = true;

@@ -234,6 +234,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       void vscode.window.showErrorMessage('The table data tab closed after its draft exceeded the recovery limit. Unsubmitted cell values were not retained. The database session remains open; inspect it in Manage Console Sessions before continuing.');
       return;
     }
+    if (record.readOnly === false || session?.readOnly === false) {
+      record.draftRecoveryPending = true;
+      record.hasDraft = true;
+    }
     const pending = record.state === 'running' || record.editBusy || record.hasDraft || record.review ||
       record.bulkDraft || session?.inTransaction || session?.outcomeUnknown;
     if (pending || record.readOnly === false || session?.readOnly === false) {

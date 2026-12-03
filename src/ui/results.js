@@ -290,12 +290,17 @@
   function draft(record) {
     const key = record.result?.edit?.modelId;
     let item = drafts.get(record.id);
+    const saved = centralTable && record.localDraft;
     if (!item || item.modelId !== key || item.lastApplied !== record.lastAppliedReviewId) {
-      const saved = centralTable && record.localDraft;
       item = saved?.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
         Array.isArray(saved.updates) && Array.isArray(saved.deletes) && Array.isArray(saved.inserts)
         ? { ...saved, updates: new Map(saved.updates), deletes: new Set(saved.deletes), inserts: saved.inserts.slice() }
         : { modelId: key, lastApplied: record.lastAppliedReviewId, updates: new Map(), deletes: new Set(), inserts: [], next: 0, revision: 0 };
+      drafts.set(record.id, item);
+    } else if (saved?.modelId === key && saved.lastApplied === item.lastApplied &&
+        saved.revision > item.revision && !item.pendingRequestId &&
+        (record.draftRecoveryPending || !item.updates.size && !item.deletes.size && !item.inserts.length)) {
+      item = { ...saved, updates: new Map(saved.updates), deletes: new Set(saved.deletes), inserts: saved.inserts.slice() };
       drafts.set(record.id, item);
     }
     if (item.pendingRequestId && record.editResponseId === item.pendingRequestId) {
@@ -935,7 +940,7 @@
     if (!model) return;
     const cellOpen = editingCell?.id === record.id;
     const unavailableDraft = centralTable && record.localDraftUnavailable && record.hasDraft && count(item) === 0;
-    const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft);
+    const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
     const enabled = model.canEdit && !record.readOnly && !blocked;
     const dirty = count(item) > 0;
     $('enable-edit').hidden = !record.readOnly;
@@ -960,7 +965,9 @@
     for (const id of ['import-text','import-file','import-xlsx']) $(id).disabled = !enabled || dirty || cellOpen || model.insertable === false;
     $('import-stream').hidden = document.body.dataset.streamImport !== 'true';
     $('import-stream').disabled = !enabled || dirty || cellOpen || model.insertable === false;
-    $('discard').disabled = (!dirty && !unavailableDraft) || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
+    $('discard').disabled = (!dirty && !unavailableDraft && !record.draftRecoveryPending) || cellOpen || record.editBusy || Boolean(item.pendingRequestId);
+    $('resume-draft').hidden = !record.draftRecoveryPending || !dirty;
+    $('resume-draft').disabled = cellOpen || record.editBusy || Boolean(item.pendingRequestId);
     $('review').disabled = !enabled || !dirty || cellOpen;
     $('apply').disabled = !enabled || !record.review || cellOpen;
     $('commit').disabled = !enabled || dirty || !session?.inTransaction || cellOpen;
@@ -970,9 +977,11 @@
       $('copy').disabled = $('export').disabled = true;
       $('copy').title = $('export').title = 'Apply or discard local drafts before copying the server result.';
     } else $('copy').title = $('export').title = 'Use all captured rows and columns, including hidden columns.';
-    $('draft-count').textContent = unavailableDraft ? 'Draft could not be restored · Discard Draft to continue' : `${count(item)} staged row changes`;
+    $('draft-count').textContent = record.draftRecoveryPending ? 'Previous tab draft pending · Resume or discard to continue' :
+      unavailableDraft ? 'Draft could not be restored · Discard Draft to continue' : `${count(item)} staged row changes`;
     $('edit-status').className = record.editError || session?.outcomeUnknown ? 'error' : '';
-    $('edit-status').textContent = unavailableDraft ? 'The last local draft exceeded the recovery limit. Discard it explicitly before editing this table again.' :
+    $('edit-status').textContent = record.draftRecoveryPending ? 'A final edit from the closed tab may still be arriving. Wait for the draft, then resume it, or explicitly discard it.' :
+      unavailableDraft ? 'The last local draft exceeded the recovery limit. Discard it explicitly before editing this table again.' :
       record.editError || record.editMessage || model.reason || (record.readOnly ? 'Enable Editing to stage changes.' : 'Use Enter to edit a cell and Ctrl+Enter to submit pending changes. Preview Pending Changes shows the SQL first.');
     if (session?.outcomeUnknown) $('edit-status').textContent += ' Write outcome unknown. Inspect the server before retrying.';
     if (session?.needsReconnect) $('edit-status').textContent += ' Reconnect this console explicitly; then discard drafts and reload.';
@@ -2980,6 +2989,9 @@
   };
   $('bulk-cancel').onclick=()=>{bulkForm(current()).open=false;render();};
   $('discard').onclick = () => { const record = current(), item = draft(record); item.updates.clear(); item.deletes.clear(); item.inserts = []; changed(record); };
+  $('resume-draft').onclick = () => { const record = current(), item = draft(record); if (record?.draftRecoveryPending && count(item)) {
+    vscode.postMessage({ type: 'resumeRecoveredDraft', id: record.id, modelId: item.modelId, draftRevision: item.revision });
+  } };
   $('revert-selected').onclick = () => {
     const record = current(), position = selectedCells.get(record?.id);
     if (!record || $('revert-selected').disabled) return;

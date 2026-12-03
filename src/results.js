@@ -97,7 +97,7 @@ class ResultsView {
 <dialog id="result-row-picker" aria-label="Go to Row"><form id="result-row-form"><label for="result-row-choice">Row or column:row</label><input id="result-row-choice" type="text" autocomplete="off" required aria-describedby="result-row-range"><div id="result-row-range"></div><div class="result-dialog-actions"><button type="submit">Go to Row</button><button id="result-row-cancel" type="button">Cancel</button></div></form></dialog>
 <form id="insert-export" hidden><label>Table <input id="export-table" required maxlength="64" autocomplete="off" spellcheck="false"></label><label>Schema <input id="export-schema" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Optional"></label><label>Columns <input id="export-columns" autocomplete="off" spellcheck="false" placeholder="Optional JSON array in query order"></label><button type="submit">Save INSERT Script</button><button id="export-cancel" type="button">Cancel</button></form>
 <section id="browse-tools" aria-label="Server table browsing" hidden><div class="browse-navigation"><button id="page-previous">Previous Page</button><span id="page-label"></span><button id="page-next">Next Page</button><label id="continuous-scroll-choice" hidden><input id="continuous-scroll" type="checkbox"> Continuous scroll</label><label>Rows <select id="page-size" aria-label="Rows per page"><option>25</option><option>50</option><option>100</option><option selected>200</option><option>500</option></select></label><button id="browse-options" aria-expanded="false">Sort and Filter</button></div><form id="browse-form" hidden><div><strong>Sort columns</strong><div id="sort-rules"></div><button id="add-sort" type="button">Add Sort</button></div><div id="sort-presets" class="browse-actions" hidden><label>Saved sort <select id="saved-sort" aria-label="Saved sort"></select></label><button id="load-sort" type="button">Load Sort</button><button id="save-sort" type="button">Save Applied Sort</button><button id="remove-sort" type="button">Remove Saved Sort</button></div><div id="filter-presets" class="browse-actions" hidden><label>Saved filter <select id="saved-filter" aria-label="Saved filter"></select></label><button id="load-filter" type="button">Load Filter</button><button id="save-filter" type="button">Save Applied Filters</button><button id="remove-filter" type="button">Remove Saved Filter</button></div><div id="column-search" class="browse-rule"><label>Search column <select id="browse-search-column"></select></label><input id="browse-search-text" aria-label="Column search value" type="text" autocomplete="off" spellcheck="false"><button id="browse-search-add" type="button">Add Search Rule</button></div><div><strong>Filters (top-level conditions all match)</strong><div id="filter-rules"></div><div class="browse-actions"><button id="add-filter" type="button">Add Filter</button><button id="add-filter-group" type="button">Add Filter Group</button></div></div><div class="browse-actions"><button id="apply-browse" type="submit">Apply Sort and Filters</button><button id="clear-browse" type="button">Clear Sort and Filters</button></div></form><div id="browse-status" role="status"></div></section>
-<section id="edit-tools" aria-label="Data editor toolbar" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep submitted changes." hidden>Roll Back and Browse</button><label id="transaction-mode-label" for="transaction-mode" hidden>Tx:</label><select id="transaction-mode" aria-label="Transaction mode" hidden><option value="auto">Auto</option><option value="manual">Manual</option></select><button id="submit-changes" type="button" aria-keyshortcuts="Control+Enter">Submit</button><button id="review" type="button">Preview Pending Changes</button><button id="revert-selected" type="button" aria-keyshortcuts="Control+Alt+Z">Revert Selected</button><button id="submit-commit" type="button" aria-keyshortcuts="Control+Alt+Shift+Enter">Submit and Commit</button><button id="commit" type="button">Commit</button><button id="rollback" type="button">Roll Back</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="import-stream" type="button" title="Import a large CSV, TSV or XLSX file with review and an explicit Commit">Import Large File…</button><button id="discard">Discard Draft</button><button id="reload">Reload</button><span id="draft-count"></span></section>
+<section id="edit-tools" aria-label="Data editor toolbar" hidden><button id="enable-edit">Enable Editing</button><button id="restore-browsing" title="Roll back this session and switch to read-only browsing. Commit first to keep submitted changes." hidden>Roll Back and Browse</button><label id="transaction-mode-label" for="transaction-mode" hidden>Tx:</label><select id="transaction-mode" aria-label="Transaction mode" hidden><option value="auto">Auto</option><option value="manual">Manual</option></select><button id="submit-changes" type="button" aria-keyshortcuts="Control+Enter">Submit</button><button id="review" type="button">Preview Pending Changes</button><button id="revert-selected" type="button" aria-keyshortcuts="Control+Alt+Z">Revert Selected</button><button id="submit-commit" type="button" aria-keyshortcuts="Control+Alt+Shift+Enter">Submit and Commit</button><button id="commit" type="button">Commit</button><button id="rollback" type="button">Roll Back</button><button id="add-row">Add Row</button><button id="paste-cells">Paste Cells</button><button id="import-text">Import CSV/TSV</button><button id="import-file">Choose CSV/TSV File</button><button id="import-xlsx">Choose XLSX File</button><button id="import-stream" type="button" title="Import a large CSV, TSV or XLSX file with review and an explicit Commit">Import Large File…</button><button id="resume-draft" type="button" hidden>Resume Recovered Draft</button><button id="discard">Discard Draft</button><button id="reload">Reload</button><span id="draft-count"></span></section>
 <div id="edit-status" role="status" aria-live="polite" hidden></div>
 <section id="review-panel" role="dialog" aria-label="Preview Pending Changes" tabindex="-1" aria-keyshortcuts="Control+Enter Control+Alt+Shift+Enter" hidden><strong>Preview Pending Changes</strong><pre id="review-sql"></pre><div class="result-dialog-actions"><button id="apply" type="button" aria-keyshortcuts="Control+Enter">Submit Reviewed Changes</button><button id="close-review" type="button">Close Preview</button></div></section>
 <form id="cell-editor" hidden><label id="cell-label" for="cell-value">Value</label><label id="cell-format-label">Format <select id="cell-format"></select></label><label><input id="cell-null" type="checkbox">SQL NULL</label><textarea id="cell-value" rows="5" autocomplete="off" spellcheck="false" aria-describedby="cell-hint cell-error"></textarea><div id="cell-hint"></div><div id="cell-error" role="alert" hidden></div><button type="submit">Stage Cell</button><button id="cancel-cell" type="button">Cancel</button></form>
@@ -126,8 +126,9 @@ class ResultsView {
     const v = this.vscode;
     const isTable = Number.isSafeInteger(tableId);
     const tableEntry = () => this.tablePanels.get(tableId);
+    const retiredTableSurface = () => isTable && this.retiredTablePanels.get(tableId)?.has(view);
     const tableStateSurface = () => isTable &&
-      (tableEntry() || this.retiredTablePanels.get(tableId))?.panel === view;
+      (tableEntry()?.panel === view || retiredTableSurface());
     const activeRecord = () => isTable ? this.history.find(item => item.id === tableId && !item.closing) : this.activeResult();
     const liveSurface = () => isTable ? tableEntry()?.panel === view && tableEntry().ready && view.visible :
       this.view === view && this.viewReady && view.visible;
@@ -200,6 +201,27 @@ class ResultsView {
       if ((isTable ? !liveSurface() && !tableDraftState : this.view !== view) || !record ||
           (isTable ? record.id !== tableId : record.surface === 'table') ||
           (!record.result && !tabActions.has(msg.type))) return;
+      if (tableDraftState) {
+        if (msg.modelId !== record.result?.edit?.modelId ||
+            !Number.isInteger(msg.count) || msg.count < 0 || msg.count > 500 ||
+            !Number.isInteger(msg.draftRevision) || msg.draftRevision < 0) return;
+        if (retiredTableSurface()) {
+          if (!record.draftRecoveryPending || msg.draftRevision <= (record.draftRevision || 0)) return;
+        } else {
+          this.retiredTablePanels.delete(tableId);
+          record.draftRecoveryPending = undefined;
+        }
+      }
+      if (msg.type === 'resumeRecoveredDraft') {
+        if (!isTable || !liveSurface() || !record.draftRecoveryPending ||
+            !record.localDraft || !record.hasDraft ||
+            record.localDraft.revision !== msg.draftRevision ||
+            record.result?.edit?.modelId !== msg.modelId) return;
+        this.retiredTablePanels.delete(tableId);
+        record.draftRecoveryPending = undefined;
+        this.send();
+        return;
+      }
       if (msg.type === 'closeResult') {
         if (isTable) { view.dispose?.(); return; }
         if (record.editBusy || record.state === 'running' || record.closing) return;
@@ -366,7 +388,6 @@ class ResultsView {
     if (!record) throw Error('The table data editor is no longer available. Open the table again.');
     const previous = this.tablePanels.get(id);
     if (previous) { previous.panel.reveal?.(undefined, false); return previous.panel; }
-    this.retiredTablePanels.delete(id);
     const v = this.vscode;
     if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The central table data editor is unavailable.');
     const panel = v.window.createWebviewPanel('rocketbrain.tableData', record.tableName || record.clientLabel,
@@ -379,7 +400,9 @@ class ResultsView {
     panel.onDidDispose?.(() => {
       if (this.tablePanels.get(id) !== entry) return;
       this.tablePanels.delete(id);
-      this.retiredTablePanels.set(id, entry);
+      let retired = this.retiredTablePanels.get(id);
+      if (!retired) { retired = new Set(); this.retiredTablePanels.set(id, retired); }
+      retired.add(panel);
       const current = this.history.find(item => item.id === id && !item.closing);
       if (current) Promise.resolve(this.tablePanelClosed?.(current)).catch(error => {
         v.window?.showErrorMessage?.(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`);
