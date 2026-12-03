@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-03",
+  "status": "candidate-only-no-installed-acceptance",
+  "proposals": [
+    {
+      "id": "P1-SCREEN-CAND-IDEA-HOME-FILE-050",
+      "workflowId": "IDEA-OFFICIAL-GAP-122",
+      "title": "IntelliJ Home의 프로젝트 없는 파일 편집",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html"
+      ],
+      "acceptance": {
+        "entryPoint": "프로젝트가 없는 Home의 왼쪽 Open과 New > Text File, Ctrl+Alt+Shift+Insert, 파일 드래그를 각각 입력하고 시작 버튼과 열린 탭 위치를 기록한다.",
+        "enabledConditions": "프로젝트가 없는 상태, 기존 파일과 Untitled, 신뢰하지 않는 파일과 신뢰 위치, 읽기 전용 파일을 나누어 각 버튼·명령의 활성 상태를 확인한다.",
+        "dialogOrPopup": "첫 파일의 Trust File/Safe Mode 안내, 새 파일 탭의 Change Language To와 언어 선택창, Ctrl+S의 파일 이름·위치 선택창의 위치·초점·선택지를 원본과 설치본에서 대조한다.",
+        "inputAndCancel": "기존 파일 열기, 새 Text File 작성, 언어 변경, 저장 위치 지정, Trust와 Safe Mode 각각의 선택, 각 창의 Esc/Cancel을 입력하고 파일 내용·탭 상태를 확인한다.",
+        "errorOutcome": "사라진 파일, 읽기 전용 또는 충돌하는 저장 위치, 신뢰 거부에서 오류와 취소 후 파일·탭 상태를 기록한다.",
+        "successOutcome": "프로젝트를 만들지 않은 채 파일이 Home 탭에서 열리고, 새 파일이 지정 경로에 저장되며, Safe Mode에서 제한되는 동작과 신뢰 뒤 사용 가능한 동작을 구분한다.",
+        "restartOrPersistence": "앱을 정상 종료·재실행해 열려 있던 탭, 아직 저장하지 않은 Untitled, 마지막 저장 경로와 신뢰 위치의 복원 범위를 비교한다."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-IDEA-FACETS-050",
+      "workflowId": "IDEA-OFFICIAL-GAP-052",
+      "title": "IntelliJ 기존 모듈의 Framework Support와 Facets",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/adding-support-for-frameworks-and-technologies.html"
+      ],
+      "acceptance": {
+        "entryPoint": "네이티브 빌더 프로젝트의 Project 도구창 Alt+1에서 모듈을 선택하고 Ctrl+Shift+A의 Add Framework Support를 연다. File > Project Structure Ctrl+Alt+Shift+S의 Modules·Facets 화면에서도 진입을 대조한다.",
+        "enabledConditions": "네이티브 빌더와 Maven/Gradle 모듈, 관련 플러그인·에디션, 모듈 선택 유무, 이미 Facet이 있는 경우를 나눠 기능의 표시·활성 조건을 기록한다.",
+        "dialogOrPopup": "Add Framework Support의 종류 목록과 추가 설정·라이브러리 단계, Project Structure의 Facets·Detection·제외 범위·Apply/Cancel의 위치와 초점을 기록한다.",
+        "inputAndCancel": "지원되는 종류 하나를 선택해 적용하고, 다른 종류는 Cancel한다. Detection의 특정 프레임워크·디렉터리 제외와 전체 활성화를 바꿔 적용·취소 결과를 비교한다.",
+        "errorOutcome": "지원 플러그인이 없거나 모듈이 맞지 않거나 라이브러리 준비가 실패할 때의 안내와 기존 모듈 설정 보존을 확인한다.",
+        "successOutcome": "적용한 Facet만 지정 모듈의 Project Structure와 라이브러리·코드 지원에 반영되는지 확인한다. Maven/Gradle 변경은 빌드 파일 경로와 분리해 판정한다.",
+        "restartOrPersistence": "프로젝트 재열기와 모델 재가져오기 뒤 Facet, Detection 제외 범위, 모듈 연결이 어떻게 보존되는지 확인한다."
+      }
+    },
+    {
+      "id": "P1-SCREEN-CAND-BOTH-BOOKMARKS-050",
+      "workflowId": "BOTH-WF-BOOKMARKS-001",
+      "title": "IntelliJ와 DataGrip의 Bookmarks 도구창·줄 팝업",
+      "priority": "P1",
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/bookmarks.html"
+      ],
+      "acceptance": {
+        "entryPoint": "두 제품의 편집기 줄에서 F11·Ctrl+F11, IntelliJ Project와 DataGrip Files의 항목·탭 문맥 메뉴, Shift+F11, View > Tool Windows > Bookmarks를 각각 입력한다.",
+        "enabledConditions": "줄·파일·폴더·탭, 익명·문자·숫자 mnemonic, 여러 목록, 같은 mnemonic 중복, 선택한 도구창과 편집기 초점을 나눠 활성 항목을 기록한다.",
+        "dialogOrPopup": "mnemonic 선택·중복 확인·설명 입력 팝업, Shift+F11 목록, Bookmarks 도구창의 목록·도구 버튼과 기본 목록 상태의 위치·초점을 제품별로 대조한다.",
+        "inputAndCancel": "북마크 생성·토글·목록 추가·이동·삭제, 중복 mnemonic의 덮어쓰기 수락·취소, 팝업 Esc, 도구창과 팝업에서 Enter로 대상 열기를 입력한다.",
+        "errorOutcome": "삭제·이동된 대상, 빈 목록, 중복 덮어쓰기를 취소한 경우의 메시지·기존 목록 보존·포커스를 확인한다.",
+        "successOutcome": "gutter·트리·탭 표시와 목록 항목이 같은 대상을 가리키고, Shift+F11·목록·숫자 단축키가 정확한 파일과 줄로 이동하는지 확인한다.",
+        "restartOrPersistence": "프로젝트·앱 재열기와 Git 브랜치 전환 뒤 목록·mnemonic·대상 복원 범위를 두 제품에서 비교한다."
+      }
+    }
+  ]
+}

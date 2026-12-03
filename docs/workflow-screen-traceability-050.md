@@ -1,0 +1,28 @@
+# 작업 흐름 181개와 선택 화면 계약 45개의 연결
+
+2026-12-03의 0.49 소스 고정본을 대상으로 한 0.50 요구사항 감사다. [기계 판독 원장](workflow-screen-traceability-050.json)은 canonical 작업 흐름 181개를 선택된 P0 화면 계약 45개에 **명시된 ID**로만 연결한다. 각 흐름의 원래 일곱 관문 문장이 있다고 해서 그 흐름의 화면 배치·팝업이 선택 화면 계약에 포함된 것은 아니다.
+
+| 연결 판정 | 작업 흐름 | 뜻 |
+| --- | ---: | --- |
+| 선택 화면 계약에 명시적으로 연결 | 20 | 화면별 일곱 관문을 검수할 위치가 정해짐. P0 흐름 19개 전부와 P1 흐름 1개다. |
+| 직접 소스 근거만 있고 선택 화면 계약 없음 | 2 | 해당 흐름의 정적 경로가 기록됐지만 화면·입력 동등성은 미검증이다. |
+| 화면 계약과 직접 소스 근거 모두 미정리 | 159 | 기준 기능 연결이나 공식 문서가 있어도 작업 흐름 단위의 화면 계약·정적 근거를 이 원장에서 찾지 못했다. 기능 미구현 판정은 아니다. |
+
+BOTH-WF-BOOKMARKS-001과 DG-FN-ORACLE-DEBUG-001이 소스만 있는 두 흐름이다. 159개는 [JSON 원장](workflow-screen-traceability-050.json)에 ID·우선순위·기준 기능 맥락·공식 자료·근거 파일을 남겼다. 관련 기준 기능의 과거 implemented 표시는 개별 흐름의 화면 수락이나 실제 설치본 입력으로 승격하지 않았다. 선택된 화면의 원본·Rocketbrain 같은 조건 완료는 **0/315관문**이며, 이 감사로 숫자가 오르지 않는다.
+
+## 다음 화면 계약 후보 3개
+
+[후보 일곱 관문](workflow-screen-proposals-050.json)은 현재 선택 45개에 추가하지 않았다. 두 IntelliJ 후보는 기존 프로젝트 진입의 경계 화면이고, Bookmarks 후보는 두 제품의 파일·줄 탐색 팝업을 따로 검수한다.
+
+| 후보 ID | 연결할 작업 흐름 | 공식 근거와 확인할 화면 |
+| --- | --- | --- |
+| P1-SCREEN-CAND-IDEA-HOME-FILE-050 | IDEA-OFFICIAL-GAP-122 | [프로젝트 없는 Home 파일 편집](https://www.jetbrains.com/help/idea/2026.3/files-without-project.html)의 왼쪽 Open/New, Trust File, 언어 변경, Save As, 재시작 탭 복원 |
+| P1-SCREEN-CAND-IDEA-FACETS-050 | IDEA-OFFICIAL-GAP-052 | [기존 모듈에 Facet 추가](https://www.jetbrains.com/help/idea/2026.3/adding-support-for-frameworks-and-technologies.html)의 Project 선택, Add Framework Support, Project Structure의 Facets/Detection. 공식 문서는 Maven·Gradle 모듈의 변경을 빌드 파일에서 하도록 구분한다. |
+| P1-SCREEN-CAND-BOTH-BOOKMARKS-050 | BOTH-WF-BOOKMARKS-001 | [IntelliJ Bookmarks](https://www.jetbrains.com/help/idea/2026.3/bookmarks.html)와 [DataGrip Bookmarks](https://www.jetbrains.com/help/datagrip/2026.3/bookmarks.html)의 F11/Ctrl+F11, Shift+F11, mnemonic 팝업, Bookmarks 도구창과 정확한 파일·줄 이동 |
+
+후보의 위치·조건·취소·오류·성공·재시작 문장은 공식 설명을 바탕으로 만든 **검수 질문**이다. 원본 제품의 버튼 위치나 설치본 결과를 직접 관찰했다는 뜻이 아니다. Windows 잠금 해제 알림 뒤 Craft Anything CLI --clean-room으로 원본을 입력하고 Rocketbrain 설치본과 같은 상태에서 비교해야 canonical 화면 계약으로 채택할 수 있다. 공식 DataGrip 2026.3 Bookmarks 문서는 Files 도구창을 Alt+4로 안내하므로 이 입력도 설치본에서 확인한다.
+
+~~~powershell
+node scripts/workflow-screen-traceability-050.mjs --check
+node --test test/workflow-screen-traceability-050.test.js
+~~~
