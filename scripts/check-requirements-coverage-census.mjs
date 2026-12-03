@@ -364,7 +364,7 @@ for (const [index, contract] of connectionContracts.entries()) {
       'Databricks', 'Denodo', 'Elasticsearch', 'Firebird',
       'Google Cloud Spanner', 'IBM Informix', 'InterSystems IRIS',
       'Mimer SQL', 'OpenEdge', 'Presto', 'SAP HANA', 'SingleStore',
-      'Tarantool'].includes(contract.provider)) {
+      'Tarantool', 'Teradata Vantage', 'TiDB', 'TmaxTibero'].includes(contract.provider)) {
       basicGenericProcedureCount += 1;
       assert.equal(contract.documentationScope, 'basic-generic-procedure-only');
       assert.equal(basicProcedure?.evidenceKind, 'official-2026.3-basic-generic-procedure');
@@ -765,7 +765,7 @@ assert.equal(p1BranchAcceptanceCases, 36,
   'P1 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(p2BranchAcceptanceCases, 28,
   'P2 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(basicGenericProcedureCount, 17,
+assert.equal(basicGenericProcedureCount, 20,
   'Basic generic procedure questions must not be counted as provider modes');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>

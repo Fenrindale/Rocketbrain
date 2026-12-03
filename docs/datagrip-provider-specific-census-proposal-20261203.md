@@ -2,7 +2,7 @@
 
 기준: [51종 공급자 적용성 원장](requirements-coverage-ledger-20261202.md), [DataGrip 공식 Data Sources and Drivers](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html), [Basic Support 설명](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html). 이 문서의 51개 ID는 [별도 공급자 연결 계약 섹션](datagrip-provider-connection-contracts-20261203.json)으로 채택됐다. 427개 이종 요구사항에는 더하지 않았고, 원본 설치본의 모든 공급자를 직접 조작한 결과도 아니다. 기존 51×4=204칸은 연결·탐색·질의·그리드 단계의 **적용 가능성**만 추적한다. 새 51×7 수용 칸은 아직 공급자별 모든 필드·인증 분기·드라이버 다운로드·오류·보존의 상세 근거가 채워진 상태가 아니다. P0 일곱 공급자의 공식 문서 분기는 [별도 상세 요구사항](datagrip-p0-connection-branches-20261203.md)에 정리했다. 이 공급자들도 설치본 동일 조건 비교를 통과한 것으로 세지 않는다.
 
-[P1 열두 공급자 연결 분기](datagrip-p1-connection-branches-20261203.md)는 36개 모드·180개 검수 질문을 구조화했다. [P2 열 공급자](datagrip-p2-connection-branches-20261203.md)의 28개 모드·140개 질문과 P0 19개 모드를 합치면 상세 문서 범위는 **29/51 공급자·83개 모드**다. [Basic Support 열일곱 공급자의 공통 절차](datagrip-basic-provider-connection-procedures-20261203.md)는 공급자별 모드 수에 넣지 않았다. 원본 설치본과 Rocketbrain 설치본 비교는 아직 0건이다.
+[P1 열두 공급자 연결 분기](datagrip-p1-connection-branches-20261203.md)는 36개 모드·180개 검수 질문을 구조화했다. [P2 열 공급자](datagrip-p2-connection-branches-20261203.md)의 28개 모드·140개 질문과 P0 19개 모드를 합치면 상세 문서 범위는 **29/51 공급자·83개 모드**다. [Basic Support 스무 공급자의 공통 절차](datagrip-basic-provider-connection-procedures-20261203.md)는 공급자별 모드 수에 넣지 않았다. 원본 설치본과 Rocketbrain 설치본 비교는 아직 0건이다.
 
 ## 계약 단위와 근거 수준
 
