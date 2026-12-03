@@ -80,18 +80,40 @@ function reviewNestedBuilds(selection) {
     fingerprint: hash([root, candidates.map(item => [item.file, item.digest]), truncated]) });
 }
 
-function sourceCandidates(root) {
-  return suggested.flatMap(([relative, role]) => {
-    const file = path.join(root, ...relative.split('/'));
-    try {
-      const stat = fs.lstatSync(file);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) return [];
-      return [{ relative, role }];
-    } catch (error) {
-      if (error.code === 'ENOENT') return [];
-      throw error;
+function sourceCandidates(root, includeNested = false) {
+  const parents = [{ relative: '.', depth: 0 }], found = [];
+  let entries = 0;
+  for (let cursor = 0; cursor < parents.length; cursor++) {
+    const parent = parents[cursor];
+    const parentDirectory = path.join(root, parent.relative);
+    if (fs.realpathSync.native(parentDirectory) !== parentDirectory) {
+      throw fail('A reviewed source folder changed. Review the project again.');
     }
-  });
+    for (const [relative, role] of suggested) {
+      const file = path.join(root, parent.relative, ...relative.split('/'));
+      try {
+        const stat = fs.lstatSync(file);
+        if (!stat.isDirectory() || stat.isSymbolicLink() ||
+            fs.realpathSync.native(file) !== file) continue;
+        found.push({ relative: parent.relative === '.' ? relative :
+          path.posix.join(parent.relative.split(path.sep).join('/'), relative),
+        role, moduleRoot: parent.relative.split(path.sep).join('/') });
+        if (found.length > 16) throw fail('Review at most 16 source roots in this wizard.');
+      } catch (error) {
+        if (error.code === 'ENOENT') continue;
+        throw error;
+      }
+    }
+    if (!includeNested || parent.depth >= 2) continue;
+    for (const child of fs.readdirSync(parentDirectory, { withFileTypes: true })
+      .sort((left, right) => left.name.localeCompare(right.name))) {
+      if (++entries > 20000) throw fail('Review at most 20000 source folder entries.');
+      if (!child.isDirectory() || child.isSymbolicLink() || excludedSourceFolders.has(child.name) ||
+          child.name === 'src' || child.name === 'lib' || child.name === 'libs') continue;
+      parents.push({ relative: path.join(parent.relative, child.name), depth: parent.depth + 1 });
+    }
+  }
+  return found;
 }
 
 function existingSourceEvidence(root) {
@@ -146,7 +168,7 @@ function reviewProjectSelection(selection) {
   if (chosenFile && !available.some(item => item.file === chosenFile)) {
     throw fail('The selected project file changed while it was being reviewed.');
   }
-  const sourceRoots = sourceCandidates(root);
+  const sourceRoots = sourceCandidates(root, !available.length);
   const fingerprint = buildFingerprint(root);
   const buildModels = available.filter(item => item.model !== 'eclipse');
   const selectedModels = chosenFile ? available.filter(item => item.file === chosenFile) : available;

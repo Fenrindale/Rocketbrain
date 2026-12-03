@@ -19,6 +19,7 @@ const OPEN_COMMAND = 'rocketbrain.java.openProject';
 const EXISTING_SOURCES_COMMAND = 'rocketbrain.java.projectFromExistingSources';
 const EXISTING_SOURCES_CHOICE_COMMAND = 'rocketbrain.desktop.existingSourcesChoiceDialog';
 const EXISTING_SOURCES_CONFIGURATION_COMMAND = 'rocketbrain.desktop.existingSourcesConfigurationDialog';
+const EXISTING_SOURCES_PICK_SDK_COMMAND = 'rocketbrain.java.existingSources.pickSdk';
 const ROOTS_COMMAND = 'rocketbrain.java.reviewSourceRoots';
 const EDIT_ROOTS_COMMAND = 'rocketbrain.java.editSourceRoots';
 const MODULES_COMMAND = 'rocketbrain.java.reviewProjectModules';
@@ -53,6 +54,40 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   sourceDiscoveryMs = 15000 }) {
   const window = vscode.window;
   let disposed = false, resumeInFlight, modelReviewInFlight;
+  const pickedJdks = new Map();
+
+  async function pickExistingSourcesSdk(request) {
+    if (!request || typeof request.reviewId !== 'string' || request.reviewId.length < 32) {
+      throw Error('Review the existing source project before adding an SDK.');
+    }
+    const selection = await window.showOpenDialog({ title: 'Add Java SDK',
+      openLabel: 'Select JDK Home', canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+    const picked = selection?.[0]?.fsPath;
+    if (!picked) return;
+    const stat = fs.lstatSync(picked);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('Choose a physical Java SDK directory.');
+    const real = fs.realpathSync.native(picked);
+    const version = await inspectJdk(real);
+    const sdk = Object.freeze({ name: version === 8 ? 'JavaSE-1.8' : 'JavaSE-' + version, path: real });
+    const settings = vscode.workspace.getConfiguration?.('rocketbrain.java');
+    if (!settings?.get || !settings.update) {
+      throw Error('Java SDK settings are unavailable. Open Java Setup and add the JDK there.');
+    }
+    const configured = settings.get('projectJdks', []);
+    if (!Array.isArray(configured) || configured.length > 32) {
+      throw Error('Review the configured Java SDK list before adding another SDK.');
+    }
+    if (configured.some(item => item?.name === sdk.name && !same(item.path || '', real))) {
+      throw Error('A different Java SDK already uses this runtime name. Review Java Setup first.');
+    }
+    if (!configured.some(item => same(item?.path || '', real))) {
+      await settings.update('projectJdks', [...configured, sdk], vscode.ConfigurationTarget.Global);
+    }
+    const choices = pickedJdks.get(request.reviewId) || [];
+    if (!choices.some(item => same(item.path, real))) choices.push(sdk);
+    pickedJdks.set(request.reviewId, choices);
+    return sdk;
+  }
 
   function continuation(record, state) {
     if (!record) return null;
@@ -957,7 +992,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           { path: verified.root, name: verified.name, sourceRoots: verified.sourceRoots.length
             ? verified.sourceRoots : [{ relative: '.', role: 'project root' }], creation: true,
           libraryCandidates: libraries.map(item => ({ relative: item.relative, size: item.size })),
-          sdkChoices, ...((verified.available.length || verified.existingSources?.nestedBuildFile) && {
+          sdkChoices, reviewId: verified.reviewId,
+          ...((verified.available.length || verified.existingSources?.nestedBuildFile) && {
             creationBlocker: 'This folder has an existing build model. Choose its external model import path.'
           }) });
       } catch (error) {
@@ -971,11 +1007,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         if (config.status !== 'selected') throw Error('Choose a valid project configuration.');
         selection.configuration = reviewExistingSourcesConfiguration(review, config);
         if (config.create === true) {
-          const sdk = sdkChoices.find(item => item.name === config.sdk?.name &&
+          const sdk = [...sdkChoices, ...(pickedJdks.get(verified.reviewId) || [])]
+            .find(item => item.name === config.sdk?.name &&
             same(item.path, config.sdk?.path || ''));
           if (!sdk) throw Error('Choose a configured Java SDK again.');
           const choices = { moduleName: config.moduleName, libraries: config.libraries,
-            sdk, frameworks: config.frameworks };
+            modules: config.modules, output: config.output, sdk, frameworks: config.frameworks };
           const plan = await prepareExistingSourcesProject(review, selection.configuration, choices);
           const trust = await projectTrustChoice(plan.root);
           if (trust?.status === 'cancelled' || trust?.status === 'safe-mode') {
@@ -993,7 +1030,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           }
           let handoff;
           try {
-            handoff = await importProject({ uri: vscode.Uri.file(path.join(plan.root, '.project')) });
+            const firstModule = created.modules[0];
+            handoff = await importProject({ uri: vscode.Uri.file(path.join(plan.root,
+              firstModule.root, '.project')), workspaceRoot: plan.root });
           } catch (error) {
             output?.appendLine('Project created; Java import handoff: ' + error.message);
             handoff = { status: 'error', message: error.message };
@@ -1032,6 +1071,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   const subscriptions = [
+    vscode.commands.registerCommand(EXISTING_SOURCES_PICK_SDK_COMMAND, pickExistingSourcesSdk),
     vscode.commands.registerCommand(EXISTING_SOURCES_COMMAND, argument => projectFromExistingSources(argument)
       .catch(async error => {
         output?.appendLine('Project from existing sources: ' + error.message);
@@ -1123,4 +1163,5 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 module.exports = { registerProjectImport, OPEN_COMMAND, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
   REVIEW_PENDING_MODEL_COMMAND, CANCEL_PENDING_COMMAND,
   EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
+  EXISTING_SOURCES_PICK_SDK_COMMAND,
   ROOTS_COMMAND, EDIT_ROOTS_COMMAND, MODULES_COMMAND };

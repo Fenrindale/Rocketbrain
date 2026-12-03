@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.211.0",
+  "version": "0.212.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -64,6 +64,7 @@
     "onCommand:rocketbrain.java.newProject.open",
     "onCommand:rocketbrain.java.openProject",
     "onCommand:rocketbrain.java.projectFromExistingSources",
+    "onCommand:rocketbrain.java.existingSources.pickSdk",
     "onView:rocketbrain.project",
     "onView:rocketbrain.docker",
     "onView:rocketbrain.databases",
@@ -3139,6 +3140,13 @@
     "configuration": {
       "title": "Rocketbrain",
       "properties": {
+        "rocketbrain.datagrip.openProjectIn": {
+          "type": "string",
+          "enum": ["ask", "newWindow", "thisWindow"],
+          "default": "ask",
+          "scope": "application",
+          "description": "DataGrip | Appearance & Behavior | System Settings: where to open a second or subsequent project. Attach remains an explicit choice."
+        },
         "rocketbrain.database.openResultsInNewTab": {
           "type": "boolean",
           "default": false,

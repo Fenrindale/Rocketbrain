@@ -8,6 +8,7 @@ const { verifyProjectReview, reviewExistingSourcesConfiguration } = require('./p
 
 const LIBRARY_LIMIT = 32;
 const LIBRARY_BYTES = 128 * 1024 * 1024;
+const MODULE_LIMIT = 16;
 const XML = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 const fail = (code, message) => Object.assign(Error(message), { code });
@@ -17,6 +18,82 @@ const nested = (root, child) => {
   return relative && relative !== '..' && !relative.startsWith('..' + path.sep) &&
     !path.isAbsolute(relative);
 };
+const validModuleName = value => typeof value === 'string' && value.trim() &&
+  value.length <= 120 && !/[<>:"/\\|?*\x00-\x1f]/.test(value) && !/[. ]$/.test(value) &&
+  !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(value);
+
+function reviewedModules(current, config, choices) {
+  const requested = choices.modules === undefined
+    ? [{ root: '.', name: choices.moduleName, sourceRoots: config.sourceRoots,
+      output: choices.output || '.rocketbrain-out' }]
+    : choices.modules;
+  if (!Array.isArray(requested) || !requested.length || requested.length > MODULE_LIMIT) {
+    throw fail('modules', 'Select one to sixteen reviewed Java modules.');
+  }
+  const assigned = new Set(), names = new Set(), roots = new Set();
+  const modules = requested.map(item => {
+    if (!item || !validModuleName(item.name) || typeof item.root !== 'string' ||
+        !Array.isArray(item.sourceRoots) || !item.sourceRoots.length) {
+      throw fail('modules', 'Review each module name, location and source roots.');
+    }
+    const root = item.root.replace(/\\/g, '/');
+    const candidates = new Set(current.sourceRoots.map(source => source.moduleRoot || '.'));
+    if (root !== '.' && (!candidates.has(root) || path.isAbsolute(root) ||
+        root.split('/').some(segment => !segment || segment === '.' || segment === '..'))) {
+      throw fail('modules', 'Choose module directories found in the reviewed source tree.');
+    }
+    const directory = path.resolve(current.root, root);
+    if (root !== '.' && !nested(current.root, directory)) {
+      throw fail('modules', 'A module directory leaves the reviewed project.');
+    }
+    const stat = fs.lstatSync(directory);
+    if (!stat.isDirectory() || stat.isSymbolicLink() ||
+        !same(fs.realpathSync.native(directory), directory)) {
+      throw fail('modules', 'Choose physical module directories in the reviewed project.');
+    }
+    const key = process.platform === 'win32' ? directory.toLowerCase() : directory;
+    const nameKey = item.name.toLowerCase();
+    if (roots.has(key) || names.has(nameKey)) throw fail('modules', 'Module names and directories must be unique.');
+    roots.add(key); names.add(nameKey);
+    const output = item.output || '.rocketbrain-out';
+    if (typeof output !== 'string' || !output || path.isAbsolute(output) ||
+        /^[A-Za-z]:/.test(output) || output.split(/[\\/]/).some(segment =>
+          !segment || segment === '.' || segment === '..' || /[. ]$/.test(segment) ||
+          ['.git', '.rocketbrain', '.project', '.classpath'].includes(segment.toLowerCase()) ||
+          segment.toLowerCase().startsWith('.rocketbrain-import-') ||
+          /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(segment)) ||
+        output.length > 256) {
+      throw fail('output', 'Choose a relative output folder inside each module.');
+    }
+    const sources = [];
+    for (const relative of item.sourceRoots) {
+      const source = path.resolve(current.root, relative);
+      if (!config.sourceRoots.includes(relative) || assigned.has(relative) ||
+          !(nested(directory, source) || relative === '.' && root === '.')) {
+        throw fail('modules', 'Assign each selected source root to one owning module.');
+      }
+      assigned.add(relative);
+      sources.push(relative);
+    }
+    if (sources.some(relative => {
+      const source = path.resolve(current.root, relative);
+      const target = path.resolve(directory, output);
+      return relative !== '.' && (same(source, target) || nested(source, target) || nested(target, source));
+    })) throw fail('output', 'The module output folder overlaps a source root.');
+    return Object.freeze({ root, name: item.name, sourceRoots: Object.freeze(sources), output });
+  });
+  if (assigned.size !== config.sourceRoots.length ||
+      config.sourceRoots.some(relative => !assigned.has(relative))) {
+    throw fail('modules', 'Assign every selected source root to a module.');
+  }
+  for (const left of modules) for (const right of modules) {
+    if (left !== right && nested(path.resolve(current.root, left.root),
+      path.resolve(current.root, right.root))) {
+      throw fail('modules', 'Choose separate module directories without nesting.');
+    }
+  }
+  return Object.freeze(modules);
+}
 
 function digest(file) {
   const hash = crypto.createHash('sha256');
@@ -36,7 +113,9 @@ function existingSourceLibraries(review) {
   const current = verifyProjectReview(review);
   const candidates = [];
   let total = 0, scanned = 0;
-  const pending = ['lib', 'libs'].map(name => ({ relative: name, depth: 0 }));
+  const moduleRoots = [...new Set(['.', ...current.sourceRoots.map(item => item.moduleRoot || '.')])];
+  const pending = moduleRoots.flatMap(root => ['lib', 'libs'].map(name =>
+    ({ relative: path.join(root, name), depth: 0 })));
   while (pending.length) {
     const { relative, depth } = pending.shift();
     const directory = path.join(current.root, relative);
@@ -86,15 +165,12 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
   }
   if (!config.sourceRoots.length) throw fail('source-roots', 'Select at least one source root.');
   if (!choices || typeof choices !== 'object' ||
-      typeof choices.moduleName !== 'string' || !choices.moduleName.trim() ||
-      choices.moduleName.length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(choices.moduleName) ||
-      /[. ]$/.test(choices.moduleName) ||
-      /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(choices.moduleName) ||
       !Array.isArray(choices.libraries) || new Set(choices.libraries).size !== choices.libraries.length ||
       choices.libraries.length > LIBRARY_LIMIT || !Array.isArray(choices.frameworks) ||
       choices.frameworks.length) {
-    throw fail('options', 'Review one module, local libraries and available framework support before creating.');
+    throw fail('options', 'Review Java modules, local libraries and available framework support before creating.');
   }
+  const modules = reviewedModules(current, config, choices);
   const available = existingSourceLibraries(review);
   const selected = choices.libraries.map(relative => available.find(item => item.relative === relative));
   if (selected.some(item => !item)) throw fail('libraries', 'A selected library changed. Review local JARs again.');
@@ -111,28 +187,41 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
   }
   const projectFile = config.format === 'file' ? config.name + '.rbproject' :
     path.join('.rocketbrain', 'project.json');
-  const project = { version: 1, name: config.name, format: config.format,
+  const project = { version: modules.length === 1 ? 1 : 2, name: config.name, format: config.format,
     sourceRoots: [...config.sourceRoots], libraries: selected.map(item => item.relative),
-    moduleName: choices.moduleName, sdk: sdk.name, frameworks: [] };
-  const classpath = ['<?xml version="1.0" encoding="UTF-8"?>', '<classpath>',
-    ...project.sourceRoots.map(relative => `  <classpathentry kind="src" path="${XML(relative === '.' ? '' : relative)}"/>`),
-    ...project.libraries.map(relative => `  <classpathentry kind="lib" path="${XML(relative)}"/>`),
-    `  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/${sdk.name}"/>`,
-    '  <classpathentry kind="output" path=".rocketbrain-out"/>', '</classpath>', ''].join('\n');
-  const eclipse = ['<?xml version="1.0" encoding="UTF-8"?>', '<projectDescription>',
-    `  <name>${XML(choices.moduleName)}</name>`, '  <comment></comment>',
-    '  <projects></projects>', '  <buildSpec>',
-    '    <buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand>',
-    '  </buildSpec>', '  <natures><nature>org.eclipse.jdt.core.javanature</nature></natures>',
-    '</projectDescription>', ''].join('\n');
-  const files = Object.freeze([
-    ['.project', eclipse], ['.classpath', classpath], [projectFile, JSON.stringify(project, null, 2) + '\n']
-  ]);
+    ...(modules.length === 1 && { moduleName: modules[0].name }),
+    modules: modules.map(item => ({ ...item })), sdk: sdk.name, sdkPath: fs.realpathSync.native(sdk.path),
+    frameworks: [] };
+  const moduleFiles = modules.flatMap(module => {
+    const directory = path.resolve(current.root, module.root);
+    const within = relative => path.relative(directory, path.resolve(current.root, relative))
+      .split(path.sep).join('/');
+    const classpath = ['<?xml version="1.0" encoding="UTF-8"?>', '<classpath>',
+      ...module.sourceRoots.map(relative => `  <classpathentry kind="src" path="${XML(relative === '.' ? '' : within(relative))}"/>`),
+      ...selected.map(item => {
+        const relative = within(item.relative);
+        const entry = relative.startsWith('../') || relative === '..'
+          ? path.resolve(current.root, item.relative) : relative;
+        return `  <classpathentry kind="lib" path="${XML(entry)}"/>`;
+      }),
+      `  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/${sdk.name}"/>`,
+      `  <classpathentry kind="output" path="${XML(module.output)}"/>`, '</classpath>', ''].join('\n');
+    const eclipse = ['<?xml version="1.0" encoding="UTF-8"?>', '<projectDescription>',
+      `  <name>${XML(module.name)}</name>`, '  <comment></comment>',
+      '  <projects></projects>', '  <buildSpec>',
+      '    <buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand>',
+      '  </buildSpec>', '  <natures><nature>org.eclipse.jdt.core.javanature</nature></natures>',
+      '</projectDescription>', ''].join('\n');
+    const prefix = module.root === '.' ? '' : module.root + '/';
+    return [[prefix + '.project', eclipse], [prefix + '.classpath', classpath]];
+  });
+  const files = Object.freeze([...moduleFiles, [projectFile, JSON.stringify(project, null, 2) + '\n']]);
   const reviewId = crypto.createHash('sha256').update(JSON.stringify([current.reviewId, config,
     selected.map(item => [item.relative, item.sha256]), sdk.name, fs.realpathSync.native(sdk.path),
     files.map(([name, data]) => [name, crypto.createHash('sha256').update(data).digest('hex')])])).digest('hex');
   return Object.freeze({ status: 'ready', root: current.root, name: config.name, format: config.format,
     sourceRoots: Object.freeze([...config.sourceRoots]), libraries: Object.freeze(selected),
+    modules,
     sdk: Object.freeze({ name: sdk.name, path: fs.realpathSync.native(sdk.path) }),
     projectFile, files, reviewId });
 }
@@ -167,6 +256,10 @@ async function createExistingSourcesProject(review, configuration, choices, expe
     if (metadataExists(root, plan.files)) throw fail('metadata-exists', 'Existing project metadata appeared during creation.');
     for (const [relative] of plan.files.filter(([name]) => name !== plan.projectFile)) {
       const staged = path.join(stage, relative), target = path.join(root, relative);
+      const parent = path.dirname(target), realParent = fs.realpathSync.native(parent);
+      if (!same(parent, realParent) || !(same(root, realParent) || nested(root, realParent))) {
+        throw fail('creation-failed', 'A module metadata directory changed during creation.');
+      }
       fs.linkSync(staged, target);
       linked.push([staged, target]);
     }
@@ -179,7 +272,7 @@ async function createExistingSourcesProject(review, configuration, choices, expe
     } else fs.linkSync(stagedMetadata, targetMetadata);
     return { status: 'created', root, name: plan.name, format: plan.format,
       sourceRoots: plan.sourceRoots, libraries: plan.libraries.map(item => item.relative),
-      sdk: plan.sdk, metadataPath: targetMetadata };
+      modules: plan.modules, sdk: plan.sdk, metadataPath: targetMetadata };
   } catch (error) {
     for (const [staged, target] of linked.reverse()) {
       try {
