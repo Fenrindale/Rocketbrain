@@ -1,10 +1,12 @@
 # 기능별 현재 상태
 
+Desktop 0.64.0·내장 확장 0.215.0 설치 후보는 Settings > Keymap에서 로컬 IntelliJ IDEA·DataGrip 프로필이나 내보낸 설정 ZIP의 사용자 지정 단축키를 미리 보고 선택 적용한다. 명시된 Windows 단일 키 조합과 대응 명령 5개로 범위를 제한한다. 기존 사용자 단축키가 있는 명령, 충돌 키, 변경된 원본은 적용하지 않으며 실패 시 이번 적용분을 되돌린다. Gradle 원격 시험용 의존성 5개는 출처·해시를 고정한 오프라인 표본으로 만들고, Maven 원격 시험은 성공한 의존성 준비 결과만 CI에 캐시한다. 소스 시험과 격리 설치물 해시를 확인했으며 원본·설치본 동일 입력 수락은 0/315 화면·0/357 공급자 연결이다. Enterprise 가져오기 소스 103건 시험에서는 사용자 환경의 실패 원인을 특정하지 못했다. [설치 후보 기록](desktop-0640-package-candidate-20261204.md) · [키맵 범위](jetbrains-keymap-import.md) · [Enterprise 감사](enterprise-import-headless-audit-20261204.md)
+
 Desktop 0.63.0·내장 확장 0.214.0은 격리 설치의 Workbench·확장 해시를 확인했다. GitHub PR #47의 `3e136529`에서 CI 10개가 모두 통과했다. 원본·설치본의 동일 입력 수락은 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0630-package-candidate-20261204.md)
 
 0.63 소스 후보는 기존 소스 마법사에서 모듈 간 의존성을 선택해 JDT 프로젝트 참조를 만들고, 실제 JDT LS에서 다른 모듈의 메서드 선언 이동을 확인했다. DuckDB 저장 연결은 스키마·테이블·열 계층과 공용 읽기 전용 결과 탭으로 이어진다. 원본·설치본의 동일 입력 대조는 아직 없다. [모듈 범위](existing-sources-module-dependencies-063-source.md) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md)
 
-Desktop 0.62.0·내장 확장 0.213.0은 격리 설치에서 Workbench·확장 해시를 확인했다. GitHub Windows 오프라인 작업 2개는 통과했고, Gradle·Maven fixture 작업은 Maven Central 429로 중단됐다. 원본·설치본의 동일 입력 수락은 여전히 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0620-package-candidate-20261204.md)
+Desktop 0.62.0·내장 확장 0.213.0은 격리 설치에서 Workbench·확장 해시를 확인했다. GitHub CI는 Maven Central 429가 난 초기 실행 뒤 제한된 재실행에서 10개 작업 모두 통과했다. 원본·설치본의 동일 입력 수락은 여전히 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0620-package-candidate-20261204.md)
 
 0.62 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했지만 스키마 계층·공용 결과 그리드와 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [공급자 원장](datagrip-provider-source-matrix-062.md)
 
