@@ -281,22 +281,27 @@ const p0DocumentedConnectionTypes = new Map([
 ]);
 assert.equal(p0DocumentedConnectionTypes.size, 7);
 const p1DocumentedConnectionTypes = new Map([
+  ['Amazon DynamoDB', ['default', 'url-only']],
+  ['Apache Derby', ['embedded-file', 'embedded-in-memory', 'embedded-url-only',
+    'remote-default', 'remote-url-only']],
   ['Azure SQL Database', ['default', 'url-only']],
   ['DuckDB', ['default', 'in-memory', 'url-only']],
   ['Google BigQuery', ['default', 'url-only']],
   ['H2', ['remote', 'in-memory', 'embedded', 'url-only']],
+  ['MongoDB', ['default', 'atlas-srv', 'url-only']],
   ['Redis', ['standalone', 'cluster', 'url-only']],
   ['Snowflake', ['default', 'url-only']],
 ]);
-assert.equal(p1DocumentedConnectionTypes.size, 6);
+assert.equal(p1DocumentedConnectionTypes.size, 9);
 const p0DocumentedPorts = new Map([
   ['MariaDB', 3306], ['Microsoft SQL Server', 1433],
   ['Microsoft SQL Server LocalDB', null], ['MySQL', 3306],
   ['Oracle', 1521], ['PostgreSQL', 5432], ['SQLite', null],
 ]);
 const p1DocumentedPorts = new Map([
+  ['Amazon DynamoDB', null], ['Apache Derby', 1527],
   ['Azure SQL Database', 10000], ['DuckDB', null], ['Google BigQuery', 443],
-  ['H2', 9092], ['Redis', 6379], ['Snowflake', 443],
+  ['H2', 9092], ['MongoDB', 27017], ['Redis', 6379], ['Snowflake', 443],
 ]);
 let p0BranchAcceptanceCases = 0;
 let p1BranchAcceptanceCases = 0;
@@ -377,6 +382,8 @@ for (const [index, contract] of connectionContracts.entries()) {
       assert.equal(modeCase.id, `${contract.id}/mode/${branch.key}`);
       assert.equal(modeCase.connectionTypeKey, branch.key);
       assert.equal(modeCase.documentedConnectionTypeLabel, branch.uiLabel);
+      assert.equal(modeCase.documentedDriverLabel, branch.driverLabel);
+      assert.equal(modeCase.acceptanceChecks[0].documented.driverLabel, branch.driverLabel);
       assert.deepEqual(modeCase.documentedFieldNames, branch.fields);
       assert.deepEqual(modeCase.documentedAuthenticationChoices,
         detail.authenticationByConnectionType[branch.key]);
@@ -473,6 +480,33 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(contract.provenance.officialUrls.includes(detail.branchSources['key-pair']));
     assert.ok(detail.unresolvedForInstalledComparison.some((item) => item.includes('browser SSO')));
   }
+  if (contract.provider === 'Amazon DynamoDB') {
+    assert.ok(detail.documentationConfidence.urlOnlyProfileVisibility.startsWith('ambiguous:'));
+    assert.ok(detail.conditionalFieldsByAuthentication['AWS Profile'].includes('Profile'));
+    assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('local endpoint')));
+    assert.ok(detail.urlExamples.includes('jdbc:dynamodb://localhost:8000'));
+    assert.ok(detail.documentedBranchAcceptanceCases.every((modeCase) =>
+      modeCase.acceptanceChecks[1].documented.conditionalFieldsByAuthentication['AWS Profile']
+        .includes('Profile')));
+  }
+  if (contract.provider === 'Apache Derby') {
+    assert.deepEqual(detail.connectionTypes.map((branch) => branch.driverLabel),
+      ['Apache Derby (Embedded)', 'Apache Derby (Embedded)', 'Apache Derby (Embedded)',
+        'Apache Derby (Remote)', 'Apache Derby (Remote)']);
+    assert.ok(detail.documentationConfidence.embeddedModeLabel.startsWith('ambiguous:'));
+    assert.ok(detail.connectionTypes[0].fields.includes('Create Database'));
+    assert.ok(detail.documentedBranchAcceptanceCases.every((modeCase) =>
+      modeCase.documentedDriverLabel && modeCase.acceptanceChecks[0].documented.driverLabel));
+  }
+  if (contract.provider === 'MongoDB') {
+    assert.ok(detail.documentationConfidence.scramHashDescriptions.startsWith('ambiguous:'));
+    assert.ok(detail.documentationConfidence.srvPortVisibility.startsWith('uncertain:'));
+    assert.ok(detail.authenticationByConnectionType.default.includes('OIDC/OAuth'));
+    assert.deepEqual(detail.advancedPropertiesByAuthentication['OIDC/OAuth'],
+      ['oidcAllowedHosts', 'oidcCallbackHost', 'oidcCallbackPort']);
+    assert.ok(detail.conditionalFieldsEvidence.includes('not established'));
+    assert.ok(detail.urlExamples.some((url) => url.startsWith('mongodb+srv://')));
+  }
   if (contract.provider === 'Google BigQuery') {
     assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
       ['default', 'url-only']);
@@ -510,7 +544,11 @@ for (const [index, contract] of connectionContracts.entries()) {
     assert.ok(detail.urlExamples.some((url) => url.startsWith('jdbc:redis:cluster://')));
     assert.ok(detail.providerSpecificBranches.some((branch) => branch.includes('data editing is not supported')));
   }
-  if (['Google BigQuery', 'H2', 'Redis'].includes(contract.provider)) {
+  if (['Amazon DynamoDB', 'Apache Derby', 'Google BigQuery',
+    'H2', 'MongoDB', 'Redis'].includes(contract.provider)) {
+    assert.deepEqual(Object.keys(detail.modeOutcomeQuestions),
+      detail.connectionTypes.map((branch) => branch.key));
+    assert.ok(detail.documentationConfidence.installedUiAndResults.startsWith('unknown:'));
     for (const modeCase of detail.documentedBranchAcceptanceCases) {
       for (const check of modeCase.acceptanceChecks.slice(3)) {
         assert.ok(check.documented.officialFlow.test.includes('Test Connection'));
@@ -545,7 +583,7 @@ for (const [index, contract] of connectionContracts.entries()) {
 }
 assert.equal(p0BranchAcceptanceCases, 19,
   'P0 documented connection modes must not be conflated with 357 paired gates');
-assert.equal(p1BranchAcceptanceCases, 16,
+assert.equal(p1BranchAcceptanceCases, 26,
   'P1 documented connection modes must not be conflated with 357 paired gates');
 assert.equal(ledger.counts.providerConnectionCurrentPairedObservedGateCells,
   connectionContracts.reduce((total, row) => total + gateKeys.filter((gate) =>

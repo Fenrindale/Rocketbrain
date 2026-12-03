@@ -26,10 +26,11 @@ const article = (slug) => `https://www.jetbrains.com/help/datagrip/2026.3/${slug
 // official-document proposal. An omitted branch is unknown, not unsupported.
 const documentedVariants = {
   1: ['mongodb-compatible', 'retrywrites-disabled'],
-  2: ['aws-profile', 'local-endpoint'],
+  2: ['default', 'url-only', 'aws-profile', 'local-endpoint'],
   3: ['aws-authentication'],
   4: ['no-auth', 'keyspace'],
-  5: ['embedded', 'server'],
+  5: ['embedded-file', 'embedded-in-memory', 'embedded-url-only',
+    'remote-default', 'remote-url-only'],
   7: ['default', 'url-only', 'entra-password', 'entra-interactive', 'entra-integrated'],
   10: ['default-bucket'],
   11: ['file', 'in-memory', 'url-only'],
@@ -39,7 +40,8 @@ const documentedVariants = {
   18: ['tcp', 'unix-socket', 'url-only'],
   19: ['default', 'url-only', 'domain-credentials', 'kerberos', 'windows-credentials'],
   20: ['default', 'url-only', 'local-instance', 'windows-credentials'],
-  21: ['scram', 'aws-iam', 'x509', 'kerberos', 'ldap', 'oidc', 'srv', 'replica-set'],
+  21: ['default', 'atlas-srv', 'url-only', 'scram', 'aws-iam', 'x509',
+    'kerberos', 'ldap', 'oidc', 'replica-set'],
   22: ['tcp', 'unix-socket', 'windows-named-pipe', 'url-only'],
   23: ['sid', 'service-name', 'tns', 'long', 'url-only'],
   24: ['default', 'url-only'],
@@ -48,8 +50,9 @@ const documentedVariants = {
   27: ['file', 'url-only', 'wsl-file', 'memory-url'],
 };
 const variantAdditionalUrls = {
-  2: [article('clouds')],
+  2: [article('clouds'), article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   3: [article('clouds')],
+  5: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   13: [article('connect-to-bigquery'), article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   15: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   18: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -57,6 +60,7 @@ const variantAdditionalUrls = {
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   20: [article('db-tutorial-connecting-to-ms-sql-server'),
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
+  21: [article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
   22: [article('how-to-connect-to-mysql-with-named-pipes'),
     article('how-to-connect-to-mysql-with-unix-sockets'),
     article('configuring-ssh-and-ssl'), article('jdbc-drivers')],
@@ -333,6 +337,133 @@ const p0ConnectionDetails = {
   },
 };
 const p1ConnectionDetails = {
+  2: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesAndAuthentication: 'high: directly enumerated in the 2026.3 provider article',
+      urlOnlyProfileVisibility: 'ambiguous: URL only says only URL, but its procedure also names Profile',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: null,
+    defaultPort: null,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default', fields: ['Host', 'Port', 'Region', 'URL'],
+        urlBehavior: 'separate fields generate an editable jdbc:dynamodb:// URL' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['Profile', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: {
+      default: ['AWS Profile', 'No auth'],
+      'url-only': ['AWS Profile', 'No auth'],
+    },
+    conditionalFieldsByAuthentication: {
+      'AWS Profile': ['Profile'],
+      'No auth': [],
+    },
+    providerSpecificBranches: [
+      'Host is optional for a local instance; Port is optional, and the article states no default port.',
+      'Region identifies the AWS Region; AWS Profile selects a named profile stored outside the data source.',
+      'The article gives separate local endpoint, named profile and named profile with region-override JDBC URL examples.',
+      'The URL only introduction says only URL, while the URL-only procedure also instructs Profile entry; actual visibility requires installed observation.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add scopes beyond the default schema.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing local Host/Port, Region or AWS Profile, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do missing profile, invalid region, denied AWS permission and unreachable local endpoint appear; what source succeeds; which settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'Is Profile actually visible with URL, and what do Test, Apply, OK, Cancel and Escape retain after editing either value?',
+        errorSuccessRestart: 'How do malformed URL, missing profile and denied permission appear; what source succeeds; do URL and profile selection survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:dynamodb://localhost:8000', 'jdbc:dynamodb://',
+      'jdbc:dynamodb://?region=eu-west-1'],
+    unresolvedForInstalledComparison: [
+      'actual URL-only Profile visibility, field defaults and generated URL transitions',
+      'profile lookup, local endpoint, region and permission error or cancel outcomes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'saved scope, profile selection and credential policy after restart',
+    ],
+  },
+  5: {
+    ...commonP0Details,
+    documentationConfidence: {
+      driverAndModeBranches: 'high: both drivers and their connection types are listed in the 2026.3 provider article',
+      embeddedModeLabel: 'ambiguous: procedure names Embedded while the DBMS-specific table says default',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '10',
+    defaultPort: 1527,
+    connectionTypes: [
+      { key: 'embedded-file', driverLabel: 'Apache Derby (Embedded)', uiLabel: 'Embedded',
+        fields: ['Path', 'Create Database', 'URL'],
+        urlBehavior: 'Path generates an editable jdbc:derby: file or folder URL' },
+      { key: 'embedded-in-memory', driverLabel: 'Apache Derby (Embedded)', uiLabel: 'In-Memory',
+        fields: ['Path', 'Create Database', 'URL'],
+        urlBehavior: 'Path generates an editable jdbc:derby:memory: URL' },
+      { key: 'embedded-url-only', driverLabel: 'Apache Derby (Embedded)', uiLabel: 'URL only',
+        fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+      { key: 'remote-default', driverLabel: 'Apache Derby (Remote)', uiLabel: 'default',
+        fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'Host, Port and Database generate an editable network JDBC URL' },
+      { key: 'remote-url-only', driverLabel: 'Apache Derby (Remote)', uiLabel: 'URL only',
+        fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered JDBC URL is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: Object.fromEntries(
+      ['embedded-file', 'embedded-in-memory', 'embedded-url-only',
+        'remote-default', 'remote-url-only'].map(key =>
+        [key, ['User & Password', 'No auth']])),
+    providerSpecificBranches: [
+      'The Driver list separates Apache Derby (Embedded) from Apache Derby (Remote); each driver has its own Connection type list.',
+      'The Embedded driver offers Embedded, In-Memory and URL only; the DBMS-specific table calls the file-path mode default, so installed wording is unresolved.',
+      'Embedded and In-Memory accept Path through an Open chooser and a Create Database checkbox that adds a create argument to the URL.',
+      'The Remote driver offers default and URL only, with Host, Port (article default 1527), Database and URL in default mode.',
+      'URL only retains the entered JDBC URL in plain text in settings, data source information and logs.',
+    ],
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details.',
+      scope: 'Schemas can add schemas beyond the default schema.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      'embedded-file': {
+        testCancel: 'After choosing Path or toggling Create Database, what do Test, Apply, OK, Cancel and Escape retain or create on disk?',
+        errorSuccessRestart: 'How do missing or locked files fail, what Explorer node succeeds, and which path, create flag and credentials survive restart?',
+      },
+      'embedded-in-memory': {
+        testCancel: 'After choosing Path or toggling Create Database, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'When does the in-memory database disappear, what Explorer node succeeds, and how does reopening after restart behave?',
+      },
+      'embedded-url-only': {
+        testCancel: 'After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How does an invalid embedded URL fail, what Explorer node succeeds, and which URL and credential policy survive restart?',
+      },
+      'remote-default': {
+        testCancel: 'After editing Host, Port or Database, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How does an unreachable network server fail, what Explorer node succeeds, and which network settings survive restart?',
+      },
+      'remote-url-only': {
+        testCancel: 'After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How does a malformed network URL fail, what Explorer node succeeds, and which URL and credential policy survive restart?',
+      },
+    },
+    urlExamples: ['jdbc:derby:myDatabase', 'jdbc:derby:memory:myDatabase',
+      'jdbc:derby://127.0.0.1:1527/myDatabase'],
+    unresolvedForInstalledComparison: [
+      'actual driver switch, Embedded/default label, menu order and conditional fields',
+      'file chooser, Create Database effects, memory lifetime and generated URL changes',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'saved driver, path or host, schema and credential policy after restart',
+    ],
+  },
   7: {
     ...commonP0Details,
     supportedServerVersions: '10-17',
@@ -518,6 +649,80 @@ const p1ConnectionDetails = {
       'saved path or Database, schema selection and credential policy after restart',
     ],
   },
+  21: {
+    ...commonP0Details,
+    documentationConfidence: {
+      modesAndAuthentication: 'high: directly enumerated in the 2026.3 provider article',
+      scramHashDescriptions: 'ambiguous: article reverses SHA-1 and SHA-256 in its SCRAM descriptions; method labels are retained without accepting those descriptions',
+      srvPortVisibility: 'uncertain: the SRV procedure names Port while its DNS seedlist URL example omits it',
+      installedUiAndResults: 'unknown: original and Rocketbrain have not been paired',
+    },
+    supportedServerVersions: '3-8',
+    defaultPort: 27017,
+    connectionTypes: [
+      { key: 'default', uiLabel: 'default',
+        fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'separate fields generate an editable mongodb:// connection string' },
+      { key: 'atlas-srv', uiLabel: 'MongoDB Atlas (SRV protocol)',
+        fields: ['Host', 'Port', 'Database', 'URL'],
+        urlBehavior: 'separate fields generate an editable mongodb+srv:// connection string; actual Port visibility requires observation' },
+      { key: 'url-only', uiLabel: 'URL only', fields: ['User', 'Password', 'URL'],
+        urlBehavior: 'entered connection string is used as is and retained in plain text' },
+    ],
+    authenticationByConnectionType: Object.fromEntries(
+      ['default', 'atlas-srv', 'url-only'].map(key =>
+        [key, ['User & Password', 'SCRAM-SHA-1', 'SCRAM-SHA-256', 'AWS IAM',
+          'x.509', 'GSSAPI (Kerberos)', 'Plain (LDAP)', 'OIDC/OAuth', 'No auth']])),
+    conditionalFieldsByAuthentication: {
+      'User & Password': ['User', 'Password'],
+      'SCRAM-SHA-1': ['User', 'Password', 'Authentication database'],
+      'SCRAM-SHA-256': ['User', 'Password', 'Authentication database'],
+      'AWS IAM': ['AWS access key id', 'AWS secret access key', 'AWS session token'],
+      'GSSAPI (Kerberos)': ['Principal', 'Service name', 'Service realm', 'Canonicalize host name'],
+      'No auth': [],
+    },
+    conditionalFieldsEvidence: 'Only fields explicitly listed in the provider article are mapped. x.509, Plain (LDAP) and OIDC/OAuth General-field visibility is not established.',
+    providerSpecificBranches: [
+      'The default type uses mongodb:// and Atlas (SRV protocol) uses mongodb+srv://; the article names Host and Port in both procedures, but the SRV example omits Port.',
+      'SCRAM-SHA-1 and SCRAM-SHA-256 use User, Password and Authentication database; authSource in the URL can identify a different auth database.',
+      'AWS IAM names AWS access key id, AWS secret access key and AWS session token; GSSAPI names Principal, Service name, Service realm and Canonicalize host name.',
+      'OIDC/OAuth is specified in a separate provider section: Advanced oidcAllowedHosts, optional callback host/port, then Test Connection opens a browser sign-in and returns to the IDE.',
+      'More Options can enable Read preference and Replica set; directConnection=true can avoid unwanted member discovery for a one-endpoint replica set.',
+      'The article reverses SHA-1/SHA-256 in its explanatory text, so those algorithm descriptions remain unresolved rather than being treated as implementation truth.',
+      'URL only retains the entered connection string in plain text in settings, data source information and logs.',
+    ],
+    advancedPropertiesByAuthentication: {
+      'OIDC/OAuth': ['oidcAllowedHosts', 'oidcCallbackHost', 'oidcCallbackPort'],
+    },
+    documentedOutcomeFlow: {
+      test: 'Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.',
+      scope: 'Schemas can add databases beyond the default database.',
+      save: 'OK creates a data source in Database Explorer.',
+    },
+    modeOutcomeQuestions: {
+      default: {
+        testCancel: 'After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain; can OIDC browser sign-in be canceled?',
+        errorSuccessRestart: 'How do invalid SCRAM, AWS IAM, x.509, LDAP, Kerberos and OIDC credentials fail, what database appears, and which settings survive restart?',
+      },
+      'atlas-srv': {
+        testCancel: 'Is Port visible in SRV mode, and after editing Host, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do DNS seedlist, replica discovery and OIDC callback failures appear, what databases succeed, and which SRV settings survive restart?',
+      },
+      'url-only': {
+        testCancel: 'After editing User, Password, URL or OIDC Advanced properties, what do Test, Apply, OK, Cancel and Escape retain?',
+        errorSuccessRestart: 'How do malformed URL, authSource and directConnection errors appear, what databases succeed, and which URL or auth settings survive restart?',
+      },
+    },
+    urlExamples: ['mongodb://127.0.0.1:27017/myDatabase',
+      'mongodb+srv://server.example.com/myDatabase',
+      'mongodb://localhost:27017/local?authSource=admin'],
+    unresolvedForInstalledComparison: [
+      'actual SRV Port, conditional auth fields, More Options and generated URL transitions',
+      'OIDC browser cancellation and callback, x.509, LDAP, IAM, Kerberos and SCRAM failure states',
+      'driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention',
+      'selected database, connection string, auth settings and credential policy after restart',
+    ],
+  },
   25: {
     ...commonP0Details,
     documentationConfidence: {
@@ -661,6 +866,7 @@ function branchAcceptanceCases(number, details, referenceArticle, articleHash) {
       id: `DG-PROV-CONNECT-${String(number).padStart(3, '0')}/mode/${branch.key}`,
       connectionTypeKey: branch.key,
       documentedConnectionTypeLabel: branch.uiLabel,
+      ...(branch.driverLabel ? { documentedDriverLabel: branch.driverLabel } : {}),
       documentedFieldNames: branch.fields,
       documentedAuthenticationChoices: authentication,
       authenticationEvidence: authentication.length ? 'listed-in-provider-article'
@@ -671,6 +877,7 @@ function branchAcceptanceCases(number, details, referenceArticle, articleHash) {
       acceptanceChecks: [
         { check: 'mode-menu-and-general-fields', documented: {
           connectionTypeLabel: branch.uiLabel, fieldNames: branch.fields,
+          ...(branch.driverLabel ? { driverLabel: branch.driverLabel } : {}),
         }, installedOriginalResult: 'not-observed', installedRocketbrainResult: 'not-compared' },
         { check: 'authentication-menu-and-conditional-fields', documented: {
           choices: authentication, evidence: authentication.length ? 'listed' : 'not-enumerated',

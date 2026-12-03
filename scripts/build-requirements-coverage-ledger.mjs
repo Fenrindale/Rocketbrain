@@ -331,7 +331,7 @@ function providerConnectionContracts(vendors, articleRecords) {
         'provider-article-with-selected-branch-seeds'].includes(contract.documentationScope)) {
       throw new Error(`${providerConnectionSourceFile}: ${id} overstates its documentation`);
     }
-    const hasDetailedSource = [7, 11, 13, 15, 18, 19, 20, 22, 23, 24, 25, 26, 27]
+    const hasDetailedSource = [2, 5, 7, 11, 13, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
       .includes(index + 1);
     const detail = contract.officialDocumentedConnectionDetails;
     if (hasDetailedSource !== Boolean(detail)) {

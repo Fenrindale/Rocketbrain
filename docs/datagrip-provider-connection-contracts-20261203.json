@@ -63,19 +63,342 @@
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
       "additionalOfficialUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/clouds.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
       ],
       "documentedVariantKeys": [
+        "default",
+        "url-only",
         "aws-profile",
         "local-endpoint"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual URL-only Profile visibility, field defaults and generated URL transitions",
+        "profile lookup, local endpoint, region and permission error or cancel outcomes",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "saved scope, profile selection and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesAndAuthentication": "high: directly enumerated in the 2026.3 provider article",
+          "urlOnlyProfileVisibility": "ambiguous: URL only says only URL, but its procedure also names Profile",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": null,
+        "defaultPort": null,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Region",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable jdbc:dynamodb:// URL"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "Profile",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "AWS Profile",
+            "No auth"
+          ],
+          "url-only": [
+            "AWS Profile",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "AWS Profile": [
+            "Profile"
+          ],
+          "No auth": []
+        },
+        "providerSpecificBranches": [
+          "Host is optional for a local instance; Port is optional, and the article states no default port.",
+          "Region identifies the AWS Region; AWS Profile selects a named profile stored outside the data source.",
+          "The article gives separate local endpoint, named profile and named profile with region-override JDBC URL examples.",
+          "The URL only introduction says only URL, while the URL-only procedure also instructs Profile entry; actual visibility requires installed observation.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add scopes beyond the default schema.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing local Host/Port, Region or AWS Profile, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do missing profile, invalid region, denied AWS permission and unreachable local endpoint appear; what source succeeds; which settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "Is Profile actually visible with URL, and what do Test, Apply, OK, Cancel and Escape retain after editing either value?",
+            "errorSuccessRestart": "How do malformed URL, missing profile and denied permission appear; what source succeeds; do URL and profile selection survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:dynamodb://localhost:8000",
+          "jdbc:dynamodb://",
+          "jdbc:dynamodb://?region=eu-west-1"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual URL-only Profile visibility, field defaults and generated URL transitions",
+          "profile lookup, local endpoint, region and permission error or cancel outcomes",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "saved scope, profile selection and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "a0b85dff9c4d8832802830420a06f79859bb71857bd3af8d35cf6f09827792b9",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-002/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Region",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "AWS Profile",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable jdbc:dynamodb:// URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+            "sourceArticleHtmlSha256": "a0b85dff9c4d8832802830420a06f79859bb71857bd3af8d35cf6f09827792b9",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Region",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "AWS Profile",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "AWS Profile": [
+                      "Profile"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable jdbc:dynamodb:// URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add scopes beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing local Host/Port, Region or AWS Profile, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add scopes beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do missing profile, invalid region, denied AWS permission and unreachable local endpoint appear; what source succeeds; which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-002/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "Profile",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "AWS Profile",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/dynamodb.html",
+            "sourceArticleHtmlSha256": "a0b85dff9c4d8832802830420a06f79859bb71857bd3af8d35cf6f09827792b9",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "Profile",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "AWS Profile",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "AWS Profile": [
+                      "Profile"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add scopes beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Is Profile actually visible with URL, and what do Test, Apply, OK, Cancel and Escape retain after editing either value?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add scopes beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL, missing profile and denied permission appear; what source succeeds; do URL and profile selection survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Amazon DynamoDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -212,18 +535,634 @@
       "supportTier": "complete",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
-        "embedded",
-        "server"
+        "embedded-file",
+        "embedded-in-memory",
+        "embedded-url-only",
+        "remote-default",
+        "remote-url-only"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual driver switch, Embedded/default label, menu order and conditional fields",
+        "file chooser, Create Database effects, memory lifetime and generated URL changes",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "saved driver, path or host, schema and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "driverAndModeBranches": "high: both drivers and their connection types are listed in the 2026.3 provider article",
+          "embeddedModeLabel": "ambiguous: procedure names Embedded while the DBMS-specific table says default",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "10",
+        "defaultPort": 1527,
+        "connectionTypes": [
+          {
+            "key": "embedded-file",
+            "driverLabel": "Apache Derby (Embedded)",
+            "uiLabel": "Embedded",
+            "fields": [
+              "Path",
+              "Create Database",
+              "URL"
+            ],
+            "urlBehavior": "Path generates an editable jdbc:derby: file or folder URL"
+          },
+          {
+            "key": "embedded-in-memory",
+            "driverLabel": "Apache Derby (Embedded)",
+            "uiLabel": "In-Memory",
+            "fields": [
+              "Path",
+              "Create Database",
+              "URL"
+            ],
+            "urlBehavior": "Path generates an editable jdbc:derby:memory: URL"
+          },
+          {
+            "key": "embedded-url-only",
+            "driverLabel": "Apache Derby (Embedded)",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          },
+          {
+            "key": "remote-default",
+            "driverLabel": "Apache Derby (Remote)",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "Host, Port and Database generate an editable network JDBC URL"
+          },
+          {
+            "key": "remote-url-only",
+            "driverLabel": "Apache Derby (Remote)",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered JDBC URL is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "embedded-file": [
+            "User & Password",
+            "No auth"
+          ],
+          "embedded-in-memory": [
+            "User & Password",
+            "No auth"
+          ],
+          "embedded-url-only": [
+            "User & Password",
+            "No auth"
+          ],
+          "remote-default": [
+            "User & Password",
+            "No auth"
+          ],
+          "remote-url-only": [
+            "User & Password",
+            "No auth"
+          ]
+        },
+        "providerSpecificBranches": [
+          "The Driver list separates Apache Derby (Embedded) from Apache Derby (Remote); each driver has its own Connection type list.",
+          "The Embedded driver offers Embedded, In-Memory and URL only; the DBMS-specific table calls the file-path mode default, so installed wording is unresolved.",
+          "Embedded and In-Memory accept Path through an Open chooser and a Create Database checkbox that adds a create argument to the URL.",
+          "The Remote driver offers default and URL only, with Host, Port (article default 1527), Database and URL in default mode.",
+          "URL only retains the entered JDBC URL in plain text in settings, data source information and logs."
+        ],
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details.",
+          "scope": "Schemas can add schemas beyond the default schema.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "embedded-file": {
+            "testCancel": "After choosing Path or toggling Create Database, what do Test, Apply, OK, Cancel and Escape retain or create on disk?",
+            "errorSuccessRestart": "How do missing or locked files fail, what Explorer node succeeds, and which path, create flag and credentials survive restart?"
+          },
+          "embedded-in-memory": {
+            "testCancel": "After choosing Path or toggling Create Database, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "When does the in-memory database disappear, what Explorer node succeeds, and how does reopening after restart behave?"
+          },
+          "embedded-url-only": {
+            "testCancel": "After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How does an invalid embedded URL fail, what Explorer node succeeds, and which URL and credential policy survive restart?"
+          },
+          "remote-default": {
+            "testCancel": "After editing Host, Port or Database, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How does an unreachable network server fail, what Explorer node succeeds, and which network settings survive restart?"
+          },
+          "remote-url-only": {
+            "testCancel": "After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How does a malformed network URL fail, what Explorer node succeeds, and which URL and credential policy survive restart?"
+          }
+        },
+        "urlExamples": [
+          "jdbc:derby:myDatabase",
+          "jdbc:derby:memory:myDatabase",
+          "jdbc:derby://127.0.0.1:1527/myDatabase"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual driver switch, Embedded/default label, menu order and conditional fields",
+          "file chooser, Create Database effects, memory lifetime and generated URL changes",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "saved driver, path or host, schema and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-005/mode/embedded-file",
+            "connectionTypeKey": "embedded-file",
+            "documentedConnectionTypeLabel": "Embedded",
+            "documentedDriverLabel": "Apache Derby (Embedded)",
+            "documentedFieldNames": [
+              "Path",
+              "Create Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Path generates an editable jdbc:derby: file or folder URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "sourceArticleHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "Embedded",
+                  "fieldNames": [
+                    "Path",
+                    "Create Database",
+                    "URL"
+                  ],
+                  "driverLabel": "Apache Derby (Embedded)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Path generates an editable jdbc:derby: file or folder URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing Path or toggling Create Database, what do Test, Apply, OK, Cancel and Escape retain or create on disk?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do missing or locked files fail, what Explorer node succeeds, and which path, create flag and credentials survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-005/mode/embedded-in-memory",
+            "connectionTypeKey": "embedded-in-memory",
+            "documentedConnectionTypeLabel": "In-Memory",
+            "documentedDriverLabel": "Apache Derby (Embedded)",
+            "documentedFieldNames": [
+              "Path",
+              "Create Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Path generates an editable jdbc:derby:memory: URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "sourceArticleHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "In-Memory",
+                  "fieldNames": [
+                    "Path",
+                    "Create Database",
+                    "URL"
+                  ],
+                  "driverLabel": "Apache Derby (Embedded)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Path generates an editable jdbc:derby:memory: URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After choosing Path or toggling Create Database, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "When does the in-memory database disappear, what Explorer node succeeds, and how does reopening after restart behave?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-005/mode/embedded-url-only",
+            "connectionTypeKey": "embedded-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "Apache Derby (Embedded)",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "sourceArticleHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "Apache Derby (Embedded)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How does an invalid embedded URL fail, what Explorer node succeeds, and which URL and credential policy survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-005/mode/remote-default",
+            "connectionTypeKey": "remote-default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedDriverLabel": "Apache Derby (Remote)",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "Host, Port and Database generate an editable network JDBC URL",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "sourceArticleHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ],
+                  "driverLabel": "Apache Derby (Remote)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "Host, Port and Database generate an editable network JDBC URL"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port or Database, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How does an unreachable network server fail, what Explorer node succeeds, and which network settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-005/mode/remote-url-only",
+            "connectionTypeKey": "remote-url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedDriverLabel": "Apache Derby (Remote)",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered JDBC URL is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/apache-derby.html",
+            "sourceArticleHtmlSha256": "1b434427b6a4873e851b458b0cfa253c5848e476ba24e8cd924abb69167a7990",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ],
+                  "driverLabel": "Apache Derby (Remote)"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "No auth"
+                  ],
+                  "evidence": "listed"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered JDBC URL is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing User, Password or URL, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details.",
+                    "scope": "Schemas can add schemas beyond the default schema.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How does a malformed network URL fail, what Explorer node succeeds, and which URL and credential policy survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open Apache Derby from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
@@ -3355,24 +4294,619 @@
       "supportTier": "complete",
       "priority": "P1",
       "referenceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
-      "additionalOfficialUrls": [],
+      "additionalOfficialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+      ],
       "documentedVariantKeys": [
+        "default",
+        "atlas-srv",
+        "url-only",
         "scram",
         "aws-iam",
         "x509",
         "kerberos",
         "ldap",
         "oidc",
-        "srv",
         "replica-set"
       ],
       "documentationScope": "provider-article-with-selected-branch-seeds",
       "unresolvedProviderDetails": [
-        "complete-authentication-and-connection-branch-inventory",
-        "all-default-field-values",
-        "driver-acquisition",
-        "error-and-persistence-results"
+        "actual SRV Port, conditional auth fields, More Options and generated URL transitions",
+        "OIDC browser cancellation and callback, x.509, LDAP, IAM, Kerberos and SCRAM failure states",
+        "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+        "selected database, connection string, auth settings and credential policy after restart"
       ],
+      "officialDocumentedConnectionDetails": {
+        "evidenceKind": "official-2026.3-documentation",
+        "entryRoutes": [
+          "File > New > Data Source > provider",
+          "Database Explorer > New > Data Source > provider",
+          "Data Sources and Drivers > Add > provider"
+        ],
+        "dialogTabs": [
+          "General",
+          "Options",
+          "SSH/SSL",
+          "Schemas",
+          "Advanced"
+        ],
+        "driverPreparation": [
+          "select default or another configured driver",
+          "download missing driver files or add custom driver JAR files"
+        ],
+        "commonDialogBranchSeeds": {
+          "credentialStorage": [
+            "Never",
+            "Until restart",
+            "For session",
+            "Forever"
+          ],
+          "credentialStorageSemantics": {
+            "Never": "prompt on every database connection",
+            "Until restart": "retain for this DataGrip process only",
+            "For session": "retain until the database connection is deactivated",
+            "Forever": "retain in DataGrip password storage across restarts"
+          },
+          "credentialStorageSettingsAction": "IDE Passwords Settings",
+          "passwordInput": [
+            "blank password",
+            "Set Empty context action"
+          ],
+          "ssh": [
+            "Use SSH tunnel",
+            "SSH configuration",
+            "local port"
+          ],
+          "ssl": [
+            "Use SSL",
+            "CA file or truststore",
+            "client certificate and key",
+            "Require",
+            "Verify CA",
+            "Full Verification"
+          ],
+          "advanced": [
+            "driver properties",
+            "VM options",
+            "environment variables"
+          ],
+          "finish": [
+            "Test Connection",
+            "Schemas selection",
+            "OK",
+            "Database Explorer data source"
+          ]
+        },
+        "commonSources": [
+          "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/configuring-ssh-and-ssl.html",
+          "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html"
+        ],
+        "scopeCaution": "Common-dialog controls are documented globally; exact provider-conditional visibility, defaults and outcomes require installed observation.",
+        "documentationConfidence": {
+          "modesAndAuthentication": "high: directly enumerated in the 2026.3 provider article",
+          "scramHashDescriptions": "ambiguous: article reverses SHA-1 and SHA-256 in its SCRAM descriptions; method labels are retained without accepting those descriptions",
+          "srvPortVisibility": "uncertain: the SRV procedure names Port while its DNS seedlist URL example omits it",
+          "installedUiAndResults": "unknown: original and Rocketbrain have not been paired"
+        },
+        "supportedServerVersions": "3-8",
+        "defaultPort": 27017,
+        "connectionTypes": [
+          {
+            "key": "default",
+            "uiLabel": "default",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable mongodb:// connection string"
+          },
+          {
+            "key": "atlas-srv",
+            "uiLabel": "MongoDB Atlas (SRV protocol)",
+            "fields": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "urlBehavior": "separate fields generate an editable mongodb+srv:// connection string; actual Port visibility requires observation"
+          },
+          {
+            "key": "url-only",
+            "uiLabel": "URL only",
+            "fields": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "urlBehavior": "entered connection string is used as is and retained in plain text"
+          }
+        ],
+        "authenticationByConnectionType": {
+          "default": [
+            "User & Password",
+            "SCRAM-SHA-1",
+            "SCRAM-SHA-256",
+            "AWS IAM",
+            "x.509",
+            "GSSAPI (Kerberos)",
+            "Plain (LDAP)",
+            "OIDC/OAuth",
+            "No auth"
+          ],
+          "atlas-srv": [
+            "User & Password",
+            "SCRAM-SHA-1",
+            "SCRAM-SHA-256",
+            "AWS IAM",
+            "x.509",
+            "GSSAPI (Kerberos)",
+            "Plain (LDAP)",
+            "OIDC/OAuth",
+            "No auth"
+          ],
+          "url-only": [
+            "User & Password",
+            "SCRAM-SHA-1",
+            "SCRAM-SHA-256",
+            "AWS IAM",
+            "x.509",
+            "GSSAPI (Kerberos)",
+            "Plain (LDAP)",
+            "OIDC/OAuth",
+            "No auth"
+          ]
+        },
+        "conditionalFieldsByAuthentication": {
+          "User & Password": [
+            "User",
+            "Password"
+          ],
+          "SCRAM-SHA-1": [
+            "User",
+            "Password",
+            "Authentication database"
+          ],
+          "SCRAM-SHA-256": [
+            "User",
+            "Password",
+            "Authentication database"
+          ],
+          "AWS IAM": [
+            "AWS access key id",
+            "AWS secret access key",
+            "AWS session token"
+          ],
+          "GSSAPI (Kerberos)": [
+            "Principal",
+            "Service name",
+            "Service realm",
+            "Canonicalize host name"
+          ],
+          "No auth": []
+        },
+        "conditionalFieldsEvidence": "Only fields explicitly listed in the provider article are mapped. x.509, Plain (LDAP) and OIDC/OAuth General-field visibility is not established.",
+        "providerSpecificBranches": [
+          "The default type uses mongodb:// and Atlas (SRV protocol) uses mongodb+srv://; the article names Host and Port in both procedures, but the SRV example omits Port.",
+          "SCRAM-SHA-1 and SCRAM-SHA-256 use User, Password and Authentication database; authSource in the URL can identify a different auth database.",
+          "AWS IAM names AWS access key id, AWS secret access key and AWS session token; GSSAPI names Principal, Service name, Service realm and Canonicalize host name.",
+          "OIDC/OAuth is specified in a separate provider section: Advanced oidcAllowedHosts, optional callback host/port, then Test Connection opens a browser sign-in and returns to the IDE.",
+          "More Options can enable Read preference and Replica set; directConnection=true can avoid unwanted member discovery for a one-endpoint replica set.",
+          "The article reverses SHA-1/SHA-256 in its explanatory text, so those algorithm descriptions remain unresolved rather than being treated as implementation truth.",
+          "URL only retains the entered connection string in plain text in settings, data source information and logs."
+        ],
+        "advancedPropertiesByAuthentication": {
+          "OIDC/OAuth": [
+            "oidcAllowedHosts",
+            "oidcCallbackHost",
+            "oidcCallbackPort"
+          ]
+        },
+        "documentedOutcomeFlow": {
+          "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+          "scope": "Schemas can add databases beyond the default database.",
+          "save": "OK creates a data source in Database Explorer."
+        },
+        "modeOutcomeQuestions": {
+          "default": {
+            "testCancel": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain; can OIDC browser sign-in be canceled?",
+            "errorSuccessRestart": "How do invalid SCRAM, AWS IAM, x.509, LDAP, Kerberos and OIDC credentials fail, what database appears, and which settings survive restart?"
+          },
+          "atlas-srv": {
+            "testCancel": "Is Port visible in SRV mode, and after editing Host, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do DNS seedlist, replica discovery and OIDC callback failures appear, what databases succeed, and which SRV settings survive restart?"
+          },
+          "url-only": {
+            "testCancel": "After editing User, Password, URL or OIDC Advanced properties, what do Test, Apply, OK, Cancel and Escape retain?",
+            "errorSuccessRestart": "How do malformed URL, authSource and directConnection errors appear, what databases succeed, and which URL or auth settings survive restart?"
+          }
+        },
+        "urlExamples": [
+          "mongodb://127.0.0.1:27017/myDatabase",
+          "mongodb+srv://server.example.com/myDatabase",
+          "mongodb://localhost:27017/local?authSource=admin"
+        ],
+        "unresolvedForInstalledComparison": [
+          "actual SRV Port, conditional auth fields, More Options and generated URL transitions",
+          "OIDC browser cancellation and callback, x.509, LDAP, IAM, Kerberos and SCRAM failure states",
+          "driver acquisition, Test/Apply/OK/Cancel/Escape and failure-state retention",
+          "selected database, connection string, auth settings and credential policy after restart"
+        ],
+        "referenceArticleHtmlSha256": "5c2723cc2e8b2624f90839aab8e76ce667dd3cc51cf25879c10e8f8160273486",
+        "documentedBranchAcceptanceCases": [
+          {
+            "id": "DG-PROV-CONNECT-021/mode/default",
+            "connectionTypeKey": "default",
+            "documentedConnectionTypeLabel": "default",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "SCRAM-SHA-1",
+              "SCRAM-SHA-256",
+              "AWS IAM",
+              "x.509",
+              "GSSAPI (Kerberos)",
+              "Plain (LDAP)",
+              "OIDC/OAuth",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable mongodb:// connection string",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+            "sourceArticleHtmlSha256": "5c2723cc2e8b2624f90839aab8e76ce667dd3cc51cf25879c10e8f8160273486",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "default",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "SCRAM-SHA-1",
+                    "SCRAM-SHA-256",
+                    "AWS IAM",
+                    "x.509",
+                    "GSSAPI (Kerberos)",
+                    "Plain (LDAP)",
+                    "OIDC/OAuth",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "SCRAM-SHA-1": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "SCRAM-SHA-256": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "AWS IAM": [
+                      "AWS access key id",
+                      "AWS secret access key",
+                      "AWS session token"
+                    ],
+                    "GSSAPI (Kerberos)": [
+                      "Principal",
+                      "Service name",
+                      "Service realm",
+                      "Canonicalize host name"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable mongodb:// connection string"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing Host, Port, Database or authentication, what do Test, Apply, OK, Cancel and Escape retain; can OIDC browser sign-in be canceled?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do invalid SCRAM, AWS IAM, x.509, LDAP, Kerberos and OIDC credentials fail, what database appears, and which settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-021/mode/atlas-srv",
+            "connectionTypeKey": "atlas-srv",
+            "documentedConnectionTypeLabel": "MongoDB Atlas (SRV protocol)",
+            "documentedFieldNames": [
+              "Host",
+              "Port",
+              "Database",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "SCRAM-SHA-1",
+              "SCRAM-SHA-256",
+              "AWS IAM",
+              "x.509",
+              "GSSAPI (Kerberos)",
+              "Plain (LDAP)",
+              "OIDC/OAuth",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "separate fields generate an editable mongodb+srv:// connection string; actual Port visibility requires observation",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+            "sourceArticleHtmlSha256": "5c2723cc2e8b2624f90839aab8e76ce667dd3cc51cf25879c10e8f8160273486",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "MongoDB Atlas (SRV protocol)",
+                  "fieldNames": [
+                    "Host",
+                    "Port",
+                    "Database",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "SCRAM-SHA-1",
+                    "SCRAM-SHA-256",
+                    "AWS IAM",
+                    "x.509",
+                    "GSSAPI (Kerberos)",
+                    "Plain (LDAP)",
+                    "OIDC/OAuth",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "SCRAM-SHA-1": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "SCRAM-SHA-256": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "AWS IAM": [
+                      "AWS access key id",
+                      "AWS secret access key",
+                      "AWS session token"
+                    ],
+                    "GSSAPI (Kerberos)": [
+                      "Principal",
+                      "Service name",
+                      "Service realm",
+                      "Canonicalize host name"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "separate fields generate an editable mongodb+srv:// connection string; actual Port visibility requires observation"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "Is Port visible in SRV mode, and after editing Host, Database or auth, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do DNS seedlist, replica discovery and OIDC callback failures appear, what databases succeed, and which SRV settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          },
+          {
+            "id": "DG-PROV-CONNECT-021/mode/url-only",
+            "connectionTypeKey": "url-only",
+            "documentedConnectionTypeLabel": "URL only",
+            "documentedFieldNames": [
+              "User",
+              "Password",
+              "URL"
+            ],
+            "documentedAuthenticationChoices": [
+              "User & Password",
+              "SCRAM-SHA-1",
+              "SCRAM-SHA-256",
+              "AWS IAM",
+              "x.509",
+              "GSSAPI (Kerberos)",
+              "Plain (LDAP)",
+              "OIDC/OAuth",
+              "No auth"
+            ],
+            "authenticationEvidence": "listed-in-provider-article",
+            "documentedUrlBehavior": "entered connection string is used as is and retained in plain text",
+            "sourceArticle": "https://www.jetbrains.com/help/datagrip/2026.3/mongodb.html",
+            "sourceArticleHtmlSha256": "5c2723cc2e8b2624f90839aab8e76ce667dd3cc51cf25879c10e8f8160273486",
+            "acceptanceChecks": [
+              {
+                "check": "mode-menu-and-general-fields",
+                "documented": {
+                  "connectionTypeLabel": "URL only",
+                  "fieldNames": [
+                    "User",
+                    "Password",
+                    "URL"
+                  ]
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "authentication-menu-and-conditional-fields",
+                "documented": {
+                  "choices": [
+                    "User & Password",
+                    "SCRAM-SHA-1",
+                    "SCRAM-SHA-256",
+                    "AWS IAM",
+                    "x.509",
+                    "GSSAPI (Kerberos)",
+                    "Plain (LDAP)",
+                    "OIDC/OAuth",
+                    "No auth"
+                  ],
+                  "evidence": "listed",
+                  "conditionalFieldsByAuthentication": {
+                    "User & Password": [
+                      "User",
+                      "Password"
+                    ],
+                    "SCRAM-SHA-1": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "SCRAM-SHA-256": [
+                      "User",
+                      "Password",
+                      "Authentication database"
+                    ],
+                    "AWS IAM": [
+                      "AWS access key id",
+                      "AWS secret access key",
+                      "AWS session token"
+                    ],
+                    "GSSAPI (Kerberos)": [
+                      "Principal",
+                      "Service name",
+                      "Service realm",
+                      "Canonicalize host name"
+                    ],
+                    "No auth": []
+                  }
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "url-after-field-edit",
+                "documented": {
+                  "behavior": "entered connection string is used as is and retained in plain text"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "test-apply-ok-cancel-escape",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "After editing User, Password, URL or OIDC Advanced properties, what do Test, Apply, OK, Cancel and Escape retain?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              },
+              {
+                "check": "error-success-restart",
+                "documented": {
+                  "officialFlow": {
+                    "test": "Test Connection link checks the supplied details; OIDC/OAuth opens a browser sign-in during Test.",
+                    "scope": "Schemas can add databases beyond the default database.",
+                    "save": "OK creates a data source in Database Explorer."
+                  },
+                  "installedQuestion": "How do malformed URL, authSource and directConnection errors appear, what databases succeed, and which URL or auth settings survive restart?"
+                },
+                "installedOriginalResult": "not-observed",
+                "installedRocketbrainResult": "not-compared"
+              }
+            ]
+          }
+        ]
+      },
       "gates": {
         "entryPoint": {
           "requirement": "Open MongoDB from its provider entry and record the exact File, Database Explorer and central-dialog entry route.",
