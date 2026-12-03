@@ -1,0 +1,712 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "product": "IntelliJ IDEA",
+  "status": "candidate-family-mapping-only",
+  "source": "docs/workflow-screen-traceability-050.json",
+  "excludedCandidateSource": "docs/workflow-screen-candidates-052.json",
+  "relatedScreenIdsMeaning": "Possible contract attachment only; no existing screen acceptance is inferred.",
+  "families": [
+    {
+      "id": "IDEA-FAMILY-001",
+      "title": "Java type migration and call replacement",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-004",
+        "IDEA-OFFICIAL-GAP-006",
+        "IDEA-OFFICIAL-GAP-048",
+        "IDEA-OFFICIAL-GAP-049",
+        "IDEA-OFFICIAL-GAP-050",
+        "IDEA-OFFICIAL-GAP-051"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-008"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-002",
+      "title": "Java member and class refactor dialogs",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-005",
+        "IDEA-OFFICIAL-GAP-043",
+        "IDEA-OFFICIAL-GAP-044",
+        "IDEA-OFFICIAL-GAP-045",
+        "IDEA-OFFICIAL-GAP-046",
+        "IDEA-OFFICIAL-GAP-047",
+        "IDEA-OFFICIAL-GAP-098",
+        "IDEA-OFFICIAL-GAP-099"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-008"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-003",
+      "title": "Maven POM managed extraction",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-100"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-012",
+        "P0-SCREEN-008"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-004",
+      "title": "Structural search and custom inspections",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-007",
+        "IDEA-OFFICIAL-GAP-107"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-036"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-005",
+      "title": "External stack trace and thread dump analysis",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-008"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-013"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-006",
+      "title": "Flyway and Liquibase migration authoring",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-009",
+        "IDEA-OFFICIAL-GAP-010"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-021"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-007",
+      "title": "Spring Modulith and JMS references",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-011",
+        "IDEA-OFFICIAL-GAP-012"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-021"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-008",
+      "title": "Spring scheduled tasks and Thymeleaf",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-064",
+        "IDEA-OFFICIAL-GAP-065"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-021"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-009",
+      "title": "Jakarta Data and Kotlin Exposed mapping",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-013",
+        "IDEA-OFFICIAL-GAP-039"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-021"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-010",
+      "title": "Ktor project creation and run",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-038"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-027",
+        "P0-SCREEN-002"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-011",
+      "title": "CI configuration editor flows",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-014"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-001"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-012",
+      "title": "Bazel model import and run",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-015"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-026",
+        "P0-SCREEN-012"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-013",
+      "title": "Multi-project Workspace composition",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-016"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-026",
+        "P0-SCREEN-044"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-014",
+      "title": "Eclipse export and legacy project conversion",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-060",
+        "IDEA-OFFICIAL-GAP-126"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-023",
+        "P0-SCREEN-026"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-015",
+      "title": "Web tests, external test management and test data",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-017",
+        "IDEA-OFFICIAL-GAP-018",
+        "IDEA-OFFICIAL-GAP-019"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-017"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-016",
+      "title": "Debugger flow alteration and memory analysis",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-021",
+        "IDEA-OFFICIAL-GAP-097"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-013"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-017",
+      "title": "Native, Kubernetes and Docker Java debugging",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-034",
+        "IDEA-OFFICIAL-GAP-114",
+        "IDEA-OFFICIAL-GAP-115"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-002",
+        "P0-SCREEN-013"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-018",
+      "title": "MCP debugger control and overhead settings",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-035",
+        "IDEA-OFFICIAL-GAP-036"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-013",
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-019",
+      "title": "Git patch creation and application dialogs",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-022"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-016"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-020",
+      "title": "Mercurial, Perforce and Subversion integration",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-023"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-016",
+        "P0-SCREEN-043"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-021",
+      "title": "GitHub fork and snippet sharing",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-083",
+        "IDEA-OFFICIAL-GAP-085"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-016"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-022",
+      "title": "Commit issue links, GPG signing and Git tags",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-084",
+        "IDEA-OFFICIAL-GAP-086",
+        "IDEA-OFFICIAL-GAP-087"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-016"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-023",
+      "title": "Proofreading and custom dictionary",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-037"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-024",
+      "title": "Terraform and OpenTofu editor and execution",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-040"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-002"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-025",
+      "title": "IDE scripting console and Gant runner",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-041",
+        "IDEA-OFFICIAL-GAP-042"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-002"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-026",
+      "title": "Export, print and image preview",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-053",
+        "IDEA-OFFICIAL-GAP-054",
+        "IDEA-OFFICIAL-GAP-123"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-001"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-027",
+      "title": "Accessibility, UI language and text direction",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-055",
+        "IDEA-OFFICIAL-GAP-056",
+        "IDEA-OFFICIAL-GAP-078"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-028",
+      "title": "Notification center and settings",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-057"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-029",
+      "title": "Project path variables",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-058"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-030",
+      "title": "IDE command-line entry points",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-061"
+      ],
+      "contractRoute": "non-screen-contract",
+      "relatedScreenIds": [],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-031",
+      "title": "External language server and TextMate grammar setup",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-062",
+        "IDEA-OFFICIAL-GAP-063"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-032",
+      "title": "XML schemas, validation and refactoring",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-066",
+        "IDEA-OFFICIAL-GAP-067",
+        "IDEA-OFFICIAL-GAP-089",
+        "IDEA-OFFICIAL-GAP-092",
+        "IDEA-OFFICIAL-GAP-094"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-011",
+        "P0-SCREEN-008"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-033",
+      "title": "JSON, JSON5 and YAML schema editing",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-090",
+        "IDEA-OFFICIAL-GAP-095"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-011"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-034",
+      "title": "Markdown and Shell editor/run tools",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-091",
+        "IDEA-OFFICIAL-GAP-093"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-001",
+        "P0-SCREEN-002"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-035",
+      "title": "Java shebang script execution",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-068"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-002"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-036",
+      "title": "Web package runner, linter and test frameworks",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-069",
+        "IDEA-OFFICIAL-GAP-070",
+        "IDEA-OFFICIAL-GAP-071"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-002",
+        "P0-SCREEN-017"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-037",
+      "title": "Web compression, Tailwind and File Watchers",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-072",
+        "IDEA-OFFICIAL-GAP-075",
+        "IDEA-OFFICIAL-GAP-117"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-002",
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-038",
+      "title": "Next.js and Nuxt project flows",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-073",
+        "IDEA-OFFICIAL-GAP-074"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-027",
+        "P0-SCREEN-002"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-039",
+      "title": "Browser and Node Live Edit",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-116"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-013"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-040",
+      "title": "Copyright headers and Java resource bundles",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-076",
+        "IDEA-OFFICIAL-GAP-077"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006",
+        "P0-SCREEN-011"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-041",
+      "title": "File types and custom file scopes",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-079",
+        "IDEA-OFFICIAL-GAP-080"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-006",
+        "P0-SCREEN-007"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-042",
+      "title": "Presentation Assistant and Learn tool window",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-081",
+        "IDEA-OFFICIAL-GAP-125"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-043",
+      "title": "Javadoc authoring and generation",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-103"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-011"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-044",
+      "title": "Command and local full-line completion",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-104",
+        "IDEA-OFFICIAL-GAP-105"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-011"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-045",
+      "title": "Editor macro recording and replay",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-106"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-046",
+      "title": "Sticky Lines, Smart Keys and Surround With",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-108",
+        "IDEA-OFFICIAL-GAP-111",
+        "IDEA-OFFICIAL-GAP-113"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-011"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-047",
+      "title": "Bytecode Viewer",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-096"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-001"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-048",
+      "title": "Global settings backup and restore",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-120"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-049",
+      "title": "Certificates, proxy and password store settings",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-121",
+        "IDEA-OFFICIAL-GAP-131",
+        "IDEA-OFFICIAL-GAP-133"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-050",
+      "title": "Artifact configuration and build",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-127"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-023",
+        "P0-SCREEN-012"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-051",
+      "title": "HTTP Client CLI request execution",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-128"
+      ],
+      "contractRoute": "non-screen-contract",
+      "relatedScreenIds": [],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-052",
+      "title": "Swing GUI Designer",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-132"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-023"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "IDEA-FAMILY-053",
+      "title": "Run configurations at project startup",
+      "workflowIds": [
+        "IDEA-OFFICIAL-GAP-134"
+      ],
+      "contractRoute": "selected-extension",
+      "relatedScreenIds": [
+        "P0-SCREEN-002",
+        "P0-SCREEN-006"
+      ],
+      "pairedInstalled": "not-observed"
+    }
+  ]
+}

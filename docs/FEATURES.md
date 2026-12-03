@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.53 [미정리 흐름 계열 분류](workflow-family-census-053.md)는 0.52 후보 18개를 제외한 141개를 IDEA 105개·DataGrip 36개로 빠짐없이 배치했다. 관련 화면은 관찰 대상일 뿐 기능 검증이 아니다. [키맵 현재 경계](keymap-parity-census-053.md)는 과거 400쌍의 연결 기록과 현재 0.51 설치본 입력·결과 **0/400**을 분리하고, 화면별 6개 키의 설정 페이지 판정을 바로잡았다.
+
 0.52 [화면 계약 후보](workflow-screen-candidates-052.md)는 기존 미정리 흐름 159개 중 우선 18개에 대해 원본에서 확인할 일곱 관문을 작성했다. 새 화면 후보 14개와 이전 후보 연결 3개이며 아직 정식 45개 화면 계약이나 설치본 완료에 포함하지 않는다. 실제 팝업·취소·오류·결과·재시작은 Craft Anything CLI 원본 관찰과 Rocketbrain 설치본의 같은 조건 입력으로 판정한다.
 
 0.52 요구사항 재감사는 IntelliJ·DataGrip의 첫 실행, 기존 소스·Maven/Gradle 가져오기, Enterprise Clone, DataGrip Clone 후 프로젝트 열기·Attach·매핑을 [원본 관찰과 소스/설치본으로 분리](import-parity-audit-052.md)했다. IntelliJ의 외부 모델 `Project from Existing Sources` 분기와 DataGrip의 이전 설정·기본 프로젝트 생성은 현재 기능 공백이다. Safe Mode의 신뢰 제한은 소스 경로가 있으나 설치본 결과는 아직 대조하지 않았다.

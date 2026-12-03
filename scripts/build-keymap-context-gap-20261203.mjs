@@ -87,12 +87,12 @@ const datagripKeymap = 'https://www.jetbrains.com/help/datagrip/2026.3/settings-
 const dataEditor = 'https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html?keymap=primary_default_for_windows';
 const filterHelp = 'https://www.jetbrains.com/help/datagrip/2026.3/tables-filter.html?keymap=primary_default_for_windows';
 const contextInputs = [
-  ['KC-I-001', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', ideaKeymap, 'functional-settings-page-unimplemented'],
-  ['KC-I-002', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', ideaKeymap, 'functional-settings-page-unimplemented'],
-  ['KC-I-003', 'idea', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', ideaKeymap, 'functional-settings-page-unimplemented'],
-  ['KC-D-001', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', datagripKeymap, 'functional-settings-page-unimplemented'],
-  ['KC-D-002', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', datagripKeymap, 'functional-settings-page-unimplemented'],
-  ['KC-D-003', 'datagrip', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', datagripKeymap, 'functional-settings-page-unimplemented'],
+  ['KC-I-001', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', ideaKeymap, 'settings-page-present-key-route-unlocated'],
+  ['KC-I-002', 'idea', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', ideaKeymap, 'settings-page-present-key-route-unlocated'],
+  ['KC-I-003', 'idea', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', ideaKeymap, 'settings-page-present-key-route-unlocated'],
+  ['KC-D-001', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad +', 'Expand all actions', datagripKeymap, 'settings-page-present-key-route-unlocated'],
+  ['KC-D-002', 'datagrip', 'Settings > Keymap action tree', 'Ctrl+NumPad -', 'Collapse all actions', datagripKeymap, 'settings-page-present-key-route-unlocated'],
+  ['KC-D-003', 'datagrip', 'Settings > Keymap selected action', 'Enter', 'Edit shortcut', datagripKeymap, 'settings-page-present-key-route-unlocated'],
   ['KC-D-004', 'datagrip', 'Editable data grid', 'Alt+Insert', 'Add row', dataEditor, 'located-in-source-bounded-context'],
   ['KC-D-005', 'datagrip', 'Data grid filter and search', 'Ctrl+Alt+Shift+F', 'Show Filter or Full-Text Search depending on context', filterHelp, 'original-document-context-conflict-unresolved'],
   ['KC-D-006', 'datagrip', 'Editable data grid cell', 'Enter', 'Start cell edit', dataEditor, 'located-in-source-bounded-context']
@@ -116,7 +116,7 @@ const report = {
     'docs/keymap-current-audit-20261202.json',
     'docs/keymap-complete-scope-audit-20261202.json',
     'docs/keymap-scope-followup-20261202.md',
-    'desktop/keyboard-defaults.cjs', 'package.json', 'src/ui/results.js'
+    'desktop/keyboard-defaults.cjs', 'desktop/workbench/rocketbrainTitlebar.ts', 'package.json', 'src/ui/results.js'
   ],
   counts: {
     selectedOfficialSummaryRows: summary.rows.length,
@@ -128,7 +128,7 @@ const report = {
     outsideSummaryTargetContextRouteNotLocatedInInspectedOwnedSurfaces: candidates.filter(item => item.targetContextOwnedRoute !== 'located-in-source-bounded-context').length,
     additionalDocumentedContextInputs: contextInputs.length,
     additionalContextOwnedRouteLocated: contextInputs.filter(item => item.sourceState === 'located-in-source-bounded-context').length,
-    additionalContextSettingsPageUnimplemented: contextInputs.filter(item => item.sourceState === 'functional-settings-page-unimplemented').length,
+    additionalContextSettingsPagePresentKeyRouteUnlocated: contextInputs.filter(item => item.sourceState === 'settings-page-present-key-route-unlocated').length,
     additionalContextOfficialConflictUnresolved: contextInputs.filter(item => item.sourceState === 'original-document-context-conflict-unresolved').length,
     latestInstalledReplaysOfTheseAdditionalRows: 0,
     originalSameConditionPairsOfTheseAdditionalRows: 0

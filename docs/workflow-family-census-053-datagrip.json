@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "product": "DataGrip",
+  "status": "candidate-family-mapping-only",
+  "families": [
+    {
+      "id": "DG-FAMILY-CLI-053",
+      "title": "명령줄 런처와 데이터 소스·검사·파일 도구 프로토콜",
+      "workflowIds": [
+        "DG-NEW-GENERAL-CLI",
+        "DG-NEW-CLI-DATA-SOURCE",
+        "DG-NEW-CLI-INSPECTION",
+        "DG-NEW-CLI-FILE-TOOLS"
+      ],
+      "contractRoute": "non-screen-contract",
+      "relatedScreenIds": ["P0-SCREEN-030"],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-EDITOR-DISPLAY-053",
+      "title": "편집기 접기·힌트·다중 커서·고정 줄·Smart Keys",
+      "workflowIds": [
+        "DG-NEW-CODE-FOLDING",
+        "DG-NEW-INLAY-HINTS",
+        "DG-NEW-MULTICURSOR",
+        "DG-NEW-STICKY-LINES",
+        "DG-NEW-SMART-KEYS"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": ["P0-SCREEN-020"],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-EDITOR-LANGUAGES-053",
+      "title": "철자·Emmet·정규식·YAML 파일 유형별 편집 보조",
+      "workflowIds": [
+        "DG-CAND-SPELLCHECKING",
+        "DG-CAND-EMMET",
+        "DG-CAND-REGEX-EDITOR-TOOLS",
+        "DG-CAND-YAML-EDITOR"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": ["P0-SCREEN-020"],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-MACROS-CODE-STYLE-053",
+      "title": "편집기 매크로와 코드 스타일 구성",
+      "workflowIds": [
+        "DG-NEW-EDITOR-MACROS",
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": ["P0-SCREEN-020"],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-INSPECTIONS-SEARCH-053",
+      "title": "사용자 검사·검사 프로필·구조 검색",
+      "workflowIds": [
+        "DG-NEW-CUSTOM-INSPECTIONS",
+        "DG-NEW-INSPECTION-PROFILES",
+        "DG-NEW-STRUCTURAL-SEARCH"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": ["P0-SCREEN-020", "P0-SCREEN-037"],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-DOC-TODO-053",
+      "title": "Documentation과 TODO 도구창",
+      "workflowIds": [
+        "DG-NEW-DOCUMENTATION-WINDOW",
+        "DG-NEW-TODO"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-FILE-LIFECYCLE-053",
+      "title": "LightEdit·인쇄·저장·폴더 비교·파일 범위",
+      "workflowIds": [
+        "DG-NEW-LIGHTEDIT",
+        "DG-NEW-PRINT-FILES",
+        "DG-NEW-FILE-SAVE-ACTIONS",
+        "DG-NEW-FOLDER-DIFF-SYNC",
+        "DG-NEW-FILE-SCOPES-COLORS"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-033",
+        "P0-SCREEN-039",
+        "P1-SCREEN-CAND-IDEA-SAVE-REVERT-052"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-RUN-CONFIG-053",
+      "title": "복합 실행과 XSLT 실행 구성",
+      "workflowIds": [
+        "DG-NEW-COMPOUND-RUN",
+        "DG-CAND-XSLT-RUN"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": ["P0-SCREEN-005"],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-SETTINGS-SHELL-053",
+      "title": "복구·Quick Lists·업데이트·플러그인·접근성·도움말·지역·알림",
+      "workflowIds": [
+        "DG-NEW-REPAIR-IDE",
+        "DG-NEW-QUICK-LISTS",
+        "DG-NEW-UPDATE-UX",
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-NEW-ACCESSIBILITY",
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-CAND-LANGUAGE-REGION",
+        "DG-CAND-NOTIFICATIONS"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006",
+        "P0-SCREEN-020",
+        "P0-SCREEN-040",
+        "P0-SCREEN-042"
+      ],
+      "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "DG-FAMILY-DB-ENTITY-GENERATION-053",
+      "title": "데이터베이스 개체와 Java POJO 코드 생성",
+      "workflowIds": [
+        "DG-NEW-GENERATE-DB-ENTITY-CODE"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": ["P0-SCREEN-014", "P0-SCREEN-019"],
+      "pairedInstalled": "not-observed"
+    }
+  ]
+}
