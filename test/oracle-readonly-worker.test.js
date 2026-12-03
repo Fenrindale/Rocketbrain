@@ -10,7 +10,9 @@ const test = require('node:test');
 const { examineJdbcDriver, runJdbc } = require('../src/db/jdbc');
 const { createOracleDialogAdapter, storageKey } = require('../src/db/oracle-dialog-adapter');
 
-const javaHome = process.env.ROCKETBRAIN_TEST_JAVA_HOME || process.env.JAVA_HOME;
+// CI may set JAVA_HOME to a toolchain below the independent JDBC worker's
+// required JDK 25. Run this real worker case only with an explicit fixture JDK.
+const javaHome = process.env.ROCKETBRAIN_TEST_JAVA_HOME;
 const executable = name => path.join(javaHome, 'bin', process.platform === 'win32' ? name + '.exe' : name);
 
 test('owned Oracle fixture reaches JDBC worker only after a server read-only transaction',
