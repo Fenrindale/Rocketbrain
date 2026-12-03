@@ -1037,6 +1037,9 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesChoiceDialog',
 			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
 				this.existingSourcesChoiceDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.existingSourcesConfigurationDialog',
+			(_, request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }) =>
+				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
@@ -2148,6 +2151,125 @@ class RocketbrainWorkbench {
 				}
 			});
 			document.defaultView?.requestAnimationFrame(() => (external.radio.disabled ? sources.radio : external.radio).focus());
+		});
+	}
+
+	private existingSourcesConfigurationDialog(request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }):
+		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[] } |
+			{ status: 'back' | 'cancelled' }> {
+		const physicalPath = typeof request?.path === 'string' && request.path.length <= 4096 &&
+			(isWindows ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : request.path.startsWith('/'));
+		const roots = request?.sourceRoots;
+		if (!physicalPath || typeof request.name !== 'string' || !request.name || request.name.length > 120 ||
+			!Array.isArray(roots) || !roots.length || roots.length > 16 ||
+			roots.some(item => !item || typeof item.relative !== 'string' || !item.relative || item.relative.length > 256 ||
+				(item.relative !== '.' && (item.relative.startsWith('/') || /^[a-z]:/i.test(item.relative) ||
+					item.relative.split(/[\\/]/).some(segment => segment === '.' || segment === '..'))) ||
+				typeof item.role !== 'string' || item.role.length > 80) ||
+			new Set(roots.map(item => item.relative)).size !== roots.length) {
+			throw new Error('Choose reviewed project source folders before configuring the project.');
+		}
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before importing another project.');
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-existing-sources-backdrop');
+		const dialog = this.element('div', 'rb-existing-sources-dialog rb-existing-sources-config-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Project from Existing Sources');
+		const title = this.element('h2', 'rb-existing-sources-title');
+		title.textContent = 'Project from Existing Sources';
+		const details = this.element('section', 'rb-existing-sources-config-page');
+		details.setAttribute('aria-label', 'Project name and location');
+		const fields = this.element('div', 'rb-existing-sources-fields');
+		const makeField = (caption: string, value: string) => {
+			const label = this.element('label', 'rb-existing-sources-field');
+			const text = this.element('span', ''); text.textContent = caption;
+			const input = this.element('input', ''); input.type = 'text'; input.value = value;
+			input.setAttribute('aria-label', caption);
+			label.append(text, input); fields.append(label);
+			return input;
+		};
+		const name = makeField('Name', request.name);
+		const location = makeField('Location', request.path);
+		const formatLabel = this.element('label', 'rb-existing-sources-field');
+		const formatCaption = this.element('span', ''); formatCaption.textContent = 'Format';
+		const format = this.element('select', ''); format.setAttribute('aria-label', 'Format');
+		for (const [value, caption] of [['directory', 'Directory-based'], ['file', 'File-based']]) {
+			const option = this.element('option', ''); option.value = value; option.textContent = caption; format.append(option);
+		}
+		format.value = 'directory'; formatLabel.append(formatCaption, format); fields.append(formatLabel);
+		const warning = this.element('p', 'rb-existing-sources-warning');
+		warning.textContent = 'Existing project metadata is reviewed before project files are created in a later step.';
+		details.append(fields, warning);
+		const sources = this.element('section', 'rb-existing-sources-config-page');
+		sources.setAttribute('aria-label', 'Source roots'); sources.hidden = true;
+		const sourceHeading = this.element('p', 'rb-existing-sources-description');
+		sourceHeading.textContent = 'Select directories containing source code.';
+		const rootChoices = this.element('div', 'rb-existing-sources-root-choices');
+		const checkboxes = roots.map(item => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.value = item.relative;
+			input.checked = true; input.setAttribute('aria-label', item.relative);
+			const text = this.element('span', ''); text.textContent = `${item.relative} · ${item.role}`;
+			label.append(input, text); rootChoices.append(label);
+			return input;
+		});
+		sources.append(sourceHeading, rootChoices);
+		const status = this.element('p', 'rb-existing-sources-error');
+		status.setAttribute('role', 'alert'); status.hidden = true;
+		const actions = this.element('div', 'rb-existing-sources-actions');
+		const back = this.element('button', 'rb-clone-button'); back.type = 'button'; back.textContent = 'Back';
+		const next = this.element('button', 'rb-clone-button rb-clone-primary'); next.type = 'button'; next.textContent = 'Next';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		actions.append(back, next, cancel);
+		dialog.append(title, details, sources, status, actions); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false;
+			const finish = (result: { status: 'selected'; name: string; location: string;
+				format: 'directory' | 'file'; sourceRoots: string[] } | { status: 'back' | 'cancelled' }) => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			this.closeDialog = () => finish({ status: 'cancelled' });
+			const showError = (message: string) => { status.textContent = message; status.hidden = false; };
+			const clearError = () => { status.textContent = ''; status.hidden = true; };
+			back.addEventListener('click', () => {
+				clearError();
+				if (sources.hidden) finish({ status: 'back' });
+				else { sources.hidden = true; details.hidden = false; name.focus(); }
+			});
+			next.addEventListener('click', () => {
+				clearError();
+				if (!sources.hidden) {
+					finish({ status: 'selected', name: name.value, location: location.value,
+						format: format.value === 'file' ? 'file' : 'directory',
+						sourceRoots: checkboxes.filter(input => input.checked).map(input => input.value) });
+					return;
+				}
+				if (!name.value.trim() || name.value.trim().length > 120 || /[<>:"/\\|?*\x00-\x1f]/.test(name.value) || /^\.+$/.test(name.value.trim())) {
+					showError('Enter a project name without path separators or reserved characters.'); name.focus(); return;
+				}
+				if (!location.value || location.value.length > 4096 ||
+					(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(location.value)
+						: !location.value.startsWith('/'))) {
+					showError('Choose an absolute project location.'); location.focus(); return;
+				}
+				details.hidden = true; sources.hidden = false; checkboxes[0]?.focus();
+			});
+			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
+				if (event.key === 'Enter' && document.activeElement !== cancel && document.activeElement !== back) {
+					event.preventDefault(); next.click();
+				}
+				if (event.key === 'Tab') {
+					const focusable = [...(sources.hidden ? [name, location, format] : checkboxes), back, next, cancel];
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+				}
+			});
+			document.defaultView?.requestAnimationFrame(() => name.focus());
 		});
 	}
 

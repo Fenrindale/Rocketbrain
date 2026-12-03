@@ -2465,6 +2465,58 @@ test('File > New opens the existing-sources branch dialog and keeps Cancel local
   assert.equal(menu(), undefined);
 });
 
+test('existing-sources configuration keeps Name, Location and Format through Back and returns checked source roots', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\source-app', name: 'source-app', sourceRoots: [
+    { relative: 'src/main/java', role: 'main source' },
+    { relative: 'src/test/java', role: 'test source' }
+  ] };
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  let dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  assert.equal(dialog.attributes.get('aria-label'), 'Project from Existing Sources');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.equal(field('Name').value, 'source-app');
+  assert.equal(field('Location').value, request.path);
+  assert.equal(field('Format').value, 'directory');
+  field('Name').value = 'Standalone';
+  field('Location').value = 'C:\\Projects\\standalone';
+  field('Format').value = 'file';
+  action('Next').click();
+  const sourcePage = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Source roots');
+  assert.equal(sourcePage.hidden, false);
+  action('Back').click();
+  assert.equal(sourcePage.hidden, true);
+  assert.equal(field('Name').value, 'Standalone');
+  assert.equal(field('Format').value, 'file');
+  action('Next').click();
+  field('src/test/java').checked = false;
+  action('Next').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), {
+    status: 'selected', name: 'Standalone', location: 'C:\\Projects\\standalone',
+    format: 'file', sourceRoots: ['src/main/java']
+  });
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const back = descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Back');
+  back.click();
+  assert.equal((await pending).status, 'back');
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const cancel = descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Cancel');
+  cancel.click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
+});
+
 test('Run menu and header picker open one central configuration dialog with draft Apply and Cancel', async () => {
   const calls = [];
   const snapshot = {
