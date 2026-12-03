@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+0.51.0 개발 채널 설치 후보에 0.51 통합 소스의 제한된 Create Test와 DataGrip Clone/Attach 경로를 묶었다. 설치 파일과 VSIX의 해시·내장 확장 버전은 확인했으며 원본과 설치본의 같은 조건 입력은 아직 대조하지 않았다. [패키지 기록](desktop-0510-package-candidate-20261204.md)
+
 0.51 소스 후보는 IntelliJ의 Create Test를 기존 Maven 테스트 루트와 직접 선언된 JUnit 5 의존성이 있는 단일 Java 클래스에 한해 연결했다. Alt+Enter와 Ctrl+Shift+T에서 제한된 대화창을 열어 선택한 공개 메서드의 새 테스트 파일을 만든다. DataGrip의 Clone은 관찰된 Git/VCS·File 메뉴에서 시작하며, 복제 후 새 프로젝트 열기와 기존 프로젝트 유지, 이후 Files Attach와 명시적 Git 매핑을 구분한다. 두 경로 모두 원본과 설치본의 같은 조건 입력 검증은 남아 있다. [Create Test 범위](create-test-source-051.md) · [DataGrip Clone/Attach 범위](datagrip-clone-attach-051-source.md)
 
 0.50 요구사항 감사에서 작업 흐름 181개와 선택 화면 계약 45개의 명시적 ID 연결을 전수 확인했다. 화면 계약 연결 20개, 흐름 단위의 직접 소스 근거만 있는 것 2개, 둘 다 미정리 159개다. 후자도 기능 미구현을 뜻하지 않는다. 프로젝트 없는 Home 파일 편집, 기존 모듈 Facet, 두 제품 Bookmarks 팝업의 화면 계약 3개는 공식 문서 기반 후보로 기록했으며 선택 화면 45개·315관문과 설치본 완료 0/315는 그대로다. [전수 연결표](workflow-screen-traceability-050.md) · [후보 일곱 관문](workflow-screen-proposals-050.json)
