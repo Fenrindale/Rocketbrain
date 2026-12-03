@@ -134,7 +134,7 @@ test('persistent publish lock returns a safe diagnostic and cleans staging', asy
   } finally { await box.dispose(); }
 });
 
-test('explicit submodule clone recursively checks out submodules', async () => {
+test('clone automatically checks out submodules', async () => {
   const box = await sandbox();
   try {
     const moduleRemote = await makeRemote(box.root, 'module');
@@ -143,15 +143,14 @@ test('explicit submodule clone recursively checks out submodules', async () => {
     git(['commit', '-qam', 'add module'], main.source);
     git(['push', '-q', main.remote, 'HEAD'], main.source);
     const destination = path.join(box.root, 'with-module');
-    const result = await runGitClone({ provider: 'url', url: main.url, destination,
-      recurseSubmodules: true },
+    const result = await runGitClone({ provider: 'url', url: main.url, destination },
       { env: { GIT_ALLOW_PROTOCOL: 'file' } });
     assert.equal(result.status, 'cloned', `Submodule clone result: ${result.code || result.status}`);
     assert.equal((await fs.readFile(path.join(destination, 'modules/module/README.md'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
   } finally { await box.dispose(); }
 });
 
-test('base repository remains cloneable when an inaccessible submodule is not selected', async () => {
+test('an explicit API opt-out can clone the base repository when a submodule is inaccessible', async () => {
   const box = await sandbox();
   try {
     const moduleRemote = await makeRemote(box.root, 'module');
@@ -165,14 +164,14 @@ test('base repository remains cloneable when an inaccessible submodule is not se
 
     const baseDestination = path.join(box.root, 'base-only');
     const base = await runGitClone({ provider: 'url', url: main.url,
-      destination: baseDestination }, { env: { GIT_ALLOW_PROTOCOL: 'file' } });
+      destination: baseDestination, recurseSubmodules: false }, { env: { GIT_ALLOW_PROTOCOL: 'file' } });
     assert.equal(base.status, 'cloned');
     assert.match(await fs.readFile(path.join(baseDestination, '.gitmodules'), 'utf8'), /inaccessible-module\.git/);
     await assert.rejects(fs.stat(path.join(baseDestination, 'modules/module/README.md')), { code: 'ENOENT' });
 
     const requiredDestination = path.join(box.root, 'module-required');
     const required = await runGitClone({ provider: 'url', url: main.url,
-      destination: requiredDestination, recurseSubmodules: true },
+      destination: requiredDestination },
     { env: { GIT_ALLOW_PROTOCOL: 'file' } });
     assert.equal(required.code, 'submodule-failed');
     assert.equal(required.diagnostic.category, 'submodule');
@@ -294,7 +293,7 @@ test('account URL, destination, depth and progress validation are explicit', () 
   assert.throws(() => validateCloneRequest({ provider: 'url', url: 'https://example.invalid/a.git',
     destination, recurseSubmodules: 'true' }), /whether to clone submodules/);
   assert.equal(validateCloneRequest({ provider: 'url', url: 'https://example.invalid/a.git',
-    destination }).recurseSubmodules, false);
+    destination }).recurseSubmodules, true);
   assert.equal(validateCloneRequest({ provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
     url: 'ssh://git@ghe.example.invalid/team/repo.git', destination }).url,
   'ssh://git@ghe.example.invalid/team/repo.git');
