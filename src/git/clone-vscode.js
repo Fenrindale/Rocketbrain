@@ -384,7 +384,7 @@ function registerCloneRepository(context, vscode, options = {}) {
       return { status: 'opening', path: target, safeMode: true, requiresContinuation: false };
     }
     const importResult = await vscode.commands.executeCommand('rocketbrain.java.openProject',
-      { uri: vscode.Uri.file(target), openInNewWindow: newWindow });
+      { uri: vscode.Uri.file(target), openInNewWindow: newWindow, origin: 'clone' });
     if (importResult?.status === 'unsupported') {
       const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
         { forceNewWindow: newWindow });

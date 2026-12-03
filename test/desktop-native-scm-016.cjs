@@ -245,8 +245,8 @@ async function exerciseTools(page, mode, step, project) {
 
     await focusDocument(page, fixtures.left, 'fixture context 1');
     await page.keyboard.press('Alt+Backquote');
-    const actions = picker(page);
-    await actions.getByText('Version Control', { exact: true }).first().waitFor({ timeout });
+    const actions = page.locator('.rb-vcs-operations-popup:visible').first();
+    await actions.getByText('VCS Operations', { exact: true }).first().waitFor({ timeout });
     for (const name of ['Commit…', 'Update Project…', 'Push…', 'Open Source Control']) {
       await actions.getByText(name, { exact: true }).first().waitFor({ timeout });
     }

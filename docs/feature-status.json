@@ -1,8 +1,19 @@
 {
-  "version": "0.196.0",
-  "asOf": "2026-12-03",
+  "version": "0.206.0",
+  "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "sourceAudit055ExternalModelImport": {
+    "date": "2026-12-04",
+    "status": "partial-source-wired",
+    "workflowIds": ["IDEA-WF-MODEL-IMPORT-001", "IDEA-WF-VCS-CLONE-001"],
+    "screenIds": ["P0-SCREEN-026", "P0-SCREEN-029"],
+    "selectedExternalModelsRoutedToJdt": ["maven", "gradle", "eclipse"],
+    "cloneImportContinuationStatePreserved": true,
+    "eclipseInstalledVerified": false,
+    "pairedInstalledScreenGates": 0,
+    "evidence": "docs/idea-external-model-import-source-055.md"
+  },
   "requirementsCensusCurrent": {
     "date": "2026-12-03",
     "ledger": "docs/requirements-coverage-ledger-20261202.json",

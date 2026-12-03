@@ -21,32 +21,32 @@ const screen = (number, sourceStatus, priority, currentSource, largestGap, nextT
 // Rocketbrain have not been compared at any of these seven gates.
 const decisions = [
   screen('031', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Shows a profile-wide Import Settings overlay.'),
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Shows an IntelliJ-mode Import Settings overlay on a fresh profile.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers JetBrains, VS Code, Other Options and Skip branches.'),
     result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Persists completion and reveals Home.')
   }, 'The JetBrains branch says automatic import is unavailable; there is no prior-IDE item selection or applied JetBrains keymap/settings result.',
   'Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.', gates(
     ['bounded', 'A fresh profile opens the shared Import Settings overlay.'],
-    ['partial', 'One global completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled.'],
+    ['partial', 'An IntelliJ-mode completion key gates the overlay; prior JetBrains versions and selected source conditions are not modeled.'],
     ['partial', 'The JetBrains choice displays an unavailable message; VS Code editor-setting preview is the only implemented import.'],
     ['bounded', 'Back, Escape, Skip Import and Continue without Import have source handlers.'],
     ['partial', 'VS Code inspection/apply errors appear; JetBrains import error and retry cannot occur.'],
     ['partial', 'Skip reveals Home, and selected VS Code editor settings can apply; JetBrains settings cannot apply.'],
-    ['bounded', 'The first-run completion key suppresses the overlay after restart.']
+    ['bounded', 'The IntelliJ-mode completion key suppresses the overlay after restart; a completed legacy profile remains ready.']
   )),
   screen('032', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Uses the same profile-wide Import Settings overlay in database mode.'),
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'installFirstRun', 'Uses a DataGrip-mode completion key and opens Import Settings even after a fresh Java-mode choice.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderFirstRun', 'Offers shared source choices instead of a DataGrip-specific import flow.'),
-    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'updateHomeVisibility', 'Reveals a Database Home editor when no editor is active.')
-  }, 'First-run completion is shared across modes, JetBrains/DataGrip settings import is unavailable, and no distinct default DataGrip project creation follows it.',
-  'Observe fresh DataGrip profiles, then implement its own import/default-project and Welcome transition.', gates(
-    ['partial', 'The shared overlay appears only if the global first-run key has not already been completed in Java mode.'],
-    ['partial', 'Prior DataGrip versions and default-project state do not select distinct branches.'],
-    ['partial', 'JetBrains import is unavailable and the post-skip Database Home is not a newly created DataGrip project.'],
+    result: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'completeFirstRun', 'Shows a virtual default context and Welcome to DataGrip surface after the DataGrip-mode choice.')
+  }, 'Per-mode first-run state and a virtual default context exist; prior DataGrip settings import and a file-backed default project with durable database assets remain absent.',
+  'Observe fresh DataGrip profiles and implement selected settings import, a durable default project and Welcome tab transition.', gates(
+    ['bounded', 'A fresh database mode opens Import Settings even after Java first-run completion.'],
+    ['partial', 'Prior DataGrip versions are not detected; the virtual default context has no file-backed project identity.'],
+    ['partial', 'JetBrains import is unavailable; the post-skip Welcome surface is a virtual default context, not a full DataGrip project.'],
     ['bounded', 'Back, Escape and Skip Import close or navigate the shared overlay.'],
     ['partial', 'VS Code import errors are shown; DataGrip settings import failures have no route.'],
-    ['partial', 'Skip reveals Database Home, but a DataGrip default project and selected prior settings are not produced.'],
-    ['partial', 'The global key prevents reappearance; DataGrip project-specific first-run persistence is not modeled.']
+    ['partial', 'Skip reveals Welcome to DataGrip with a default header; selected prior settings and a durable project are not produced.'],
+    ['partial', 'The database-mode choice survives restart and old profiles remain completed; virtual default assets are not file-backed.']
   )),
   screen('033', 'partial', 2, {
     entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openProjectMenu', 'Project widget offers New, Open, Recent and Attach.'),
@@ -184,12 +184,12 @@ const decisions = [
     ['partial', 'The installer may restart/reopen, but defer/channel/What-is-New state is not shown in the expected flow.']
   )),
   screen('043', 'partial', 1, {
-    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openEnableVersionControlIntegration', 'Java-mode VCS/Git menu and Settings offer a Git-only activation and mapping entry.'),
+    entry: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'openVcsOperationsPopup', 'Alt+` opens a Java-mode VCS Operations popup before a Git repository exists; VCS/Git menus also reach activation.'),
     surface: evidence('desktop/workbench/rocketbrainTitlebar.ts', 'renderIdeaDirectoryMappingsPage', 'Shows Java-mode Add/Edit/Remove and unregistered/ignored root controls with staged Apply/Cancel.'),
     result: evidence('src/vcs/idea-directory-mappings-vscode.js', 'enableVersionControlIntegration', 'Initializes Git only after explicit confirmation, persists mappings and refreshes Git tool windows.')
-  }, 'A Java-mode Git mapping path now exists, separate from DataGrip. Alt+` VCS Operations, other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; installed parity is unpaired.',
-  'Observe IDEA activation and mapping transactions with Craft CLI, add the missing popup/notification branches, then compare source, installed Git/Commit results and restart.', gates(
-    ['partial', 'Java Settings and VCS/Git menu open IDEA mapping and activation; Alt+` popup and Add roots notification entry are missing.'],
+  }, 'A Java-mode Git mapping path and Alt+` popup now exist, separate from DataGrip. Other VCS plugins, the project-settings sharing prompt and proactive unregistered-root notification are missing; popup placement and installed parity are unpaired.',
+  'Observe IDEA popup placement and activation with Craft CLI, add the missing sharing/notification branches, then compare installed Git/Commit results and restart.', gates(
+    ['bounded', 'Java Settings, VCS/Git menu and Alt+` popup open the Git-only activation and mapping paths; Add roots notification entry is missing.'],
     ['partial', 'Trusted local roots and Git API are checked, but other VCS plugins and all nested-root conditions are not covered.'],
     ['partial', 'Git-only Enable dialog and Settings table provide mapping controls; reference layout and project-settings sharing prompt are missing.'],
     ['partial', 'Settings stages Add/Edit/Remove, None, Ignore/Unignore and Apply/Cancel; Enable initializes only after OK, but sharing settings is absent.'],
@@ -229,6 +229,7 @@ const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
 audit.asOf = '2026-12-04';
 audit.productScopeCorrection = 'P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.';
 audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
+audit.latestSourceAmendment = '0.55: DataGrip per-mode first-run choice and virtual default context; IntelliJ/DataGrip Alt+Backtick VCS operations popup.';
 audit.round9InstalledPairedGates = 0;
 audit.sourceGateStatusMeaning = {
   bounded: 'A limited Rocketbrain source route addresses this gate; no installed result is inferred.',

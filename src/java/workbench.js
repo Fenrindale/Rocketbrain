@@ -118,6 +118,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    'trust-needed': 'Java import needs trust', 'setup-needed': 'Java setup needed',
    'retry-required': 'Java import needs retry', 'not-discovered': 'Java sources not discovered',
    'review-required': 'Java import outcome uncertain' }[state] || 'Java import needs attention';
+  const originLabel = importContinuation.origin === 'clone' ? 'Cloned project · ' : '';
   const actions = [];
   const action = (suffix, name, command) => actions.push(node('importAction', {
    id: 'rocketbrain:java-import:' + suffix, name, command, path: root }));
@@ -126,7 +127,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if (state !== 'syncing') action('continue', state === 'retry-required' || state === 'setup-needed'
    ? 'Retry Java Import' : state === 'not-discovered' ? 'Retry Java Discovery' :
    state === 'review-required' ? 'Check Java Project Status' : 'Continue Java Import', IMPORT_COMMAND);
-  const status = node('importStatus', { id: 'rocketbrain:java-import', name: label, state, model,
+  const status = node('importStatus', { id: 'rocketbrain:java-import', name: originLabel + label, state, model,
    description: model.charAt(0).toUpperCase() + model.slice(1) + ' · ' +
     ({ pending: 'Waiting to continue', syncing: 'Reading project model',
      'trust-needed': 'Trust required', 'setup-needed': 'Engine unavailable',

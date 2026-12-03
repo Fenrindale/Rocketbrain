@@ -2,6 +2,9 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const run = promisify(execFile);
 
 const recentKey = 'rocketbrain.datagripRecentProjects.v1';
 const gitMappingKey = 'rocketbrain.datagripGitDirectoryMappings.v1';
@@ -14,7 +17,8 @@ const commands = {
   noteClone: 'rocketbrain.db.project.noteClonedDirectory',
   openClone: 'rocketbrain.db.project.openClonedDirectory',
   mappings: 'rocketbrain.db.project.directoryMappings',
-  mapGit: 'rocketbrain.db.project.mapGitDirectory'
+  mapGit: 'rocketbrain.db.project.mapGitDirectory',
+  enableGit: 'rocketbrain.db.project.enableVersionControlIntegration'
 };
 
 function validProjectName(name) {
@@ -31,7 +35,9 @@ function localFolder(uri) {
   return uri;
 }
 
-function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGripMode = () => true } = {}) {
+function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGripMode = () => true,
+  gitInit = directory => run('git', ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))) }) } = {}) {
   let disposed = false, busy = false;
   let lastClonedDirectory;
   const subscriptions = [];
@@ -268,19 +274,108 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
     return { status: 'mapped', path: chosen.uri.fsPath, vcs: 'Git' };
   }
 
+  async function enableVersionControlIntegration(input) {
+    ready();
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before enabling version control integration.');
+    const folders = (vscode.workspace.workspaceFolders || []).filter(folder =>
+      folder.uri?.scheme === 'file' && path.isAbsolute(folder.uri.fsPath));
+    if (!folders.length) throw Error('Open a DataGrip project before enabling version control integration.');
+    if (input?.path !== undefined && (typeof input.path !== 'string' || !path.isAbsolute(input.path))) {
+      throw Error('Choose an open project directory.');
+    }
+    const selected = input?.path ? folders.find(folder => sameDirectory(folder.uri.fsPath, input.path)) :
+      folders.length === 1 ? folders[0] : await vscode.window.showQuickPick(folders.map(folder => ({
+        label: folder.name, description: folder.uri.fsPath, uri: folder.uri
+      })), { title: 'Enable Version Control Integration', placeHolder: 'Choose a project directory' });
+    if (!selected) {
+      if (input?.path) throw Error('Choose an open project directory.');
+      return { status: 'cancelled' };
+    }
+    const uri = selected.uri;
+    const currentTarget = () => {
+      ready();
+      if (!vscode.workspace.isTrusted) {
+        throw Error('Trust the project before enabling version control integration.');
+      }
+      if (!(vscode.workspace.workspaceFolders || []).some(folder =>
+        folder.uri?.scheme === 'file' && path.isAbsolute(folder.uri.fsPath) &&
+        sameDirectory(folder.uri.fsPath, uri.fsPath))) {
+        throw Error('The selected DataGrip project is no longer open. Open version control setup again.');
+      }
+    };
+    const currentDirectory = async () => {
+      currentTarget();
+      await existingDirectory(uri);
+      currentTarget();
+    };
+    await currentDirectory();
+    const api = await gitApi();
+    await currentDirectory();
+    if (!api?.openRepository) throw Error('The Git integration is unavailable.');
+    let initialized = false;
+    const verifyCurrent = async () => {
+      try { await currentDirectory(); }
+      catch (failure) {
+        if (initialized) throw Error(`Git was initialized, but ${failure.message}`);
+        throw failure;
+      }
+    };
+    try { await fileSystem.stat(path.join(uri.fsPath, '.git')); }
+    catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      await currentDirectory();
+      try { await gitInit(uri.fsPath); }
+      catch (failure) { throw Error(`Git could not initialize the project repository: ${failure.message}`); }
+      initialized = true;
+      await verifyCurrent();
+      try { await fileSystem.stat(path.join(uri.fsPath, '.git')); }
+      catch { throw Error('Git initialization finished but its repository metadata is unavailable.'); }
+    }
+    await verifyCurrent();
+    let repository;
+    try { repository = await api.openRepository(uri); }
+    catch (error) {
+      if (initialized) throw Error(`Git was initialized, but integration could not open the repository: ${error.message}`);
+      throw error;
+    }
+    await verifyCurrent();
+    if (!repository?.rootUri?.fsPath || !sameDirectory(repository.rootUri.fsPath, uri.fsPath)) {
+      throw Error(initialized ? 'Git was initialized, but its project root could not be verified.' :
+        'The selected directory belongs to another Git repository. Choose that repository root.');
+    }
+    const existing = explicitGitMappings();
+    if (!existing.some(value => sameDirectory(value, uri.fsPath))) {
+      await verifyCurrent();
+      try {
+        await context.workspaceState.update(gitMappingKey, [...existing, uri.fsPath]);
+        try { currentTarget(); }
+        catch (change) {
+          await context.workspaceState.update(gitMappingKey, existing);
+          throw change;
+        }
+      }
+      catch (error) {
+        if (initialized) throw Error(`Git was initialized, but its directory mapping was not saved: ${error.message}`);
+        throw error;
+      }
+    }
+    return { status: 'enabled', path: uri.fsPath, vcs: 'Git', initialized };
+  }
+
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     if (busy) return;
     busy = true;
     try {
       return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory,
         noteClone: noteClonedDirectory, openClone: openClonedDirectory, mappings: directoryMappings,
-        mapGit: mapGitDirectory })[name](...args);
+        mapGit: mapGitDirectory, enableGit: enableVersionControlIntegration })[name](...args);
     } catch (error) {
       if (!disposed) await vscode.window.showErrorMessage('DataGrip Project: ' + error.message);
     } finally { busy = false; }
   }));
   return { newProject, openProject, recentProjects, attachDirectory, openProjectUri, recentUris,
     noteClonedDirectory, openClonedDirectory, directoryMappings, mapGitDirectory,
+    enableVersionControlIntegration,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
 }
 

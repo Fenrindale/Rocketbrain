@@ -382,6 +382,11 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.javaGutterTargets', (_acce
 	return true;
 });
 const firstRunKey = 'rocketbrain.workbench.firstRunComplete.v1';
+const firstRunModeKey = (mode: WorkspaceMode): string => `rocketbrain.workbench.firstRunComplete.${mode}.v1`;
+function firstRunCompleted(storage: Storage | undefined, mode: WorkspaceMode): boolean {
+	const value = storage?.getItem(firstRunModeKey(mode));
+	return value === 'true' || (value === null && storage?.getItem(firstRunKey) === 'true');
+}
 const projectContainer = 'workbench.view.extension.rocketbrain';
 const databaseContainer = 'workbench.view.extension.rocketbrain-database';
 const javaToolsContainer = 'workbench.view.extension.rocketbrain-java-tools';
@@ -747,6 +752,9 @@ MenuRegistry.appendMenuItems([
 	{ id: gitMenu, item: { group: 'repository', order: 1,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
 		command: { id: 'rocketbrain.desktop.enableVersionControlIntegration', title: 'Enable Version Control Integration…' } } },
+	{ id: gitMenu, item: { group: 'repository', order: 2,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
+		command: { id: 'rocketbrain.desktop.enableVersionControlIntegration', title: 'Enable Version Control Integration…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_autosave', order: 5, command: { id: 'rocketbrain.java.setup', title: 'Java Setup…' } } },
 	{ id: MenuId.MenubarHelpMenu, item: { group: '6_updates', order: 1, command: { id: 'rocketbrain.desktop.checkForUpdates', title: 'Check for Rocketbrain Updates…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '2_find', order: 0, submenu: findMenu, title: 'Find' } },
@@ -850,14 +858,17 @@ class RocketbrainWorkbench {
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
 	private firstRunComplete = false;
+	private readonly sessionFirstRunComplete = new Set<WorkspaceMode>();
+	private firstRunMode: WorkspaceMode | undefined;
 	private firstRunOverlay: HTMLElement | undefined;
 	private firstRunPanel: HTMLElement | undefined;
-	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other' = 'choices';
+	private firstRunView: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' = 'choices';
 	private firstRunVSCodeSources: { id: string; label: string }[] = [];
 	private firstRunVSCodePreview: { token: string; source: string;
 		entries: { key: string; value: unknown; previous?: unknown; changed: boolean }[];
 		excluded: string } | undefined;
 	private firstRunVSCodeMessage = '';
+	private firstRunVSCodeApplied: { source: string; count: number } | undefined;
 	private firstRunButtons: HTMLButtonElement[] = [];
 	private firstRunUnderlying: { element: HTMLElement; inert: boolean }[] = [];
 	private readonly javaNavigation: HTMLElement;
@@ -938,7 +949,7 @@ class RocketbrainWorkbench {
 				}
 			} catch { /* Use the default detached window bounds. */ }
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
-			this.firstRunComplete = layoutStorage.getItem(firstRunKey) === 'true';
+			this.firstRunComplete = firstRunCompleted(layoutStorage, this.currentMode());
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
 			const savedMenuPlacement = layoutStorage.getItem(mainMenuPlacementStorageKey);
 			if (savedMenuPlacement === 'hamburger' || savedMenuPlacement === 'merge' || savedMenuPlacement === 'above') {
@@ -1300,6 +1311,8 @@ class RocketbrainWorkbench {
 				accessor.get(IKeybindingEditingService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.enableVersionControlIntegration', () =>
 			this.openEnableVersionControlIntegration()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.vcsOperationsPopup', () =>
+			this.openVcsOperationsPopup()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
 			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
 		const recordToolFocus = (event?: FocusEvent) => {
@@ -1369,6 +1382,7 @@ class RocketbrainWorkbench {
 		if (zenChange) this.disposables.add(zenChange);
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(stateKeys)) {
+				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
 				this.updateHomeVisibility();
 				this.updateVersionControlMenu();
@@ -2579,6 +2593,14 @@ class RocketbrainWorkbench {
 		const actions = this.element('div', 'rb-existing-sources-actions');
 		const next = this.element('button', 'rb-clone-button rb-clone-primary');
 		next.type = 'button'; next.textContent = 'Next';
+		const updatePrimaryLabel = () => {
+			const selected = request.models[Math.max(0, modelRadios.findIndex(radio => radio.checked))];
+			next.textContent = !sources.radio.checked && selected?.model !== 'eclipse' ? 'Create' : 'Next';
+		};
+		for (const radio of [external.radio, ...modelRadios, sources.radio]) {
+			radio.addEventListener('change', updatePrimaryLabel);
+		}
+		updatePrimaryLabel();
 		const cancel = this.element('button', 'rb-clone-button');
 		cancel.type = 'button'; cancel.textContent = 'Cancel';
 		actions.append(next, cancel);
@@ -4423,7 +4445,8 @@ class RocketbrainWorkbench {
 		this.homeEditor.append(content);
 		editor.append(this.homeEditor);
 		this.databaseHomeEditor = this.element('section', 'rb-database-home-editor');
-		this.databaseHomeEditor.setAttribute('aria-label', 'Database Home');
+		this.databaseHomeEditor.setAttribute('aria-label', 'Welcome to DataGrip');
+		this.databaseHomeEditor.setAttribute('role', 'tabpanel');
 		const databaseQuickActions = this.group('Database quick actions', 'rb-database-home-actions');
 		const newAgent = this.button({ label: 'New Agent Session', icon: 'comment-discussion', enabled: () => false });
 		newAgent.title = 'The DataGrip agent session flow is not implemented.';
@@ -4556,6 +4579,7 @@ class RocketbrainWorkbench {
 
 	private installFirstRun(): void {
 		if (this.firstRunComplete) return;
+		this.firstRunMode = this.currentMode();
 		this.firstRunOverlay = this.element('div', 'rb-first-run-backdrop');
 		this.firstRunOverlay.setAttribute('role', 'dialog');
 		this.firstRunOverlay.setAttribute('aria-modal', 'true');
@@ -4571,7 +4595,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
-				if (this.firstRunView !== 'choices') this.renderFirstRun('choices');
+				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied') this.renderFirstRun('choices');
 				else this.firstRunButtons[0]?.focus();
 				return;
 			}
@@ -4591,34 +4615,43 @@ class RocketbrainWorkbench {
 		const button = this.element('button', `rb-first-run-button ${style}`);
 		button.type = 'button';
 		button.textContent = label;
+		const overlay = this.firstRunOverlay;
 		button.addEventListener('click', () => {
-			void Promise.resolve().then(action).catch(error => this.notifications.error(error));
+			if (this.firstRunOverlay !== overlay) return;
+			void Promise.resolve().then(() => {
+				if (this.firstRunOverlay === overlay) return action();
+			}).catch(error => this.notifications.error(error));
 		});
 		this.firstRunButtons.push(button);
 		return button;
 	}
 
 	private async loadFirstRunVSCodeSources(): Promise<void> {
+		const overlay = this.firstRunOverlay;
 		this.firstRunVSCodeSources = [];
 		this.firstRunVSCodeMessage = 'Looking for a Visual Studio Code settings profile…';
 		this.renderFirstRun('vscode');
 		try {
 			const sources = await this.commands.executeCommand<{ id: string; label: string }[]>(
 				'rocketbrain.desktop.settingsImport.sources');
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeSources = Array.isArray(sources) ? sources : [];
 			this.firstRunVSCodeMessage = this.firstRunVSCodeSources.length
 				? 'Choose a profile to review before importing.'
 				: 'No Visual Studio Code settings profile was found on this computer.';
 		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
 		}
 		if (this.firstRunView === 'vscode') this.renderFirstRun('vscode');
 	}
 
 	private async previewFirstRunVSCode(sourceId: string): Promise<void> {
+		const overlay = this.firstRunOverlay;
 		try {
 			const preview = await this.commands.executeCommand<typeof this.firstRunVSCodePreview>(
 				'rocketbrain.desktop.settingsImport.preview', sourceId);
+			if (this.firstRunOverlay !== overlay) return;
 			if (!preview || !Array.isArray(preview.entries) || typeof preview.token !== 'string') {
 				throw new Error('The settings preview was unavailable.');
 			}
@@ -4626,26 +4659,34 @@ class RocketbrainWorkbench {
 			this.firstRunVSCodeMessage = '';
 			this.renderFirstRun('vscode-preview');
 		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
 			this.renderFirstRun('vscode');
 		}
 	}
 
 	private async applyFirstRunVSCode(): Promise<void> {
+		const overlay = this.firstRunOverlay;
 		const preview = this.firstRunVSCodePreview;
 		if (!preview) return;
+		let result: { count: number } | undefined;
 		try {
-			const result = await this.commands.executeCommand<{ count: number }>(
+			result = await this.commands.executeCommand<{ count: number }>(
 				'rocketbrain.desktop.settingsImport.apply', preview.token);
-			this.notifications.info(`${result?.count ?? 0} editor settings imported from ${preview.source}.`);
-			this.completeFirstRun();
 		} catch (error) {
+			if (this.firstRunOverlay !== overlay) return;
 			this.firstRunVSCodeMessage = `Import did not finish: ${String(error)}`;
 			this.renderFirstRun('vscode-preview');
+			return;
 		}
+		if (this.firstRunOverlay !== overlay) return;
+		this.firstRunVSCodeApplied = { source: preview.source, count: result?.count ?? 0 };
+		this.notifications.info(`${this.firstRunVSCodeApplied.count} editor settings imported from ${preview.source}.`);
+		this.completeFirstRun();
+		if (this.firstRunOverlay === overlay) this.renderFirstRun('vscode-applied');
 	}
 
-	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'other'): void {
+	private renderFirstRun(view: 'choices' | 'jetbrains' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
 		this.firstRunView = view;
@@ -4714,6 +4755,14 @@ class RocketbrainWorkbench {
 			actions.prepend(back);
 			actions.append(this.firstRunButton('Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
 			this.firstRunButtons = [back, ...this.firstRunButtons.filter(button => button !== back)];
+		} else if (view === 'vscode-applied') {
+			const applied = this.firstRunVSCodeApplied;
+			const detail = this.element('p', 'rb-first-run-detail');
+			detail.textContent = `${applied?.count ?? 0} editor settings were imported from ${applied?.source ?? 'Visual Studio Code'}. The setup completion choice could not be saved. Retry saving it, or continue this session and choose again after restart.`;
+			main.append(detail);
+			const retry = this.firstRunButton('Retry Save', 'rb-first-run-source', () => this.completeFirstRun());
+			first = retry;
+			actions.append(retry, this.firstRunButton('Continue This Session', 'rb-first-run-link', () => this.completeFirstRunForSession()));
 		} else {
 			const detail = this.element('p', 'rb-first-run-detail');
 			detail.textContent = view === 'jetbrains'
@@ -4738,15 +4787,49 @@ class RocketbrainWorkbench {
 
 	private completeFirstRun(): void {
 		if (this.firstRunComplete) return;
+		try {
+			if (!this.layoutStorage || !this.firstRunMode) throw new Error('Profile storage is unavailable.');
+			this.layoutStorage.setItem(firstRunModeKey(this.firstRunMode), 'true');
+		} catch {
+			this.notifications.error(this.firstRunVSCodeApplied
+				? 'Editor settings were imported, but setup completion could not be saved in this profile.'
+				: 'Import Settings choice could not be saved in this profile.');
+			return;
+		}
+		this.finishFirstRun();
+	}
+
+	private completeFirstRunForSession(): void {
+		if (!this.firstRunMode || !this.firstRunVSCodeApplied) return;
+		this.sessionFirstRunComplete.add(this.firstRunMode);
+		this.notifications.info('Editor settings remain imported. Setup completion was not saved and will be requested after restart.');
+		this.finishFirstRun();
+	}
+
+	private finishFirstRun(): void {
 		this.firstRunComplete = true;
-		try { this.layoutStorage?.setItem(firstRunKey, 'true'); }
-		catch { this.notifications.error('Import Settings choice could not be saved in this profile.'); }
+		this.closeFirstRun();
+		this.updateActions();
+		this.updateHomeVisibility();
+	}
+
+	private closeFirstRun(): void {
 		this.firstRunOverlay?.remove();
 		this.firstRunOverlay = undefined;
 		this.firstRunPanel = undefined;
+		this.firstRunMode = undefined;
 		this.firstRunButtons = [];
+		this.firstRunVSCodePreview = undefined;
+		this.firstRunVSCodeApplied = undefined;
 		this.restoreFirstRunFocus();
-		this.updateHomeVisibility();
+	}
+
+	private syncFirstRunMode(): void {
+		const mode = this.currentMode();
+		const complete = this.sessionFirstRunComplete.has(mode) || firstRunCompleted(this.layoutStorage, mode);
+		if (this.firstRunMode !== mode || complete) this.closeFirstRun();
+		this.firstRunComplete = complete;
+		if (!complete && !this.firstRunOverlay) this.installFirstRun();
 	}
 
 	private restoreFirstRunFocus(): void {
@@ -4889,7 +4972,8 @@ class RocketbrainWorkbench {
 		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
-		this.setHeaderLabel(this.projectWidget, workspaceName || (database ? 'Database Project' : 'Home'));
+		this.setHeaderLabel(this.projectWidget, workspaceName || (database && this.firstRunComplete ? 'default' :
+			database ? 'Database Project' : 'Home'));
 		this.branchWidget.hidden = !database && !hasProject;
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
@@ -7497,16 +7581,107 @@ class RocketbrainWorkbench {
 		renderTabs(); renderFilter(); renderTabOptions(); schedule(true); input.focus();
 	}
 
+	private openVcsOperationsPopup(): void {
+		if (this.closeDialog || this.disposed || Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return;
+		const mode = this.currentMode();
+		const trusted = this.context.getContextKeyValue('isWorkspaceTrusted') === true;
+		const hasRepository = Number(this.context.getContextKeyValue('gitOpenRepositoryCount')) > 0;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-vcs-operations-backdrop');
+		const popup = this.element('div', 'rb-vcs-operations-popup');
+		popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-modal', 'true');
+		popup.setAttribute('aria-label', 'VCS Operations');
+		const title = this.element('h2', 'rb-vcs-operations-title'); title.textContent = 'VCS Operations';
+		const search = this.element('input', 'rb-vcs-operations-search'); search.type = 'search';
+		search.placeholder = 'Search VCS actions'; search.setAttribute('aria-label', 'Search VCS actions');
+		const list = this.element('div', 'rb-vcs-operations-list'); list.setAttribute('role', 'menu');
+		list.setAttribute('aria-label', 'VCS actions');
+		const status = this.element('p', 'rb-vcs-operations-status');
+		status.textContent = trusted ? hasRepository ? '' : 'Open or initialize a Git repository to use Git actions.' :
+			'Trust the project to change version control settings.';
+		popup.append(title, search, list, status); backdrop.append(popup); this.root.append(backdrop);
+		type VcsAction = { label: string; command: string; args?: unknown[]; enabled: boolean };
+		const actions: VcsAction[] = [
+			{ label: 'Enable Version Control Integration…', command: 'rocketbrain.desktop.enableVersionControlIntegration', enabled: trusted },
+			{ label: 'Directory Mappings…', command: 'rocketbrain.desktop.settingsDialog',
+				args: [{ page: 'version-control' }], enabled: true },
+			{ label: 'Commit…', command: mode === 'java' ? 'rocketbrain.vcs.commit.show' : 'git.commit',
+				enabled: trusted && hasRepository },
+			{ label: 'Update Project…', command: 'git.pull', enabled: trusted && hasRepository },
+			{ label: 'Push…', command: 'rocketbrain.editor.pushChanges', enabled: trusted && hasRepository },
+			{ label: 'Open Source Control', command: 'workbench.view.scm', enabled: trusted && hasRepository },
+			...(mode === 'java' ? [
+				{ label: 'Open Git Tool Window', command: 'rocketbrain.vcs.log.show', enabled: trusted && hasRepository },
+				{ label: 'Open Commit Tool Window', command: 'rocketbrain.vcs.commit.show', enabled: trusted && hasRepository }
+			] : [])
+		];
+		let visible: HTMLButtonElement[] = [];
+		const finish = () => {
+			if (this.closeDialog !== finish) return;
+			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		const activate = (action: VcsAction) => {
+			if (!action.enabled || this.disposed) return;
+			if (this.currentMode() !== mode) { finish(); return; }
+			finish();
+			void this.commands.executeCommand(action.command, ...(action.args || []))
+				.catch(error => this.notifications.error(error));
+		};
+		const render = () => {
+			list.replaceChildren(); visible = [];
+			const query = search.value.trim().toLocaleLowerCase();
+			for (const action of actions.filter(item => item.label.toLocaleLowerCase().includes(query))) {
+				const item = this.element('button', 'rb-vcs-operations-item'); item.type = 'button';
+				item.setAttribute('role', 'menuitem'); item.textContent = action.label;
+				item.disabled = !action.enabled;
+				item.addEventListener('click', () => activate(action));
+				list.append(item); if (action.enabled) visible.push(item);
+			}
+			if (!list.children.length) {
+				const empty = this.element('p', 'rb-vcs-operations-empty'); empty.textContent = 'No matching VCS actions.';
+				list.append(empty);
+			}
+		};
+		search.addEventListener('input', render);
+		backdrop.addEventListener('pointerdown', event => { if (event.target === backdrop) finish(); });
+		popup.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); return; }
+			if (event.key === 'Tab') {
+				const last = visible.at(-1) || search;
+				if (event.shiftKey && document.activeElement === search) {
+					event.preventDefault(); last.focus();
+				} else if (!event.shiftKey && document.activeElement === last) {
+					event.preventDefault(); search.focus();
+				}
+				return;
+			}
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const index = visible.indexOf(document.activeElement as HTMLButtonElement);
+				visible[(index + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length]?.focus();
+			} else if (event.key === 'Enter' && document.activeElement === search) {
+				event.preventDefault(); visible[0]?.click();
+			}
+		});
+		render(); search.focus();
+	}
+
 	private async openEnableVersionControlIntegration(): Promise<void> {
-		if (this.currentMode() !== 'java' || this.closeDialog || this.disposed) return;
+		const mode = this.currentMode();
+		if (this.closeDialog || this.disposed) return;
 		let snapshot: { status?: string; projectRoot?: string | null; gitAvailable?: boolean;
-			mappings?: { directory: string; vcs: string }[]; ignoredRoots?: string[] };
+			mappings?: { directory?: string; path?: string; vcs: string }[]; ignoredRoots?: string[] };
 		try {
-			snapshot = await this.commands.executeCommand<typeof snapshot>('rocketbrain.idea.vcs.directoryMappings');
+			snapshot = await this.commands.executeCommand<typeof snapshot>(mode === 'java' ?
+				'rocketbrain.idea.vcs.directoryMappings' : 'rocketbrain.db.project.directoryMappings');
 			if (snapshot?.status !== 'listed') throw new Error('Version control mappings could not be loaded.');
 		} catch (error) { this.notifications.error(error); return; }
-		if (this.currentMode() !== 'java' || this.closeDialog || this.disposed) return;
-		if (!snapshot.projectRoot) { this.notifications.error('Open a local project to enable version control integration.'); return; }
+		if (this.currentMode() !== mode || this.closeDialog || this.disposed) return;
+		const roots = mode === 'java' ? [snapshot.projectRoot].filter((value): value is string => Boolean(value)) :
+			(snapshot.mappings || []).map(row => row.path).filter((value): value is string => Boolean(value));
+		if (!roots.length) { this.notifications.error('Open a local project to enable version control integration.'); return; }
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-clone-backdrop rb-settings-backdrop');
@@ -7522,6 +7697,17 @@ class RocketbrainWorkbench {
 		note.textContent = snapshot.gitAvailable ? 'Other version control systems are not supported yet.' :
 			'The bundled Git extension is unavailable.';
 		label.append(caption, select, note);
+		const rootSelect = this.element('select', 'rb-clone-select');
+		let rootLabel: HTMLElement | undefined;
+		if (roots.length > 1) {
+			rootLabel = this.element('label', 'rb-settings-field');
+			const rootCaption = this.element('span', 'rb-settings-field-name'); rootCaption.textContent = 'Project directory';
+			rootSelect.setAttribute('aria-label', 'Project directory');
+			for (const root of roots) {
+				const option = this.element('option', ''); option.value = root; option.textContent = root; rootSelect.append(option);
+			}
+			rootLabel.append(rootCaption, rootSelect);
+		}
 		const footer = this.element('div', 'rb-clone-footer');
 		const status = this.element('span', 'rb-settings-status'); status.setAttribute('role', 'status');
 		const actions = this.element('div', 'rb-clone-actions');
@@ -7529,7 +7715,8 @@ class RocketbrainWorkbench {
 		const ok = this.element('button', 'rb-clone-button rb-clone-primary'); ok.type = 'button'; ok.textContent = 'OK';
 		ok.disabled = !snapshot.gitAvailable;
 		actions.append(cancel, ok); footer.append(status, actions);
-		dialog.append(heading, label, footer); backdrop.append(dialog); this.root.append(backdrop);
+		dialog.append(heading, label, ...(rootLabel ? [rootLabel] : []), footer);
+		backdrop.append(dialog); this.root.append(backdrop);
 		let closed = false, pending = false;
 		const finish = () => {
 			if (closed || pending) return;
@@ -7544,8 +7731,10 @@ class RocketbrainWorkbench {
 			if (closed || pending || !snapshot.gitAvailable) return;
 			pending = true; ok.disabled = true; cancel.disabled = true;
 			try {
-				const result = await this.commands.executeCommand<{ status?: string; initialized?: boolean }>(
-					'rocketbrain.idea.vcs.enableVersionControlIntegration');
+				if (this.currentMode() !== mode) throw new Error('The project mode changed. Open the dialog again.');
+				const result = await this.commands.executeCommand<{ status?: string; initialized?: boolean }>(mode === 'java' ?
+					'rocketbrain.idea.vcs.enableVersionControlIntegration' :
+					'rocketbrain.db.project.enableVersionControlIntegration', ...(mode === 'java' ? [] : [{ path: rootSelect.value || roots[0] }]));
 				if (result?.status !== 'enabled') throw new Error('Git integration was not enabled.');
 				pending = false; finish();
 				this.notifications.info(result.initialized ? 'Git repository initialized and mapped for this project.' :

@@ -10,10 +10,11 @@ const project = path.join(root, 'existing');
 const attached = path.join(root, 'attached');
 
 function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
-  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true } = {}) {
+  trusted = true, openFolderResult, onOpenFolder, gitAvailable = true, gitInitFailure } = {}) {
+  let currentDataGripMode = dataGrip;
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
-  const calls = { opened: [], attached: [], created: [], pickTitles: [], dialogOptions: [],
+  const calls = { opened: [], attached: [], created: [], initialized: [], pickTitles: [], dialogOptions: [],
     errors: [], information: [], gitOpened: [] };
   const mapped = new Set();
   const uri = value => ({ scheme: 'file', authority: '', query: '', fragment: '', fsPath: value,
@@ -87,8 +88,25 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       files.add(value);
     }
   };
-  const api = registerDataGripProjects(context, vscode, { fileSystem, isDataGripMode: () => dataGrip });
-  return { api, context, vscode, uri, files, calls, mapped, commandsRegistered };
+  const api = registerDataGripProjects(context, vscode, { fileSystem, isDataGripMode: () => currentDataGripMode,
+    async gitInit(directory) {
+      calls.initialized.push(directory);
+      if (gitInitFailure) throw gitInitFailure;
+      files.add(path.join(directory, '.git'));
+    } });
+  return { api, context, vscode, uri, files, calls, mapped, commandsRegistered,
+    setDataGripMode(value) { currentDataGripMode = value; } };
+}
+
+function delayGitActivation(ui) {
+  const original = ui.vscode.extensions.getExtension('vscode.git');
+  let release, started;
+  const activation = new Promise(resolve => { release = resolve; });
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  ui.vscode.extensions.getExtension = () => ({ isActive: false, activate() {
+    started(); return activation;
+  } });
+  return { started: startedPromise, release: () => release(original.exports) };
 }
 
 test('Open offers This Window and New Window with real vscode.openFolder placement', async () => {
@@ -194,6 +212,88 @@ test('Directory Mappings maps a selected attached Git root only after the explic
   const missingGit = host({ folders: [root, attached], gitAvailable: false, picks: [attached] });
   assert.equal((await missingGit.api.directoryMappings()).gitAvailable, false);
   await assert.rejects(missingGit.api.mapGitDirectory(), /Git integration is unavailable/);
+});
+
+test('DataGrip Enable Version Control initializes only the selected project root after confirmation', async () => {
+  const fresh = host({ folders: [project, attached] });
+  assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: project }),
+    { status: 'enabled', path: project, vcs: 'Git', initialized: true });
+  assert.deepEqual(fresh.calls.initialized, [project]);
+  assert.deepEqual(fresh.calls.gitOpened, [project]);
+  assert.deepEqual(fresh.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), [project]);
+  assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: project }),
+    { status: 'enabled', path: project, vcs: 'Git', initialized: false });
+  assert.deepEqual(fresh.calls.initialized, [project]);
+  assert.deepEqual(await fresh.api.enableVersionControlIntegration({ path: attached }),
+    { status: 'enabled', path: attached, vcs: 'Git', initialized: false });
+  assert.deepEqual(fresh.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'),
+    [project, attached]);
+  const invalid = host({ folders: [project] });
+  await assert.rejects(invalid.api.enableVersionControlIntegration({ path: attached }), /open project directory/);
+  assert.deepEqual(invalid.calls.initialized, []);
+  const untrusted = host({ folders: [project], trusted: false });
+  await assert.rejects(untrusted.api.enableVersionControlIntegration({ path: project }), /Trust the project/);
+  assert.deepEqual(untrusted.calls.initialized, []);
+  const missingGit = host({ folders: [project], gitAvailable: false });
+  await assert.rejects(missingGit.api.enableVersionControlIntegration({ path: project }), /Git integration is unavailable/);
+  assert.deepEqual(missingGit.calls.initialized, []);
+  const failed = host({ folders: [project], gitInitFailure: Error('init failed') });
+  await assert.rejects(failed.api.enableVersionControlIntegration({ path: project }), /Git could not initialize/);
+  assert.equal(failed.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), undefined);
+});
+
+test('DataGrip Git activation waits recheck trust, selected folder and mode before initializing', async () => {
+  for (const [name, change, message] of [
+    ['trust revoked', ui => { ui.vscode.workspace.isTrusted = false; }, /Trust the project/],
+    ['folder closed', ui => { ui.vscode.workspace.workspaceFolders = []; }, /no longer open/],
+    ['mode changed', ui => { ui.setDataGripMode(false); }, /Open DataGrip mode/],
+  ]) {
+    const ui = host({ folders: [project] });
+    const delayed = delayGitActivation(ui);
+    const pending = ui.api.enableVersionControlIntegration({ path: project });
+    await delayed.started;
+    change(ui);
+    delayed.release();
+    await assert.rejects(pending, message, name);
+    assert.deepEqual(ui.calls.initialized, [], name);
+    assert.equal(ui.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), undefined, name);
+  }
+});
+
+test('DataGrip Git activation does not save mapping after trust changes during repository open', async () => {
+  const ui = host({ folders: [project] });
+  let release, started;
+  const pendingRepository = new Promise(resolve => { release = resolve; });
+  const opening = new Promise(resolve => { started = resolve; });
+  ui.vscode.extensions.getExtension = () => ({ isActive: true, exports: { getAPI: () => ({
+    async openRepository(uri) { started(); await pendingRepository; return { rootUri: uri }; }
+  }) } });
+  const pending = ui.api.enableVersionControlIntegration({ path: project });
+  await opening;
+  assert.deepEqual(ui.calls.initialized, [project]);
+  ui.vscode.workspace.isTrusted = false;
+  release();
+  await assert.rejects(pending, /Git was initialized, but Trust the project/);
+  assert.equal(ui.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), undefined);
+});
+
+test('DataGrip Git mapping save rolls back if the selected folder closes while persistence waits', async () => {
+  const ui = host({ folders: [project] });
+  const originalUpdate = ui.context.workspaceState.update.bind(ui.context.workspaceState);
+  let release, started;
+  const storageWait = new Promise(resolve => { release = resolve; });
+  const storageStarted = new Promise(resolve => { started = resolve; });
+  let first = true;
+  ui.context.workspaceState.update = async (key, value) => {
+    if (first) { first = false; started(); await storageWait; }
+    return originalUpdate(key, value);
+  };
+  const pending = ui.api.enableVersionControlIntegration({ path: project });
+  await storageStarted;
+  ui.vscode.workspace.workspaceFolders = [];
+  release();
+  await assert.rejects(pending, /directory mapping was not saved.*no longer open/);
+  assert.deepEqual(ui.context.workspaceState.get('rocketbrain.datagripGitDirectoryMappings.v1'), []);
 });
 
 test('cloned DataGrip project open preserves new-window, safe-mode and cancellation without Java import', async () => {

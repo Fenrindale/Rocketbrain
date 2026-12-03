@@ -201,17 +201,6 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
         return execute('editor.action.showHover');
       }
     }),
-    command('vcsActions', async () => {
-      if (!vscode.workspace.isTrusted) return;
-      const items = [
-        { label: 'Commit…', id: 'git.commit' },
-        { label: 'Update Project…', id: 'git.pull' },
-        { label: 'Push…', id: 'rocketbrain.editor.pushChanges' },
-        { label: 'Open Source Control', id: 'workbench.view.scm' }
-      ];
-      const selected = await vscode.window.showQuickPick(items, { title: 'Version Control' });
-      if (selected && vscode.workspace.isTrusted) return execute(selected.id);
-    }),
     command('pushChanges', pushChanges)
   ];
   context.subscriptions.push(...registrations, usageDecoration,

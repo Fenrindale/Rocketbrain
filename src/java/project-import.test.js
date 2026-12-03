@@ -80,12 +80,13 @@ test('reviews model candidates and conventional source roots without executing b
   assert.deepEqual(byFile.available.map(item => item.model), ['gradle']);
 });
 
-test('Project from Existing Sources selects a folder and retains the reviewed import branch', async t => {
+test('Project from Existing Sources opens a reviewed external model and retains plain-source configuration', async t => {
   for (const [files, expected] of [
     [['pom.xml'], 'maven'], [['build.gradle'], 'gradle'], [['.project'], 'eclipse'], [[], 'sources']
   ]) {
     const root = fixture(t, files);
     const before = fs.readdirSync(root).sort();
+    const pending = pendingState();
     const { vscode, commands, calls } = fakeVscode(root, {
       openDialog: options => {
         assert.equal(options.canSelectFolders, true);
@@ -93,6 +94,8 @@ test('Project from Existing Sources selects a folder and retains the reviewed im
         return [{ fsPath: root, scheme: 'file' }];
       },
       executeCommand: (id, request) => {
+        if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        if (id === 'vscode.openFolder') return true;
         assert.equal(id, EXISTING_SOURCES_CHOICE_COMMAND);
         assert.equal(request.path, root);
         assert.equal(request.models[0]?.model || 'sources', expected);
@@ -103,20 +106,60 @@ test('Project from Existing Sources selects a folder and retains the reviewed im
     const controller = registerProjectImport(vscode, {
       java: { getState: () => ({ state: 'stopped' }) },
       workspaceRoots: () => [], configuredJdks: () => [],
+      pendingState: pending,
       resyncProject: async () => { throw Error('The first wizard step must not import.'); },
       output: { appendLine() {} }, autoResume: false
     });
     t.after(() => controller.dispose());
     const result = await commands.get(EXISTING_SOURCES_COMMAND)();
-    assert.equal(result.status, 'awaiting-configuration');
+    assert.equal(result.status, expected === 'sources' ? 'awaiting-configuration' : 'opened');
     assert.equal(result.root, root);
     assert.equal(result.branch, expected === 'sources' ? 'sources' : 'external');
-    assert.equal(result.model?.model || 'sources', expected);
-    assert.equal(result.reviewId, result.review.reviewId);
-    assert.equal(verifyProjectReview(result.review).reviewId, result.reviewId);
+    if (expected === 'sources') {
+      assert.equal(result.reviewId, result.review.reviewId);
+      assert.equal(verifyProjectReview(result.review).reviewId, result.reviewId);
+      assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+    } else {
+      assert.equal(result.model, expected);
+      assert.equal(result.requiresContinuation, true);
+      assert.equal([...pending.values.values()][0].model.model, expected);
+      assert.ok(calls.some(call => call[0] === 'vscode.openFolder' && call[1].fsPath === root));
+    }
     assert.deepEqual(fs.readdirSync(root).sort(), before);
-    assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'openTextDocument'), false);
+    assert.equal(calls.some(call => call[0] === 'openTextDocument'), false);
   }
+});
+
+test('Project from Existing Sources imports the selected Gradle model when Maven is also present', async t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle']);
+  const { vscode, commands, calls, project } = fakeVscode(root, {
+    executeCommand: (id, request) => {
+      if (id === EXISTING_SOURCES_CHOICE_COMMAND) {
+        assert.deepEqual(request.models.map(item => item.model), ['maven', 'gradle']);
+        return { status: 'selected', branch: 'external', file: 'build.gradle', model: 'gradle' };
+      }
+      if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+      throw Error('Unexpected project command: ' + id);
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'test JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async options => {
+      assert.equal(options.expectedModel, 'gradle');
+      assert.equal(options.configurationFile, path.join(root, 'build.gradle'));
+      assert.equal(options.expectedDescriptorDigest, reviewProjectSelection(root).available[1].digest);
+      return { projects: [{ ...project, tool: 'gradle' }] };
+    },
+    output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'imported');
+  assert.equal(result.branch, 'external');
+  assert.equal(result.model, 'gradle');
+  assert.ok(calls.some(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
 });
 
 test('Project from Existing Sources can choose plain sources in a folder with a build model', async t => {
@@ -1032,6 +1075,39 @@ test('an approved external Gradle import resumes once in the opened workspace wi
   newWindow.dispose();
 });
 
+test('cloned project keeps its import origin and retry state after a failed new-window sync', async t => {
+  const root = fixture(t), outside = fixture(t), state = pendingState();
+  const first = fakeVscode(root, { executeCommand: (id, request) => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'vscode.openFolder') return true;
+    throw Error('Unexpected project command: ' + id);
+  } });
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  const opened = await oldWindow.openProject({ uri: root, origin: 'clone', openInNewWindow: true });
+  assert.equal(opened.status, 'opened');
+  assert.equal(opened.requiresContinuation, true);
+  assert.equal([...state.values.values()][0].origin, 'clone');
+  oldWindow.dispose();
+
+  const next = fakeVscode(root);
+  const statuses = [];
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => { throw Error('Synthetic sync failure'); },
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    onContinuationState: value => statuses.push(value)
+  });
+  t.after(() => newWindow.dispose());
+  const result = await newWindow.resumePendingImport();
+  assert.equal(result.status, 'error');
+  assert.equal(statuses.at(-1).origin, 'clone');
+  assert.equal(statuses.at(-1).state, 'retry-required');
+  assert.equal([...state.values.values()][0].origin, 'clone');
+});
+
 test('pending import waits in Restricted Mode and resumes after trust is granted', async t => {
   const root = fixture(t), outside = fixture(t), state = pendingState();
   const first = fakeVscode(root);
@@ -1247,6 +1323,7 @@ test('an indeterminate import timeout checks JDT metadata without dispatching th
   assert.equal((await oldWindow.importProject({ uri: root, openInNewWindow: true })).status, 'opened');
   oldWindow.dispose();
   const next = fakeVscode(root);
+  next.project.natures = ['org.eclipse.m2e.core.maven2Nature'];
   let dispatched = 0, metadataReads = 0, observed = false;
   const statuses = [];
   const newWindow = registerProjectImport(next.vscode, {
@@ -1272,6 +1349,46 @@ test('an indeterminate import timeout checks JDT metadata without dispatching th
   assert.equal(state.values.size, 0);
   assert.equal(statuses.at(-1), null);
   newWindow.dispose();
+});
+
+test('indeterminate nested import ignores the repository project and a different JDT model', async t => {
+  const root = fixture(t, []), outside = fixture(t), state = pendingState();
+  const nested = path.join(root, 'service');
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(nested, 'pom.xml'), '<project/>');
+  const first = fakeVscode(root);
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [outside],
+    configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  assert.equal((await oldWindow.openProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  assert.equal([...state.values.values()][0].projectRoot, nested);
+  oldWindow.dispose();
+
+  const next = fakeVscode(root);
+  next.project.natures = ['org.eclipse.m2e.core.maven2Nature'];
+  const selected = { ...next.project, root: nested, uri: pathToFileURL(nested).href,
+    natures: ['org.eclipse.buildship.core.gradleprojectnature'], sourceRoots: [] };
+  let projects = [next.project], dispatched = 0;
+  const newWindow = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    resyncProject: async () => { dispatched++; throw Error('Java project configuration exceeded its 180-second limit. Its job may still be running.'); },
+    refresh: async () => ({ projects }), configuredJdks: () => [],
+    pendingState: state, autoResume: false, output: { appendLine() {} }
+  });
+  t.after(() => newWindow.dispose());
+  assert.equal((await newWindow.resumePendingImport()).status, 'error');
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'review-required');
+  assert.equal(state.values.size, 1, 'an unrelated repository project cannot clear the nested import');
+  projects = [next.project, selected];
+  assert.equal((await next.commands.get(IMPORT_COMMAND)()).status, 'review-required');
+  assert.equal(state.values.size, 1, 'the nested folder with another build model is not the selected import');
+  selected.natures = ['org.eclipse.m2e.core.maven2Nature'];
+  const checked = await next.commands.get(IMPORT_COMMAND)();
+  assert.equal(checked.status, 'observed-after-timeout');
+  assert.equal(checked.components, 1);
+  assert.equal(state.values.size, 0);
+  assert.equal(dispatched, 1, 'checking JDT metadata does not replay the uncertain import');
 });
 
 test('a newly activated trusted window automatically resumes the pending import', async t => {

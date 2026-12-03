@@ -42,7 +42,7 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
  const key='rocketbrain.java.pendingProjectImport.v1.'+
   createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
- const persisted=new Map([[key,{version:1,root:f.root,selected:review.selected,reviewId:review.reviewId,
+ const persisted=new Map([[key,{version:1,root:f.root,origin:'clone',selected:review.selected,reviewId:review.reviewId,
   model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
   state:'retry-required',reason:'engine'}]]);
  s.context.globalState={get:name=>persisted.get(name),async update(name,value){
@@ -55,7 +55,7 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
  const status=api.getTreeChildren()[0];
  assert.equal(status.kind,'importStatus');
  assert.equal(status.state,'setup-needed');
- assert.equal(s.provider.getTreeItem(status).label,'Java setup needed');
+ assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java setup needed');
  assert.equal(s.provider.getTreeItem(status).description,'Maven · Engine unavailable');
  const actions=api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item));
  assert.deepEqual(actions.map(item=>[item.label,item.command.command]),[
@@ -68,6 +68,12 @@ test('Java Projects shows a persisted clone import that needs setup and exposes 
 
 test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const requestWorkspaceCommand=s.java.requestWorkspaceCommand.bind(s.java);
+ s.java.requestWorkspaceCommand=async (name,args)=>{
+  const result=await requestWorkspaceCommand(name,args);
+  return name==='java.project.getSettings'?{...result,
+   'org.eclipse.jdt.ls.core.natureIds':['java','org.eclipse.m2e.core.maven2Nature']}:result;
+ };
  s.vscode.window.showWarningMessage=async()=>undefined;
  s.vscode.window.showInformationMessage=async()=>undefined;
  const key='rocketbrain.java.pendingProjectImport.v1.'+

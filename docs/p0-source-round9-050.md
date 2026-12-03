@@ -5,7 +5,7 @@
 | 화면 | 소스 판정 | 빠진 주 화면·결과 |
 | --- | --- | --- |
 | 031 IDEA 첫 실행 | 부분 | JetBrains 설정 선택은 미구현 안내만 표시하고 실제 설정을 가져오지 않는다. |
-| 032 DataGrip 첫 실행 | 부분 | 공통 첫 실행 키를 사용해 DataGrip 전용 가져오기와 기본 프로젝트 생성이 없다. |
+| 032 DataGrip 첫 실행 | 부분 | 0.55 소스 후보에서 Java·DataGrip의 첫 실행 완료를 분리하고 빈 창을 `default` 가상 문맥과 Welcome 화면으로 표시한다. 이전 DataGrip 설정 가져오기와 파일 기반 기본 프로젝트는 없다. |
 | 033 DataGrip 프로젝트 | 부분 | New/Open/Attach는 Quick Pick과 폴더 열기이며 원본 프로젝트 창·그룹 결과가 없다. |
 | 034 DataGrip Clone | 부분 | 원본 Database Home에는 Clone 버튼이 없다. Git/VCS·File 메뉴에서 시작해 새 DataGrip 프로젝트 열기 또는 Don’t Open 후 Files Attach와 Settings Directory Mappings의 별도 경로를 소스에 연결했다. 매핑 편집·제거·재시작 결과와 설치본 동일 조건은 남아 있다. |
 | 035 IDEA Run Anything | 부분 | 두 번 Ctrl은 Quick Pick을 열고 Java 구성·Maven/Gradle 작업만 표시한다. 원본 팝업과 기록·문맥 선택은 없다. |
@@ -16,7 +16,7 @@
 | 040 IDEA Repair IDE | 없음 | Repair IDE와 Invalidate Caches 단계·상태·재시작 화면이 없다. 일반 Reload Window는 별도 동작이다. |
 | 041 Services | 부분 | Java Webview와 DB TreeView가 분리되어 있다. 공통 Add Service·그룹·탭 흐름은 없다. |
 | 042 업데이트 | 부분 | 상단/Help 검사와 다운로드 알림은 있다. Settings > Updates와 원본 대화창·연기/채널 설정 화면은 없다. |
-| 043 IDEA VCS 매핑 | 부분 | 기존 DataGrip 전용 경로를 근거에서 제외하고 Java 모드에 Git 전용 Enable·Directory Mappings·Git/Commit 반영을 연결했다. Alt+Backtick 팝업, 다른 VCS, 설정 파일 공유 알림, 미등록 루트 선제 알림과 설치본 비교는 남아 있다. |
+| 043 IDEA VCS 매핑 | 부분 | Java 모드에 Git 전용 Enable·Directory Mappings·Git/Commit 반영과 Alt+Backtick VCS Operations 팝업 소스 경로를 연결했다. 원본 위치, 다른 VCS, 설정 파일 공유 알림, 미등록 루트 선제 알림과 설치본 비교는 남아 있다. DataGrip은 별도 후보로 추적한다. |
 | 044 최근 프로젝트 | 부분 | Home 검색·열기는 있다. 그룹, Window 전환, Ask/New/Current 열기 설정은 없다. |
 | 045 파일 충돌 | 부분 | 고정 Code OSS의 저장 충돌 Overwrite/Revert가 있다. File Cache Conflict 선택·Diff 화면은 없다. |
 

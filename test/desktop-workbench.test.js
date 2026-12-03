@@ -3174,6 +3174,7 @@ test('File > New opens the existing-sources branch dialog and keeps Cancel local
   assert.equal(radios[0].checked, true);
   assert.equal(radios[1].checked, true);
   const button = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.ok(button('Create'), 'Maven and Gradle external models create the reviewed project');
   button('Cancel').click();
   assert.equal((await pending).status, 'cancelled');
   assert.equal(descendants(workbench.root).some(element => element.className === 'rb-existing-sources-dialog'), false);
@@ -4151,6 +4152,70 @@ test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes 
   add.click(); await flush(); await flush();
   assert.ok(text().includes('Git'));
   assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.db.project.mapGitDirectory').length, 1);
+});
+
+test('Alt+Backtick VCS Operations opens before Git exists and reaches version control setup in both modes', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode, false, 1, [], { externalCommands: {
+      [mode === 'intellij' ? 'rocketbrain.idea.vcs.directoryMappings' :
+        'rocketbrain.db.project.directoryMappings']: () => mode === 'intellij' ?
+        { status: 'listed', projectRoot: 'C:\\Projects\\sample', gitAvailable: true, mappings: [] } :
+        { status: 'listed', gitAvailable: true, mappings: [{ path: 'C:\\Projects\\sample', vcs: '' }] },
+    } });
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    assert.ok(popup);
+    const actions = descendants(popup).filter(item => item.tag === 'button');
+    const action = label => actions.find(item => item.textContent === label);
+    assert.equal(action('Enable Version Control Integration…').disabled, false);
+    assert.equal(action('Commit…').disabled, true);
+    assert.equal(action('Update Project…').disabled, true);
+    assert.equal(action('Directory Mappings…').disabled, false);
+    action('Enable Version Control Integration…').click();
+    await flush(); await flush();
+    assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+    assert.ok(descendants(workbench.root).some(item =>
+      item.attributes.get('aria-label') === 'Enable Version Control Integration'));
+  }
+});
+
+test('VCS Operations searches actions and routes existing Git actions to the active product', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const mode of ['intellij', 'datagrip']) {
+    const workbench = createWorkbench(mode);
+    workbench.updateContext('gitOpenRepositoryCount', 1);
+    await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+    const popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+    const search = descendants(popup).find(item => item.attributes.get('aria-label') === 'Search VCS actions');
+    search.value = 'commit'; search.listeners.get('input')();
+    const commit = descendants(popup).find(item => item.tag === 'button' && item.textContent === 'Commit…');
+    assert.equal(commit.disabled, false);
+    assert.equal(descendants(popup).some(item => item.textContent === 'Update Project…'), false);
+    commit.click(); await flush();
+    assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
+    assert.ok(workbench.events.some(event => event[1] ===
+      (mode === 'intellij' ? 'rocketbrain.vcs.commit.show' : 'git.commit')));
+  }
+});
+
+test('VCS Operations opens Directory Mappings at its settings page and Escape restores focus', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', gitAvailable: true,
+      mappings: [{ path: 'C:\\Projects\\sql-repo', vcs: '' }] }),
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  let popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+  const settings = descendants(popup).find(item => item.textContent === 'Directory Mappings…');
+  settings.click(); await flush(); await flush();
+  assert.ok(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'Settings'));
+  const closeSettings = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'Settings');
+  descendants(closeSettings).find(item => item.tag === 'button' && item.textContent === 'Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
+  popup = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'VCS Operations');
+  popup.listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(descendants(workbench.root).some(item => item.attributes.get('aria-label') === 'VCS Operations'), false);
 });
 
 test('IntelliJ Settings stages Git mapping edits until Apply and VCS enablement uses its own dialog', async () => {
@@ -5180,7 +5245,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   key('Escape');
   assert.ok(text().includes('Visual Studio Code'));
   await click('JetBrains IDEs');
-  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.v1'), false);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
   await click('Back');
   await click('Visual Studio Code');
   assert.ok(text().some(value => value.includes('No Visual Studio Code settings profile was found')));
@@ -5189,7 +5254,7 @@ test('first-run Import Settings shows source outcomes and persists manual Settin
   assert.ok(text().includes('Open Settings'));
   await click('Open Settings');
   assert.equal(workbench.firstRun, undefined);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.root.children.find(child => child.className === 'rb-workbench-style').inert, undefined);
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog'));
   assert.equal(workbench.homeEditor.hidden, false);
@@ -5227,15 +5292,100 @@ test('first-run Visual Studio Code settings have a review step before applicatio
   assert.equal(applied, false);
   assert.ok(text().some(value => value.startsWith('editor.fontSize: 15')));
   assert.ok(text().includes('Keybindings are left out.'));
-  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.v1'), false);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
   await click('Import Editor Settings');
   assert.equal(applied, true);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
   assert.ok(workbench.events.some(event => event[0] === 'info' && event[1].includes('1 editor settings')));
 });
 
-test('DataGrip first-run Skip Import exposes its Database Explorer', async () => {
+test('applied editor settings remain successful when completion storage fails and Retry Save does not reapply', async () => {
+  const profileStorage = new Map();
+  const errors = [];
+  const completionKey = 'rocketbrain.workbench.firstRunComplete.java.v1';
+  let failOnce = true, applyCount = 0, fontSize;
+  profileStorage.set = (key, value) => {
+    if (key === completionKey && failOnce) { failOnce = false; throw Error('write failed'); }
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: message => errors.push(message),
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'single-use', source: 'Visual Studio Code',
+        excluded: '', entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.apply': token => {
+        assert.equal(token, 'single-use');
+        applyCount++;
+        fontSize = 15;
+        return { count: 1 };
+      }
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const click = async label => { button(label).click(); await flush(); };
+  await click('Visual Studio Code');
+  await click('Visual Studio Code');
+  await click('Import Editor Settings');
+  await flush();
+  assert.equal(fontSize, 15);
+  assert.equal(applyCount, 1);
+  assert.ok(workbench.firstRun);
+  assert.ok(descendants(workbench.firstRun).some(element =>
+    String(element.textContent || '').includes('1 editor settings were imported')));
+  assert.equal(button('Import Editor Settings'), undefined, 'the consumed preview token is not offered again');
+  assert.ok(button('Retry Save'));
+  assert.ok(button('Continue This Session'));
+  assert.ok(errors.some(message => message.includes('Editor settings were imported')));
+  await click('Retry Save');
+  assert.equal(profileStorage.get(completionKey), 'true');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(applyCount, 1);
+});
+
+test('persistent completion storage failure allows session use and asks again after restart', async () => {
+  const profileStorage = new Map();
+  const errors = [];
+  const completionKey = 'rocketbrain.workbench.firstRunComplete.database.v1';
+  profileStorage.set = (key, value) => {
+    if (key === completionKey) throw Error('write failed');
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  let applyCount = 0;
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: message => errors.push(message),
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'single-use', source: 'Visual Studio Code',
+        excluded: '', entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.apply': () => { applyCount++; return { count: 1 }; }
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const click = async label => { button(label).click(); await flush(); };
+  await click('Visual Studio Code');
+  await click('Visual Studio Code');
+  await click('Import Editor Settings');
+  await flush();
+  assert.ok(errors.some(message => message.includes('Editor settings were imported')));
+  await click('Continue This Session');
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(profileStorage.has(completionKey), false);
+  assert.equal(applyCount, 1);
+  workbench.button('Java Mode').click(); await flush();
+  assert.ok(workbench.firstRun, 'Java still has its own first-run choice');
+  await click('Skip Import');
+  workbench.button('Database Mode').click(); await flush();
+  assert.equal(workbench.firstRun, undefined, 'the session keeps the completed Database mode usable');
+  const reopened = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.ok(reopened.firstRun, 'a new session asks again because completion could not be persisted');
+});
+
+test('DataGrip first-run Skip Import exposes a virtual default project and Database Explorer', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
   await flush();
@@ -5245,8 +5395,93 @@ test('DataGrip first-run Skip Import exposes its Database Explorer', async () =>
   skip.click();
   await flush();
   assert.equal(workbench.firstRun, undefined);
-  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.v1'), 'true');
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(workbench.header.children[0].children[0].attributes.get('aria-label'), 'default');
+  assert.equal(workbench.databaseHomeEditor.attributes.get('aria-label'), 'Welcome to DataGrip');
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+});
+
+test('first-run choices are independent for Java and DataGrip and survive a mode switch and restart', async () => {
+  const profileStorage = new Map();
+  const skip = workbench => {
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Skip Import').click();
+  };
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  skip(workbench); await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+  workbench.button('Database Mode').click(); await flush();
+  assert.ok(workbench.firstRun, 'a fresh DataGrip mode offers its own settings choice');
+  skip(workbench); await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(workbench.header.children[0].children[0].attributes.get('aria-label'), 'default');
+  workbench.button('Java Mode').click(); await flush();
+  assert.equal(workbench.firstRun, undefined);
+  const reopened = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.equal(reopened.firstRun, undefined);
+  assert.equal(reopened.header.children[0].children[0].attributes.get('aria-label'), 'default');
+
+  const databaseFirstStorage = new Map();
+  const databaseFirst = createWorkbench('datagrip', false, 0, [],
+    { profileStorage: databaseFirstStorage, firstRun: true });
+  await flush();
+  skip(databaseFirst); await flush();
+  databaseFirst.button('Java Mode').click(); await flush();
+  assert.ok(databaseFirst.firstRun, 'Java retains its own first-run choice after DataGrip completion');
+});
+
+test('a completed legacy first-run choice keeps both modes ready after upgrade', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.v1', 'true']]);
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
+  await flush();
+  assert.equal(workbench.firstRun, undefined);
+  workbench.button('Database Mode').click(); await flush();
+  assert.equal(workbench.firstRun, undefined);
+  assert.equal(workbench.header.children[0].children[0].attributes.get('aria-label'), 'default');
+});
+
+test('a first-run choice stays open if its profile completion cannot be saved', async () => {
+  const profileStorage = new Map();
+  const errors = [];
+  profileStorage.set = (key, value) => {
+    if (key === 'rocketbrain.workbench.firstRunComplete.database.v1') throw Error('write failed');
+    return Map.prototype.set.call(profileStorage, key, value);
+  };
+  const workbench = createWorkbench('datagrip', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: message => errors.push(message) });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Skip Import').click();
+  await flush();
+  assert.ok(workbench.firstRun);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.database.v1'), false);
+  assert.ok(errors.some(message => message.includes('could not be saved')));
+});
+
+test('a delayed settings source response cannot change the other mode first-run dialog', async () => {
+  const profileStorage = new Map();
+  let finishSources;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => new Promise(resolve => { finishSources = resolve; }),
+    } });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const choice = label => descendants(workbench.firstRun)
+    .find(item => item.tag === 'button' && item.textContent === label);
+  choice('Visual Studio Code').click(); await flush();
+  assert.ok(finishSources);
+  workbench.button('Database Mode').click(); await flush();
+  assert.ok(choice('Skip Import'));
+  finishSources([{ id: 'old-source', label: 'Old Java profile' }]);
+  await flush();
+  assert.equal(descendants(workbench.firstRun).some(item => item.textContent === 'Old Java profile'), false);
+  choice('Skip Import').click(); await flush();
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.database.v1'), 'true');
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
 });
 
 test('Java custom Terminal and Structure return after the first Database default layout', async () => {

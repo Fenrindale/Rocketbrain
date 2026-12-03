@@ -373,7 +373,8 @@ const newBindings = [
   ['f8', 'workbench.action.debug.stepOver', stopped],
   ['shift+f8', 'workbench.action.debug.stepOut', stopped],
   ['f9', 'workbench.action.debug.continue', stopped],
-  ['alt+`', 'rocketbrain.editor.vcsActions', versionControl],
+  ['alt+`', 'rocketbrain.desktop.vcsOperationsPopup', workspace +
+    ' && !inQuickInput && workspaceFolderCount > 0 && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)'],
   ['ctrl+k', 'rocketbrain.vcs.commit.show', versionControl + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+k', 'git.commit', versionControl + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+t', 'git.pull', versionControl],
