@@ -42,6 +42,16 @@ function accountHeaders(account, token) {
   return headers;
 }
 
+function repositoryFromApi(item, account) {
+  const name = String(item?.full_name || item?.path_with_namespace || item?.name || '').trim();
+  const url = String(item?.clone_url || item?.http_url_to_repo || '').trim();
+  let parsed;
+  try { parsed = new URL(url); } catch { return undefined; }
+  if (!name || parsed.protocol !== 'https:' || parsed.origin.toLowerCase() !== account.server.toLowerCase() ||
+      parsed.username || parsed.password) return undefined;
+  return { name, url };
+}
+
 function accountCancelled() {
   return Object.assign(Error('Account sign-in was cancelled.'), { code: 'account-cancelled' });
 }
@@ -63,7 +73,8 @@ async function apiGet(account, token, route, fetchImpl, cancellationSignal) {
     throw Object.assign(Error('Account authentication failed.'), { code: 'authentication-failed' });
   }
   if (!response.ok) {
-    throw Object.assign(Error('The account server did not complete the request.'), { code: 'account-api-error' });
+    throw Object.assign(Error('The account server did not complete the request.'),
+      { code: 'account-api-error', httpStatus: response.status });
   }
   try {
     const data = await response.json();
@@ -246,9 +257,44 @@ function registerCloneRepository(context, vscode, options = {}) {
     catch (error) { return accountError(error); }
     const token = await tokenFor(account, undefined, false);
     if (!token) return failed('authentication-required', 'Connect this account before listing repositories.');
+    const query = input?.query === undefined ? '' : String(input.query).trim();
+    if (query && (query.length < 2 || query.length > 200)) {
+      return failed('invalid-query', 'Enter 2 to 200 characters to search repositories.');
+    }
     const repositories = [];
     let truncated = false;
     try {
+      if (query) {
+        let items;
+        if (account.provider === 'gitlab') {
+          items = await apiGet(account, token,
+            `/projects?membership=true&search=${encodeURIComponent(query)}&per_page=100&page=1`, fetchImpl);
+          if (!Array.isArray(items)) return failed('account-api-error', 'The account server returned an invalid repository search.');
+          truncated = items.length === 100;
+        } else {
+          const exact = /^([a-z0-9_.-]+)\/([a-z0-9_.-]+)$/i.exec(query);
+          if (exact) {
+            try {
+              items = [await apiGet(account, token,
+                `/repos/${encodeURIComponent(exact[1])}/${encodeURIComponent(exact[2])}`, fetchImpl)];
+            } catch (error) {
+              if (error?.httpStatus === 404) items = [];
+              else throw error;
+            }
+          } else {
+            const result = await apiGet(account, token,
+              `/search/repositories?q=${encodeURIComponent(`${query} in:name`)}&per_page=100&page=1`, fetchImpl);
+            if (!Array.isArray(result?.items)) return failed('account-api-error', 'The account server returned an invalid repository search.');
+            items = result.items;
+            truncated = result.incomplete_results === true || Number(result.total_count) > items.length;
+          }
+        }
+        for (const item of items) {
+          const repository = repositoryFromApi(item, account);
+          if (repository && repository.name.toLowerCase().includes(query.toLowerCase())) repositories.push(repository);
+        }
+        return { status: 'listed', repositories, truncated, searched: true };
+      }
       for (let page = 1; page <= 20; page++) {
         const route = account.provider === 'gitlab'
           ? `/projects?membership=true&per_page=100&page=${page}`
@@ -256,12 +302,8 @@ function registerCloneRepository(context, vscode, options = {}) {
         const items = await apiGet(account, token, route, fetchImpl);
         if (!Array.isArray(items)) return failed('account-api-error', 'The account server returned an invalid repository list.');
         for (const item of items) {
-          const name = String(item.full_name || item.path_with_namespace || item.name || '').trim();
-          const url = String(item.clone_url || item.http_url_to_repo || '').trim();
-          let parsed;
-          try { parsed = new URL(url); } catch { continue; }
-          if (name && parsed.protocol === 'https:' && parsed.origin.toLowerCase() === account.server.toLowerCase() &&
-              !parsed.username && !parsed.password) repositories.push({ name, url });
+          const repository = repositoryFromApi(item, account);
+          if (repository) repositories.push(repository);
         }
         if (items.length < 100) break;
         if (page === 20) truncated = true;

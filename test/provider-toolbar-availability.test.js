@@ -14,7 +14,8 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
     id: sqliteId, revision, name: 'Local SQLite', connectionType: 'default',
     file: path.resolve('test', 'fixtures', 'provider-toolbar.sqlite')
   }] }]]);
-  const commands = new Map(), contexts = new Map(), centralCalls = [], errors = [];
+  const commands = new Map(), contexts = new Map(), centralCalls = [], errors = [], openedTables = [];
+  let activeFile = null, consoleOpened = 0;
   let selected = { kind: 'sqlite-profile', profileId: sqliteId }, selectionChanged;
   const view = { visible: false, activeItem: undefined, onDidChangeActiveItem: () => disposable,
     onDidChangeVisibility: () => disposable, dispose() {} };
@@ -41,10 +42,16 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
   }, secrets: { async get() {}, async store() {}, async delete() {} } };
   const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null,
     onDidChangeDatabase: () => disposable, selectedDatabaseExplorerItem: () => selected,
+    async openReadOnlyTableData(request) { openedTables.push(request); return request.load(); },
     onDidChangeDatabaseTreeSelection(listener) { selectionChanged = listener; return disposable; } };
-  const sqlite = { file: () => null, source: () => null };
+  const sqlite = { file: () => activeFile,
+    source: () => activeFile && { snapshotSha256: 'owned-sha' },
+    async open(file) { activeFile = file; return { snapshotSha256: 'owned-sha' }; },
+    async catalog() { return { objects: [{ name: 'probe', kind: 'table', columns: 2 }] }; },
+    async readTable() { return { columns: ['id'], rows: [['1']], rowCount: 1, truncated: false, durationMs: 1 }; } };
   const api = registerConnectionProfiles(context, vscode, { database, desktop: true, sqlite });
   try {
+    commands.set('rocketbrain.sqlite.newQuery', () => { consoleOpened++; return 'sqlite-console'; });
     assert.equal(contexts.get('rocketbrain.hasDatabaseProfiles'), true);
     assert.equal(contexts.get('rocketbrain.dedicatedConsoleAvailable'), false);
     const toolbar = require('../package.json').contributes.menus['view/title']
@@ -68,6 +75,15 @@ test('Explorer toolbar opens central settings for a selected SQLite source witho
       { selectedId: 'oracle-id' }, {}]);
     await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole');
     assert.match(errors[0], /Save a MySQL or MariaDB data source/);
+    selected = { kind: 'sqlite-profile', profileId: sqliteId, profileRevision: revision };
+    assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject'), 'sqlite-console');
+    assert.equal(consoleOpened, 1);
+    selected = { kind: 'sqlite-object', objectTarget: { profileId: sqliteId, revision,
+      objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'owned-sha' } };
+    assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.connections.openFocusedDatabaseObject')).rows,
+      [['1']]);
+    assert.equal(openedTables.length, 1);
+    assert.equal(openedTables[0].sql, 'SELECT * FROM main."probe" LIMIT 501');
   } finally { await api.dispose(); }
 });
 

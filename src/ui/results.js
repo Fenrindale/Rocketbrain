@@ -47,7 +47,7 @@
     actions.id = 'table-compact-actions';
     actions.setAttribute('aria-label', 'Table data actions');
     const commands = [
-      ['reload', 'Refresh table', '↻', 'edit-tools'],
+      ['reload', 'Refresh table', '↻'],
       ['submit-changes', 'Submit changes', '↑', 'edit-tools'],
       ['add-row', 'Add row', '+', 'edit-tools'],
       ['revert-selected', 'Revert selected', '↶', 'edit-tools'],
@@ -1133,7 +1133,7 @@
   function renderTools(record, result) {
     const model = result.edit, item = draft(record), session = record.sessionState || result.state;
     $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !record.review;
-    if (!model) return;
+    if (!model) { $('reload').disabled = !record.externalTable; return; }
     const cellOpen = editingCell?.id === record.id;
     const unavailableDraft = centralTable && record.localDraftUnavailable && record.hasDraft && count(item) === 0;
     const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
@@ -2876,7 +2876,9 @@
       $('table-load-error-actions').hidden = !(centralTable && active.state === 'error');
       $('retry-table-load').disabled = Boolean(active.editBusy || active.sessionState?.outcomeUnknown);
       if (active.state === 'running' && active.canCancelQuery) grid.tabIndex = 0;
-      $('status').textContent = active.state === 'running' ? `${active.readOnly ? 'Read-only' : 'Read/write'} query · 5 second limit` : active.sessionState?.outcomeUnknown ? 'Write outcome unknown · inspect the database before retrying' : 'Query failed';
+      $('status').textContent = active.state === 'running' ?
+        active.externalTable ? 'Read-only table data · loading' : `${active.readOnly ? 'Read-only' : 'Read/write'} query · 5 second limit` :
+        active.sessionState?.outcomeUnknown ? 'Write outcome unknown · inspect the database before retrying' : 'Query failed';
       if (active.sessionState?.needsReconnect) $('message').textContent += active.sessionState.outcomeUnknown ? ' The write may have completed. Inspect the database before retrying, then reconnect explicitly.' : ' Session lost. Reconnect explicitly before running another statement.';
       restoreCellFocus(returnFocus);
       return;
@@ -3545,7 +3547,7 @@
         } else if (key === 'f') action = () => openGridFind(record, cell);
         else if (key === 'g') action = () => openRowPicker(record, position);
         else if (key === 'f12') action = () => openColumnPicker(record, position);
-        else if (key === 'f5') action = () => { if (!$('edit-tools').hidden) $('reload').click(); };
+        else if (key === 'f5') action = () => { if (!$('reload').disabled) $('reload').click(); };
         else if (key === 'y') action = () => row?.querySelector('button[aria-label^="Delete "]')?.click();
         else if (key === 'enter') action = () => {
           if (!$('edit-tools').hidden && !$('submit-changes').disabled) $('submit-changes').click();

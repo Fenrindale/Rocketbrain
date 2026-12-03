@@ -42,6 +42,7 @@ class ResultsView {
     this.tablePanelClosed = tablePanelClosed;
     this.tablePanels = new Map();
     this.retiredTablePanels = new Map();
+    this.externalTableLoads = new Map();
     this.datasetAction = datasetAction;
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
@@ -282,6 +283,8 @@ class ResultsView {
         const xlsx=msg.type==='chooseXlsxFile',sourceModel=record.result.edit.modelId,selected=await v.window.showOpenDialog({canSelectMany:false,filters:xlsx?{'Excel workbook':['xlsx']}:{'CSV or TSV text':['csv','tsv']},title:xlsx?'Choose an XLSX workbook to stage':'Choose a UTF-8 CSV or TSV file to stage'});
         if(selected?.length){if(record.result?.edit?.modelId!==sourceModel||record.hasDraft||record.review||record.closing)throw new Error('The table changed while choosing a file. Choose it again.');const uri=selected[0],fs=require('node:fs'),path=require('node:path');if(uri.scheme!=='file'||uri.authority)throw new Error('Choose a local import file.');const extension=path.extname(uri.fsPath).toLowerCase(),handle=fs.openSync(uri.fsPath,'r');let data;try{const stat=fs.fstatSync(handle),limit=xlsx?8*1024*1024:1024*1024;if(!stat.isFile()||stat.size>limit||!(xlsx?['.xlsx']:['.csv','.tsv']).includes(extension))throw new Error(xlsx?'Choose an ordinary XLSX file of at most 8 MiB. XLS and XLSM are not supported.':'Choose a CSV or TSV file of at most 1 MiB.');data=Buffer.alloc(limit+1);const size=fs.readSync(handle,data,0,data.length,0);if(size>limit)throw new Error('The import file exceeds its size limit.');data=data.subarray(0,size);}finally{fs.closeSync(handle);}await this.editAction?.(record.id,{type:xlsx?'inspectXlsx':'inspectBulk',modelId:sourceModel,...(xlsx?{buffer:data}:{text:new TextDecoder('utf-8',{fatal:true}).decode(data),delimiter:extension==='.tsv'?'\t':',',hasHeader:true}),label:path.basename(uri.fsPath),draftRevision:msg.draftRevision,requestId:msg.requestId});}
         else this.editState(record.id,{editResponseId:msg.requestId});
+      } else if (msg.type === 'reloadTable' && record.externalTable) {
+        await this.reloadExternalTable(record.id, { requestId: msg.requestId });
       } else if (['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'setContinuousScroll', 'scrollTable', 'restoreBrowsing','inspectBulk','inspectXlsxSheet','prepareBulk', 'invalidateReview', 'draftChanged'].includes(msg.type)) {
         if (isTable && msg.type === 'draftChanged') {
           if (msg.count === 0) { record.localDraft = undefined; record.localDraftUnavailable = undefined; }
@@ -406,6 +409,7 @@ class ResultsView {
       if (!retired) { retired = new Set(); this.retiredTablePanels.set(id, retired); }
       retired.add(panel);
       const current = this.history.find(item => item.id === id && !item.closing);
+      if (current?.externalTable) { this.dropTableResult(id); return; }
       if (current) Promise.resolve(this.tablePanelClosed?.(current)).catch(error => {
         v.window?.showErrorMessage?.(`Rocketbrain: ${error instanceof Error ? error.message : String(error)}`);
       });
@@ -413,6 +417,7 @@ class ResultsView {
     return panel;
   }
   dropTableResult(id) {
+    this.externalTableLoads.delete(id);
     const entry = this.tablePanels.get(id);
     if (entry) { this.tablePanels.delete(id); entry.panel.dispose?.(); }
     this.retiredTablePanels.delete(id);
@@ -421,6 +426,37 @@ class ResultsView {
     this.history.splice(this.history.indexOf(record), 1);
     this.resultClosed?.(id);
     this.send();
+  }
+  async openReadOnlyTable({ key, table, sql, source, load }) {
+    if (typeof key !== 'string' || !key || typeof table !== 'string' || !table ||
+        typeof sql !== 'string' || !sql || typeof source !== 'string' || !source ||
+        typeof load !== 'function') throw Error('Choose a current read-only table or view.');
+    const existing = this.tableRecord(key);
+    if (existing) { this.openTablePanel(existing.id); return existing.id; }
+    const id = this.begin(sql, source + ' · read only',
+      { readOnly: true, table, tableKey: key, surface: 'table', externalTable: true });
+    this.externalTableLoads.set(id, load);
+    try { this.openTablePanel(id); }
+    catch (error) { this.dropTableResult(id); throw error; }
+    await this.reloadExternalTable(id, { initial: true });
+    return id;
+  }
+  async reloadExternalTable(id, { initial = false, requestId } = {}) {
+    const record = this.history.find(item => item.id === id && item.surface === 'table' && item.externalTable && !item.closing);
+    const load = this.externalTableLoads.get(id);
+    if (!record || !load) throw Error('The read-only table tab is no longer available.');
+    if (!initial && record.state === 'running') return id;
+    this.editState(id, { state: 'running', result: undefined, error: undefined });
+    try {
+      const result = await load();
+      if (this.externalTableLoads.get(id) === load) this.finish(id, result);
+    } catch (error) {
+      if (this.externalTableLoads.get(id) === load) this.finish(id, undefined, error.message || String(error));
+    }
+    if (this.externalTableLoads.get(id) === load && requestId !== undefined) {
+      this.editState(id, { editResponseId: requestId });
+    }
+    return id;
   }
   async show() { await this.vscode.commands.executeCommand('rocketbrain.results.focus'); this.view?.show(true); }
   async postFocus() {
@@ -599,7 +635,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
     const active = this.activeResult();
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
     const clientId = queryEditor?.uri && !table ? sqlClientId(queryEditor.uri, sessionId) :
@@ -631,7 +667,8 @@ class ResultsView {
     const sourceLabel = String(source || 'Data source').split(' · ')[0].slice(0, 100);
     const clientLabel = outputClientLabel(queryEditor, table, source);
     const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId,
-      clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table }) };
+      clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table,
+        ...(externalTable && { externalTable: true }) }) };
     if (scriptCapture) record.scriptCapture = scriptCapture;
     if (relatedOrigin) record.relatedOrigin = relatedOrigin;
     if (queryEditor) this.queryEditors.set(record, queryEditor);

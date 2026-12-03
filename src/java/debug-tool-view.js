@@ -60,9 +60,15 @@ function debugToolClient() {
     for (const watch of session?.watches || []) {
       const row = make('div','', 'watch-row');
       row.append(make('span',watch.expression,'watch-expression'));
-      if (watch.result) row.append(make('span',watch.result.error || watch.result.value,'watch-value'));
+      if (watch.result) {
+        const value = make('span',watch.result.error || watch.result.value,
+          watch.result.error ? 'watch-value watch-error' : 'watch-value');
+        if (watch.result.error) value.setAttribute('aria-label',`Watch error: ${watch.result.error}`);
+        row.append(value);
+      } else if (session.state === 'paused') row.append(make('span',
+        session.frameId ? 'Evaluating…' : 'Waiting for frame…','watch-value'));
       row.append(button('Evaluate','evaluateWatch',{id:session.id,generation:session.generation,
-        revision:session.revision,watchId:watch.id},session.state !== 'paused'));
+        revision:session.revision,watchId:watch.id},session.state !== 'paused' || session.reason === 'pause'));
       row.append(button('Remove','removeWatch',{id:session.id,watchId:watch.id}));
       target.append(row);
     }
@@ -142,6 +148,7 @@ h2{font-size:11px;text-transform:uppercase;margin:0 0 5px;color:var(--vscode-des
 #debug-frames .frame-row,#debug-threads button{display:block;width:100%;text-align:left;background:transparent;border:0;margin:1px 0}
 .value-row,.watch-row{display:grid;grid-template-columns:minmax(80px,35%) minmax(80px,1fr) auto;gap:4px;margin:2px 0;overflow-wrap:anywhere}
 .value-type{color:var(--vscode-descriptionForeground)}.watch-row{grid-template-columns:minmax(80px,40%) minmax(80px,1fr) auto auto}
+.watch-error{color:var(--vscode-errorForeground)}
 #debug-watch-entry{display:flex;gap:4px;margin:6px 0}#debug-watch-expression{min-width:0;flex:1;background:var(--vscode-input-background);color:var(--vscode-input-foreground)}
 #debug-lower{grid-column:1 / -1;display:flex;flex-direction:column}#debug-lower nav{display:flex;gap:3px}
 #debug-lower [role=tabpanel]{flex:1;min-height:0;overflow:auto}#debug-console{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--vscode-editor-font-family);margin:0}

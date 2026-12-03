@@ -12,7 +12,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
       driverClass: 'org.postgresql.Driver', sha256: 'b'.repeat(64), size: 1024, libraries: [] }],
     postgresql: { host: '127.0.0.1', port: 5432, database: 'postgres', schema: 'public', tls: 'loopback' } }] };
   const commands = new Map(), disposable = { dispose() {} };
-  let refreshes = 0;
+  let refreshes = 0, explorerSource;
   const vscode = {
     workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }),
       registerTextDocumentContentProvider: () => disposable },
@@ -20,11 +20,13 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
       executeCommand: () => undefined },
     window: { async showOpenDialog() { return [{ scheme: 'file', authority: '', fsPath: path.resolve('selected.jar') }]; },
       async showErrorMessage(message) { assert.fail(message); } },
-    TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {}, TreeItem: class {}
+    TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {},
+    TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
   };
   const context = { workspaceState: { get: () => structuredClone(saved),
     async update(_, value) { saved = structuredClone(value); } }, subscriptions: [] };
-  const api = registerJdbc(vscode, context, { attachJdbcSource() {}, refreshDatabaseExplorer() { refreshes++; } });
+  const api = registerJdbc(vscode, context, { attachJdbcSource(source) { explorerSource = source; },
+    refreshDatabaseExplorer() { refreshes++; } });
   const adapter = api.dialogAdapter;
   assert.equal(adapter.list().length, 1);
   const original = adapter.list()[0];
@@ -39,6 +41,10 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(changed.profile.name, 'Warehouse');
   assert.equal(changed.profile.database, 'warehouse');
   assert.equal(saved.profiles[0].postgresql.database, 'warehouse');
+  const sourceNode = explorerSource.getChildren().find(item => item.label === 'Warehouse');
+  assert.equal(sourceNode.contextValue, 'rocketbrain.jdbcProfile');
+  assert.deepEqual(sourceNode.command, { command: 'rocketbrain.jdbc.openProfile',
+    title: 'Connect', arguments: [changed.id] });
   assert.equal(refreshes, beforeSaveRefreshes + 1);
   assert.equal(JSON.stringify(saved).includes('password'), false);
   assert.throws(() => adapter.normalize({ ...changed.profile, connectionType: 'url-only',
@@ -51,6 +57,19 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   assert.equal(saved.profiles[0].postgresql.connectionType, 'url-only');
   assert.equal(saved.profiles[0].postgresql.port, 5433);
   assert.equal(JSON.stringify(saved).includes('password'), false);
+  api.active = () => ({ id: urlOnly.id, name: 'Warehouse' });
+  api.catalog = () => ({ objects: [
+    { catalog: 'reports', schema: 'public', name: 'events', kind: 'TABLE' },
+    { catalog: 'reports', schema: 'public', name: 'active_events', kind: 'VIEW' }
+  ] });
+  api.supportsPostgreSqlPlans = () => true;
+  const connected = explorerSource.getChildren().find(item => item.label === 'Warehouse');
+  const objects = explorerSource.getChildren(connected);
+  assert.equal(objects[0].command.command, 'rocketbrain.jdbc.newQuery');
+  assert.equal(objects[1].contextValue, 'rocketbrain.jdbcObjectTable');
+  assert.equal(objects[1].command, undefined, 'selecting a row must not open its data before double-click or F4');
+  assert.equal(objects[2].contextValue, 'rocketbrain.jdbcObjectView');
+  assert.equal(objects[2].command, undefined);
   await assert.rejects(adapter.save({ profile: { ...changed.profile, name: 'Stale' },
     expectedRevision: original.revision }), /changed/);
   api.dispose();

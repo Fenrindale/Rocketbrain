@@ -174,4 +174,4 @@ function createDebugToolModel() {
     setVariables,addWatch,removeWatch,setWatchResult,snapshot,record};
 }
 
-module.exports = {createDebugToolModel,MAX_THREADS,MAX_FRAMES,MAX_VARIABLES};
+module.exports = {createDebugToolModel,MAX_THREADS,MAX_FRAMES,MAX_VARIABLES,MAX_WATCHES};

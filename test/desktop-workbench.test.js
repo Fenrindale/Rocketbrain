@@ -6,7 +6,8 @@ const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const vm = require('node:vm');
-const { compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview } = require('../desktop/patch-workbench.cjs');
+const { compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview,
+  patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
@@ -35,7 +36,7 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   });
   const doubleClick = workbench.root.listeners.get('dblclick');
   const table = { getAttribute: key => key === 'aria-selected' ? 'true' : null,
-    querySelector: selector => selector === '.custom-view-tree-node-item-icon.codicon-table' ? {} : null };
+    querySelector: selector => selector.includes('.codicon-table') ? {} : null };
   const schema = { getAttribute: key => key === 'aria-selected' ? 'true' : null, querySelector: () => null };
   const tableRow = { closest: selector => selector === '.monaco-list-row' ? table : null };
   const schemaRow = { closest: selector => selector === '.monaco-list-row' ? schema : null };
@@ -46,7 +47,7 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   doubleClick({ button: 0, target: tableRow });
   assert.deepEqual(opened, [], 'a non-table row must not open stale table data');
-  workbench.updateContext('rocketbrain.databaseTableSelected', true);
+  workbench.updateContext('rocketbrain.databaseObjectDataSelected', true);
   doubleClick({ button: 0, target: schemaRow });
   doubleClick({ button: 0, target: disclosure });
   doubleClick({ button: 0, target: action });
@@ -55,13 +56,18 @@ test('DataGrip table opens on a double click in Database Explorer only', async (
   doubleClick({ button: 0, target: tableRow });
   await flush();
   assert.deepEqual(opened, ['table']);
+  const view = { getAttribute: key => key === 'aria-selected' ? 'true' : null,
+    querySelector: selector => selector.includes('.codicon-eye') ? {} : null };
+  doubleClick({ button: 0, target: { closest: selector => selector === '.monaco-list-row' ? view : null } });
+  await flush();
+  assert.deepEqual(opened, ['table', 'table'], 'a selected PostgreSQL view uses the same data opening command');
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.project');
   doubleClick({ button: 0, target: tableRow });
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   doubleClick({ button: 0, target: tableRow });
   await flush();
-  assert.deepEqual(opened, ['table'], 'other views and Java mode must not route into the database');
+  assert.deepEqual(opened, ['table', 'table'], 'other views and Java mode must not route into the database');
 });
 
 test('Java definition hover keeps the link but avoids a second one-word preview when a hover provider exists', () => {
@@ -72,6 +78,22 @@ test('Java definition hover keeps the link but avoids a second one-word preview 
   assert.throws(() => patchJavaDefinitionPreview(patched, true), /insertion point/);
   const source = "previewValue ? new MarkdownString().appendCodeblock(languageId ? languageId : '', previewValue) : undefined";
   assert.match(patchJavaDefinitionPreview(source), /languageId === 'java'.*hoverProvider\.has/);
+});
+
+test('Java Ctrl+click reports an empty definition while other editors keep their native behavior', () => {
+  const source = 'new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: true }';
+  const patchedSource = patchJavaDefinitionFailureMessage(source);
+  assert.match(patchedSource, /muteMessage: this\.editor\.getModel\(\)\?\.getLanguageId\(\) !== 'java'/);
+  assert.throws(() => patchJavaDefinitionFailureMessage(patchedSource), /insertion point/);
+  const compiled = 'return this.editor.setPosition(o),this.editor.invokeWithinContext(t=>{let i=!e&&this.editor.getOption(102)&&!this.isInPeekEditor(t);return new W2({openToSide:e,openInPeek:i,muteMessage:!0},{title:{value:"",original:""},id:"",precondition:void 0}).run(t)})';
+  const patched = patchJavaDefinitionFailureMessage(compiled, true);
+  const condition = /muteMessage:(this\.editor\.getModel\(\)\?\.getLanguageId\(\)!=="java")/.exec(patched)?.[1];
+  assert.ok(condition);
+  const value = new Function(`return ${condition}`);
+  assert.equal(value.call({editor:{getModel:()=>({getLanguageId:()=> 'java'})}}),false);
+  assert.equal(value.call({editor:{getModel:()=>({getLanguageId:()=> 'sql'})}}),true);
+  assert.equal(value.call({editor:{getModel:()=>null}}),true);
+  assert.throws(() => patchJavaDefinitionFailureMessage(patched, true), /insertion point/);
 });
 
 test('pinned breakpoint click patch reserves the Java main glyph and preserves same-line breakpoint input', () => {
@@ -458,7 +480,7 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
 });
 
-test('Keymap exposes the active bindings while Menus and Advanced still report their limits', async () => {
+test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced reports its limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
@@ -469,10 +491,101 @@ test('Keymap exposes the active bindings while Menus and Advanced still report t
   assert.ok(find(element => element.attributes.get('aria-label') === 'Search actions and shortcuts'));
   assert.equal(button('Apply').disabled, true);
   button('Menus and Toolbars').click();
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Editing menu and toolbar actions')));
+  assert.ok(button('Java Main Toolbar'));
+  assert.ok(button('Add…'));
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Menu action editing')));
   button('Advanced Settings').click();
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
   assert.equal(button('Apply').disabled, true);
+});
+
+test('Menus and Toolbars edits change the real header only after Apply and survive a new window', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const javaToolbar = () => workbench.header.children.find(element => element.className === 'rb-workbench-actions');
+  const labels = () => javaToolbar().children.map(element => element.attributes.get('aria-label') || element.textContent);
+  const original = labels();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Run Java').click(); button('Remove').click();
+  assert.deepEqual(labels(), original, 'a draft must not modify the header');
+  button('Cancel').click();
+  assert.deepEqual(labels(), original);
+  assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Run Java').click(); button('Add…').click();
+  assert.ok(field('Add Action'));
+  button('Build').click();
+  button('Move Up').click();
+  button('Build').click(); button('Edit Icon…').click();
+  field('Action icon').value = 'beaker'; button('Use Icon').click();
+  assert.deepEqual(labels(), original);
+  button('Apply').click(); await flush();
+  assert.equal(dialog() !== undefined, true, 'Apply keeps Settings open');
+  assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  assert.match(javaToolbar().children[0].children[0].className, /codicon-beaker/);
+  javaToolbar().children[0].click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.java.workbench.build'),
+    'the new header button must run its action');
+  button('OK').click(); await flush();
+  assert.equal(dialog(), undefined);
+  const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.mainToolbar.v1'));
+  assert.deepEqual(saved.java.slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  assert.equal(saved.icons['java:Build'], 'beaker');
+
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  assert.match(javaToolbar().children[0].children[0].className, /codicon-beaker/);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Restore Actions…').click(); button('Restore Selected Toolbar').click();
+  assert.deepEqual(labels().slice(0, 4), ['Build', 'Run Java', 'Debug Java', 'Stop']);
+  button('Apply').click(); await flush();
+  assert.deepEqual(labels(), original);
+});
+
+test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
+  let fail = false;
+  const profileStorage = new Map();
+  const set = profileStorage.set.bind(profileStorage);
+  profileStorage.set = (key, value) => {
+    if (fail && key === 'rocketbrain.workbench.mainToolbar.v1') throw Error('storage failed');
+    return set(key, value);
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const toolbar = () => workbench.header.children.filter(element => element.className === 'rb-workbench-actions')[1];
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Run SQL').click(); button('Remove').click();
+  fail = true; button('OK').click(); await flush();
+  assert.ok(dialog(), 'failed OK keeps the dialog open');
+  assert.equal(button('Apply').disabled, false);
+  assert.ok(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'));
+  assert.equal(profileStorage.has('rocketbrain.workbench.mainToolbar.v1'), false);
+  fail = false; button('Apply').click(); await flush();
+  assert.equal(toolbar().children.some(element => element.attributes.get('aria-label') === 'Run SQL'), false);
+  button('Cancel').click();
+});
+
+test('right-clicking the header opens Customize Toolbar at its actual location', async () => {
+  const workbench = createWorkbench('intellij');
+  let prevented = 0;
+  workbench.header.listeners.get('contextmenu')({ clientX: 120, clientY: 30,
+    preventDefault() { prevented++; }, stopPropagation() {} });
+  const menu = workbench.root.querySelector('.rb-workbench-toolbar-menu');
+  assert.equal(prevented, 1);
+  assert.equal(menu?.attributes.get('role'), 'menu');
+  menu.children[0].click(); await flush();
+  assert.equal(workbench.root.querySelector('.rb-workbench-toolbar-menu'), undefined);
+  const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  assert.ok(dialog);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  assert.ok(descendants(dialog).some(element => element.className === 'rb-settings-toolbar-list'));
 });
 
 test('Keymap stages edits, checks conflicts, applies through persistent bindings, and survives reopening', async () => {
@@ -3045,6 +3158,8 @@ test('Enterprise login makes token persistence explicit and warns when repositor
     'rocketbrain.cloneAuthenticate': request => { logins.push(request); return { status: 'connected', accountLabel: 'Team' }; },
     'rocketbrain.cloneListRepositories': request => {
       listings.push(request);
+      if (request.query) return { status: 'listed', searched: true, truncated: false,
+        repositories: [{ name: 'team/late-project', url: 'https://git.example.invalid/team/late-project.git' }] };
       return { status: 'listed', truncated: true,
         repositories: [{ name: 'team/service', url: 'https://git.example.invalid/team/service.git' }] };
     },
@@ -3075,22 +3190,59 @@ test('Enterprise login makes token persistence explicit and warns when repositor
   }]);
   assert.equal(listings.length, 1);
   assert.ok(descendants(dialog).some(element => element.className.includes('rb-clone-repository-truncated') &&
-    element.textContent.includes('Search covers loaded entries only')));
+    element.textContent.includes('search this server')));
   assert.ok(action('Use Repository URL…'));
-  action('team/service').click();
+  field('Search repositories').value = 'late-project'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 390)); await flush();
+  assert.equal(listings.length, 2);
+  assert.equal(listings[1].query, 'late-project');
+  assert.ok(action('team/late-project'), 'server search must expose a repository absent from the loaded list');
+  action('team/late-project').click();
   assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
   assert.equal(action('Clone').disabled, false);
   action('Clone').click();
   await flush(); await flush();
   assert.equal(clones.length, 1);
   assert.equal(clones[0].provider, 'githubEnterprise');
-  assert.equal(clones[0].url, 'https://git.example.invalid/team/service.git');
+  assert.equal(clones[0].url, 'https://git.example.invalid/team/late-project.git');
   assert.equal(clones[0].credentialMode, undefined);
   assert.equal(clones[0].token, undefined, 'The token stays in the backend account session');
   action('Use Repository URL…').click();
   assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',
     'Selecting an Enterprise repository must not replace the URL tab draft');
   assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
+});
+
+test('Enterprise repository search ignores a late result from the prior query', async () => {
+  let completeOld;
+  const oldSearch = new Promise(resolve => { completeOld = resolve; });
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Team' }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => request.query === 'older' ? oldSearch :
+      request.query === 'newer' ? { status: 'listed', searched: true,
+        repositories: [{ name: 'team/newer', url: 'https://ghe.example.invalid/team/newer.git' }] } :
+        { status: 'listed', repositories: [] }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  field('Search repositories').value = 'older'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 380));
+  field('Search repositories').value = 'newer'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 380)); await flush();
+  assert.ok(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'team/newer'));
+  completeOld({ status: 'listed', searched: true,
+    repositories: [{ name: 'team/older', url: 'https://ghe.example.invalid/team/older.git' }] });
+  await flush();
+  assert.equal(field('Search repositories').value, 'newer');
+  assert.equal(descendants(dialog).some(element => element.tag === 'button' && element.textContent === 'team/older'), false);
 });
 
 test('closing Clone during Enterprise account sign-in requests backend cancellation', async () => {

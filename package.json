@@ -457,6 +457,8 @@
       { "command": "rocketbrain.jdbc.openPostgreSqlPlanJson", "title": "Open Original PostgreSQL Plan JSON", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlPlans" },
       { "command": "rocketbrain.jdbc.comparePostgreSqlPlans", "title": "Compare PostgreSQL Plans", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlPlans" },
       { "command": "rocketbrain.jdbc.openPostgreSqlGrid", "title": "Open PostgreSQL Table Grid", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlGrid" },
+      { "command": "rocketbrain.jdbc.openObjectData", "title": "Open PostgreSQL Table Data", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
+      { "command": "rocketbrain.jdbc.openObjectGrid", "title": "Edit PostgreSQL Table Data", "category": "Database", "enablement": "isWorkspaceTrusted && rocketbrain.postgreSqlGrid" },
       { "command": "rocketbrain.jdbc.browse", "title": "Browse JDBC Tables and Views", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.jdbc.close", "title": "Close JDBC Connection", "category": "Rocketbrain", "enablement": "rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.sqlNotebook.create", "title": "New SQL Notebook", "category": "Rocketbrain" },
@@ -2731,6 +2733,8 @@
         { "command": "rocketbrain.jdbc.openProfile", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfile && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.jdbc.newQuery", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfileActive && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.jdbc.close", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfileActive && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.jdbc.openObjectData", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.jdbcObjectTable || viewItem == rocketbrain.jdbcObjectView) && isWorkspaceTrusted", "group": "inline@1" },
+        { "command": "rocketbrain.jdbc.openObjectGrid", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcObjectTable && rocketbrain.postgreSqlGrid && isWorkspaceTrusted", "group": "inline@2" },
         {
           "command": "rocketbrain.connections.inspectSessionCatalog",
           "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionSession && isWorkspaceTrusted",

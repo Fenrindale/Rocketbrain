@@ -1,5 +1,11 @@
 # 요구사항 전수 원장
 
+0.46 통합 소스의 [SQLite 중앙 테이블 후보](sqlite-central-table-source-047.md)는 저장된 파일 연결의 탐색기 테이블·뷰를 읽기 전용 중앙 데이터 탭에 연결하고, SQLite 소스·객체의 F4 경로를 추가했다. 소유한 실제 SQLite 파일과 소스 테스트·번들 빌드로 확인했다. 제한된 셀 편집은 아직 별도 경로이며 원본·설치본의 동일 조건 화면 검수도 남아 있으므로 기존 기능·흐름·화면·공급자 분모와 완료 관문 수는 바꾸지 않는다.
+
+0.46 통합 소스의 [PostgreSQL 중앙 데이터 탭 후보](postgresql-central-object-tab-source-047.md)는 탐색기 테이블·뷰·구체화 뷰의 두 번 클릭과 F4를 중앙 읽기 전용 탭에 연결한다. 소스 시험과 빌드 근거이며 원본·설치본의 동일 조건 GUI 검수와 새 실서버 탭 입력은 남았다. 설치본 완료 관문 수와 공급자 51종의 분모·완료 수는 바꾸지 않는다.
+
+0.46 분리 작업 브랜치의 [PostgreSQL 탐색기 데이터 결과 소스 후보](postgresql-explorer-result-source-046.md)는 승인 프로필의 테이블·뷰 행에서 읽기 전용 SQL 결과 패널까지 연결하고, 승인된 테이블의 기존 제한적 셀 편집 진입 버튼을 붙였다. 소유한 PostgreSQL 17.12 임시 서버와 pgJDBC 42.7.15에서 중앙 Test·Apply→탐색기→콘솔→결과 두 행과 기존 제한적 그리드 편집을 CLI 시험으로 확인했다. 원본·Rocketbrain 설치본의 동일 조건 GUI 검수는 남아 있으므로 공급자 51종·일곱 연결 관문 및 완료 건수는 바꾸지 않는다.
+
 0.45.0 [격리 설치 후보](desktop-0450-package-candidate-20261203.md)는 통합 소스와 Java main gutter 코어 패치를 묶어 만들었지만 원본·Rocketbrain 설치본의 같은 조건 클릭·입력 검수 전이다. 기존 설치본 완료 관문은 그대로 0개다.
 
 0.46 분리 작업 브랜치의 [Java main gutter 코어 소스 후보](java-main-gutter-core-046-source.md)는 JDT가 확인한 main 줄 표식과 Code OSS 여백 클릭 Run·Debug 메뉴를 내장 확장에 연결했다. pinned 소스·번들 패치와 소스 시험 근거이며 원본·설치본의 같은 조건 클릭 검수가 아니므로 완료 관문 수를 올리지 않는다.
@@ -7,6 +13,8 @@
 0.45 [통합 소스 후보](desktop-045-source-integration.md)는 기존 Java 소스 생성, Settings·Keymap/Data Editor, 업데이트 발견, Java Run·Debug 문맥 메뉴, Spring Services 실행 프로세스 연결을 합쳤다. 소스·JDT·MySQL 일부 검증과 설치본 동등성은 구분하며, 설치본 동일 조건 완료 관문은 0이다.
 
 0.45 분리 브랜치의 [Settings·Keymap·Data Editor 소스 후보](settings-keymap-data-editor-045-source.md)는 현재 단축키의 검색·추가·변경·삭제·충돌 검토와 MySQL·MariaDB 신규 테이블 조회 행 수 설정을 실제 서비스에 연결했다. Menus and Toolbars·Advanced의 항목 편집, 사용자 키맵 스킴 관리, Data Editor의 다른 옵션과 원본/설치본 같은 조건 입력은 남아 있다. 이번 소스 테스트는 `P0-SCREEN-020`의 설치본 완료 관문으로 세지 않는다. 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
+
+0.46 분리 브랜치의 [Menus and Toolbars 소스 후보](settings-menus-toolbar-046-source.md)는 Settings의 해당 페이지와 상단 도구막대 오른쪽 클릭에서 Java·Database·공통 도구막대 버튼 편집을 연결했다. Add/Remove/Move/Edit Icon/Restore 초안, Apply/Cancel/OK, 저장 실패 후 재시도와 새 창 복원을 소스 테스트로 확인했다. Main Menu 편집과 원본의 정확한 팝업·전체 동작 목록은 남아 있고 원본/설치본 같은 조건 관찰도 하지 않았다. `P0-SCREEN-020` 설치본 완료 관문과 기존 분모·완료 수는 그대로다.
 
 0.45 분리 작업 브랜치의 [Desktop 업데이트 자동 발견 소스 후보](desktop-update-discovery-045-source.md)는 GitHub 릴리스 검사 후 새 버전 알림과 확인 주기를 추가한다. 실제 설치본에서 알림·다운로드·취소·설치를 누른 근거가 아니므로 기존 완료 관문 수는 올리지 않는다.
 0.45 분리 작업 브랜치의 [Java 소스 실행 진입점 소스 점검](java-run-entry-source-045.md)은 편집기 문맥 메뉴 Run·Debug를 실제 Java 컨텍스트 실행 명령에 연결했다. main gutter 아이콘과 팝업은 아직 없고, 원본·설치본의 같은 조건 검수를 하지 않았으므로 기존 완료 관문 수를 올리지 않는다.

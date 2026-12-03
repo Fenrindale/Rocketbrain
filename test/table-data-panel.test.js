@@ -124,7 +124,9 @@ test('a failed table preview stays in its central tab and retries in the same se
   const vscode = {
     Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) },
     ViewColumn: { Active: 1 }, workspace: { isTrusted: true },
-    window: { createWebviewPanel: () => { const panel = surface(); panels.push(panel); return panel; },
+    window: { createWebviewPanel: (kind, title, column) => {
+      const panel = surface(); Object.assign(panel, { kind, title, column }); panels.push(panel); return panel;
+    },
       showErrorMessage: message => { throw Error(message); } }
   };
   let editor;
@@ -155,4 +157,48 @@ test('a failed table preview stays in its central tab and retries in the same se
   assert.equal(results.tableRecord('people').editResponseId, 'second-retry');
   assert.equal(panels.length, 1);
   assert.equal(reads, 3);
+});
+
+test('a read-only provider object owns a central tab with retry, reuse and close cleanup', async () => {
+  const panels = [], closed = [];
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) },
+    ViewColumn: { Active: 1 }, workspace: { isTrusted: true },
+    window: { createWebviewPanel: (kind, title, column) => {
+      const panel = surface(); Object.assign(panel, { kind, title, column }); panels.push(panel); return panel;
+    },
+      showErrorMessage: message => { throw Error(message); } }
+  };
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] }, {
+    resultClosed: id => closed.push(id),
+    tablePanelClosed: () => assert.fail('An external read-only tab does not own a MySQL session')
+  });
+  let reads = 0, failure = true;
+  const load = async () => {
+    reads++;
+    if (failure) throw Error('The source is temporarily unavailable.');
+    return { columns: ['id'], rows: [[1], [2]], rowCount: 2, truncated: false,
+      durationMs: 1, affectedRows: 0 };
+  };
+  const input = { key: 'postgresql:connection-1:pilot.events', table: 'events',
+    sql: 'SELECT * FROM "pilot"."events" LIMIT 500', source: 'PostgreSQL', load };
+  const id = await results.openReadOnlyTable(input);
+  const panel = panels[0];
+  assert.equal(panel.title, 'events');
+  assert.match(panel.webview.html, /data-result-surface="table"/);
+  await panel.receive({ type: 'ready' });
+  assert.equal(results.tableRecord(input.key).state, 'error');
+  assert.equal(results.tableRecord(input.key).error, 'The source is temporarily unavailable.');
+  failure = false;
+  await panel.receive({ type: 'reloadTable', id, requestId: 'retry-1' });
+  assert.equal(results.tableRecord(input.key).state, 'done');
+  assert.equal(results.tableRecord(input.key).editResponseId, 'retry-1');
+  assert.deepEqual(results.tableRecord(input.key).result.rows, [[1], [2]]);
+  assert.equal(await results.openReadOnlyTable(input), id);
+  assert.equal(panels.length, 1);
+  assert.equal(reads, 2);
+  assert.equal(panel.reveals, 1);
+  panel.dispose();
+  assert.equal(results.tableRecord(input.key), undefined);
+  assert.deepEqual(closed, [id]);
 });
