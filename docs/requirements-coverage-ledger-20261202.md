@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.45 [통합 소스 후보](desktop-045-source-integration.md)는 기존 Java 소스 생성, Settings·Keymap/Data Editor, 업데이트 발견, Java Run·Debug 문맥 메뉴, Spring Services 실행 프로세스 연결을 합쳤다. 소스·JDT·MySQL 일부 검증과 설치본 동등성은 구분하며, 설치본 동일 조건 완료 관문은 0이다.
+
 0.45 분리 브랜치의 [Settings·Keymap·Data Editor 소스 후보](settings-keymap-data-editor-045-source.md)는 현재 단축키의 검색·추가·변경·삭제·충돌 검토와 MySQL·MariaDB 신규 테이블 조회 행 수 설정을 실제 서비스에 연결했다. Menus and Toolbars·Advanced의 항목 편집, 사용자 키맵 스킴 관리, Data Editor의 다른 옵션과 원본/설치본 같은 조건 입력은 남아 있다. 이번 소스 테스트는 `P0-SCREEN-020`의 설치본 완료 관문으로 세지 않는다. 216개 기능·181개 흐름·30개 화면·51개 공급자의 분모 및 완료 수는 그대로다.
 
 0.45 분리 작업 브랜치의 [Desktop 업데이트 자동 발견 소스 후보](desktop-update-discovery-045-source.md)는 GitHub 릴리스 검사 후 새 버전 알림과 확인 주기를 추가한다. 실제 설치본에서 알림·다운로드·취소·설치를 누른 근거가 아니므로 기존 완료 관문 수는 올리지 않는다.
