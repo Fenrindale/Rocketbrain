@@ -332,6 +332,8 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
 			description: 'Keep each query result in a separate tab.' },
 	] },
+	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
+		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'data-editor-viewer', path: ['Database', 'Data Editor and Viewer'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
 			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
@@ -3243,6 +3245,7 @@ class RocketbrainWorkbench {
 
 	private openCloneRepository(): void {
 		if (this.closeDialog || this.disposed) return;
+		const cloneMode = this.currentMode();
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-clone-backdrop');
@@ -3443,6 +3446,9 @@ class RocketbrainWorkbench {
 			state.progress = '';
 			if (result.status === 'cloned' && result.destination) {
 				state.clonedPath = result.destination;
+				if (cloneMode === 'database') {
+					await command('rocketbrain.db.project.noteClonedDirectory', { path: result.destination });
+				}
 				state.stage = 'confirmOpen';
 				state.info = '';
 			} else {
@@ -3596,10 +3602,15 @@ class RocketbrainWorkbench {
 			state.info = 'Opening project…';
 			renderStatus();
 			const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
-				openInNewWindow, safeMode: trust === 'safeMode' });
+				openInNewWindow, safeMode: trust === 'safeMode',
+				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
 			if (closed) return;
 			if (result.status === 'opening' || result.status === 'imported') {
-				if (result.status === 'imported') {
+				if (result.model === 'datagrip') {
+					this.notifications.info(result.safeMode ?
+						'DataGrip project opened in Safe Mode. Trust it before using Git and database tools.' :
+						'DataGrip project opened. Its Files and Git directory mapping can be reviewed in Settings.');
+				} else if (result.status === 'imported') {
 					this.notifications.info('Java project imported. Review its components in Java Projects.');
 				} else if (result.requiresContinuation) {
 					this.notifications.info('Project folder opened. Java import continues in the opened window; check Java Projects for its result.');
@@ -3624,6 +3635,13 @@ class RocketbrainWorkbench {
 				render();
 			}
 		};
+		const finishWithoutOpening = () => {
+			if (cloneMode === 'database') this.notifications.info(
+				Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0 ?
+					'Clone complete. Use Files > Attach Directory to Project, then Settings > Version Control > Directory Mappings.' :
+					'Clone complete. Open the cloned directory as a DataGrip project when you are ready.');
+			finish();
+		};
 		const render = () => {
 			tabs.replaceChildren();
 			content.replaceChildren();
@@ -3637,7 +3655,7 @@ class RocketbrainWorkbench {
 				question.textContent = 'Would you like to create a project from the cloned sources?';
 				content.append(question);
 				actions.append(makeButton('Yes', () => { state.stage = 'trust'; render(); }, true),
-					makeButton('No', finish));
+					makeButton('No', finishWithoutOpening));
 			} else if (state.stage === 'trust') {
 				const question = this.element('p', 'rb-clone-question');
 				question.textContent = 'Trust this project?';
@@ -3651,7 +3669,7 @@ class RocketbrainWorkbench {
 				};
 				actions.append(makeButton('Trust Project', () => chooseTrust('trust'), true),
 					makeButton('Preview in Safe Mode', () => chooseTrust('safeMode')),
-					makeButton("Don't Open", finish));
+					makeButton("Don't Open", finishWithoutOpening));
 			} else if (state.stage === 'windowChoice') {
 				const question = this.element('p', 'rb-clone-question');
 				question.textContent = 'Where would you like to open the cloned project?';
@@ -7506,7 +7524,9 @@ class RocketbrainWorkbench {
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
-		const pages = settingsPages.filter(page => page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable));
+		const pages = settingsPages.filter(page =>
+			(page.id !== 'version-control' || this.currentMode() === 'database') &&
+			(page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable)));
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
@@ -8113,6 +8133,60 @@ class RocketbrainWorkbench {
 			});
 			content.append(controls);
 		};
+		const renderDirectoryMappingsPage = async () => {
+			const heading = this.element('h3', 'rb-settings-heading');
+			heading.textContent = 'Version Control › Directory Mappings';
+			const table = this.element('div', 'rb-directory-mappings');
+			const add = this.element('button', 'rb-clone-button');
+			add.type = 'button'; add.textContent = 'Add'; add.disabled = true;
+			add.addEventListener('click', async () => {
+				add.disabled = true;
+				try {
+					const result = await this.commands.executeCommand<{ status?: string }>('rocketbrain.db.project.mapGitDirectory');
+					if (closed || selectedPage !== 'version-control') return;
+					message = result?.status === 'mapped' ? 'Git directory mapping added.' :
+						result?.status === 'cancelled' ? '' : 'Git directory mapping was not added.';
+					renderPage(); updateFooter();
+				} catch (error) {
+					if (closed) return;
+					message = error instanceof Error ? error.message : String(error);
+					add.disabled = false; updateFooter();
+				}
+			});
+			content.append(heading, add, table);
+			try {
+				const result = await this.commands.executeCommand<{
+					status?: string; gitAvailable?: boolean; mappings?: { path: string; vcs: string; detected?: boolean }[]
+				}>('rocketbrain.db.project.directoryMappings');
+				if (closed || selectedPage !== 'version-control') return;
+				if (result?.status !== 'listed') throw new Error('Directory mappings could not be loaded.');
+				add.disabled = !result.gitAvailable;
+				for (const mapping of result.mappings || []) {
+					const row = this.element('div', 'rb-directory-mapping-row');
+					const directory = this.element('span', 'rb-directory-mapping-path');
+					const vcs = this.element('span', 'rb-directory-mapping-vcs');
+					directory.textContent = mapping.path;
+					vcs.textContent = mapping.vcs || (mapping.detected ? 'Git detected · not mapped' : 'Not mapped');
+					row.append(directory, vcs); table.append(row);
+				}
+				if (!result.mappings?.length) {
+					const empty = this.element('p', 'rb-settings-note');
+					empty.textContent = 'Open a project or attach a directory to view mappings.';
+					table.append(empty);
+				}
+				if (!result.gitAvailable) {
+					const unavailable = this.element('p', 'rb-settings-note');
+					unavailable.textContent = 'Git integration is unavailable.';
+					table.append(unavailable);
+				}
+			} catch (error) {
+				if (closed || selectedPage !== 'version-control') return;
+				add.disabled = true;
+				const failed = this.element('p', 'rb-settings-note');
+				failed.textContent = error instanceof Error ? error.message : String(error);
+				table.append(failed);
+			}
+		};
 		const renderPage = () => {
 			if (closed) return;
 			content.replaceChildren();
@@ -8121,6 +8195,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
+			if (page.id === 'version-control') { void renderDirectoryMappingsPage(); return; }
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
 			content.append(heading);
 			if (page.note) {

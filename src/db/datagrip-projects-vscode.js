@@ -4,11 +4,17 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const recentKey = 'rocketbrain.datagripRecentProjects.v1';
+const gitMappingKey = 'rocketbrain.datagripGitDirectoryMappings.v1';
+const clonedProjectsKey = 'rocketbrain.datagripClonedProjectRoots.v1';
 const commands = {
   new: 'rocketbrain.db.project.new',
   open: 'rocketbrain.db.project.open',
   recent: 'rocketbrain.db.project.recent',
-  attach: 'rocketbrain.db.project.attachDirectory'
+  attach: 'rocketbrain.db.project.attachDirectory',
+  noteClone: 'rocketbrain.db.project.noteClonedDirectory',
+  openClone: 'rocketbrain.db.project.openClonedDirectory',
+  mappings: 'rocketbrain.db.project.directoryMappings',
+  mapGit: 'rocketbrain.db.project.mapGitDirectory'
 };
 
 function validProjectName(name) {
@@ -27,6 +33,7 @@ function localFolder(uri) {
 
 function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGripMode = () => true } = {}) {
   let disposed = false, busy = false;
+  let lastClonedDirectory;
   const subscriptions = [];
   const ready = () => {
     if (disposed || !isDataGripMode()) throw Error('Open DataGrip mode to manage DataGrip projects.');
@@ -53,9 +60,9 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
       (process.platform === 'win32' ? value.toLocaleLowerCase() : value) !== key)].slice(0, 30));
   }
 
-  async function chooseDirectory(title) {
+  async function chooseDirectory(title, defaultUri) {
     const chosen = await vscode.window.showOpenDialog({ title, canSelectFolders: true, canSelectFiles: false,
-      canSelectMany: false, openLabel: 'Select Folder' });
+      canSelectMany: false, openLabel: 'Select Folder', ...(defaultUri && { defaultUri }) });
     if (!chosen?.length) return;
     if (chosen.length !== 1) throw Error('Choose one project directory.');
     ready();
@@ -92,9 +99,20 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
       return { state: 'attached', uri: uri.toString() };
     }
     if (!['newWindow', 'thisWindow'].includes(placement)) throw Error('Choose Attach, New Window or This Window.');
+    const previousMode = context.globalState.get('rocketbrain.desktop.lastMode');
     await context.globalState.update('rocketbrain.desktop.lastMode', 'datagrip');
+    let opened;
+    try { opened = await vscode.commands.executeCommand('vscode.openFolder', uri,
+      { forceNewWindow: placement === 'newWindow' }); }
+    catch (error) {
+      await context.globalState.update('rocketbrain.desktop.lastMode', previousMode);
+      throw error;
+    }
+    if (opened === false) {
+      await context.globalState.update('rocketbrain.desktop.lastMode', previousMode);
+      return { state: 'cancelled', uri: uri.toString() };
+    }
     await remember(uri);
-    await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: placement === 'newWindow' });
     return { state: placement === 'newWindow' ? 'new-window' : 'this-window', uri: uri.toString() };
   }
 
@@ -142,20 +160,118 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, isDataGrip
 
   async function attachDirectory() {
     ready();
-    const chosen = await chooseDirectory('Attach Directory to Project');
-    return chosen && openProjectUri(chosen, 'attach');
+    const chosen = await chooseDirectory('Attach Directory to Project',
+      lastClonedDirectory && vscode.Uri.file(lastClonedDirectory));
+    const result = chosen && await openProjectUri(chosen, 'attach');
+    if (result?.state === 'attached' || result?.state === 'already-attached') lastClonedDirectory = undefined;
+    return result;
+  }
+
+  async function clonedDirectory(input) {
+    ready();
+    const value = String(input?.path || '');
+    if (!path.isAbsolute(value) || value === path.parse(value).root) throw Error('Choose a cloned directory.');
+    const uri = vscode.Uri.file(value);
+    await existingDirectory(uri);
+    try { await fileSystem.stat(path.join(value, '.git')); }
+    catch { throw Error('The selected directory is not a Git repository.'); }
+    ready();
+    return uri;
+  }
+
+  async function noteClonedDirectory(input) {
+    const uri = await clonedDirectory(input);
+    lastClonedDirectory = uri.fsPath;
+    return { status: 'noted' };
+  }
+
+  async function openClonedDirectory(input) {
+    const uri = await clonedDirectory(input);
+    const result = await openProjectUri(uri, input?.openInNewWindow === false ? 'thisWindow' : 'newWindow');
+    if (result?.state === 'cancelled') return { status: 'cancelled', step: 'open-folder' };
+    const prior = context.globalState.get(clonedProjectsKey, []);
+    const roots = Array.isArray(prior) ? prior.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
+    await context.globalState.update(clonedProjectsKey,
+      [uri.fsPath, ...roots.filter(value => !sameDirectory(value, uri.fsPath))].slice(0, 30));
+    lastClonedDirectory = undefined;
+    return { status: 'opening', path: uri.fsPath, model: 'datagrip',
+      safeMode: input?.safeMode === true, requiresContinuation: false };
+  }
+
+  function sameDirectory(left, right) {
+    const normalized = value => process.platform === 'win32' ? value.toLocaleLowerCase() : value;
+    return normalized(path.resolve(left)) === normalized(path.resolve(right));
+  }
+
+  function explicitGitMappings() {
+    const stored = context.workspaceState?.get(gitMappingKey, []);
+    return Array.isArray(stored) ? stored.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
+  }
+
+  async function gitApi() {
+    const extension = vscode.extensions?.getExtension('vscode.git');
+    if (!extension) return;
+    const exported = extension.isActive ? extension.exports : await extension.activate();
+    return exported?.getAPI?.(1);
+  }
+
+  async function directoryMappings() {
+    ready();
+    const api = vscode.workspace.isTrusted ? await gitApi() : undefined;
+    const explicit = explicitGitMappings();
+    const clonedRoots = context.globalState.get(clonedProjectsKey, []);
+    const mappings = (vscode.workspace.workspaceFolders || []).map((folder, index) => {
+      const repository = api?.getRepository?.(folder.uri);
+      const detected = Boolean(repository?.rootUri?.fsPath &&
+        sameDirectory(repository.rootUri.fsPath, folder.uri.fsPath));
+      return { path: folder.uri.fsPath, vcs: detected &&
+        (explicit.some(value => sameDirectory(value, folder.uri.fsPath)) ||
+          (index === 0 && Array.isArray(clonedRoots) && clonedRoots.some(value =>
+            typeof value === 'string' && path.isAbsolute(value) && sameDirectory(value, folder.uri.fsPath)))) ?
+        'Git' : '', detected };
+    });
+    return { status: 'listed', gitAvailable: Boolean(api?.openRepository), mappings };
+  }
+
+  async function mapGitDirectory() {
+    ready();
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before mapping a Git directory.');
+    const folders = vscode.workspace.workspaceFolders || [];
+    if (!folders.length) throw Error('Open a project before mapping a Git directory.');
+    const chosen = await vscode.window.showQuickPick(folders.map(folder => ({
+      label: folder.name, description: folder.uri.fsPath, uri: folder.uri
+    })), { title: 'Directory Mappings', placeHolder: 'Choose a project directory to map to Git' });
+    if (!chosen) return { status: 'cancelled' };
+    ready();
+    await existingDirectory(chosen.uri);
+    try { await fileSystem.stat(path.join(chosen.uri.fsPath, '.git')); }
+    catch { throw Error('The selected directory is not a Git repository.'); }
+    const api = await gitApi();
+    if (!api?.openRepository) throw Error('The Git integration is unavailable.');
+    const repository = await api.openRepository(chosen.uri);
+    if (!repository?.rootUri?.fsPath || !sameDirectory(repository.rootUri.fsPath, chosen.uri.fsPath)) {
+      throw Error('The selected directory could not be mapped to its Git repository.');
+    }
+    const existing = explicitGitMappings();
+    if (!existing.some(value => sameDirectory(value, chosen.uri.fsPath))) {
+      await context.workspaceState.update(gitMappingKey, [...existing, chosen.uri.fsPath]);
+    }
+    return { status: 'mapped', path: chosen.uri.fsPath, vcs: 'Git' };
   }
 
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     if (busy) return;
     busy = true;
     try {
-      return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory })[name](...args);
+      return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory,
+        noteClone: noteClonedDirectory, openClone: openClonedDirectory, mappings: directoryMappings,
+        mapGit: mapGitDirectory })[name](...args);
     } catch (error) {
       if (!disposed) await vscode.window.showErrorMessage('DataGrip Project: ' + error.message);
     } finally { busy = false; }
   }));
   return { newProject, openProject, recentProjects, attachDirectory, openProjectUri, recentUris,
+    noteClonedDirectory, openClonedDirectory, directoryMappings, mapGitDirectory,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
 }
 

@@ -2251,6 +2251,13 @@
 .monaco-workbench.rb-workbench .rb-settings-note,
 .monaco-workbench.rb-workbench .rb-settings-field-description,
 .monaco-workbench.rb-workbench .rb-settings-empty { color: var(--vscode-descriptionForeground); line-height: 1.4; }
+.monaco-workbench.rb-workbench .rb-directory-mappings { margin-top: 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-directory-mapping-row {
+	display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 16px;
+	padding: 9px 3px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-directory-mapping-path { overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-directory-mapping-vcs { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-settings-scope { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
 .monaco-workbench.rb-workbench .rb-settings-field {
 	display: grid; grid-template-columns: minmax(150px, 1fr) minmax(140px, 1fr);

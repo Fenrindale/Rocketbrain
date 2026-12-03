@@ -7256,6 +7256,12 @@
         "installedEvidence": "docs/desktop-0420-package-verification-20261203.md",
         "pairedSameConditionsVerified": false
       },
+      "source051CloneAttach": {
+        "state": "partial-source-wired",
+        "scope": "Git/VCS Clone 뒤 No와 Don't Open은 현재 프로젝트를 유지한다. Files의 명시적 Attach와 Settings > Version Control > Directory Mappings의 Git Add를 별도로 연결했고, 새 프로젝트 열기는 Java importer를 거치지 않는다.",
+        "evidence": "docs/datagrip-clone-attach-051-source.md",
+        "pairedSameConditionsVerified": false
+      },
       "uiPlacement": {
         "version": "0.179.0",
         "evidence": "docs/ui-reachability-audit.md",
