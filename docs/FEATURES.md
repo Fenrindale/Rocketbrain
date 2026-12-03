@@ -1,8 +1,10 @@
 # 기능별 현재 상태
 
-Rocketbrain 확장 0.196.0과 Desktop 0.42.0 [공개 개발 채널 릴리스](https://github.com/Fenrindale/Rocketbrain/releases/tag/desktop-v0.42.0) 기준. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품의 전수 요구사항을 계속 조사한다.
+현재 공개 개발 채널 릴리스는 Desktop 0.42.0·확장 0.196.0이다. 0.45.0·0.198.0은 [설치 후보](desktop-0450-package-candidate-20261203.md)이며, 0.46은 소스 통합 단계다. IntelliJ IDEA 120개와 DataGrip 96개, 총 216개 기존 항목을 유지한다. 원본 제품과 설치본의 같은 조건 검증은 아직 0건이다.
 
 0.46 소스 후보에서는 Java Ctrl+클릭의 빈 정의 결과가 화면에서 침묵하지 않도록 Code OSS 코어 표시 조건을 좁혀 수정했다. Ctrl+B/Shift+B/Alt+B/U의 소스 경로와 실제 JDT 오버로드·상위 메서드 결과를 다시 확인했다. 설치본과 원본 IntelliJ의 같은 입력 비교는 아직 없다. [탐색 입력 감사](java-navigation-046-source-audit.md)
+
+0.46 통합 소스에는 GitHub Enterprise 계정의 서버 저장소 검색, Main Toolbar 편집, PostgreSQL 탐색기 객체의 읽기 전용 결과, Java Debug Watch 자동 평가·재실행 보존을 연결했다. 소유 PostgreSQL 서버에서 중앙 Test·Apply→탐색기·콘솔·결과 두 행과 승인된 셀 편집을 확인했다. MySQL·MariaDB 중앙 대화상자의 후속 실서버 재시험도 3/3 통과했다. 각 변경의 상세 범위와 남은 화면 관문은 [Enterprise 검색](idea-enterprise-server-search-046-source.md), [Toolbar 설정](settings-menus-toolbar-046-source.md), [PostgreSQL 결과](postgresql-explorer-result-source-046.md), [Debug 창](idea-debug-window-source-2026-12-03.md)에 기록했다. 이 실서버·소스 검사는 원본과 Rocketbrain 설치본의 UI 동등성을 입증하지 않는다.
 
 0.34.0 첫·세 번째 격리 후보에서는 Settings·DB 콘솔·Java 저장소의 시작 오류를 발견해 수정했다. 네 번째 후보는 설치·해시와 시작 로그 오류 0건을 확인했다. 화면 잠금 때문에 원본 제품과 설치본의 버튼·키 입력 대조는 아직 0건이며 GitHub Releases에는 게시하지 않았다. [0.32.0 검사](desktop-0320-package-verification-20261202.md) · [0.33.0 검사](desktop-0330-package-verification-20261202.md) · [0.34.0 검사](desktop-0340-package-verification-20261203.md)
 
