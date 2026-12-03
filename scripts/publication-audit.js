@@ -36,6 +36,7 @@ function publicPath(name) {
   if (name === 'runtime/ios-debug/simulator_lldb.py') return true;
   if (name === 'test/fixtures/acp-peer.mjs') return true;
   if (name === 'test/helpers/desktop-java-import-uia.ps1') return true;
+  if (name === 'test/helpers/desktop-native-key.ps1' || name === 'test/helpers/desktop-native-windows.ps1') return true;
   if (name === 'test/fixtures/sftp-asyncssh-fixture.py') return true;
   if (name === 'test/fixtures/ftps-pyftpdlib-fixture.py') return true;
   if (name === 'test/fixtures/webdav-wsgidav-fixture.py') return true;
