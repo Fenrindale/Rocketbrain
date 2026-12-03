@@ -16,13 +16,16 @@ async function runDuckDbChecks(api, vscode, checks) {
       const uri = await vscode.commands.executeCommand('rocketbrain.duckdb.newQuery');
       assert.equal(vscode.window.activeTextEditor.document.languageId, 'duckdb-sql');
       assert.equal(vscode.window.activeTextEditor.document.uri.toString(), uri);
+      const editor = vscode.window.activeTextEditor;
       const run = await vscode.commands.executeCommand('rocketbrain.duckdb.run');
       assert.deepEqual(run.rows, [['v' + proof.version]]);
-      const document = await vscode.workspace.openTextDocument({ language: 'duckdb-sql', content: 'SELECT list_su' });
-      const suggestions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', document.uri, new vscode.Position(0, 14));
+      const replaceQuery = async content => editor.edit(edit => edit.replace(
+        new vscode.Range(editor.document.positionAt(0), editor.document.positionAt(editor.document.getText().length)), content));
+      assert.equal(await replaceQuery('SELECT list_su'), true);
+      const suggestions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', editor.document.uri, new vscode.Position(0, 14));
       assert.ok(suggestions.items.some(item => item.label === 'list_sum' && item.detail.includes('DuckDB')));
-      const call = await vscode.workspace.openTextDocument({ language: 'duckdb-sql', content: "SELECT date_diff('day', DATE '2026-11-01', DATE '2026-11-03')" });
-      const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', call.uri, new vscode.Position(0, 10));
+      assert.equal(await replaceQuery("SELECT date_diff('day', DATE '2026-11-01', DATE '2026-11-03')"), true);
+      const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', editor.document.uri, new vscode.Position(0, 10));
       assert.ok(hover.some(item => item.contents.some(content => content.value?.includes('date_diff'))));
       return { ...proof, registeredEditor: true, commandResult: true, functionCompletion: true, functionHover: true };
     } finally { await vscode.commands.executeCommand('rocketbrain.duckdb.close'); }
