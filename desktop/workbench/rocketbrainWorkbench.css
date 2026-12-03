@@ -1190,8 +1190,21 @@
 	gap: 8px;
 	min-height: 26px;
 }
+.monaco-workbench.rb-workbench .rb-existing-sources-choice[hidden] {
+	display: none;
+}
 .monaco-workbench.rb-workbench .rb-existing-sources-choice input {
 	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-dependencies {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding-left: 12px;
+}
+.monaco-workbench.rb-workbench .rb-existing-sources-dependencies > span {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
 }
 .monaco-workbench.rb-workbench .rb-existing-sources-actions {
 	display: flex;

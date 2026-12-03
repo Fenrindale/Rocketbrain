@@ -102,10 +102,15 @@ test('nested plain-source folders create separate JDT modules with owned roots a
   const choices = { moduleName: 'Unused', libraries: ['lib/shared.jar'],
     sdk: f.choices.sdk, frameworks: [], modules: [
       { root: 'api', name: 'Api', sourceRoots: ['api/src/main/java'], output: 'target/classes' },
-      { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
+      { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'],
+        output: '.rocketbrain-out', dependsOn: ['api'] }
     ] };
   const plan = await prepareExistingSourcesProject(review, configuration, choices);
   assert.equal(plan.modules.length, 2);
+  const unlinked = await prepareExistingSourcesProject(review, configuration, {
+    ...choices, modules: [choices.modules[0], { ...choices.modules[1], dependsOn: [] }]
+  });
+  assert.notEqual(plan.reviewId, unlinked.reviewId);
   const created = await createExistingSourcesProject(review, configuration, choices, plan.reviewId);
   assert.equal(created.status, 'created');
   assert.equal(fs.existsSync(path.join(root, '.project')), false);
@@ -117,9 +122,16 @@ test('nested plain-source folders create separate JDT modules with owned roots a
     assert.match(classpath, /kind="lib"/);
     assert.ok(classpath.includes('kind="output" path="' + module.output + '"'));
   }
+  assert.match(fs.readFileSync(path.join(root, 'worker', '.classpath'), 'utf8'),
+    /kind="src" path="\/Api"/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'api', '.classpath'), 'utf8'),
+    /kind="src" path="\/Worker"/);
+  assert.match(fs.readFileSync(path.join(root, 'worker', '.project'), 'utf8'),
+    /<project>Api<\/project>/);
   const metadata = JSON.parse(fs.readFileSync(created.metadataPath, 'utf8'));
   assert.equal(metadata.version, 2);
   assert.deepEqual(metadata.modules.map(item => item.name), ['Api', 'Worker']);
+  assert.deepEqual(metadata.modules.map(item => item.dependsOn), [[], ['api']]);
   assert.equal(fs.readdirSync(root).some(name => name.startsWith('.rocketbrain-import-')), false);
 });
 
@@ -139,6 +151,14 @@ test('multi-module review rejects duplicated roots and collision without touchin
     { root: 'worker', name: 'Worker', sourceRoots: ['worker/src/main/java'], output: '.rocketbrain-out' }
   ];
   const choices = { moduleName: 'Unused', libraries: [], sdk: f.choices.sdk, frameworks: [], modules };
+  for (const dependsOn of [['api'], ['missing'], ['worker', 'worker']]) {
+    await assert.rejects(prepareExistingSourcesProject(review, config,
+      { ...choices, modules: [{ ...modules[0], dependsOn }, modules[1]] }), /dependenc|reviewed project/i);
+  }
+  await assert.rejects(prepareExistingSourcesProject(review, config,
+    { ...choices, modules: [{ ...modules[0], dependsOn: ['worker'] },
+      { ...modules[1], dependsOn: ['api'] }] }), /cycle/);
+  assert.equal(fs.existsSync(path.join(root, 'api', '.classpath')), false);
   await assert.rejects(prepareExistingSourcesProject(review, config,
     { ...choices, modules: [modules[0], { ...modules[1], name: 'Api' }] }), /unique/);
   await assert.rejects(prepareExistingSourcesProject(review, config,

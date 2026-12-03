@@ -83,7 +83,7 @@ test('JDT LS imports a created Java source project and reports its source root a
     } finally { await lsp.close(); }
   });
 
-test('JDT LS observes both created nested Java modules under one workspace root',
+test('JDT LS resolves a method definition across explicitly linked existing-source modules',
   { skip: !configPath && !(process.env.RB_EXISTING_SOURCES_JAVA_HOME &&
     process.env.RB_EXISTING_SOURCES_JDT_SERVER) &&
     'Provide an owned JDK/JDT LS runtime config.', timeout: 210000 }, async t => {
@@ -101,12 +101,14 @@ test('JDT LS observes both created nested Java modules under one workspace root'
       fs.rmSync(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
     });
     const root = path.join(base, 'project');
-    for (const module of ['api', 'worker']) {
-      const source = path.join(root, module, 'src/main/java');
-      fs.mkdirSync(source, { recursive: true });
-      fs.writeFileSync(path.join(source, module + '.java'),
-        'public class ' + module + ' {}\n');
-    }
+    const apiFile = path.join(root, 'api', 'src/main/java/example/api/Api.java');
+    const workerFile = path.join(root, 'worker', 'src/main/java/example/worker/Worker.java');
+    const apiText = 'package example.api; public class Api { public static int answer() { return 42; } }\n';
+    const workerText = 'package example.worker; public class Worker { int value = example.api.Api.answer(); }\n';
+    fs.mkdirSync(path.dirname(apiFile), { recursive: true });
+    fs.mkdirSync(path.dirname(workerFile), { recursive: true });
+    fs.writeFileSync(apiFile, apiText);
+    fs.writeFileSync(workerFile, workerText);
     const empty = path.join(base, 'empty-library'), jar = path.join(root, 'lib/shared.jar');
     fs.mkdirSync(empty); fs.mkdirSync(path.dirname(jar));
     const packed = spawnSync(path.join(javaHome, 'bin', process.platform === 'win32' ? 'jar.exe' : 'jar'),
@@ -120,10 +122,13 @@ test('JDT LS observes both created nested Java modules under one workspace root'
     const sdk = { name: 'JavaSE-25', path: javaHome };
     const choices = { moduleName: 'Unused', libraries: ['lib/shared.jar'], sdk, frameworks: [],
       modules: ['api', 'worker'].map(module => ({ root: module, name: module,
-        sourceRoots: [module + '/src/main/java'], output: '.rocketbrain-out' })) };
+        sourceRoots: [module + '/src/main/java'], output: '.rocketbrain-out',
+        dependsOn: module === 'worker' ? ['api'] : [] })) };
     const plan = await prepareExistingSourcesProject(review, configuration, choices);
     const created = await createExistingSourcesProject(review, configuration, choices, plan.reviewId);
     assert.equal(created.status, 'created');
+    assert.match(fs.readFileSync(path.join(root, 'worker', '.classpath'), 'utf8'),
+      /kind="src" path="\/api"/);
     const rootUri = pathToFileURL(root).href;
     const lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath, storagePath: path.join(base, 'jdt') }));
     try {
@@ -133,6 +138,12 @@ test('JDT LS observes both created nested Java modules under one workspace root'
         initializationOptions: { bundles: [], workspaceFolders: [rootUri],
           settings: serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }]) } }, 90000);
       lsp.notify('initialized', {});
+      lsp.notify('textDocument/didOpen', { textDocument: {
+        uri: pathToFileURL(workerFile).href, languageId: 'java', version: 1, text: workerText
+      } });
+      lsp.notify('textDocument/didOpen', { textDocument: {
+        uri: pathToFileURL(apiFile).href, languageId: 'java', version: 1, text: apiText
+      } });
       const observed = await until(async () => {
         const all = await lsp.request('workspace/executeCommand',
           { command: 'java.project.getAll', arguments: [] }, 30000);
@@ -158,6 +169,21 @@ test('JDT LS observes both created nested Java modules under one workspace root'
           arguments: [pathToFileURL(path.join(root, module)).href, { scope: 'runtime' }]
         }, 30000);
         assert.ok(classpaths.classpaths.some(item => path.resolve(item) === path.resolve(jar)));
+        if (module === 'worker') assert.ok(classpaths.classpaths.some(item =>
+          path.resolve(item) === path.resolve(root, 'api', '.rocketbrain-out')));
       }
+      const definition = await until(async () => {
+        const locations = await lsp.request('textDocument/definition', {
+          textDocument: { uri: pathToFileURL(workerFile).href },
+          position: { line: 0, character: workerText.indexOf('answer()') + 2 }
+        }, 30000);
+        return (Array.isArray(locations) ? locations : locations ? [locations] : [])
+          .find(item => {
+            try { return path.resolve(fileURLToPath(item.targetUri || item.uri)) === path.resolve(apiFile); }
+            catch { return false; }
+          });
+      }, 60000);
+      assert.equal(path.resolve(fileURLToPath(definition.targetUri || definition.uri)),
+        path.resolve(apiFile));
     } finally { await lsp.close(); }
   });
