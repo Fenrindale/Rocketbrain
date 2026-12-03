@@ -49,6 +49,8 @@ type WorkspaceMode = 'java' | 'database';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
+type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
+const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
 	{ id: 'dock-pinned', label: 'Dock Pinned' },
@@ -258,11 +260,18 @@ interface SearchEverywhereResponse {
 
 const settingsPages: SettingsPage[] = [
 	{ id: 'appearance', path: ['Appearance & Behavior', 'Appearance'], fields: [
+		{ key: mainMenuPlacementStorageKey, label: 'Main menu', kind: 'select', source: 'layout',
+			description: 'Choose where the main menu appears relative to the main toolbar.',
+			options: [
+				{ value: 'hamburger', label: 'Hide under Hamburger Button' },
+				{ value: 'merge', label: 'Merge with Main Toolbar' },
+				{ value: 'above', label: 'Show above Main Toolbar' },
+			] },
 		{ key: 'rocketbrain.workbench.compactMode', label: 'Compact mode', kind: 'checkbox', source: 'layout',
 			description: 'Reduce toolbar, tool window header, and button spacing.' },
 		{ key: 'rocketbrain.workbench.toolWindowBarsVisible', label: 'Show tool window bars', kind: 'checkbox', source: 'layout',
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
-	], note: 'Theme, main menu arrangement, and individual tool window sizing are not available on this page yet.' },
+	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions. Main Menu icon editing is not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
@@ -794,6 +803,7 @@ class RocketbrainWorkbench {
 	private readonly toolActions: WorkbenchAction[];
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
+	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private projectUnpinnedFocusCheck: number | undefined;
 	private projectDetachedHost: ProjectDetachedHost | undefined;
@@ -887,6 +897,7 @@ class RocketbrainWorkbench {
 		@IWorkspacesService private readonly workspaces: IWorkspacesService,
 		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
 		@IAuxiliaryWindowService private readonly auxiliaryWindows: IAuxiliaryWindowService,
+		@IConfigurationService private readonly configuration: IConfigurationService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
@@ -909,6 +920,10 @@ class RocketbrainWorkbench {
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
 			this.firstRunComplete = layoutStorage.getItem(firstRunKey) === 'true';
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
+			const savedMenuPlacement = layoutStorage.getItem(mainMenuPlacementStorageKey);
+			if (savedMenuPlacement === 'hamburger' || savedMenuPlacement === 'merge' || savedMenuPlacement === 'above') {
+				this.mainMenuPlacement = savedMenuPlacement;
+			}
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
 			if (savedStatusBar === 'true' || savedStatusBar === 'false') this.statusBarHidden = savedStatusBar === 'true';
@@ -1146,18 +1161,26 @@ class RocketbrainWorkbench {
 		this.installFirstRun();
 		this.installToolWindowHeaders();
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
+		this.applyMainMenuPlacementVisuals();
+		this.ensureMainMenuVisibility();
 		this.root.classList.toggle('rb-toolbar-hidden', this.toolbarHidden);
 		this.root.classList.toggle('rb-compact-mode', this.compactMode);
 		if (this.statusBarHidden !== undefined && this.layout.isVisible(Parts.STATUSBAR_PART) === this.statusBarHidden) {
 			this.layout.setPartHidden(this.statusBarHidden, Parts.STATUSBAR_PART);
 		}
 		window.requestAnimationFrame?.(() => {
-			if (!this.disposed && this.titleBar) this.layout.layout();
+			if (!this.disposed && this.titleBar) {
+				this.syncCompactMenubar();
+				this.layout.layout();
+			}
 		});
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.closeToolbarMenu?.();
 			this.root.classList.remove('rb-workbench');
+			this.root.classList.remove('rb-main-menu-hamburger');
+			this.root.classList.remove('rb-main-menu-merge');
+			this.root.classList.remove('rb-main-menu-above');
 			this.root.classList.remove('rb-toolbar-hidden');
 			this.root.classList.remove('rb-compact-mode');
 			this.root.classList.remove('rb-distraction-free');
@@ -3943,6 +3966,54 @@ class RocketbrainWorkbench {
 	private loadToolbarState(): ToolbarState {
 		try { return this.normalizeToolbarState(JSON.parse(this.layoutStorage?.getItem(toolbarStateStorageKey) || 'null')); }
 		catch { return defaultToolbarState(); }
+	}
+
+	private applyMainMenuPlacementVisuals(): void {
+		this.root.classList.toggle('rb-main-menu-hamburger', this.mainMenuPlacement === 'hamburger');
+		this.root.classList.toggle('rb-main-menu-merge', this.mainMenuPlacement === 'merge');
+		this.root.classList.toggle('rb-main-menu-above', this.mainMenuPlacement === 'above');
+		this.syncCompactMenubar();
+	}
+
+	private ensureMainMenuVisibility(): void {
+		const visibility = this.mainMenuPlacement === 'hamburger' ? 'compact' : 'visible';
+		const current = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		if (current === visibility || current === undefined) return;
+		void this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER)
+			.then(() => { if (!this.disposed) { this.syncCompactMenubar(); this.layout.layout(); } })
+			.catch(error => this.notifications.error(error));
+	}
+
+	private syncCompactMenubar(): void {
+		if (this.mainMenuPlacement !== 'hamburger' || !this.titleBar) return;
+		const left = this.titleBar.querySelector<HTMLElement>(':scope > .titlebar-left');
+		const activity = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.ACTIVITYBAR_PART);
+		const compact = activity?.querySelector<HTMLElement>(':scope > .menubar');
+		if (left && compact && compact.parentElement !== left) left.prepend(compact);
+	}
+
+	private async saveMainMenuPlacement(value: string): Promise<void> {
+		if (value !== 'hamburger' && value !== 'merge' && value !== 'above') {
+			throw new Error('Choose a supported main menu placement.');
+		}
+		if (!this.layoutStorage) throw new Error('Main menu placement storage is unavailable.');
+		const previousVisibility = this.configuration.getValue?.<string>('window.menuBarVisibility');
+		const visibility = value === 'hamburger' ? 'compact' : 'visible';
+		if (previousVisibility !== visibility) {
+			await this.configuration.updateValue('window.menuBarVisibility', visibility, ConfigurationTarget.USER);
+		}
+		try {
+			this.layoutStorage.setItem(mainMenuPlacementStorageKey, value);
+		} catch (error) {
+			if (previousVisibility !== visibility) {
+				await this.configuration.updateValue('window.menuBarVisibility', previousVisibility, ConfigurationTarget.USER);
+			}
+			throw error;
+		}
+		this.mainMenuPlacement = value;
+		this.applyMainMenuPlacementVisuals();
+		this.layout.layout();
+		this.root.ownerDocument.defaultView?.requestAnimationFrame(() => this.syncCompactMenubar());
 	}
 
 	private renderToolbar(): void {
@@ -7161,7 +7232,8 @@ class RocketbrainWorkbench {
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
 		const pages = settingsPages.filter(page => page.id === 'plugins' || page.id === 'keymap' || page.note || page.fields.some(fieldAvailable));
-		const layoutValue = (key: string): boolean => {
+		const layoutValue = (key: string): boolean | string => {
+			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 			throw new Error(`Unknown layout setting: ${key}`);
@@ -7864,7 +7936,10 @@ class RocketbrainWorkbench {
 				try {
 					const value = draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true' : draft.value;
-					if (draft.field.source === 'layout') applyLayoutValue(draft.field.key, Boolean(value));
+					if (draft.field.source === 'layout') {
+						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
+						else applyLayoutValue(draft.field.key, Boolean(value));
+					}
 					else await configuration.updateValue(draft.field.key, value, draft.target);
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
