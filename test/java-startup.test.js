@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
-  createProjectModelRefresh, javaEngineAllowed}=require('../src/java/startup');
+  createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector}=require('../src/java/startup');
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -302,7 +302,10 @@ test('native definition requested during startup delegates once to the real prov
   const starting = new Promise(resolve => { complete = resolve; });
   registerJavaDefinitionStartup({ languages: {
     registerDefinitionProvider(selector, provider) {
-      assert.deepEqual(selector, { scheme: 'file', language: 'java' });
+      assert.equal(selector,javaDocumentSelector);
+      assert.deepEqual(selector, [
+        { scheme: 'file', language: 'java' }, { scheme: 'jdt', language: 'java' }
+      ]);
       definition = provider.provideDefinition;
     }
   } }, {
