@@ -4,10 +4,14 @@ const { execFile, spawn } = require('node:child_process');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { promisify } = require('node:util');
-const { makeUpdater, parseVersion, verifyFile } = require('./desktop-updater');
+const { makeUpdater, parseVersion, compareVersions, verifyFile } = require('./desktop-updater');
 
 const runFile = promisify(execFile);
 const checkCommand = 'rocketbrain.desktop.checkForUpdates';
+const nextCheckKey = 'rocketbrain.desktop.nextUpdateCheckAt.v1';
+const normalCheckInterval = 24 * 60 * 60 * 1000;
+const failedCheckInterval = 6 * 60 * 60 * 1000;
+const startupCheckDelay = 15 * 1000;
 
 async function installedDesktop(context, vscode) {
   if (process.platform !== 'win32' || process.arch !== 'x64' || vscode.env.remoteName || !vscode.env.appRoot) return;
@@ -36,7 +40,7 @@ async function installedDesktop(context, vscode) {
   }
 }
 
-function progress(vscode, title, operation) {
+function progress(vscode, title, operation, lifetimeSignal) {
   return vscode.window.withProgress({
     location: vscode.ProgressLocation.Notification,
     title,
@@ -44,13 +48,17 @@ function progress(vscode, title, operation) {
   }, async (progressUi, token) => {
     const controller = new AbortController();
     const onCancellation = token.onCancellationRequested(() => controller.abort());
+    const onLifetimeAbort = () => controller.abort();
+    lifetimeSignal?.addEventListener('abort', onLifetimeAbort, { once: true });
     if (token.isCancellationRequested) controller.abort();
+    if (lifetimeSignal?.aborted) controller.abort();
     try {
       return await operation(controller.signal, progressUi);
     } catch (error) {
       if (!controller.signal.aborted) throw error;
     } finally {
       onCancellation.dispose();
+      lifetimeSignal?.removeEventListener('abort', onLifetimeAbort);
     }
   });
 }
@@ -83,12 +91,14 @@ async function verifyPublisher(file, expectedStatus) {
   }
 }
 
-async function startInstaller(file, directory, onExit) {
+async function startInstaller(file, directory, onExit, canLaunch = () => true) {
+  if (!canLaunch()) return false;
   const args = [`/DIR=${directory}`];
   const isolated = await fsp.lstat(path.join(directory, '.rocketbrain-isolated')).then(() => true, error => {
     if (error.code === 'ENOENT') return false;
     throw error;
   });
+  if (!canLaunch()) return false;
   if (isolated) args.push('/RB_ISOLATED=1');
   const installer = spawn(file, args, { cwd: path.dirname(file), detached: true, stdio: 'ignore' });
   installer.once('exit', onExit);
@@ -97,40 +107,44 @@ async function startInstaller(file, directory, onExit) {
     installer.once('error', reject);
   });
   installer.unref();
+  return true;
 }
 
-async function registerDesktopUpdater(context, vscode) {
+async function registerDesktopUpdater(context, vscode, options = {}) {
   const installed = await installedDesktop(context, vscode);
   if (!installed) return;
   const { version } = installed;
 
-  const updater = makeUpdater();
+  const updater = options.updater || makeUpdater();
+  const now = options.now || Date.now;
+  const setTimer = options.setTimer || setTimeout;
+  const clearTimer = options.clearTimer || clearTimeout;
   const directory = path.join(installed.storage, 'desktop-updates');
-  let running = false;
-  context.subscriptions.push(vscode.commands.registerCommand(checkCommand, async () => {
-    if (running) {
-      void vscode.window.showInformationMessage('A Rocketbrain Desktop update check is already open.');
-      return;
-    }
-    running = true;
+  const savedNext = context.globalState?.get?.(nextCheckKey, 0);
+  let nextCheck = Number.isSafeInteger(savedNext) && savedNext > now() &&
+    savedNext <= now() + normalCheckInterval ? savedNext : 0;
+  let manualRunning = false, disposed = false, timer, backgroundController;
+  let activeBackgroundCheck, activeOffer;
+  const lifetime = new AbortController();
+  async function recordNextCheck(delay) {
+    nextCheck = now() + delay;
+    try { await context.globalState?.update?.(nextCheckKey, nextCheck); }
+    catch { /* Keep the in-memory interval when profile storage is unavailable. */ }
+  }
+  async function offer(candidate, isCurrent) {
     let download;
     let launched = false;
     try {
-      let finished = false;
-      const candidate = await progress(vscode, 'Checking GitHub for Rocketbrain Desktop updates', async signal => {
-        const update = await updater.check(version, signal, installed.updateChannel);
-        signal.throwIfAborted();
-        finished = true;
-        return update;
-      });
-      if (!finished) return;
-      if (!candidate) {
-        void vscode.window.showInformationMessage(`Rocketbrain Desktop ${version} is up to date on its release channel.`);
-        return;
-      }
+      if (disposed || !isCurrent()) return;
       const size = Math.ceil(candidate.installer.bytes / (1024 * 1024));
       const details = `Rocketbrain Desktop ${candidate.version} is available on GitHub. Installed version ${version}. Download size ${size} MB.`;
       const answer = await vscode.window.showInformationMessage(details, 'Download Update', 'View Release');
+      if (disposed) return;
+      if (!isCurrent()) {
+        if (answer) void vscode.window.showInformationMessage(
+          'A newer Rocketbrain Desktop release is available in a later update notification.');
+        return;
+      }
       if (answer === 'View Release') {
         await vscode.env.openExternal(vscode.Uri.parse(candidate.releaseUrl));
         return;
@@ -149,8 +163,8 @@ async function registerDesktopUpdater(context, vscode) {
         if (signal.aborted) await staged.cleanup();
         signal.throwIfAborted();
         return staged;
-      });
-      if (!download) return;
+      }, lifetime.signal);
+      if (!download || disposed || !isCurrent()) return;
 
       const unsigned = candidate.installer.authenticode !== 'signed';
       const publisher = unsigned
@@ -161,20 +175,113 @@ async function registerDesktopUpdater(context, vscode) {
         { modal: true, detail: `The downloaded installer passed its SHA-256 check. ${publisher}\n\nSave any work you want to keep. The installer will wait until Rocketbrain closes.` },
         'Quit & Install',
       );
-      if (confirmation !== 'Quit & Install') return;
+      if (confirmation !== 'Quit & Install' || disposed || !isCurrent()) return;
       await verifyPublisher(download.file, candidate.installer.authenticode);
       await verifyFile(download.file, candidate.installer);
-      await startInstaller(download.file, installed.directory, download.cleanup);
-      launched = true;
+      if (disposed || !isCurrent()) return;
+      launched = await startInstaller(download.file, installed.directory, download.cleanup,
+        () => !disposed && isCurrent());
+      if (!launched) return;
       await vscode.commands.executeCommand('workbench.action.quit');
-    } catch (error) {
-      void vscode.window.showErrorMessage(`Rocketbrain Desktop update could not continue. ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       if (download && !launched) await download.cleanup();
-      running = false;
     }
+  }
+  async function showOffer(candidate, manual = false) {
+    if (disposed) return;
+    if (activeOffer && compareVersions(parseVersion(candidate.version), parseVersion(activeOffer.version)) <= 0) {
+      if (manual) void vscode.window.showInformationMessage(
+        `Rocketbrain Desktop ${activeOffer.version} is already available in the update notification.`);
+      return;
+    }
+    const entry = { version: candidate.version };
+    activeOffer = entry;
+    entry.pending = offer(candidate, () => activeOffer === entry);
+    try { await entry.pending; }
+    finally { if (activeOffer === entry) activeOffer = undefined; }
+  }
+  async function awaitCheck(pending, signal) {
+    signal.throwIfAborted();
+    let onAbort;
+    try {
+      return await Promise.race([pending, new Promise((_, reject) => {
+        onAbort = () => reject(signal.reason || new Error('Update check cancelled.'));
+        signal.addEventListener('abort', onAbort, { once: true });
+      })]);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+  const reportError = error => void vscode.window.showErrorMessage(
+    `Rocketbrain Desktop update could not continue. ${error instanceof Error ? error.message : String(error)}`);
+  context.subscriptions.push(vscode.commands.registerCommand(checkCommand, async () => {
+    if (disposed) return;
+    if (manualRunning) {
+      void vscode.window.showInformationMessage('A Rocketbrain Desktop update check is already open.');
+      return;
+    }
+    manualRunning = true;
+    let finished = false, candidate;
+    try {
+      candidate = await progress(vscode, 'Checking GitHub for Rocketbrain Desktop updates', async signal => {
+        const update = activeBackgroundCheck
+          ? await awaitCheck(activeBackgroundCheck, signal)
+          : await updater.check(version, signal, installed.updateChannel);
+        signal.throwIfAborted();
+        finished = true;
+        return update;
+      }, lifetime.signal);
+      if (finished && !disposed) await recordNextCheck(normalCheckInterval);
+    } catch (error) { if (!disposed) reportError(error); }
+    finally { manualRunning = false; }
+    if (!finished || disposed) return;
+    if (!candidate) {
+      void vscode.window.showInformationMessage(`Rocketbrain Desktop ${version} is up to date on its release channel.`);
+      return;
+    }
+    try { await showOffer(candidate, true); }
+    catch (error) { if (!disposed) reportError(error); }
   }));
   await vscode.commands.executeCommand('setContext', 'rocketbrain.desktopUpdaterAvailable', true);
+  context.subscriptions.push({ dispose() {
+    disposed = true;
+    lifetime.abort();
+    if (timer) clearTimer(timer);
+    backgroundController?.abort();
+  } });
+  if (context.globalState?.get && context.globalState?.update) {
+    const backgroundCheck = async () => {
+      if (disposed || manualRunning || activeBackgroundCheck || now() < nextCheck) return;
+      backgroundController = new AbortController();
+      const pending = updater.check(version, backgroundController.signal, installed.updateChannel);
+      activeBackgroundCheck = pending;
+      let checked = false;
+      try {
+        const candidate = await pending;
+        if (disposed || backgroundController.signal.aborted) return;
+        checked = true;
+        await recordNextCheck(normalCheckInterval);
+        if (candidate) void showOffer(candidate).catch(error => {
+          if (!disposed) reportError(error);
+        });
+      } catch (error) {
+        if (!disposed) {
+          if (checked) reportError(error);
+          else await recordNextCheck(failedCheckInterval);
+        }
+      } finally {
+        if (activeBackgroundCheck === pending) activeBackgroundCheck = undefined;
+        backgroundController = undefined;
+      }
+    };
+    const schedule = () => {
+      if (disposed) return;
+      const delay = Math.min(normalCheckInterval, Math.max(startupCheckDelay, nextCheck - now()));
+      timer = setTimer(() => backgroundCheck().finally(schedule), delay);
+      timer?.unref?.();
+    };
+    schedule();
+  }
 }
 
-module.exports = { registerDesktopUpdater, verifyPublisher };
+module.exports = { registerDesktopUpdater, verifyPublisher, startInstaller };
