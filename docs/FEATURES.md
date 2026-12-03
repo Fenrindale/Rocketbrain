@@ -2,7 +2,7 @@
 
 0.58 [IntelliJ 프로젝트 가져오기 재점검](idea-import-gap-review-058.md)은 공식 2026.3 단계와 현재 소스를 대조해 Enterprise Clone→Open, 일반 소스 마법사, 모델·JDK·신뢰·첫 설정 가져오기의 남은 범위를 기록했다. 이번 기록은 화면 입력이나 설치본 동등성 수락이 아니다.
 
-0.58 소스 후보는 DataGrip `default`와 로컬 프로젝트의 중앙 데이터 소스 메타데이터를 프로젝트별 파일에 보존한다. 기존 연결 정보는 최초 진입 때 복사하며, MySQL/MariaDB 암호는 프로젝트별로 다시 입력해야 한다. 프로젝트 전환·재시작과 저장 충돌의 헤드리스 시험을 마쳤고, 원본·설치본 동일 조건 수락 **0/315**는 유지한다. [범위](datagrip-project-sources-058-source.md)
+0.58 통합 설치 후보는 DataGrip `default`와 로컬 프로젝트의 중앙 데이터 소스 메타데이터를 프로젝트별 파일에 보존한다. 기존 연결 정보는 최초 진입 때 복사하며, MySQL/MariaDB 암호는 프로젝트별로 다시 입력해야 한다. 프로젝트 전환·재시작과 저장 충돌의 헤드리스 시험, 설치 파일의 격리 설치·해시 확인을 마쳤고, 원본·설치본 동일 조건 수락 **0/315**는 유지한다. [범위](datagrip-project-sources-058-source.md) · [패키지 기록](desktop-0580-package-candidate-20261204.md)
 
 0.57 H2 중앙 데이터 소스에 Remote(loopback), 기존 Embedded 파일, 제한된 URL only를 연결했다. 사용자가 지정한 JDBC JAR와 H2 DB를 각각 승인하며, Test·Apply·Cancel, 탐색기와 제한된 읽기 전용 SELECT를 제공한다. 소유 DB의 세 경로에서 실제 JDBC 조회가 통과했다. In-memory는 지속 작업자 부재로 비활성화했다. 원본·설치본 같은 조건 검증은 없어 공급자 관문 **0/357**을 유지한다. [범위](h2-central-provider-source-057.md) · [단계 원장](datagrip-provider-source-matrix-057.md)
 
