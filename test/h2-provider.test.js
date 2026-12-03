@@ -155,6 +155,40 @@ test('H2 URL-only file requires a real file and reapproves its exact bytes after
   } finally { await fs.unlink(file); await fs.rmdir(folder); }
 });
 
+test('H2 accepts a regular file alias resolved to another spelling but rejects link components', async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-h2-alias-'));
+  const file = path.join(folder, 'fixture.mv.db');
+  const alias = path.join(folder, 'FIXTUR~1.MV.DB');
+  let link = false, calls = 0;
+  try {
+    await fs.writeFile(file, 'regular database bytes');
+    const fileSystem = {
+      async lstat(candidate) {
+        if (path.resolve(candidate) === alias) return { isSymbolicLink: () => link };
+        return fs.lstat(candidate);
+      },
+      async realpath(candidate) {
+        if (path.resolve(candidate) === alias) return file;
+        return fs.realpath(candidate);
+      },
+      stat: fs.stat, open: fs.open
+    };
+    const adapter = createH2DialogAdapter({ state: { get: () => undefined, update: async () => {} },
+      getJavaHome: () => path.resolve('test', 'fixtures', 'jdk'), fileSystem,
+      inspect: async (jarPath, name) => ({ jar: jarPath, driverClass: name,
+        sha256: 'a'.repeat(64), size: 1000, libraries: [], classpathFingerprint: 'b'.repeat(64) }),
+      approve: async () => true, approveSource: async () => true,
+      run: async () => { calls++; return { connection: { product: 'H2', version: '2.2.224' }, objects: [] }; } });
+    const profile = { ...makeProfile(), connectionType: 'embedded', file: alias };
+    assert.equal((await adapter.test({ profile })).serverVersion, '2.2.224');
+    assert.equal(calls, 1);
+    link = true;
+    await assert.rejects(adapter.test({ profile }), /contains a link/);
+    assert.equal(calls, 1, 'a link must fail before JDBC opens');
+    adapter.dispose();
+  } finally { await fs.unlink(file); await fs.rmdir(folder); }
+});
+
 test('H2 Explorer context actions are declared at the H2 profile and table', () => {
   const manifest = require('../package.json');
   const commands = new Set(manifest.contributes.commands.map(item => item.command));

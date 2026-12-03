@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { examineJdbcDriver, runJdbc } = require('./jdbc');
 const { validateQuery } = require('./sql-policy');
@@ -73,16 +74,24 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     const fileUrl = profile.connectionType === 'url-only' ?
       /^jdbc:h2:file:(.+);IFEXISTS=TRUE;ACCESS_MODE_DATA=r$/iu.exec(profile.jdbcUrl) : null;
     if (profile.connectionType !== 'embedded' && !fileUrl) return null;
-    const file = profile.connectionType === 'embedded' ? profile.file : fileUrl[1] + '.mv.db';
+    const file = path.resolve(profile.connectionType === 'embedded' ? profile.file : fileUrl[1] + '.mv.db');
+    const volume = path.parse(file).root;
+    let current = volume;
+    for (const segment of file.slice(volume.length).split(path.sep).filter(Boolean)) {
+      current = path.join(current, segment);
+      let component;
+      try { component = await fileSystem.lstat(current); }
+      catch { throw fail('Choose an existing local H2 .mv.db file.'); }
+      if (component.isSymbolicLink()) {
+        throw fail('The H2 file path contains a link. Choose a regular local file.');
+      }
+    }
     let actual, before;
     try {
       actual = await fileSystem.realpath(file);
       before = await fileSystem.stat(actual);
       if (!before.isFile()) throw Error('not a file');
     } catch { throw fail('Choose an existing local H2 .mv.db file.'); }
-    if (actual.toLowerCase() !== file.toLowerCase()) {
-      throw fail('The H2 file path changed through a link. Choose its resolved local file.');
-    }
     const digest = createHash('sha256'), buffer = Buffer.allocUnsafe(1024 * 1024);
     const handle = await fileSystem.open(actual, 'r');
     try {
