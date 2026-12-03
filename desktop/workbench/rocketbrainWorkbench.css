@@ -2387,6 +2387,12 @@
 	cursor: pointer;
 }
 .monaco-workbench.rb-workbench .rb-run-config-tree-item:hover { background: var(--vscode-list-hoverBackground); }
+.action-widget.rb-intention-preview-hidden .action-list-submenu-panel.rb-intention-preview { display: none !important; }
+.rb-intention-preview-content { box-sizing: border-box; padding: 10px 12px; font-size: 12px; line-height: 1.4; }
+.monaco-workbench.rb-workbench .rb-intention-preview-content > strong { display: block; margin-bottom: 8px; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-intention-preview-content > p { margin: 8px 0 0; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-intention-preview-location { margin: 8px 0 4px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-intention-preview-diff { box-sizing: border-box; max-height: 260px; overflow: auto; margin: 0; padding: 8px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); font: 12px/1.4 var(--vscode-editor-font-family, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-run-config-tree-item.rb-run-config-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .monaco-workbench.rb-workbench .rb-run-config-content { box-sizing: border-box; flex: 1 1 auto; min-width: 0; padding: 14px 18px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-run-config-heading { margin: 0 0 16px; font-size: 14px; }

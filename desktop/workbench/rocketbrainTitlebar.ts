@@ -45,6 +45,17 @@ import { IKeybindingEditingService } from '../services/keybinding/common/keybind
 const workingCopyHistory = (accessor: ServicesAccessor) => accessor.get(IWorkingCopyHistoryService);
 
 // BEGIN ROCKETBRAIN WORKBENCH
+interface IntentionTextEdit {
+	resource: { toString(): string; path?: string };
+	textEdit?: { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string };
+}
+interface IntentionActionItem {
+	action?: { title: string; edit?: { edits: readonly IntentionTextEdit[] }; command?: { id: string } };
+	provider?: { resolveCodeAction?: unknown };
+	resolve?(token: CancellationTokenSource['token']): Promise<unknown>;
+}
+let toggleIntentionPreview: (() => boolean) | undefined;
+
 type WorkspaceMode = 'java' | 'database';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
@@ -480,10 +491,9 @@ CommandsRegistry.getCommand = id => id === 'workbench.action.openSettings' && na
 CommandsRegistry.registerCommand('rocketbrain.desktop.previewIntention', accessor => {
 	const widget = accessor.get(IActionWidgetService);
 	if (!widget.isVisible) return false;
-	const focused = widget.getFocusedElement<{ action?: { edit?: { edits?: readonly unknown[] } } }>();
-	// Code OSS preview would execute a command-only action. Ctrl+Q must never apply one.
-	if (!focused?.item?.action?.edit?.edits?.length) return false;
-	return accessor.get(ICommandService).executeCommand('previewSelectedCodeAction');
+	// The native preview command accepts the action and can execute command-only
+	// providers. Toggle only Rocketbrain's read-only side panel while the list stays open.
+	return toggleIntentionPreview?.() ?? false;
 });
 
 const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
@@ -876,6 +886,7 @@ class RocketbrainWorkbench {
 	private javaGutterModelListener: { dispose(): void } | undefined;
 	private javaGutterEditor: ICodeEditor | undefined;
 	private javaGutterDecorations: IEditorDecorationsCollection | undefined;
+	private intentionContainer: HTMLElement | undefined;
 	private closeToolWindowDrag: (() => void) | undefined;
 	private draggingToolWindow: string | undefined;
 	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
@@ -898,6 +909,7 @@ class RocketbrainWorkbench {
 		@IWorkspaceTrustManagementService private readonly workspaceTrust: IWorkspaceTrustManagementService,
 		@IAuxiliaryWindowService private readonly auxiliaryWindows: IAuxiliaryWindowService,
 		@IConfigurationService private readonly configuration: IConfigurationService,
+		@IActionWidgetService private readonly actionWidgets: IActionWidgetService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
@@ -1158,6 +1170,7 @@ class RocketbrainWorkbench {
 			if (javaGutterOnTargetsChanged) javaGutterOnTargetsChanged = undefined;
 			this.closeJavaGutterMenu?.();
 		} });
+		this.installIntentionPreview();
 		this.installFirstRun();
 		this.installToolWindowHeaders();
 		this.root.classList.toggle('rb-workbench', this.titleBar !== undefined);
@@ -4581,6 +4594,133 @@ class RocketbrainWorkbench {
 
 	private currentMode(): WorkspaceMode {
 		return this.context.getContextKeyValue(modeKey) === 'datagrip' ? 'database' : 'java';
+	}
+
+	private installIntentionPreview(): void {
+		const originalShow = this.actionWidgets.show;
+		const wrappedShow = ((...args: Parameters<IActionWidgetService['show']>) => {
+			const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+			const model = typeof editor?.getModel === 'function' ? editor.getModel() : undefined;
+			if (args[0] !== 'codeActionWidget' || this.currentMode() !== 'java' ||
+				!model || typeof model.getLanguageId !== 'function' || model.getLanguageId() !== 'java') {
+				return originalShow.apply(this.actionWidgets, args);
+			}
+			this.intentionContainer = args[5];
+			const document = args[5]?.ownerDocument ?? this.root.ownerDocument;
+			let activeResolution: CancellationTokenSource | undefined;
+			const cancelResolution = () => { activeResolution?.cancel(); activeResolution?.dispose(); activeResolution = undefined; };
+			const items = args[2].map(entry => {
+				const item = entry.item as IntentionActionItem | undefined;
+				const action = item?.action;
+				if (!action) return entry;
+				return {
+					...entry,
+					hover: {
+						...entry.hover,
+						content: () => {
+							const loading = !action.edit && !!item?.provider?.resolveCodeAction && !!item.resolve;
+							const panel = this.intentionPreviewContent(action, model, document, loading);
+							if (loading) {
+								cancelResolution();
+								const resolution = new CancellationTokenSource();
+								activeResolution = resolution;
+								void item!.resolve!(resolution.token).then(() => {
+									if (resolution.token.isCancellationRequested) return;
+									const updated = this.intentionPreviewContent(action, model, document);
+									panel.replaceChildren(...Array.from(updated.children));
+								}).catch(() => {
+									if (resolution.token.isCancellationRequested) return;
+									const updated = this.intentionPreviewContent(action, model, document);
+									panel.replaceChildren(...Array.from(updated.children));
+								}).finally(() => {
+									if (activeResolution === resolution) activeResolution = undefined;
+									resolution.dispose();
+								});
+							}
+							return panel;
+						},
+						panelClassName: 'rb-intention-preview',
+						alignToParent: true,
+					},
+				};
+			});
+			const delegate = {
+				...args[3],
+				onFocus: (item: unknown) => { cancelResolution(); args[3].onFocus?.(item); },
+				onHide: (didCancel?: boolean) => { cancelResolution(); args[3].onHide(didCancel); },
+			};
+			return originalShow.call(this.actionWidgets, args[0], args[1], items, delegate, args[4], args[5],
+				args[6], args[7], { ...args[8], persistentHover: true,
+					className: `${args[8]?.className ?? ''} rb-intention-actions`.trim() }, args[9]);
+		}) as IActionWidgetService['show'];
+		this.actionWidgets.show = wrappedShow;
+		const previousToggle = toggleIntentionPreview;
+		const toggle = () => {
+			if (this.currentMode() !== 'java') return false;
+			const findWidget = (element: HTMLElement): HTMLElement | undefined => {
+				if (element.classList.contains('actionList')) {
+					const parent = element.parentElement;
+					return parent?.classList.contains('action-widget') ? parent : parent?.closest('.action-widget') ?? undefined;
+				}
+				for (const child of Array.from(element.children)) {
+					const found = findWidget(child as HTMLElement);
+					if (found) return found;
+				}
+				return undefined;
+			};
+			const widget = (this.intentionContainer && findWidget(this.intentionContainer)) || findWidget(this.root);
+			if (!widget) return false;
+			const hidden = widget.classList.contains('rb-intention-preview-hidden');
+			widget.classList.toggle('rb-intention-preview-hidden', !hidden);
+			return true;
+		};
+		toggleIntentionPreview = toggle;
+		this.disposables.add({ dispose: () => {
+			if (this.actionWidgets.show === wrappedShow) this.actionWidgets.show = originalShow;
+			if (toggleIntentionPreview === toggle) toggleIntentionPreview = previousToggle;
+		} });
+	}
+
+	private intentionPreviewContent(action: NonNullable<IntentionActionItem['action']>,
+		model: NonNullable<ReturnType<ICodeEditor['getModel']>>, document: Document, loading = false): HTMLElement {
+		const panel = document.createElement('div');
+		panel.className = 'rb-intention-preview-content';
+		const heading = document.createElement('strong');
+		heading.textContent = 'Change preview';
+		panel.append(heading);
+		const note = (value: string) => {
+			const paragraph = document.createElement('p');
+			paragraph.textContent = value;
+			panel.append(paragraph);
+		};
+		const shorten = (value: string) => value.length > 1200 ? `${value.slice(0, 1200)}\n…` : value;
+		const edits = action.edit?.edits ?? [];
+		const currentResource = model.uri.toString();
+		const localEdits = edits.filter(edit => edit.textEdit && edit.resource?.toString() === currentResource);
+		if (localEdits.length === 0) {
+			note(loading ? 'Preparing change preview…' : edits.length
+				? 'This action changes another file. A local code preview is unavailable.'
+				: 'A code preview is unavailable for this action.');
+		} else {
+			for (const edit of localEdits.slice(0, 3)) {
+				const change = edit.textEdit!;
+				let before: string;
+				try { before = model.getValueInRange(change.range); }
+				catch { note('This edit cannot be previewed in the current document.'); continue; }
+				const label = document.createElement('div');
+				label.className = 'rb-intention-preview-location';
+				label.textContent = `Line ${change.range.startLineNumber}`;
+				panel.append(label);
+				const diff = document.createElement('pre');
+				diff.className = 'rb-intention-preview-diff';
+				diff.textContent = `Before\n${shorten(before) || '(insertion)'}\n\nAfter\n${shorten(change.text) || '(deletion)'}`;
+				panel.append(diff);
+			}
+			const omitted = edits.length - Math.min(localEdits.length, 3);
+			if (omitted > 0) note(`${omitted} additional change${omitted === 1 ? '' : 's'} not shown.`);
+		}
+		if (action.command) note('Applying this action also runs a command.');
+		return panel;
 	}
 
 	private updateActions(): void {

@@ -76,6 +76,17 @@ function patchListContextMenu(source, compiled = false) {
   return source;
 }
 
+function patchInitialPersistentHover(source, compiled = false) {
+  // Code OSS suppresses the first focus event's hover. Only Rocketbrain's Java
+  // intention list opts into showing its side preview as soon as Alt+Enter opens.
+  if (compiled) return replaceOriginal(source,
+    '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!0;try{let t=this._initialFocusItemId;',
+    '_focusCheckedOrFirst(){let e=this._suppressHover;this._suppressHover=!(this._options?.persistentHover&&this._options.className?.split(/\\s+/).includes("rb-intention-actions"));try{let t=this._initialFocusItemId;');
+  return replaceOriginal(source,
+    'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = true;',
+    'private _focusCheckedOrFirst(): void {\n\t\tconst suppressHover = this._suppressHover;\n\t\tthis._suppressHover = !(this._options?.persistentHover && this._options.className?.split(/\\s+/).includes(\'rb-intention-actions\'));');
+}
+
 function removeWelcomeRegistration(source, compiled = false) {
   // Keep ordinary editor restoration and omit the stock Welcome editor.
   const registrations = compiled ? [
@@ -163,7 +174,7 @@ function installSourcePatch(checkout) {
   const debugEditorPatched = patchDebugEditorActions(debugEditor);
   const breakpointGutterPatched = patchBreakpointGutter(breakpointGutter);
   const welcomePatched = removeWelcomeRegistration(welcome);
-  const listPatched = patchListContextMenu(list);
+  const listPatched = patchInitialPersistentHover(patchListContextMenu(list));
   fs.writeFileSync(path.join(path.dirname(entry), titlebarModule), withStyles(fs.readFileSync(moduleSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
@@ -206,7 +217,7 @@ function patchCompiledWorkbench(appRoot) {
     `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight}),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
-  const listPatched = patchListContextMenu(titlebarPatched, true);
+  const listPatched = patchInitialPersistentHover(patchListContextMenu(titlebarPatched, true), true);
   const gesturesPatched = patchMouseHandler(patchMouseController(patchCaretKeys(listPatched, true), true), true);
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
@@ -221,7 +232,7 @@ function patchCompiledWorkbench(appRoot) {
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
