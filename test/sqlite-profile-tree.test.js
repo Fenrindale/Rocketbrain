@@ -16,7 +16,7 @@ test('saved SQLite source appears in Database Explorer and exposes only the acti
     id: 'saved-sqlite', name: 'Owned SQLite', file: 'C:\\owned\\probe.sqlite', connectionType: 'default' } };
   let activeFile = null, currentRevision = profile.revision;
   const adapter = { list: () => [{ ...profile, revision: currentRevision }] };
-  const sqlite = { file: () => activeFile, source: () => activeFile && { name: 'probe.sqlite' },
+  const sqlite = { file: () => activeFile, source: () => activeFile && { name: 'probe.sqlite', snapshotSha256: 'snapshot-sha' },
     async catalog() { return { objects: [{ name: 'probe', kind: 'table', columns: 2 },
       { name: 'view_probe', kind: 'view', columns: 1 }] }; } };
   const source = createSqliteProfileTree(vscode, { adapter, sqlite });
@@ -33,7 +33,10 @@ test('saved SQLite source appears in Database Explorer and exposes only the acti
   const children = await tree.getChildren(connected);
   assert.deepEqual(children.map(item => item.label), ['New Query Console', 'probe', 'view_probe']);
   assert.equal(children[1].command.command, 'rocketbrain.sqlite.openSavedObject');
-  assert.deepEqual(children[1].command.arguments, [{ profileId: profile.id, revision: profile.revision, name: 'probe' }]);
+  assert.deepEqual(children[1].command.arguments, [{ profileId: profile.id, revision: profile.revision,
+    objectIndex: 0, object: { name: 'probe', kind: 'table' }, snapshotSha256: 'snapshot-sha' }]);
+  assert.equal(children[1].contextValue, 'rocketbrain.sqliteObject');
+  assert.deepEqual(children[1].objectTarget, children[1].command.arguments[0]);
   currentRevision = 'revision-2';
   assert.deepEqual(await tree.getChildren(connected), []);
   vscode.workspace.isTrusted = false;

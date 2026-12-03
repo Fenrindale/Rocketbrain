@@ -10,6 +10,7 @@ const { createDataSourceDialogSession } = require('./data-source-dialog-session'
 const { providers } = require('./data-source-provider-catalog');
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createSqliteProfileTree } = require('./sqlite-profile-tree');
+const { sqliteObjectTableRequest } = require('./sqlite-object-data');
 const { createSqlServerDialogAdapter } = require('./sqlserver-dialog-adapter');
 const { createSqlServerProfileTree } = require('./sqlserver-profile-tree');
 const { createOracleDialogAdapter } = require('./oracle-dialog-adapter');
@@ -399,9 +400,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  });
  command('rocketbrain.sqlite.openSavedObject',async target=>{
   trusted();
-  const row=sqliteAdapter?.list().find(item=>item.id===target?.profileId&&item.revision===target.revision);
-  if(!row||sqlite.file()!==row.profile.file)throw Error('Reopen the saved SQLite snapshot before choosing an object.');
-  const detail=await sqlite.describe(target.name);
+  const request=await sqliteObjectTableRequest({adapter:sqliteAdapter,sqlite,target});
+  if(database.openReadOnlyTableData)return database.openReadOnlyTableData(request);
+  const detail=await sqlite.describe(request.table);
   const document=await vscode.workspace.openTextDocument(vscode.Uri.parse(detail.schemaUri));
   await vscode.window.showTextDocument(document,{preview:true,viewColumn:vscode.ViewColumn.Beside});
   return detail;
@@ -593,6 +594,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
        vscode.workspace.isTrusted) {
     return vscode.commands.executeCommand('rocketbrain.jdbc.openObjectData', focused);
    }
+   if(focused?.kind==='sqlite-object')return vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject',focused.objectTarget);
+   if(focused?.kind==='sqlite-profile')return (async()=>{
+    const row=sqliteAdapter?.list().find(item=>item.id===focused.profileId&&item.revision===focused.profileRevision);
+    if(!row)throw Error('The SQLite data source changed. Reopen Database Explorer.');
+    if(!sqlite.source()||sqlite.file()!==row.profile.file)
+     await vscode.commands.executeCommand('rocketbrain.sqlite.openSaved',{profileId:row.id,revision:row.revision});
+    if(!sqlite.source()||sqlite.file()!==row.profile.file)throw Error('The SQLite snapshot did not open. Select the data source again.');
+    return vscode.commands.executeCommand('rocketbrain.sqlite.newQuery');
+   })();
    const profileId = selectedSource();
    return profileId ? vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole') :
     vscode.commands.executeCommand('rocketbrain.openSelectedTable');

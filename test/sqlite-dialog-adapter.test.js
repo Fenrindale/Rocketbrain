@@ -80,10 +80,13 @@ test('Cancel, failed Test, stale revision and untrusted workspace do not save a 
 });
 
 test('extension bridge saves and reopens a local SQLite profile without MySQL or network access', async t => {
-  const data = fixture(t), commands = new Map(), opened = [], errors = [];
+  const data = fixture(t), commands = new Map(), opened = [], errors = [], tableRequests = [];
+  let sqliteTree;
   const noOp = () => ({ dispose() {} });
   const vscode = { workspace: { isTrusted: true },
     EventEmitter: class { event = noOp; fire() {} dispose() {} },
+    TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } },
+    ThemeIcon: class { constructor(id) { this.id = id; } },
     TreeItemCollapsibleState: { Expanded: 2, Collapsed: 1, None: 0 },
     commands: { registerCommand(id, handler) { commands.set(id, handler); return noOp(); },
       executeCommand(id, ...args) { return commands.get(id)?.(...args); } },
@@ -94,11 +97,18 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     secrets: { async get() {}, async store() { assert.fail('SQLite has no stored password.'); }, async delete() {} } };
   const database = { connectMysql() { assert.fail('SQLite must not open MySQL.'); },
     disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: noOp,
-    attachSqliteSource(source) { assert.equal(typeof source.getChildren, 'function'); },
+    attachSqliteSource(source) { assert.equal(typeof source.getChildren, 'function'); sqliteTree = source; },
+    async openReadOnlyTableData(request) { tableRequests.push(request); return request.load(); },
     refreshDatabaseExplorer() {} };
   const sqlite = { async open(file) { opened.push(file); return { name: path.basename(file) }; },
-    file: () => opened.at(-1) || null, source: () => opened.length && { name: path.basename(opened.at(-1)) },
-    async catalog() { return { objects: [] }; } };
+    file: () => opened.at(-1) || null,
+    source: () => opened.length && { name: path.basename(opened.at(-1)), snapshotSha256: 'owned-sha' },
+    async catalog() { return { objects: [{ name: 'probe', kind: 'table', columns: 2 }] }; },
+    async readTable(sql, options) {
+      assert.equal(sql, 'SELECT * FROM main."probe" LIMIT 501');
+      assert.equal(options.maxRows, 500);
+      return { columns: ['id', 'value_text'], rows: [[1, 'safe']], rowCount: 1, truncated: false, durationMs: 1 };
+    } };
   const api = registerConnectionProfiles(context, vscode, { database, sqlite });
   try {
     assert.equal(await vscode.commands.executeCommand('rocketbrain.connections.sqlitePickFile'), data.file);
@@ -125,6 +135,13 @@ test('extension bridge saves and reopens a local SQLite profile without MySQL or
     await vscode.commands.executeCommand('rocketbrain.sqlite.openSaved',
       { profileId: row.id, revision: row.revision });
     assert.deepEqual(opened, [data.file]);
+    const source = sqliteTree.getChildren()[0];
+    const object = (await sqliteTree.getChildren(source))[1];
+    assert.equal(object.label, 'probe');
+    const directResult = await vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.objectTarget);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(directResult.rows, [[1, 'safe']]);
+    assert.equal(tableRequests.length, 1);
     await vscode.commands.executeCommand('rocketbrain.connections.dialogAction',
       { sessionId: start.sessionId, action: 'cancel' });
     assert.deepEqual(errors, []);
