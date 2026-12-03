@@ -119,7 +119,7 @@ test('blank DataGrip Files shows a durable default project with attached directo
     try {
       const [restored] = await restarted.api.provider.getChildren();
       const [savedAttached, savedSpecial] = await restarted.api.provider.getChildren(restored);
-      assert.equal(savedAttached.resourceUri.fsPath, outside);
+      assert.equal(savedAttached.resourceUri.fsPath, await fs.realpath(outside));
       const [scratches] = await restarted.api.provider.getChildren(savedSpecial);
       assert.equal((await restarted.api.provider.getChildren(scratches)).length, 1);
     } finally { await restarted.dispose(); }
