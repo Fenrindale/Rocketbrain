@@ -34,3 +34,9 @@ Java 시험에는 관리형 엔진의 현재 설정과 Maven/JUnit 4.13.2 의존
 같은 후보에서 소유 MySQL 8.4.13과 MariaDB 11.4.8 서버의 DB 키 여섯 동작을 실제로 눌러 모두 통과했다. 소스 새로고침, 소스 범위 DDL 복사, `people` 테이블 범위 DDL 복사·콘솔 입력, 복제 초안 Cancel 폐기·이름 변경 Apply 저장을 각각 확인했다. `keypress-diagnostics.json`에는 모든 키가 Database Explorer 트리에서 소비된 기록이 있다. 비공개 증거는 MySQL `research/captures/keymap-0410-dbqa-mysql-retry3/keymap-041-mysql-p4IWy4`, MariaDB `research/captures/keymap-0410-dbqa-mariadb/keymap-041-mariadb-LorDac`에 있다.
 
 MySQL 합격 실행에는 새로고침 직후 소스를 다시 클릭하면서 `Wait for the current database operation first.` 알림이 잠깐 나타났다. 후속 시험 코드는 이미 선택·포커스된 노드를 불필요하게 다시 클릭하지 않도록 바뀌었고, 이 알림의 소멸 여부는 새 빌드에서 재검증해야 한다. MariaDB 합격 실행에는 같은 알림이 없었다. 현재 설치본에서 테이블을 한 번 클릭하면 미리보기 SQL 편집기가 포커스를 가져가므로, TABLE 단축키 검사는 미리보기가 열린 뒤 탐색기로 포커스를 명시적으로 되돌려 눌렀다. 원본 DataGrip의 단일 클릭은 테이블 행 선택만 하므로 이 제품 UI 차이는 별도 수정·재검증 대상이다.
+
+## 소스 검사 범위
+
+관련 테스트 5개 파일을 순차 실행해 소유 MySQL·MariaDB 연결 검사를 포함한 148건이 통과했다. main 재배치 뒤 DB 서버를 띄우지 않는 관련 4개 파일은 145건 통과했고, 요구사항 검수표 216건과 공개 파일 감사도 통과했다.
+
+전체 649개 테스트 파일을 기본 병렬도로 실행한 한 차례 검사는 종료 코드 1이었다. 출력 한도로 최종 실패 총수는 집계하지 못했으며, 최소 7개 실패 항목이 보였다. 대표 사례는 여러 소유 DB 서버의 시작·fixture helper 제한 시간 초과와 Windows 임시 Git 검색 폴더의 `ENOTEMPTY` 경합이다. 이 실행만으로 새 제품 결함의 유무를 판정하지 않는다. 최종 통합 HEAD의 전체 소스 게이트는 별도 CI 결과로 확인한다.
