@@ -10,6 +10,10 @@
 
 계정 목록 밖 서버 검색은 [별도 소스 기록](idea-enterprise-server-search-046-source.md)의 모의 Enterprise API와 화면 DOM 검사에서 이어졌다. 아래 표의 해당 행은 최초 발견 당시의 상태를 보존한다. 이 변경은 원본 IntelliJ 입력이나 Rocketbrain 설치본에서 확인한 결과가 아니므로 `IDEA-WF-VCS-CLONE-001`과 `P0-SCREEN-029`의 동일 조건 완료로 올리지 않는다.
 
+## 0.60 분리 소스 후보
+
+[창 전환 후 Java 가져오기 상태 연결](idea-enterprise-clone-continuation-060-source.md)에서 Java Projects의 설정·재시도·모델 재검토·중단 동작을 연결했다. 모델 파일 변경 시 상태를 지우지 않고 새 검토를 요구하며, JDT가 실제 프로젝트를 보고할 때만 가져오기 완료로 처리한다. 소스와 DOM 단위 시험 결과이며 원본 IntelliJ 또는 설치본의 동일 조건 검증은 아직 아니다. 아래 표는 최초 발견 시점의 갭을 보존한다.
+
 ## 소스에서 확인한 끊김
 
 | 위치 | 확인한 동작과 사용자 영향 | 수용할 변경·시험 |
