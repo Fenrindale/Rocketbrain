@@ -13,7 +13,7 @@
     "latestReleasedVersion": "0.41.0",
     "latestInstalledVersion": "0.42.0",
     "newestIsolatedInstallation": "0.42.0",
-    "newestIsolatedInstallationScope": "공개 전 0.42.0 격리 설치본·내장 확장 0.196.0의 영수증, 설치 파일·workbench SHA-256 일치를 확인했다. Project 다섯 View Mode의 선택, Dock Unpinned·Undock 편집기 클릭 숨김·Project 버튼 복원, Float 별도 장식 없는 창, Window 네이티브 창의 Alt+F4 단독 닫기·버튼 복원과 앱 재시작 뒤 별도 창·트리·POM 탭 보존을 확인했다. 재시작 직후 활성 탭은 Java Setup이었다. 소유 MySQL 8.4.13·MariaDB 11.4.8 각각에서 테이블 선택·F4 중앙 탭 재사용·탭 닫기 뒤 초안 검토/복원·셀 제출/커밋·별도 서버 연결 재조회와 SQL Ctrl+Enter 하단 결과를 확인했다. 원본 DataGrip 실제 행 편집은 연결 거절로 미관찰이고 동일 조건의 전체 동등성은 판정하지 않았다. docs/desktop-0420-package-verification-20261203.md",
+    "newestIsolatedInstallationScope": "공개 전 0.42.0 최종3 격리 설치본·내장 확장 0.196.0의 영수증, 설치 파일·workbench SHA-256 일치를 확인했다. Project 다섯 View Mode의 선택, Dock Unpinned·Undock 편집기 클릭 숨김·Project 버튼 복원, Float 별도 장식 없는 창, Window 네이티브 창의 Alt+F4 단독 닫기·버튼 복원과 앱 재시작 뒤 별도 창·트리·활성 POM 탭 보존을 확인했다. 소유 MySQL 8.4.13·MariaDB 11.4.8 각각에서 테이블 선택·F4 중앙 탭 재사용·탭 닫기 뒤 초안 검토/복원·셀 제출/커밋·별도 서버 연결 재조회와 SQL Ctrl+Enter 하단 결과를 확인했다. 이전 0.42.0 후보에서 비공개 대형 Java 프로젝트 메서드 세 호출의 Ctrl+클릭·뒤로 가기를 확인했다. 원본 DataGrip 실제 행 편집은 연결 거절로 미관찰이고 동일 조건의 전체 동등성은 판정하지 않았다. docs/desktop-0420-package-verification-20261203.md",
     "latestInstalledScopeRows": ["IDEA-001", "DG-095", "DG-062"],
     "latestInstalledEvidence": "docs/desktop-0420-package-verification-20261203.md",
     "latestInstalledBackAndCtrlBSyntheticMaven": false,
@@ -33,13 +33,13 @@
     "extensionVersion": "0.196.0",
     "releaseState": "integration-candidate",
     "changedBaselineRows": ["IDEA-001", "DG-095"],
-    "referenceInstalledScope": "IntelliJ IDEA 2026.3에서 Project View Mode 다섯 행과 Undock·Float·Window의 위치·포커스·닫기·재시작 일부를 직접 관찰했다. DataGrip 2026.3에서 캐시된 테이블의 단일 클릭·F4·닫기·더블클릭·Alt+8을 관찰했다. 서버가 연결되지 않아 실제 행 편집은 원본에서 미관찰이다.",
-    "rocketbrainSourceScope": "Project의 다섯 View Mode와 분리 창, MySQL·MariaDB 테이블의 중앙 데이터 편집기 탭과 독립 세션, 탭 재열기 초안 복원을 구현했다.",
-    "rocketbrainInstalledScope": "0.42.0 격리 설치본에서 Project 다섯 View Mode의 선택과 Dock Unpinned·Undock 숨김/복원, Float 장식 없는 창, Window 네이티브 창 Alt+F4 단독 닫기/버튼 복원과 재시작 뒤 별도 창·트리·POM 탭 보존을 확인했다. 재시작 직후 활성 탭은 Java Setup이었다. 소유 MySQL·MariaDB 각각에서 중앙 테이블 탭·초안 복원·셀 커밋과 SQL 하단 결과를 실제 입력으로 확인했다.",
+    "referenceInstalledScope": "IntelliJ IDEA 2026.3에서 Project View Mode 다섯 행과 Undock·Float·Window의 위치·포커스·닫기·재시작 일부를 직접 관찰했다. 후속 재시작에서 별도 Project Window와 활성 Alpha.java 탭 복원을 확인했다. DataGrip 2026.3에서 캐시된 테이블의 단일 클릭·F4·닫기·더블클릭·Alt+8을 관찰했다. 서버가 연결되지 않아 실제 행 편집은 원본에서 미관찰이다.",
+    "rocketbrainSourceScope": "Project의 다섯 View Mode와 분리 창, 작업공간별 한 번의 자동 Java Setup, MySQL·MariaDB 중앙 테이블 데이터 탭·독립 세션·초안 복원·미리보기 오류 탭 재시도를 구현했다. 초기 세션 연결 거절의 오류 탭은 아직 없다.",
+    "rocketbrainInstalledScope": "0.42.0 최종3 격리 설치본에서 Project 다섯 View Mode의 선택과 Dock Unpinned·Undock 숨김/복원, Float 장식 없는 창, Window 네이티브 창 Alt+F4 단독 닫기/버튼 복원과 재시작 뒤 별도 창·트리·활성 POM 탭 보존을 확인했다. 소유 MySQL·MariaDB 각각에서 중앙 테이블 탭·초안 복원·셀 커밋과 SQL 하단 결과를 실제 입력으로 확인했다. 오류 탭 재시도는 설치본 직접 입력 전이다. 비공개 대형 Java 프로젝트 Ctrl+클릭 표본 세 건은 이전 0.42.0 후보에서 확인했다.",
     "ownedServerScope": "소유 MySQL 8.4.13·MariaDB 11.4.8에서 중앙 편집기 행 수정·초안 복원·제출/커밋, 빠른 재열기와 늦은 초안 복원을 브라우저·실서버 검사로 확인했다. 최종 설치본 확인과 별개다.",
     "pairedSameConditionsVerified": false,
     "installedEvidence": "docs/desktop-0420-package-verification-20261203.md",
-    "evidence": ["docs/idea-project-view-mode-direct-observation-20261203.md", "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "docs/datagrip-central-data-editor-design-20261203.md", "docs/requirements-0420-screen-candidates.md"]
+    "evidence": ["docs/idea-project-view-mode-direct-observation-20261203.md", "docs/idea-project-window-active-tab-followup-20261203.md", "docs/datagrip-central-data-editor-original-ui-observation-20261203.md", "docs/datagrip-central-data-editor-design-20261203.md", "docs/requirements-0420-screen-candidates.md"]
   },
   "currentReferenceCensus": {
     "date": "2026-12-02",
