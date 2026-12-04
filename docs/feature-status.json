@@ -1,5 +1,5 @@
 {
-  "version": "0.244.0",
+  "version": "0.245.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,30 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop094SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-mysql-mariadb-data-source-live-awaiting-installed-input-comparison",
+    "desktopVersion": "0.94.0",
+    "extensionVersion": "0.245.0",
+    "datagripToolWindowOptions": "header bar Show Tool Window Names and Explorer Show Toolbar are source-tested; installed geometry and input remain open",
+    "jetbrainsKeymapGotoDeclaration": "imported GotoDeclaration now targets the Java/SQL declaration-or-usages command; installed key precedence remains open",
+    "ideaDeclarationCandidatePopup": "multiple provider targets reach the native Peek action; original Java candidate popup layout and behavior remain unobserved",
+    "enterpriseCloneHandoff": "source contract audited, but the user's first failing installed step is unknown",
+    "datagripDataSources": "nine bounded central provider routes, MongoDB separate, 41 without provider-specific route; MySQL/MariaDB central dialog live test passed",
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/datagrip-tool-window-bar-source-094.md",
+      "docs/java-sql-ctrl-b-keymap-094.md",
+      "docs/idea-declaration-candidate-popup-source-audit-094.md",
+      "docs/enterprise-clone-handoff-audit-094.md",
+      "docs/datagrip-data-source-seven-gate-audit-094.md",
+      "docs/desktop-0940-source-status-20261205.md",
+      "docs/desktop-0940-package-candidate-20261205.md"
+    ]
   },
   "desktop093SourceRound": {
     "date": "2026-12-05",
@@ -690,8 +714,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.93.0",
-    "extensionVersion": "0.244.0",
+    "desktopVersion": "0.94.0",
+    "extensionVersion": "0.245.0",
     "scope": "source-tested-mysql-mariadb-services-live-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
