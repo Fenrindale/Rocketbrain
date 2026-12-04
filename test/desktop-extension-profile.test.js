@@ -139,7 +139,8 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     'rocketbrain.db.explorer.copyReference']) {
     assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
       entry.when.includes('view == rocketbrain.databases') &&
-      entry.when.includes('viewItem == rocketbrain.connectionProfile')), command);
+      (entry.when.includes('viewItem == rocketbrain.connectionProfile') ||
+        entry.when.includes('connectionProfile(?:Active)?'))), command);
   }
   for (const [command, contextValue] of [
     ['rocketbrain.jdbc.openProfile', 'rocketbrain.jdbcProfile'],

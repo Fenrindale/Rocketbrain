@@ -81,7 +81,8 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   const source = f.tree.getChildren({ kind: 'group', group: '' })[0];
   assert.equal(source.kind, 'profile');
   assert.equal(source.description, '1 of ?');
-  assert.equal(source.command.command, 'rocketbrain.schemaCatalog.select');
+  assert.equal(source.contextValue, 'rocketbrain.connectionProfileActive');
+  assert.equal(source.command, undefined);
   assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.tree.getChildren({ kind: 'group', group: '' })[0].description, '1 of 3');
@@ -200,10 +201,12 @@ test('Desktop Explorer keeps ungrouped sources at root while preserving grouped 
   assert.deepEqual(root.map(item => [item.kind, item.label]),
     [['profile', 'Alpha'], ['profile', 'Beta'], ['group', 'Team']]);
   assert.deepEqual(root.slice(0, 2).map(item => item.id), ['profile:alpha', 'profile:beta']);
-  assert.equal(root[1].contextValue, 'rocketbrain.connectionProfile');
+  assert.equal(root[1].contextValue, 'rocketbrain.connectionProfileActive');
   assert.equal(tree.getParent(root[1]), undefined);
   assert.equal(root[1].description, '1 of ?');
-  assert.equal(root[1].command.command, 'rocketbrain.schemaCatalog.select');
+  assert.equal(root[1].command, undefined);
+  assert.equal(root[0].contextValue, 'rocketbrain.connectionProfile');
+  assert.equal(root[0].command.command, 'rocketbrain.connections.connect');
   await new Promise(resolve => setImmediate(resolve));
   const current = tree.getChildren();
   assert.equal(current[1].id, root[1].id);
@@ -219,6 +222,9 @@ test('Desktop Explorer keeps ungrouped sources at root while preserving grouped 
   assert.deepEqual(grouped.map(item => item.id), ['profile:team']);
   assert.equal(tree.getParent(grouped[0]), current[2]);
   sessions.length = 0;
+  const activeWithoutSession = tree.getChildren()[1];
+  assert.equal(activeWithoutSession.contextValue, 'rocketbrain.connectionProfileActive');
+  assert.equal(activeWithoutSession.command, undefined);
   active = null;
   state.mysql = false;
   state.profile = null;
@@ -671,8 +677,13 @@ test('Explorer manifest contributes each command at its supported node and remov
     item.when?.includes('view == rocketbrain.databases'));
   for (const command of Object.values(commands)) assert.ok(contributed.has(command), command);
   const placed = (command, node) => menus.some(item => item.command === command &&
-    item.when.includes('viewItem == ' + node));
+    (item.when.includes('viewItem == ' + node) ||
+      (node === 'rocketbrain.connectionProfile' && item.when.includes('connectionProfile(?:Active)?'))));
   assert.ok(placed(commands.newConsole, 'rocketbrain.connectionProfile'));
+  assert.ok(menus.some(item => item.command === commands.selectSchema && item.group === 'inline@3' &&
+    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
+  assert.ok(!menus.some(item => item.command === commands.connectSource &&
+    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
   const newMenu = manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'];
   assert.ok(menus.some(item => item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&
     item.when.includes('viewItem == rocketbrain.schema') && item.when.includes('viewItem == rocketbrain.table')));

@@ -316,10 +316,14 @@ class SchemaTree {
       if (atRoot) item.parent = undefined;
       if (state.mysql && item.profileId === state.profile?.id) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+        // The connected source row selects or expands the tree. Schema selection
+        // has its own inline action, so neither Connect nor the schema picker may
+        // be bound to a click anywhere on this row.
+        item.command = undefined;
         if (state.desktop && this.schemaCatalog && !state.offlineMetadata) {
           this.ensureCatalogCount();
           item.description = `${this.selectedSchemaNames().length} of ${this.catalogCount ?? '?'}`;
-          item.command = { command: 'rocketbrain.schemaCatalog.select', title: 'Manage Shown Schemas' };
+          item.contextValue = 'rocketbrain.connectionProfileActive';
         }
       }
       return item;

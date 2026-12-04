@@ -1806,7 +1806,7 @@
       { "command": "rocketbrain.db.explorer.connectSource", "title": "Connect Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(plug)" },
       { "command": "rocketbrain.db.explorer.properties", "title": "Data Source Properties", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.duplicateSource", "title": "Duplicate Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
-      { "command": "rocketbrain.db.explorer.selectSchema", "title": "Manage Shown Schemas", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.selectSchema", "title": "Manage Shown Schemas", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(list-selection)" },
       { "command": "rocketbrain.db.explorer.disconnectSource", "title": "Deactivate Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.removeSource", "title": "Remove Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.newConsole", "title": "New Query Console", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(terminal)" },
@@ -2684,7 +2684,7 @@
         { "command": "rocketbrain.db.explorer.editData", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem =~ /^rocketbrain\\.(tableReadOnly|view|viewReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.schemaCatalog.hide", "when": "view == rocketbrain.schemaCatalog && viewItem == rocketbrain.schemaCatalogObject", "group": "catalog" },
         { "command": "rocketbrain.db.explorer.refresh", "when": "view == rocketbrain.databases && viewItem == rocketbrain.uninspectedSchema && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "inline@1" },
-        { "command": "rocketbrain.db.explorer.refresh", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(schema|schemaReadOnly|table|tableReadOnly|view|viewReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@2" },
+        { "command": "rocketbrain.db.explorer.refresh", "when": "view == rocketbrain.databases && (viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(schema|schemaReadOnly|table|tableReadOnly|view|viewReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.openTableSnapshot", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(table|tableReadOnly)$/ && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "rocketbrain" },
         { "command": "rocketbrain.sshWorkspace.upload", "when": "view == rocketbrain.sshWorkspace && viewItem == rocketbrain.sshFile && isWorkspaceTrusted" },
         { "command": "rocketbrain.docker.lifecycle", "when": "view == rocketbrain.docker && viewItem == rocketbrain.docker.container && isWorkspaceTrusted", "group": "rocketbrain" },
@@ -2725,7 +2725,7 @@
         },
         {
           "submenu": "rocketbrain.db.explorer.diagramsMenu",
-          "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.schema || viewItem == rocketbrain.schemaReadOnly || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(table|tableReadOnly|view|viewReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted",
+          "when": "view == rocketbrain.databases && (viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ || viewItem == rocketbrain.schema || viewItem == rocketbrain.schemaReadOnly || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(table|tableReadOnly|view|viewReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted",
           "group": "diagrams"
         },
         { "submenu": "rocketbrain.db.sqlScriptsMenu", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(schema|schemaReadOnly|table|tableReadOnly|view|viewReadOnly)$/ && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "sql" },
@@ -2800,8 +2800,9 @@
         { "command": "rocketbrain.connections.editSelectedSource", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.h2Profile || viewItem == rocketbrain.h2ProfileActive) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.connections.duplicateSelectedSource", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.h2Profile || viewItem == rocketbrain.h2ProfileActive) && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.db.explorer.connectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
-        { "command": "rocketbrain.db.explorer.newConsole", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.connectionProfile || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(schema|schemaReadOnly|table|tableReadOnly|view|viewReadOnly|tableColumn|tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && isWorkspaceTrusted", "group": "inline@2" },
-        { "command": "rocketbrain.db.explorer.disconnectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.db.explorer.newConsole", "when": "view == rocketbrain.databases && (viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ || viewItem == rocketbrain.database || viewItem =~ /^rocketbrain\\.(schema|schemaReadOnly|table|tableReadOnly|view|viewReadOnly|tableColumn|tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && isWorkspaceTrusted", "group": "inline@2" },
+        { "command": "rocketbrain.db.explorer.selectSchema", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfileActive && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "inline@3" },
+        { "command": "rocketbrain.db.explorer.disconnectSource", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@1" },
         { "command": "rocketbrain.connections.revealSession", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionSession && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.jdbc.openProfile", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfile && isWorkspaceTrusted", "group": "inline@1" },
         { "command": "rocketbrain.jdbc.newQuery", "when": "view == rocketbrain.databases && viewItem == rocketbrain.jdbcProfileActive && isWorkspaceTrusted", "group": "inline@1" },
@@ -2820,12 +2821,12 @@
         },
         {
           "command": "rocketbrain.connections.reviewTlsTrust",
-          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted",
+          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted",
           "group": "navigation@6"
         },
         {
           "command": "rocketbrain.connections.test",
-          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem == rocketbrain.connectionProfile",
+          "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/",
           "group": "connection"
         },
         {
@@ -2848,10 +2849,10 @@
           "when": "view == rocketbrain.connections && viewItem == rocketbrain.connectionProfile",
           "group": "connection"
         },
-        { "command": "rocketbrain.db.explorer.properties", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@2" },
-        { "command": "rocketbrain.db.explorer.duplicateSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@3" },
-        { "command": "rocketbrain.db.explorer.selectSchema", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@4" },
-        { "command": "rocketbrain.db.explorer.removeSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@5" },
+        { "command": "rocketbrain.db.explorer.properties", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@2" },
+        { "command": "rocketbrain.db.explorer.duplicateSource", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@3" },
+        { "command": "rocketbrain.db.explorer.selectSchema", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@4" },
+        { "command": "rocketbrain.db.explorer.removeSource", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/ && isWorkspaceTrusted", "group": "connection@5" },
         { "submenu": "rocketbrain.db.explorer.newObjectMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.schema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.db.explorer.modifyTable", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@2" },
         { "submenu": "rocketbrain.db.explorer.objectActionsMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@3" },
@@ -2859,7 +2860,7 @@
         { "command": "rocketbrain.db.explorer.goToDdl", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.tableColumn || viewItem =~ /^rocketbrain\\.(tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.db.explorer.rename", "when": "view == rocketbrain.databases && viewItem == rocketbrain.tableColumn && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@1" },
         { "command": "rocketbrain.java.workbench.exportSharedRun", "when": "view == rocketbrain.javaProjects && isWorkspaceTrusted && viewItem == rocketbrainJavaRunConfiguration", "group": "configuration@2" },
-        { "command": "rocketbrain.db.explorer.copyReference", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile", "group": "copy@1" },
+        { "command": "rocketbrain.db.explorer.copyReference", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.connectionProfile(?:Active)?$/", "group": "copy@1" },
         { "command": "rocketbrain.db.explorer.copyReference", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.database || viewItem == rocketbrain.schema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn || viewItem =~ /^rocketbrain\\.(schemaReadOnly|tableReadOnly|view|viewReadOnly|tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "copy@1" },
         { "command": "rocketbrain.db.explorer.refresh", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.catalogSchema || viewItem == rocketbrain.catalogObject) && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.db.explorer.goToDdl", "when": "view == rocketbrain.databases && viewItem == rocketbrain.catalogObject && rocketbrain.mysqlConnected && isWorkspaceTrusted", "group": "navigation@1" },

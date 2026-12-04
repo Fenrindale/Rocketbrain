@@ -399,8 +399,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row, View Options > All Namespaces, gray uninspected schemas and explicit Refresh/Ctrl+F5 selection. The Schemas tab stages account-visible choices until Apply or OK. N of M is not a separate inline hit target; View Options uses a Quick Pick whose placement and input are unpaired. Other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
-      "nextTask": "Compare N of M, All Namespaces, gray-node Refresh, Schemas tab Apply/Cancel and node actions in the installed original and Rocketbrain; connect the remaining object dialogs."
+      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row and a separate inline schema action; source-row selection no longer opens the picker. View Options > All Namespaces, gray uninspected schemas, explicit Refresh/Ctrl+F5 selection, and Schemas tab Apply/OK staging are source-wired. The count text itself is not the inline hit target, and the popup placement and input remain unpaired. Other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
+      "nextTask": "After Windows unlock, compare the N of M text and inline icon, All Namespaces, gray-node Refresh, Schemas tab Apply/Cancel and node actions in the installed original and Rocketbrain; connect the remaining object dialogs."
     },
     {
       "id": "P0-SCREEN-015",
