@@ -18,9 +18,15 @@ const available = Boolean(jar && javaHome && fs.existsSync(jar) &&
   fs.existsSync(captures));
 
 test('a central custom JDBC data source uses its pinned H2 driver for Test, Open, query and invalidation',
-  { skip: available ? false : 'Opt-in H2 JAR, JDK and ignored capture root are required.' }, async () => {
+  { skip: available ? false : 'Opt-in H2 JAR, JDK and ignored capture root are required.' }, async t => {
     const folder = path.join(captures, 'source-live-' + randomUUID());
     fs.mkdirSync(folder);
+    t.after(() => {
+      if (!fs.existsSync(folder)) return;
+      const relative = path.relative(fs.realpathSync(captures), fs.realpathSync(folder));
+      assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative));
+      fs.rmSync(folder, { recursive: true, force: true });
+    });
     const privateJar = path.join(folder, 'driver.jar');
     fs.copyFileSync(jar, privateJar);
     const database = path.join(folder, 'fixture').replaceAll('\\', '/');
