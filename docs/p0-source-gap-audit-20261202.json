@@ -399,7 +399,7 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row, View Options > All Namespaces, gray uninspected schemas and explicit Refresh/Ctrl+F5 selection. N of M is not a separate inline hit target; the Data Sources and Drivers > Schemas editor, other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
+      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row, View Options > All Namespaces, gray uninspected schemas and explicit Refresh/Ctrl+F5 selection. N of M is not a separate inline hit target; View Options uses a Quick Pick whose placement and input are unpaired. The Data Sources and Drivers > Schemas editor, other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
       "nextTask": "Compare N of M, All Namespaces, gray-node Refresh and node actions in the installed original and Rocketbrain; connect the Schemas editor and remaining object dialogs."
     },
     {
