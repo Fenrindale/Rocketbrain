@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { SaxesParser } = require('saxes');
-const { buildFingerprint, fail, hash, local, verifiedModuleGraph } = require('./workbench-model');
+const { LIMITS, buildFingerprint, fail, hash, local, verifiedModuleGraph } = require('./workbench-model');
 
 const descriptors = Object.freeze([
   { file: 'pom.xml', model: 'maven', label: 'Maven' },
@@ -23,7 +23,7 @@ const nestedBuildFiles = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts',
   'settings.gradle', 'settings.gradle.kts', 'build.xml', 'build.sbt', '.project']);
 const nestedModelNames = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
 const NESTED_BUILD_LIMITS = Object.freeze({ depth: 8, entries: 20000, candidates: 512 });
-const ECLIPSE_WORKSPACE_LIMITS = Object.freeze({ children: 256, projects: 64, entries: 256 });
+const ECLIPSE_WORKSPACE_LIMITS = Object.freeze({ children: 256, projects: LIMITS.projects, entries: 256 });
 
 function eclipseXml(file, expectedRoot) {
   const contents = fs.readFileSync(file, 'utf8');
@@ -154,7 +154,7 @@ function reviewEclipseWorkspace(selection) {
       } else throw error;
     }
     if (projects.length + problems.length > ECLIPSE_WORKSPACE_LIMITS.projects) {
-      throw fail('Review at most 64 Eclipse projects per workspace.');
+      throw fail(`Review at most ${ECLIPSE_WORKSPACE_LIMITS.projects} Eclipse projects per workspace.`);
     }
   }
   const names = new Set();

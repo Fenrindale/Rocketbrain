@@ -126,6 +126,26 @@ test('rejects unsupported Eclipse classpath variables and incomplete project met
   assert.throws(() => reviewEclipseWorkspaceSelection(review, ['alpha']), /unsupported Eclipse classpath/);
 });
 
+test('Eclipse workspace review stops at the Java engine 30-project model limit', t => {
+  const root = fixture(t, [], { conventionalSources: false });
+  const create = index => {
+    const name = 'project' + String(index).padStart(2, '0');
+    const directory = path.join(root, name);
+    fs.mkdirSync(directory);
+    fs.writeFileSync(path.join(directory, '.project'),
+      `<projectDescription><name>${name}</name><natures>` +
+      '<nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
+    fs.writeFileSync(path.join(directory, '.classpath'), '<classpath/>');
+  };
+  for (let index = 0; index < 30; index++) create(index);
+  const reviewed = reviewEclipseWorkspace(root);
+  assert.equal(reviewed.projects.length, 30);
+  assert.equal(reviewEclipseWorkspaceSelection(reviewed,
+    reviewed.projects.map(project => project.relative)).projects.length, 30);
+  create(30);
+  assert.throws(() => reviewEclipseWorkspace(root), /at most 30 Eclipse projects/);
+});
+
 test('opens an Eclipse workspace, resumes selected project imports and confirms JDT source roots', async t => {
   const root = eclipseWorkspaceFixture(t);
   const before = ['alpha', 'beta'].map(name =>

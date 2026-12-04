@@ -6,6 +6,7 @@ Reference: [IntelliJ IDEA 2026.3, Import Project from Eclipse](https://www.jetbr
 
 - **Open Project** and **Project from Existing Sources** detect direct-child Eclipse Java projects in a selected workspace directory. The user selects one or more projects, reviews their source and local library declarations, confirms trust, then opens the workspace. The selection survives a window change and resumes once the workspace is trusted.
 - The bounded review reads regular `.project` and `.classpath` files without executing project code. It verifies the Java nature, project names, source roots, explicit test attributes and conventional test paths, local library files or directories, JRE container declarations, and references to other selected Eclipse projects. It rejects missing or changed metadata, unsupported classpath kinds, unsafe paths, duplicate names, and mixed Maven or Gradle descriptors in the selected project.
+- A workspace with more than 30 detected Eclipse projects stops before selection because the current Java project model accepts at most 30 reported projects.
 - Each selected project is submitted to the Java language engine through its exact `.project` descriptor. Completion requires the engine to report that project and every reviewed source and test root with its expected scope. Confirmed projects are checkpointed so a later retry continues with the remaining selection. Reopening the same workspace offers **Resume Import** after a recoverable failure.
 - Existing single-project Maven, Gradle, Eclipse and plain-source import paths remain separate.
 
@@ -18,4 +19,4 @@ Reference: [IntelliJ IDEA 2026.3, Import Project from Eclipse](https://www.jetbr
 
 ## Source checks
 
-`node --test src/java/project-import.test.js test/java-project-import-vscode.test.js` passed 83 tests with the repository's dependencies available through `NODE_PATH`. The added cases cover multi-project metadata, source and test roots, local library declarations, reference closure, subset selection, new-window continuation, Safe Mode, stale metadata rejection, and checkpointed retry.
+`node --test src/java/project-import.test.js test/java-project-import-vscode.test.js` passed 84 tests with the repository's dependencies available through `NODE_PATH`. The added cases cover multi-project metadata, source and test roots, local library declarations, reference closure, the 30-project limit, subset selection, new-window continuation, Safe Mode, stale metadata rejection, and checkpointed retry.
