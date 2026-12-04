@@ -41,14 +41,17 @@
   },
   "desktop099SourceRound": {
     "date": "2026-12-05",
-    "status": "local-source-tested-isolated-package-verified-installed-input-unverified",
+    "status": "local-source-tested-isolated-package-verified-public-ci-8-of-8-passed-installed-input-unverified",
     "desktopVersion": "0.99.0",
     "extensionVersion": "0.250.0",
     "ideaProjectTree": "displays .idea and JDT imported local classpath/modulepath entries under External Libraries; JAR packages and Scratches remain unimplemented",
     "ideaProjectOptions": "keyboard traversal and activation for tool window options; original arrow-key behavior and installed display remain unverified",
     "datagripCentralTab": "initial MySQL/MariaDB connection refusal keeps table tab with error and retry; owned server retry/edit/commit passed; installed F4 and original retry button unverified",
     "javaCtrlClickProbe": "test harness no longer blocks a resolved definition solely because Gradle warning leaves aggregate ready false; app click failure remains unresolved",
+    "databaseProviderDepth": "51 documented families: nine bounded central routes, MongoDB separate route, 41 without provider-specific route; zero installed same-input connection gates",
+    "dataEditorViewerReferenceControls": { "officialTableRows": 34, "candidatePairedGates": 238, "accepted": 0, "addedToScreenGateDenominator": false },
     "offlineTests": { "total": 3755, "passed": 3438, "skipped": 317, "failed": 0 },
+    "publicCi": { "sourceCommit": "2797f7d7e7b891aedb4ed7dfe0a2df3edfabb2a2", "workflowsPassed": 8, "workflowsTotal": 8 },
     "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
@@ -58,6 +61,9 @@
       "docs/idea-view-options-keyboard-099-source.md",
       "docs/datagrip-connection-failure-central-tab-099.md",
       "docs/java-ctrl-click-probe-readiness-099-source.md",
+      "docs/datagrip-provider-depth-audit-099.md",
+      "docs/datagrip-data-editor-viewer-control-requirements-20261205.json",
+      "docs/datagrip-data-editor-viewer-control-requirements-20261205.md",
       "docs/desktop-0990-source-status-20261205.md",
       "docs/desktop-0990-package-candidate-20261205.md"
     ]
