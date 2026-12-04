@@ -294,6 +294,19 @@
 
 .monaco-workbench.rb-workbench .rb-home-recent-path { font-size: 11px; }
 
+.monaco-workbench.rb-workbench .rb-home-settings-footer {
+	margin-top: auto;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.monaco-workbench.rb-workbench .rb-home-settings-footer .rb-workbench-button {
+	border-color: transparent;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+}
+
 .monaco-workbench.rb-workbench .rb-home-editor {
 	display: flex;
 	align-items: center;

@@ -5307,6 +5307,13 @@ test('empty Java window shows Home actions and recent projects, then yields to a
     ['Open', 'New', 'Clone Repository']);
   assert.equal(homeEditor.querySelector('.rb-home-center').children.length, 1,
     'The center of Home only contains the quick actions');
+  const quickActions = descendants(homeEditor).find(element => element.className === 'rb-home-quick-actions');
+  assert.deepEqual(quickActions.children.map(button => button.attributes.get('aria-label')),
+    ['New Markdown File', 'Open File', 'Open Terminal']);
+  const homeSettings = homeSidebar.querySelector('.rb-home-settings-footer');
+  assert.equal(homeSidebar.children.at(-1), homeSettings);
+  assert.deepEqual(homeSettings.children.map(button => button.attributes.get('aria-label')),
+    ['Plugins', 'Theme']);
   assert.ok(descendants(homeSidebar).some(element => element.textContent === 'Orders'));
   assert.equal(events.some(event => event[1] === 'rocketbrain.java.setup'), false);
 
@@ -5338,6 +5345,32 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
   assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 300);
+});
+
+test('empty Java Home quick actions open Markdown, file, terminal, Plugins, and Theme routes', async () => {
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  for (const [label, eventType, command] of [
+    ['New Markdown File', 'open-editor', null],
+    ['Open File', 'command', 'workbench.action.files.openFile'],
+    ['Open Terminal', 'command', 'workbench.action.terminal.new'],
+    ['Plugins', 'command', 'rocketbrain.desktop.settingsDialog'],
+    ['Theme', 'command', 'workbench.action.selectTheme'],
+  ]) {
+    const workbench = createWorkbench('intellij', false, 0);
+    const action = descendants(workbench.homeEditor).concat(descendants(workbench.homeSidebar))
+      .find(element => element.attributes.get('aria-label') === label);
+    assert.ok(action, `${label} appears on Home`);
+    action.click();
+    await flush();
+    const event = workbench.events.find(item => item[0] === eventType &&
+      (command === null || item[1] === command));
+    assert.ok(event, `${label} opens its route`);
+    if (label === 'New Markdown File') {
+      assert.equal(event[1]?.languageId, 'markdown');
+      assert.equal(event[1]?.options?.pinned, true);
+    }
+    if (label === 'Plugins') assert.equal(event[2]?.page, 'plugins');
+  }
 });
 
 test('New Project uses the Home and File routes and creates a reviewed Java project before opening it', async () => {

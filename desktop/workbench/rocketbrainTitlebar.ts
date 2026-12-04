@@ -5460,7 +5460,13 @@ class RocketbrainWorkbench {
 		this.homeSearch.setAttribute('aria-label', 'Search Recent Projects');
 		this.homeSearch.addEventListener('input', () => this.renderHomeRecents());
 		this.homeRecentList = this.element('div', 'rb-home-recent-list');
-		this.homeSidebar.append(projectTitle, projectActions, recentHeader, this.homeSearch, this.homeRecentList);
+		const homeSettings = this.group('Home settings', 'rb-home-settings-footer');
+		homeSettings.append(
+			this.button({ label: 'Plugins', icon: 'extensions',
+				run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' }) }),
+			this.button({ label: 'Theme', icon: 'color-mode', command: 'workbench.action.selectTheme' }),
+		);
+		this.homeSidebar.append(projectTitle, projectActions, recentHeader, this.homeSearch, this.homeRecentList, homeSettings);
 		sidebar.append(this.homeSidebar);
 
 		this.homeEditor = this.element('section', 'rb-home-editor');
@@ -5468,9 +5474,10 @@ class RocketbrainWorkbench {
 		const content = this.element('div', 'rb-home-center');
 		const quickActions = this.group('Quick actions', 'rb-home-quick-actions');
 		quickActions.append(
-			this.button({ label: 'New File', icon: 'new-file', command: 'workbench.action.files.newUntitledFile' }),
+			this.button({ label: 'New Markdown File', icon: 'new-file',
+				run: () => this.editors.openEditor({ resource: undefined, languageId: 'markdown', options: { pinned: true } }) }),
 			this.button({ label: 'Open File', icon: 'go-to-file', command: 'workbench.action.files.openFile' }),
-			this.button({ label: 'Terminal', icon: 'terminal', command: 'workbench.action.terminal.new' }),
+			this.button({ label: 'Open Terminal', icon: 'terminal', command: 'workbench.action.terminal.new' }),
 		);
 		content.append(quickActions);
 		this.homeEditor.append(content);
@@ -5497,8 +5504,7 @@ class RocketbrainWorkbench {
 		const footer = this.group('Database Home settings', 'rb-database-home-footer');
 		const plugins = this.button({ label: 'Plugins', icon: 'extensions',
 			run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' }) });
-		const theme = this.button({ label: 'Theme', icon: 'color-mode', enabled: () => false });
-		theme.title = 'Theme selection from Database Home is not implemented.';
+		const theme = this.button({ label: 'Theme', icon: 'color-mode', command: 'workbench.action.selectTheme' });
 		const keymap = this.button({ label: 'Keymap', icon: 'keyboard',
 			run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' }) });
 		footer.append(plugins, theme, keymap);
