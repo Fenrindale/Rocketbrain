@@ -97,6 +97,13 @@ function load(file, channel) {
     verifyHash(data.craftUi[key], `craftUi.${key}`);
   }
   if (data.capture.dialog) verifyHash(data.capture.dialog, 'capture.dialog');
+  if (data.action.kind === 'controlHover') {
+    if (!data.hoverCapture?.image || !data.hoverCapture?.craftUi) {
+      throw Error('Control hover screen and Craft UI tree are required.');
+    }
+    verifyHash(data.hoverCapture.image, 'hoverCapture.image');
+    verifyHash(data.hoverCapture.craftUi, 'hoverCapture.craftUi');
+  }
   return { absolute, data };
 }
 const reference = load(referencePath, 'referenceInstalled');
@@ -110,11 +117,13 @@ if (left.requirementId !== right.requirementId || left.gate !== right.gate ||
     !same({
       kind: left.action.kind, intent: left.action.intent, key: left.action.key,
       modifiers: left.action.modifiers || [], requireHover: left.action.requireHover || false,
-      screenX: left.action.screenX, screenY: left.action.screenY
+      screenX: left.action.screenX, screenY: left.action.screenY,
+      hoverMillis: left.action.hoverMillis
     }, {
       kind: right.action.kind, intent: right.action.intent, key: right.action.key,
       modifiers: right.action.modifiers || [], requireHover: right.action.requireHover || false,
-      screenX: right.action.screenX, screenY: right.action.screenY
+      screenX: right.action.screenX, screenY: right.action.screenY,
+      hoverMillis: right.action.hoverMillis
     })) {
   throw Error('The recordings do not have the same fixture, viewport, mode, and intended input.');
 }
@@ -135,9 +144,11 @@ const pair = {
   inputIntent: left.action.intent,
   publicRecordPath,
   reference: { product: left.product, version: left.version, manifest: reference.absolute,
-    beforeSha256: left.capture.before.sha256, afterSha256: left.capture.after.sha256 },
+    beforeSha256: left.capture.before.sha256, afterSha256: left.capture.after.sha256,
+    hoverSha256: left.hoverCapture?.image?.sha256 || null },
   rocketbrain: { product: right.product, version: right.version, manifest: rocketbrain.absolute,
-    beforeSha256: right.capture.before.sha256, afterSha256: right.capture.after.sha256 },
+    beforeSha256: right.capture.before.sha256, afterSha256: right.capture.after.sha256,
+    hoverSha256: right.hoverCapture?.image?.sha256 || null },
   reviewRequired: ['Compare before and after pixels', 'Inspect popup and cancellation outcomes',
     'Confirm the actual target action and state change', 'Write the public review record']
 };

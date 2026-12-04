@@ -45,6 +45,7 @@ function publicPath(name) {
   if (name === 'runtime/ios-debug/simulator_lldb.py') return true;
   if (name === 'test/fixtures/acp-peer.mjs') return true;
   if (name === 'test/capture-exact-observation-state.test.mjs' ||
+      name === 'test/control-hover-watchdog.test.mjs' ||
       name === 'test/invoke-exact-window-input.test.mjs' ||
       name === 'test/list-exact-app-windows.test.mjs' ||
       name === 'test/pair-installed-observations.test.mjs') return true;

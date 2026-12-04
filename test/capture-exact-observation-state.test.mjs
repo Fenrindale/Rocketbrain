@@ -62,3 +62,10 @@ test('capture rejects stale target, product/channel mismatch and absent executab
   assert.match(absent.stderr, /executable is missing/);
   assert.equal(absent.captureExists, false);
 });
+test('Control hover capture request validates without screen capture', { skip: !windows }, () => {
+  const hover = run(data => { data.action = { kind: 'controlHover', intent: 'inspect method link',
+    screenX: 200, screenY: 240, modifiers: ['Control'], hoverMillis: 700 }; }, ['-ValidateOnly']);
+  assert.equal(hover.status, 0, hover.stderr);
+  assert.equal(JSON.parse(hover.stdout).capturePerformed, false);
+  assert.equal(hover.captureExists, false);
+});

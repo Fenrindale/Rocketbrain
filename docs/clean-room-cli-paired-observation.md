@@ -6,13 +6,14 @@
 
 - 창 목록 명령은 합성 경로에서 컴파일과 읽기 전용 필터가 통과했다.
 - 입력 명령은 합성 요청의 문법·인터롭 컴파일, 오래된 대상과 창 밖 좌표 차단, `-AllowInput` 없는 경우의 입력 차단을 확인했다.
+- Control 호버 watchdog은 합성 임대에서 제한 시간 도달·상태 파일 생성을 확인했다. 이 시험은 `-SelfTest`로 키 입력 없이 수행했다. 실제 Control 유지·화면 촬영·Craft 읽기 성공은 설치본에서 아직 확인하지 않았다.
 - 캡처 명령은 합성 요청의 문법과 인터롭 컴파일만 확인했다. 실제 제품의 픽셀과 팝업 캡처는 아직 확인하지 않았다.
 - 쌍 결합기는 합성 파일의 동일 fixture 결합, 바뀐 사진·불완전한 입력·다른 viewport 거부, `unreviewed` 출력만 확인했다.
 - 이 하네스 작업에서 IntelliJ IDEA, DataGrip, Rocketbrain에 보낸 입력은 **0건**이다. 합성 시험은 설치본 증거로 기록하지 않는다.
 
 ## 실행 조건
 
-사용자가 Windows 잠금 해제를 알린 뒤 시작한다. 제품을 설정·캐시가 분리된 시험 프로필과 공개 시험 프로젝트로 새로 시작한다. 비밀값이 있는 화면은 캡처하지 않는다. 제품 버전, fixture ID, 화면 크기, 언어, 확대율, 선택된 파일·기호·DB 노드와 실행 전 상태를 맞춘다. 한 번에 대상 제품 하나만 켠다. 대상 프로세스 시작 시각은 실행 시점에서 10분 이내여야 한다.
+사용자가 Windows 잠금 해제를 알린 뒤 시작한다. 제품을 설정·캐시가 분리된 시험 프로필과 공개 시험 프로젝트로 새로 시작한다. 공개 fixture 외의 탭·프로젝트와 알림을 닫고, 비밀값이 있는 화면은 캡처하지 않는다. 제품 버전, fixture ID, 화면 크기, 언어, 확대율, 선택된 파일·기호·DB 노드와 실행 전 상태를 맞춘다. 한 번에 대상 제품 하나만 켠다. 대상 프로세스 시작 시각은 실행 시점에서 10분 이내여야 한다.
 
 캡처를 실행할 작업트리에서 `research/captures/paired` 폴더를 만든다. 하네스는 이 폴더 밖이나 심볼릭 링크·정션 아래에 화면·UIA 기록을 저장하지 않는다. 요청의 `fixturePath`도 이 폴더 안의 실재하는 공개 시험 프로젝트 복사본이어야 하고 `publicFixtureConfirmed`를 명시적으로 `true`로 둔다. 이 확인은 자동 비밀 탐지가 아니므로 화면에 개인/기업 정보가 없는지 사람이 먼저 봐야 한다. 현재 준비된 공개 Maven 표본은 `D:\Workspace\Rocketbrain-source-081\research\captures\paired\java-navigation-sample-001\idea-project` 및 `rocketbrain-project`이며, 두 `App.java`의 SHA-256은 `CD4EFA6EBCBF87D0307D8ABD36ECFB877549068A89E1073F7F73DAFF3843794B`다. 스크립트가 있는 작업트리에서 실행할 때는 그 작업트리의 비공개 폴더에 같은 표본을 둔다.
 
@@ -42,7 +43,7 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   "version": "IntelliJ IDEA 2026.3",
   "mode": "java",
   "fixtureId": "java-navigation-sample-001",
-  "fixturePath": "D:\\Workspace\\Rocketbrain\\research\\captures\\paired\\java-navigation-sample-001\\idea-project",
+  "fixturePath": "D:\\Workspace\\Rocketbrain-source-081\\research\\captures\\paired\\java-navigation-sample-001\\idea-project",
   "publicFixtureConfirmed": true,
   "requirementId": "P0-SCREEN-046",
   "gate": "successOutcome",
@@ -55,7 +56,7 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   "expectedWindowRect": {"x": 100, "y": 100, "width": 1400, "height": 900},
   "notBeforeUtc": "2026-12-05T00:00:00.0000000Z",
   "expectedProcessStartUtc": "2026-12-05T00:00:00.0000000Z",
-  "outputDirectory": "D:\\Workspace\\Rocketbrain\\research\\captures\\paired\\idea-nav-001",
+  "outputDirectory": "D:\\Workspace\\Rocketbrain-source-081\\research\\captures\\paired\\idea-nav-001",
   "action": {
     "kind": "click",
     "intent": "Go to declaration from Java method call",
@@ -82,11 +83,20 @@ pwsh -NoProfile -File scripts/capture-exact-observation-state.ps1 `
 
 `Before`와 `After`는 주 창 PNG와 SHA-256, Craft `runtime-ui-read` JSON을 저장한다. 별도 모달 HWND가 예상되면 요청에 `"expectedDialog":{"title":"정확한 제목","class":"정확한 클래스"}`를 넣는다. `After`는 같은 PID의 그 창이 정확히 하나일 때만 `dialog.png`를 저장한다. Craft의 Windows UIA가 Swing 내부를 노출하지 않을 수 있으므로 PNG도 직접 검토해야 한다.
 
-Ctrl+클릭은 별도 `move` 요청으로 포인터가 기호 위에 놓인 상태를 캡처한다. 다음 `click` 요청의 `requireHover:true`는 커서가 정확히 그 좌표에 있을 때만 허용하고, Control을 누른 클릭을 보낸다. **Control을 누른 채 기다릴 때의 링크 밑줄·미리보기는 현재 하네스로 캡처하지 못한다.** 이 관문은 별도 실제 관찰 전까지 수락하지 않는다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
+Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `action`을 아래처럼 둔다. `Before → invoke-exact-window-input.ps1 -AllowInput → After`는 같은 요청 파일을 사용한다. 입력 명령은 별도 watchdog이 준비된 뒤 Control down과 포인터 이동을 보내고 700ms 후 **보이는 대상 창 영역**을 `hover.png`로 촬영한다. Control을 유지한 상태에서 Craft `runtime-ui-read`도 실행한다. `finally`에서 Control key-up을 보내고 외부 watchdog은 최대 8초 뒤 키가 남아 있으면 해제를 시도한다. 대상 창이나 전면이 바뀌고, Craft가 3.5초를 넘기고, watchdog이 동작하거나 키 해제가 불완전하면 `input.json`을 `unknown`으로 기록하고 호버 PNG·UI 기록을 버린다. 이 동작은 제품에서 아직 시험하지 않았으므로 실제 링크 UI의 성공 판정은 남아 있다.
 
-### Ctrl을 유지한 호버의 다음 시험
+```json
+"action": {
+  "kind": "controlHover",
+  "intent": "Inspect Java method declaration link",
+  "screenX": 410,
+  "screenY": 315,
+  "modifiers": ["Control"],
+  "hoverMillis": 700
+}
+```
 
-링크 밑줄·미리보기 픽셀을 얻으려면 별도 단일 CLI 동작으로 **정확한 창·전면·좌표 확인 → Control down + 포인터 이동 → 최대 700ms 대기 → 같은 창을 다시 확인하고 화면 캡처 → `finally`에서 Control up**을 수행해야 한다. 캡처가 지연되거나 전면 PID가 바뀌면 즉시 키를 해제하고 PNG를 버리며 결과를 `unknown`으로 남긴다. 프로세스가 강제 종료돼 `finally`가 실행되지 않는 경우에 대비한 짧은 외부 해제 감시도 필요하다. 이 절차는 아직 구현·검증되지 않았다. 먼저 자체 WinForms 시험 앱에서 정상·부분 전송·타임아웃·전면 변경 경로를 시험한 뒤 원본 설치본에 적용해야 한다. 현재 `move` 캡처를 Control 호버 증거로 대체하지 않는다.
+Ctrl+클릭은 호버 관찰 뒤 **새 출력 폴더의 별도 요청**에서 `kind: "click"`, `modifiers: ["Control"]`, `requireHover: true`를 사용한다. 이 명령은 현재 커서가 지정 좌표에 있을 때만 클릭한다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
 
 ## 쌍 비교와 원장
 
@@ -94,9 +104,9 @@ Ctrl+클릭은 별도 `move` 요청으로 포인터가 기호 위에 놓인 상�
 
 ```powershell
 node scripts/pair-installed-observations.mjs `
-  'D:\Workspace\Rocketbrain\research\captures\paired\idea-nav-001\observation.json' `
-  'D:\Workspace\Rocketbrain\research\captures\paired\rocketbrain-nav-001\observation.json' `
-  'D:\Workspace\Rocketbrain\research\captures\paired\nav-001-pair.json' `
+  'D:\Workspace\Rocketbrain-source-081\research\captures\paired\idea-nav-001\observation.json' `
+  'D:\Workspace\Rocketbrain-source-081\research\captures\paired\rocketbrain-nav-001\observation.json' `
+  'D:\Workspace\Rocketbrain-source-081\research\captures\paired\nav-001-pair.json' `
   docs/java-navigation-paired-review.md
 ```
 

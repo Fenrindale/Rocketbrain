@@ -64,7 +64,7 @@ $rect = Field 'expectedWindowRect'
 $rx = [int]$rect.x; $ry = [int]$rect.y; $rw = [int]$rect.width; $rh = [int]$rect.height
 $action = Field 'action'
 $kind = [string]$action.kind
-if ($kind -cnotin @('none','keyChord','move','click') -or
+if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
     [string]::IsNullOrWhiteSpace([string]$action.intent) -or
     $pidExpected -le 0 -or $hwndExpected -le 0 -or
     [string]::IsNullOrWhiteSpace($titleExpected) -or
@@ -251,6 +251,7 @@ if ((Get-FileHash -LiteralPath $beforeImage -Algorithm SHA256).Hash.ToLowerInvar
     throw 'Before pixels changed after capture.'
 }
 $inputSent = 0; $inputExpected = 0
+$hoverCapture = $null
 if ($kind -ne 'none') {
     $inputFile = Join-Path $outputDirectory 'input.json'
     if (-not (Test-Path -LiteralPath $inputFile -PathType Leaf)) {
@@ -272,6 +273,29 @@ if ($kind -ne 'none') {
     }
     $inputSent = [int]$input.inputEventsSent
     $inputExpected = [int]$input.inputEventsExpected
+    if ($kind -eq 'controlHover') {
+        if ($input.watchdogFired -ne $false -or $input.exactTargetMaintained -ne $true -or
+            $input.controlReleased -ne $true -or
+            $inputSent -ne 3 -or $null -eq $input.hoverCapture.image -or
+            $null -eq $input.hoverCapture.craftUi -or
+            $input.hoverCapture.image.width -ne $rw -or
+            $input.hoverCapture.image.height -ne $rh) {
+            throw 'Control hover evidence is incomplete or the watchdog fired.'
+        }
+        foreach ($part in @($input.hoverCapture.image, $input.hoverCapture.craftUi)) {
+            if ($part.path -cnotmatch '^(hover\.png|hover-craft-ui\.json)$' -or
+                $part.sha256 -cnotmatch '^[a-f0-9]{64}$') {
+                throw 'Control hover evidence path or hash is invalid.'
+            }
+            $file = Join-Path $outputDirectory $part.path
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or
+                ((Get-Item -LiteralPath $file -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $part.sha256) {
+                throw 'Control hover evidence changed or disappeared.'
+            }
+        }
+        $hoverCapture = $input.hoverCapture
+    }
 }
 $image = Take-Image $mainWindow (Join-Path $outputDirectory 'after.png')
 $tree = Craft-Ui (Join-Path $outputDirectory 'after-craft-ui.json')
@@ -295,6 +319,7 @@ $sealed = [pscustomobject]@{
     inputEventsSent=$inputSent; inputEventsExpected=$inputExpected
     capture=[pscustomobject]@{ before=$before.capture.before; after=$image; dialog=$dialogImage }
     craftUi=[pscustomobject]@{ before=$before.beforeCraftUi; after=$tree }
+    hoverCapture=$hoverCapture
 }
 $sealed | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $outputDirectory 'observation.json') -Encoding utf8NoBOM
 [pscustomobject]@{ phase='After'; image=$image.sha256; craftUi=$tree.sha256;

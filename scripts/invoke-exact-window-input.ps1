@@ -61,11 +61,24 @@ if (-not [string]::Equals([IO.Path]::GetFileName([IO.Path]::GetDirectoryName($fi
     throw 'Fixture path must be inside its named private fixture directory.'
 }
 $modifiers = @($action.modifiers)
-if ($kind -cnotin @('keyChord','move','click') -or
+if ($kind -cnotin @('keyChord','move','click','controlHover') -or
     $modifiers.Count -ne @($modifiers | Select-Object -Unique).Count -or
     @($modifiers | Where-Object { $_ -cnotin @('Control','Alt','Shift') }).Count -gt 0 -or
-    $kind -eq 'move' -and $modifiers.Count -gt 0) {
+    $kind -eq 'move' -and $modifiers.Count -gt 0 -or
+    $kind -eq 'controlHover' -and
+        ($modifiers.Count -ne 1 -or $modifiers[0] -cne 'Control')) {
     throw 'Action or modifiers are unsupported.'
+}
+$hoverMillis = 0
+if ($kind -eq 'controlHover') {
+    if ($null -eq $action.PSObject.Properties['hoverMillis'] -or
+        $action.hoverMillis -isnot [long] -and $action.hoverMillis -isnot [int]) {
+        throw 'Control hover requires an integer hoverMillis.'
+    }
+    $hoverMillis = [int]$action.hoverMillis
+    if ($hoverMillis -lt 500 -or $hoverMillis -gt 1000) {
+        throw 'Control hover duration must be between 500 and 1000 ms.'
+    }
 }
 $keys = @{ Enter=0x0D; Escape=0x1B; Tab=0x09; F1=0x70; F2=0x71; F4=0x73;
     F5=0x74; F7=0x76; F10=0x79; F12=0x7B; Down=0x28; Up=0x26;
@@ -112,6 +125,21 @@ if ($AllowInput -and -not (Test-Path -LiteralPath $outputDirectory -PathType Con
 }
 if ($AllowInput -and (Test-Path -LiteralPath (Join-Path $outputDirectory 'input.json'))) {
     throw 'Input log already exists; choose a fresh observation.'
+}
+if ($AllowInput) {
+    $beforeStatePath = Join-Path $outputDirectory 'before-state.json'
+    if (-not (Test-Path -LiteralPath $beforeStatePath -PathType Leaf)) {
+        throw 'Input requires an exact Before capture.'
+    }
+    $beforeState = Get-Content -Raw -Encoding UTF8 -LiteralPath $beforeStatePath | ConvertFrom-Json
+    if ($beforeState.pid -ne $expectedPid -or $beforeState.hwnd -ne $expectedHwnd -or
+        $beforeState.product -cne $product -or
+        $beforeState.processStartUtc.ToUniversalTime().Ticks -ne $expectedStart.Ticks -or
+        $beforeState.fixtureId -cne $fixtureId -or $beforeState.fixturePath -cne $fixturePath -or
+        ($beforeState.action | ConvertTo-Json -Compress -Depth 8) -cne
+            ($action | ConvertTo-Json -Compress -Depth 8)) {
+        throw 'Before capture does not describe this exact input.'
+    }
 }
 
 Add-Type -TypeDefinition @'
@@ -179,6 +207,17 @@ public static class ExactObservationInput {
         var child=WindowFromPoint(new Point { X=x, Y=y });
         return child != IntPtr.Zero && GetAncestor(child, 2).ToInt64() == hwnd;
     }
+    public static bool VisibleRectangleOwnedBy(uint pid, int x, int y, int width, int height) {
+        foreach (var fx in new[] { 0.05, 0.5, 0.95 })
+        foreach (var fy in new[] { 0.05, 0.5, 0.95 }) {
+            var hit=WindowFromPoint(new Point {
+                X=x+(int)Math.Round((width-1)*fx), Y=y+(int)Math.Round((height-1)*fy) });
+            uint owner=0;
+            if (hit==IntPtr.Zero || GetWindowThreadProcessId(hit,out owner)==0 || owner!=pid)
+                return false;
+        }
+        return true;
+    }
     public static bool CursorIs(int x, int y) {
         Point point; return GetCursorPos(out point) && Math.Abs(point.X-x) <= 2 && Math.Abs(point.Y-y) <= 2;
     }
@@ -187,6 +226,7 @@ public static class ExactObservationInput {
             if ((GetAsyncKeyState(key) & 0x8000) != 0) return true;
         return false;
     }
+    public static bool ControlDown() { return (GetAsyncKeyState(0x11) & 0x8000)!=0; }
     public static uint ForegroundOwnerPid() {
         uint pid=0;
         var foreground=GetForegroundWindow();
@@ -238,6 +278,12 @@ public static class ExactObservationInput {
     }
     public static List<Input> MovePlan(int x, int y) {
         return new List<Input> { Position(x, y) };
+    }
+    public static List<Input> ControlHoverPlan(int x, int y) {
+        return new List<Input> { KeyEvent(0x11, false), Position(x, y) };
+    }
+    public static int ReleaseControl() {
+        return Submit(new List<Input> { KeyEvent(0x11, true) });
     }
     static Input Position(int x, int y) {
         int left=GetSystemMetrics(76), top=GetSystemMetrics(77);
@@ -303,7 +349,8 @@ public static class ExactObservationInput {
         var plans=new[] {
             ChordPlan(0x53,true,true,false),
             ClickPlan(0,0,true,false,false,true),
-            ClickPlan(0,0,true,true,true,true)
+            ClickPlan(0,0,true,true,true,true),
+            new List<Input> { KeyEvent(0x11,false), MouseEvent(0,0,0x8000|0x4000|0x0001) }
         };
         int prefixes=0, nonempty=0;
         foreach (var plan in plans) {
@@ -373,6 +420,227 @@ if ($requireHover -and -not [ExactObservationInput]::CursorIs($pointX, $pointY))
 $control = $modifiers -ccontains 'Control'
 $alt = $modifiers -ccontains 'Alt'
 $shift = $modifiers -ccontains 'Shift'
+if ($kind -eq 'controlHover') {
+    Add-Type -AssemblyName System.Drawing
+    function Exact-HoverTarget {
+        return [ExactObservationInput]::ExactWindowMatches($expectedHwnd,
+            [uint32]$expectedPid, $expectedTitle, $expectedClass,
+            $x, $y, $width, $height) -and
+            [ExactObservationInput]::ForegroundIs($expectedHwnd)
+    }
+    function Save-HoverJson([string]$name, [object]$value) {
+        $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
+        $bytes = [Text.UTF8Encoding]::new($false).GetBytes(
+            ($value | ConvertTo-Json -Compress -Depth 10) + [Environment]::NewLine)
+        $stream = [IO.FileStream]::new((Join-Path $outputDirectory $name),
+            [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
+    }
+    function Take-HoverPixels {
+        if (-not (Exact-HoverTarget) -or
+            -not [ExactObservationInput]::VisibleRectangleOwnedBy([uint32]$expectedPid,
+                $x,$y,$width,$height)) {
+            throw 'Exact hover target or visible window region changed before screenshot.'
+        }
+        $bitmap = [Drawing.Bitmap]::new($width,$height)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $graphics.CopyFromScreen($x,$y,0,0,$bitmap.Size)
+            if (-not (Exact-HoverTarget) -or
+                -not [ExactObservationInput]::VisibleRectangleOwnedBy([uint32]$expectedPid,
+                    $x,$y,$width,$height)) {
+                throw 'Exact hover target or visible window region changed during screenshot.'
+            }
+            $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
+            $file = Join-Path $outputDirectory 'hover.png'
+            $stream = [IO.FileStream]::new($file,
+                [IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try { $bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png) }
+            finally { $stream.Dispose() }
+            return [pscustomobject]@{ path='hover.png';
+                sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+                width=$width; height=$height }
+        } finally { $graphics.Dispose(); $bitmap.Dispose() }
+    }
+    function Take-HoverCraftUi {
+        if (-not (Exact-HoverTarget)) { throw 'Exact hover target changed before Craft read.' }
+        $craft = 'C:\Program Files\Craft Anything\craft-anything-cli.exe'
+        if (-not (Test-Path -LiteralPath $craft -PathType Leaf)) {
+            throw 'Craft Anything CLI is unavailable.'
+        }
+        $info = [Diagnostics.ProcessStartInfo]::new($craft)
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        foreach ($arg in @('--clean-room','runtime-ui-read','--pid',[string]$expectedPid,
+                '--window-id',[string]$expectedHwnd,'--max-nodes','2000','--output-format','json')) {
+            [void]$info.ArgumentList.Add($arg)
+        }
+        $reader = [Diagnostics.Process]::Start($info)
+        try {
+            $stdoutTask = $reader.StandardOutput.ReadToEndAsync()
+            $stderrTask = $reader.StandardError.ReadToEndAsync()
+            if (-not $reader.WaitForExit(3500)) {
+                $reader.Kill($true)
+                throw 'Craft hover UI read exceeded 3.5 seconds.'
+            }
+            $json = $stdoutTask.GetAwaiter().GetResult()
+            $null = $stderrTask.GetAwaiter().GetResult()
+            if ($reader.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($json)) {
+                throw 'Craft hover UI read failed.'
+            }
+            if (-not (Exact-HoverTarget)) { throw 'Exact hover target changed during Craft read.' }
+            $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
+            $file = Join-Path $outputDirectory 'hover-craft-ui.json'
+            $bytes = [Text.UTF8Encoding]::new($false).GetBytes($json)
+            $stream = [IO.FileStream]::new($file,
+                [IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try { $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
+            return [pscustomobject]@{ path='hover-craft-ui.json';
+                sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+        } finally { $reader.Dispose() }
+    }
+
+    $token = [Convert]::ToHexString(
+        [Security.Cryptography.RandomNumberGenerator]::GetBytes(16)).ToLowerInvariant()
+    $leaseFile = Join-Path $outputDirectory 'control-hover-lease.json'
+    $lease = [pscustomobject]@{ schemaVersion=1; token=$token; ownerPid=$PID
+        ownerStartUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
+        expectedPid=$expectedPid; expectedWindowHandle=$expectedHwnd
+        expectedProcessPath=$expectedPath; expectedProcessStartUtc=$expectedStart.ToString('o')
+        deadlineUtc=[DateTime]::UtcNow.AddSeconds(8).ToString('o') }
+    $watchdog = $null
+    $hoverStart = $null
+    $hoverImage = $null
+    $hoverTree = $null
+    $watchdogReport = $null
+    $releaseSent = 0
+    $controlAttempted = $false
+    $controlReleased = $true
+    $exactMaintained = $true
+    $failureReason = ''
+    try {
+        foreach ($name in @('hover.png','hover-craft-ui.json','control-hover-lease.json',
+                'control-hover-watchdog.ready','control-hover-watchdog.json',
+                'control-hover.armed','control-hover.done')) {
+            if (Test-Path -LiteralPath (Join-Path $outputDirectory $name)) {
+                throw 'Control hover evidence already exists; choose a fresh observation.'
+            }
+        }
+        Save-HoverJson 'control-hover-lease.json' $lease
+        $watchdogScript = Join-Path $PSScriptRoot 'control-hover-watchdog.ps1'
+        $watchInfo = [Diagnostics.ProcessStartInfo]::new((Get-Command pwsh).Source)
+        $watchInfo.UseShellExecute = $false
+        $watchInfo.CreateNoWindow = $true
+        $watchInfo.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+        foreach ($arg in @('-NoProfile','-File',$watchdogScript,
+                '-LeasePath',$leaseFile,'-Token',$token)) {
+            [void]$watchInfo.ArgumentList.Add($arg)
+        }
+        $watchdog = [Diagnostics.Process]::Start($watchInfo)
+        $readyFile = Join-Path $outputDirectory 'control-hover-watchdog.ready'
+        $readyUntil = [DateTime]::UtcNow.AddSeconds(3)
+        $leaseDeadlineUtc = [DateTimeOffset]::Parse([string]$lease.deadlineUtc).UtcDateTime
+        while (-not (Test-Path -LiteralPath $readyFile -PathType Leaf) -and
+            [DateTime]::UtcNow -lt $readyUntil -and -not $watchdog.HasExited) {
+            Start-Sleep -Milliseconds 30
+        }
+        if (-not (Test-Path -LiteralPath $readyFile -PathType Leaf) -or
+            $watchdog.HasExited -or
+            [DateTime]::UtcNow -gt $leaseDeadlineUtc.AddSeconds(-5)) {
+            throw 'External Control release watchdog was not ready in time.'
+        }
+        if (-not (Exact-HoverTarget) -or [ExactObservationInput]::OtherInputDown()) {
+            throw 'Exact hover target or idle input state changed before Control down.'
+        }
+        Save-HoverJson 'control-hover.armed' ([pscustomobject]@{
+            schemaVersion=1; armedUtc=[DateTime]::UtcNow.ToString('o') })
+        $controlAttempted = $true
+        $plan = [ExactObservationInput]::ControlHoverPlan($pointX,$pointY)
+        $hoverStart = [ExactObservationInput]::Dispatch($plan,$expectedHwnd,
+            [uint32]$expectedPid,$expectedTitle,$expectedClass,$x,$y,$width,$height)
+        if ($hoverStart.Sent -ne 2 -or -not $hoverStart.TargetMatchedBefore -or
+            $hoverStart.ForegroundPidAfter -ne $expectedPid -or
+            $hoverStart.RecoverySent -ne $hoverStart.RecoveryExpected) {
+            throw 'Control hover start was incomplete.'
+        }
+        Start-Sleep -Milliseconds $hoverMillis
+        if (-not (Exact-HoverTarget) -or
+            -not [ExactObservationInput]::CursorIs($pointX,$pointY) -or
+            -not [ExactObservationInput]::ControlDown()) {
+            throw 'Exact target, pointer, or Control state changed during hover.'
+        }
+        $hoverImage = Take-HoverPixels
+        $hoverTree = Take-HoverCraftUi
+    } catch {
+        $failureReason = $_.Exception.Message
+        $exactMaintained = $false
+    } finally {
+        if ($controlAttempted -and [ExactObservationInput]::ControlDown()) {
+            $releaseSent = [ExactObservationInput]::ReleaseControl()
+            Start-Sleep -Milliseconds 20
+            if ([ExactObservationInput]::ControlDown()) {
+                $releaseSent += [ExactObservationInput]::ReleaseControl()
+                Start-Sleep -Milliseconds 20
+            }
+        }
+        $controlReleased = -not [ExactObservationInput]::ControlDown()
+        if ($null -ne $watchdog) {
+            if ($controlReleased -or -not $controlAttempted) {
+                try { Save-HoverJson 'control-hover.done' ([pscustomobject]@{
+                    schemaVersion=1; doneUtc=[DateTime]::UtcNow.ToString('o') }) }
+                catch { $exactMaintained = $false }
+            }
+            [void]$watchdog.WaitForExit(1200)
+            $watchdog.Dispose()
+        }
+    }
+    $watchdogStatusFile = Join-Path $outputDirectory 'control-hover-watchdog.json'
+    if (Test-Path -LiteralPath $watchdogStatusFile -PathType Leaf) {
+        $watchdogReport = Get-Content -Raw -Encoding UTF8 -LiteralPath $watchdogStatusFile |
+            ConvertFrom-Json
+    }
+    if (-not (Exact-HoverTarget)) { $exactMaintained = $false }
+    $successful = $exactMaintained -and $null -ne $hoverImage -and $null -ne $hoverTree -and
+        $null -ne $hoverStart -and $hoverStart.Sent -eq 2 -and $releaseSent -eq 1 -and
+        $controlReleased -and
+        $null -ne $watchdogReport -and $watchdogReport.fired -eq $false
+    if (-not $successful) {
+        foreach ($name in @('hover.png','hover-craft-ui.json')) {
+            $candidate = Join-Path $outputDirectory $name
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                Remove-Item -LiteralPath $candidate -Force
+            }
+        }
+        $hoverImage = $null
+        $hoverTree = $null
+    }
+    $sent = $(if ($null -ne $hoverStart) { [int]$hoverStart.Sent } else { 0 }) + $releaseSent
+    $record = [pscustomobject]@{
+        schemaVersion=1; product=$product; expectedProcessPath=$expectedPath
+        expectedPid=$expectedPid; expectedProcessStartUtc=$expectedStart.ToString('o')
+        fixtureId=$fixtureId; fixturePath=$fixturePath
+        expectedWindowHandle=$expectedHwnd; kind=$kind; action=$action; modifiers=$modifiers
+        inputEventsSent=$sent; inputEventsExpected=3
+        recoveryEventsSent=$(if ($null -ne $hoverStart) { $hoverStart.RecoverySent } else { 0 })
+        recoveryEventsExpected=$(if ($null -ne $hoverStart) { $hoverStart.RecoveryExpected } else { 0 })
+        targetMatchedImmediatelyBefore=$(if ($null -ne $hoverStart) { $hoverStart.TargetMatchedBefore } else { $false })
+        foregroundPidAfter=[ExactObservationInput]::ForegroundOwnerPid()
+        exactTargetMaintained=$exactMaintained
+        controlReleased=$controlReleased
+        watchdogFired=$(if ($null -ne $watchdogReport) { $watchdogReport.fired } else { $null })
+        hoverCapture=[pscustomobject]@{ image=$hoverImage; craftUi=$hoverTree }
+        failureReason=$failureReason
+        actionOutcome=$(if ($successful) { 'unreviewed' } else { 'unknown' })
+    }
+    Save-HoverJson 'input.json' $record
+    $record | ConvertTo-Json -Compress -Depth 10
+    if (-not $successful) {
+        throw 'Control hover capture is unknown; inspect private input and watchdog records.'
+    }
+    return
+}
 if ($kind -eq 'keyChord') {
     $plan = [ExactObservationInput]::ChordPlan([ushort]$code, $control, $alt, $shift)
 } elseif ($kind -eq 'move') {

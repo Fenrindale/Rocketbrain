@@ -91,3 +91,27 @@ test('a public output path or unconfirmed fixture cannot become evidence', t => 
   assert.notEqual(item.run().status, 0);
   assert.equal(fs.existsSync(path.join(item.folder, 'pair.json')), false);
 });
+
+test('Control hover pair requires screen pixels and Craft UI evidence', t => {
+  const item = fixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const hoverPixels = Buffer.from('synthetic Control-held hover pixels');
+  const hoverTree = Buffer.from('{"role":"synthetic-hover"}');
+  fs.writeFileSync(path.join(item.folder, 'hover.png'), hoverPixels);
+  fs.writeFileSync(path.join(item.folder, 'hover-craft-ui.json'), hoverTree);
+  const capture = { image: { path: 'hover.png', sha256: createHash('sha256').update(hoverPixels).digest('hex') },
+    craftUi: { path: 'hover-craft-ui.json', sha256: createHash('sha256').update(hoverTree).digest('hex') } };
+  for (const manifest of [item.reference, item.rocketbrain]) {
+    const data = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    data.action = { kind: 'controlHover', intent: 'inspect method link',
+      screenX: 200, screenY: 240, modifiers: ['Control'], hoverMillis: 700 };
+    data.inputEventsSent = data.inputEventsExpected = 3;
+    data.hoverCapture = capture;
+    fs.writeFileSync(manifest, JSON.stringify(data));
+  }
+  assert.equal(item.run().status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(item.folder, 'pair.json'), 'utf8')).assessment, 'unreviewed');
+  fs.rmSync(path.join(item.folder, 'pair.json'));
+  fs.writeFileSync(path.join(item.folder, 'hover.png'), 'changed pixels');
+  assert.notEqual(item.run().status, 0);
+});

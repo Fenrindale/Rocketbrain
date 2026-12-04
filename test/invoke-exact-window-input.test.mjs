@@ -45,8 +45,8 @@ test('exact target request validates and Win32 interop compiles without input', 
   const recovery = run(input, '-SelfTestRecovery');
   assert.equal(recovery.status, 0, recovery.stderr);
   const [plans, prefixes, nonempty] = JSON.parse(recovery.stdout).recoverySelfTest.split(':').map(Number);
-  assert.equal(plans, 3);
-  assert.equal(prefixes, 21);
+  assert.equal(plans, 4);
+  assert.equal(prefixes, 24);
   assert.ok(nonempty > 0);
   assert.equal(JSON.parse(recovery.stdout).noTargetRefused, true);
 });
@@ -72,4 +72,23 @@ test('input path cannot run without the explicit switch and exact executable', {
   const missingExecutable = run(input, '-AllowInput');
   assert.notEqual(missingExecutable.status, 0);
   assert.match(missingExecutable.stderr, /executable is missing/);
+});
+test('Control hover accepts only a bounded Control hold and never runs in validation', { skip: !windows }, () => {
+  const hover = request();
+  hover.action = { kind: 'controlHover', intent: 'inspect method link',
+    screenX: 200, screenY: 240, modifiers: ['Control'], hoverMillis: 700 };
+  const valid = run(hover, '-ValidateOnly');
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(JSON.parse(valid.stdout).inputEventsSent, 0);
+  const compile = run(hover, '-CompileOnly');
+  assert.equal(compile.status, 0, compile.stderr);
+  const invalid = structuredClone(hover);
+  invalid.action.modifiers = ['Control', 'Alt'];
+  assert.notEqual(run(invalid, '-ValidateOnly').status, 0);
+  invalid.action.modifiers = ['Control'];
+  invalid.action.hoverMillis = 5000;
+  assert.notEqual(run(invalid, '-ValidateOnly').status, 0);
+  const noTarget = run(hover, '-AllowInput');
+  assert.notEqual(noTarget.status, 0);
+  assert.match(noTarget.stderr, /executable is missing/);
 });
