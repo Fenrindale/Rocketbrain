@@ -8,4 +8,4 @@
 
 합친 Workbench 시험 **191/191**, PostgreSQL 설정·비밀 저장 관련 집중 시험을 포함한 묶음 **217/217**, `node scripts/build.js`가 통과했다. Confirm Drop 서버 경로는 [일회용 MySQL 8.4.13·MariaDB 11.4.8](confirm-drop-071-live.md)에서 각각 통과했다. 패키징 후 추가한 [PostgreSQL 17.12 실서버 시험](postgresql-password-074-live.md)에서 Test→Forever 저장→재연결→Never 삭제 **1/1**도 통과했다. 이 시험은 설치본 화면을 실행하지 않았다.
 
-Windows 잠금 해제 통보 전이라 원본 IntelliJ·DataGrip이나 이 격리 설치본을 실행해 입력하지 않았다. 같은 조건의 화면 수락 **0/315**, 공급자 연결 수락 **0/357**이다. 등록된 사용자 설치본 0.59.0의 Ctrl+클릭 실패와 실제 GitHub Enterprise 가져오기 실패는 이 패키지 해시·소스 시험만으로 해결 판정할 수 없다.
+Windows 잠금 해제 통보 전이라 원본 IntelliJ·DataGrip이나 이 격리 설치본을 실행해 입력하지 않았다. [선언 이동 화면 계약 추가](p0-screen-contracts-round9-20261204.md) 후 같은 조건의 화면 수락 **0/322**, 공급자 연결 수락 **0/357**이다. 등록된 사용자 설치본 0.59.0의 Ctrl+클릭 실패와 실제 GitHub Enterprise 가져오기 실패는 이 패키지 해시·소스 시험만으로 해결 판정할 수 없다.
