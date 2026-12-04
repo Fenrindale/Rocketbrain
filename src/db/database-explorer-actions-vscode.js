@@ -160,12 +160,26 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return execute('rocketbrain.openConsole');
   }
   async function refresh(item) {
-    const context = active(item, { allowStaleObject: true });
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    if (!selected) return execute('rocketbrain.db.refreshIncrementalMetadata');
+    if (kindOf(selected) === 'uninspectedSchema') {
+      trusted();
+      const row = savedSource(selected);
+      const catalog = database.liveCatalogIdentity?.();
+      if (!row || !catalog || !database.liveCatalogSnapshot?.() || selected.catalogOffline ||
+          selected.catalogConnection !== catalog.connection || selected.catalogEpoch !== catalog.epoch ||
+          selected.catalogDatabase !== catalog.database || row.id !== database.activeConnectionProfile?.()?.id) {
+        throw Error('The selected schema is no longer shown in this connection. Select it again.');
+      }
+      if (!schemaCatalog?.introspectSchema) throw Error('Schema selection is unavailable.');
+      return schemaCatalog.introspectSchema(selected);
+    }
+    const context = active(selected, { allowStaleObject: true });
     if (context.kind === 'catalogSchema' || context.kind === 'catalogObject') {
       return execute('rocketbrain.schemaCatalog.refresh');
     }
     if (context.kind === 'table' || context.kind === 'column') {
-      return execute('rocketbrain.db.refreshObjectMetadata', { table: item.table });
+      return execute('rocketbrain.db.refreshObjectMetadata', { table: selected.table });
     }
     return execute('rocketbrain.db.refreshIncrementalMetadata');
   }

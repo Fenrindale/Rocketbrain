@@ -314,7 +314,7 @@ const newBindings = [
   ['ctrl+alt+shift+c', 'rocketbrain.connections.copyReference', savedSource],
   ['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl', databaseTree + ' && focusedView == rocketbrain.databases && (rocketbrain.connections.sourceSelected || rocketbrain.databaseTableSelected) && rocketbrain.mysqlConnected'],
   ['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole', liveTable + ' && rocketbrain.mysqlConnected'],
-  ['ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
+  ['ctrl+f5', 'rocketbrain.db.explorer.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.databases'],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.openSelectedTableSource', liveTable],

@@ -17,7 +17,8 @@ class EventEmitter {
 class TreeItem {
   constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; }
 }
-class ThemeIcon { constructor(id) { this.id = id; } }
+class ThemeIcon { constructor(id, color) { this.id = id; this.color = color; } }
+class ThemeColor { constructor(id) { this.id = id; } }
 const profile = { id: 'saved', name: 'Saved source', database: 'app', writeProtection: { connectionReadOnly: false } };
 const table = { name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT', primaryKey: true }],
   indexes: [{ name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }] };
@@ -32,7 +33,7 @@ function fixture({ withoutPrimaryKey = false, desktop = false } = {}) {
     state.schema[0].indexes = [];
     state.schema[0].columns[0].primaryKey = false;
   }
-  const vscode = { EventEmitter, TreeItem, ThemeIcon,
+  const vscode = { EventEmitter, TreeItem, ThemeIcon, ThemeColor,
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     workspace: { isTrusted: true },
     env: { clipboard: { async writeText(text) { calls.push(['clipboard', text]); } } },
@@ -102,6 +103,73 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   f.state.epoch++;
   assert.deepEqual(f.tree.getChildren(groups[0]), []);
   assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }), undefined);
+  f.tree.dispose();
+});
+
+test('All Namespaces shows gray uninspected schemas below the source and Refresh targets the focused node', async () => {
+  const f = fixture({ desktop: true });
+  let enabled = false, changed, truncated = false;
+  const introspected = [];
+  const catalog = {
+    selection: () => ({ schemas: ['app'] }),
+    onDidChange(handler) { changed = handler; return { dispose() {} }; },
+    allNamespacesEnabled: () => enabled,
+    currentOffer: () => ({ connection: f.state.tableLayoutConnection, epoch: f.state.epoch,
+      database: f.state.metadata.database, generation: 1 }),
+    async visibleSchemas() { return { names: ['app', 'audit', 'reporting'], kinds: [], truncated }; },
+    async introspectSchema(item) { introspected.push(item.schemaName); }
+  };
+  f.tree.attachSchemaCatalog(catalog);
+  const source = f.tree.getChildren({ kind: 'group', group: '' })[0];
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.tree.getChildren({ kind: 'group', group: '' })[0].description, '1 of 3');
+  enabled = true;
+  truncated = true;
+  changed();
+  f.tree.getChildren(source);
+  await new Promise(resolve => setImmediate(resolve));
+  const children = f.tree.getChildren(source);
+  assert.deepEqual(children.map(item => item.kind),
+    ['schema', 'uninspectedSchema', 'uninspectedSchema', 'moreNamespaces']);
+  const gray = children[1];
+  assert.equal(gray.label, 'audit');
+  assert.equal(gray.contextValue, 'rocketbrain.uninspectedSchema');
+  assert.equal(gray.iconPath.color.id, 'disabledForeground');
+  assert.equal(gray.collapsibleState, f.vscode.TreeItemCollapsibleState.None);
+  assert.equal(f.tree.getParent(gray), source);
+  assert.equal(children[3].command.command, 'rocketbrain.schemaCatalog.loadMoreNamespaces');
+  f.database.selectedDatabaseExplorerItem = () => gray;
+  const actions = createDatabaseExplorerActions(f.vscode,
+    { database: f.database, dbConnections: f.dbConnections, schemaCatalog: catalog });
+  await actions.refresh();
+  assert.deepEqual(introspected, ['audit']);
+  assert.deepEqual(f.calls, []);
+  await actions.refresh(f.schema);
+  await actions.refresh(f.tableNode);
+  assert.deepEqual(f.calls.map(call => call[0]),
+    ['rocketbrain.db.refreshIncrementalMetadata', 'rocketbrain.db.refreshObjectMetadata']);
+  f.row.revision++;
+  await assert.rejects(actions.refresh(gray), /data source changed/);
+  f.row.revision--;
+  f.state.epoch++;
+  await assert.rejects(actions.refresh(gray), /no longer shown/);
+  f.state.epoch--;
+  enabled = false;
+  changed();
+  f.tree.getChildren(source);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  enabled = true;
+  changed();
+  f.state.offlineMetadata = { catalog: {} };
+  assert.deepEqual(f.tree.getChildren(source).map(item => item.kind), ['schema']);
+  await assert.rejects(actions.refresh(gray), /no longer shown/);
+  assert.ok(manifest.contributes.menus['view/title'].some(item =>
+    item.command === commands.refresh && item.when.includes('view == rocketbrain.databases') &&
+    item.when.includes('rocketbrain.mysqlConnected')));
+  assert.ok(manifest.contributes.menus['view/title'].some(item =>
+    item.command === 'rocketbrain.schemaCatalog.viewOptions' && item.when === 'view == rocketbrain.databases'));
   f.tree.dispose();
 });
 

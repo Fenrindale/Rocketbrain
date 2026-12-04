@@ -96,7 +96,7 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.match(binding('ctrl+f5', 'rocketbrain.java.findUsages.rerun')[2],
     /focusedView == rocketbrain.java.findResults/);
   assert.ok(binding('f4', 'rocketbrain.connections.openFocusedDatabaseObject'));
-  assert.ok(binding('ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata'));
+  assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
 });
 
 test('test and Database Explorer keys use separate mode, focus, and selection guards', () => {
@@ -419,7 +419,7 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   const savedView = '(focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
   expect('rocketbrain.connections.openFocusedDatabaseObject', 'f4', ...tree, 'focusedView == rocketbrain.databases');
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
-  expect('rocketbrain.db.refreshIncrementalMetadata', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
+  expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
   expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView);
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');

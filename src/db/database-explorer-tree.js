@@ -26,8 +26,12 @@ class SchemaTree {
     this.schemaCatalog = catalog;
     this.catalogCountKey = undefined;
     this.catalogCount = undefined;
+    this.catalogNames = undefined;
+    this.catalogTruncated = false;
     this.catalogChanges = catalog?.onDidChange?.(() => {
       this.catalogCountKey = undefined;
+      this.catalogNames = undefined;
+      this.catalogTruncated = false;
       this.catalogKinds = undefined;
       this.activeRoutineCountKey = undefined;
       this.refresh();
@@ -101,16 +105,20 @@ class SchemaTree {
   ensureCatalogCount() {
     const binding = this.catalogBinding();
     const key = JSON.stringify([binding.catalogConnection, binding.catalogEpoch, binding.catalogDatabase,
-      binding.catalogProfileId]);
+      binding.catalogProfileId, binding.catalogOffline]);
     if (!this.schemaCatalog || !binding.catalogConnection || this.catalogCountKey === key) return;
     this.catalogCountKey = key;
     this.catalogCount = undefined;
+    this.catalogNames = undefined;
+    this.catalogTruncated = false;
     this.catalogKinds = undefined;
     this.activeRoutineCountKey = undefined;
     this.activeRoutineCount = undefined;
     void Promise.resolve().then(() => this.schemaCatalog.visibleSchemas()).then(visible => {
       if (this.catalogCountKey !== key) return;
       this.catalogCount = visible.truncated ? `${visible.names.length}+` : visible.names.length;
+      this.catalogNames = visible.names;
+      this.catalogTruncated = Boolean(visible.truncated);
       this.catalogKinds = visible.kinds || [];
       if (this.state.desktop) this.ensureActiveRoutineCount();
       this.refresh();
@@ -169,7 +177,38 @@ class SchemaTree {
   schemaItems(parent) {
     const names = this.selectedSchemaNames();
     const selector = this.state.desktop && parent.kind === 'profile' ? null : this.schemaSelectorItem(parent);
-    return [...(selector ? [selector] : []), ...names.map(name => this.schemaItem(parent, name))];
+    this.ensureCatalogCount();
+    const allNamespaces = !this.state.offlineMetadata && this.schemaCatalog?.allNamespacesEnabled?.() === true &&
+      Boolean(this.schemaCatalog.currentOffer?.());
+    const uninspected = allNamespaces ? (this.catalogNames || []).filter(name => !names.includes(name)) : [];
+    const ghostItems = uninspected.map(name => {
+      const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
+      item.id = JSON.stringify([this.catalogBinding().catalogConnection, 'uninspected-schema', name]);
+      item.kind = 'uninspectedSchema';
+      item.contextValue = 'rocketbrain.uninspectedSchema';
+      item.schemaName = name;
+      item.schemaCatalogOffer = this.schemaCatalog.currentOffer?.();
+      item.parent = parent;
+      item.description = 'Not introspected';
+      item.tooltip = 'Select this schema and click Refresh to introspect it.';
+      item.iconPath = new this.vscode.ThemeIcon('symbol-namespace', this.vscode.ThemeColor ?
+        new this.vscode.ThemeColor('disabledForeground') : undefined);
+      Object.assign(item, this.catalogBinding());
+      if (parent.kind === 'profile') item.catalogProfileRevision = parent.profileRevision;
+      return item;
+    });
+    const more = allNamespaces && this.catalogTruncated ? (() => {
+      const item = new this.vscode.TreeItem('More namespaces…', this.vscode.TreeItemCollapsibleState.None);
+      item.id = JSON.stringify([this.catalogBinding().catalogConnection, 'more-namespaces', this.catalogNames?.length]);
+      item.kind = 'moreNamespaces';
+      item.parent = parent;
+      item.schemaCatalogOffer = this.schemaCatalog.currentOffer?.();
+      item.command = { command: 'rocketbrain.schemaCatalog.loadMoreNamespaces',
+        title: 'More Namespaces', arguments: [item] };
+      return item;
+    })() : null;
+    return [...(selector ? [selector] : []), ...names.map(name => this.schemaItem(parent, name)),
+      ...ghostItems, ...(more ? [more] : [])];
   }
   activeKindItems(parent) {
     if (!this.currentCatalogNode(parent)) return [];
