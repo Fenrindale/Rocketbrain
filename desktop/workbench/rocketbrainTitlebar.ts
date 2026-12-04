@@ -2293,7 +2293,7 @@ class RocketbrainWorkbench {
 			if (close) close.textContent = 'Cancel';
 		};
 		const makeField = (label: string, value: string, changed: (next: string) => void,
-			type: 'text' | 'password' | 'number' = 'text', options?: { value: string; label: string }[]) => {
+			type: 'text' | 'password' | 'number' = 'text', options?: { value: string; label: string; disabled?: boolean }[]) => {
 			const row = this.element('label', 'rb-datasources-field');
 			const caption = this.element('span', 'rb-datasources-field-label'); caption.textContent = label;
 			const input = this.element(options ? 'select' : 'input', 'rb-datasources-input') as HTMLInputElement | HTMLSelectElement;
@@ -2301,7 +2301,7 @@ class RocketbrainWorkbench {
 			if (options) {
 				for (const item of options) {
 					const choice = this.element('option', ''); choice.setAttribute('value', item.value);
-					choice.textContent = item.label; input.append(choice);
+					choice.textContent = item.label; choice.disabled = item.disabled === true; input.append(choice);
 				}
 				input.value = value;
 				input.addEventListener('change', () => { changed(input.value); markPending(); });
@@ -2809,7 +2809,10 @@ class RocketbrainWorkbench {
 						row(authentication);
 						row(profileField('User', 'user'));
 						const save = makeField('Save password', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
-							[{ value: 'never', label: 'Never' }, { value: 'forever', label: 'Forever' }]);
+							state.passwordPolicies.map(policy => ({ value: policy.id,
+								label: policy.id === 'forSession' ? 'For session' :
+									policy.id === 'untilRestart' ? 'Until restart' :
+										policy.id === 'forever' ? 'Forever' : 'Never', disabled: !policy.enabled })));
 						save.children[0].textContent = 'Save';
 						row(profileField('Password', 'password', 'password'), save);
 						const database = profileField('Database', 'database');
@@ -2887,9 +2890,9 @@ class RocketbrainWorkbench {
 						if (authMode !== 'no-auth') {
 							const save = makeField('Save', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
 								state.passwordPolicies.map(policy => ({ value: policy.id,
-									label: policy.id === 'forSession' ? 'For session (unavailable)' :
-										policy.id === 'untilRestart' ? 'Until restart (unavailable)' :
-										policy.id === 'forever' ? 'Forever' : 'Never' })));
+									label: policy.id === 'forSession' ? 'For session' :
+										policy.id === 'untilRestart' ? 'Until restart' :
+										policy.id === 'forever' ? 'Forever' : 'Never', disabled: !policy.enabled })));
 							row(profileField('Password', 'password', 'password'), save);
 						}
 						if (connectionType !== 'url-only') row(profileField('Database', 'database'));

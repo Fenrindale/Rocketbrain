@@ -822,8 +822,24 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   void vscode.window.showInformationMessage(`${result.imported} imported · ${result.renamed} renamed · ${result.skipped} skipped`);
   return result;
  });
- if(database.onDidChangeProfileSessions)subscriptions.push(database.onDidChangeProfileSessions(()=>events.fire()));
- subscriptions.push(manager.onDidChange(publishProfiles),database.onDidChangeDatabase(()=>events.fire()));
+  if(database.onDidChangeProfileSessions){
+   let sessionProfileIds=new Set(listSessions().map(row=>row.profileId));
+   subscriptions.push(database.onDidChangeProfileSessions(()=>{
+    const next=new Set(listSessions().map(row=>row.profileId));
+    const activeId=database.activeConnectionProfile()?.id;
+    for(const id of sessionProfileIds)if(!next.has(id)&&id!==activeId)manager.expireSessionPassword(id);
+    sessionProfileIds=next;
+    events.fire();
+   }));
+  }
+  let activeProfileId=database.activeConnectionProfile()?.id;
+  subscriptions.push(manager.onDidChange(publishProfiles),database.onDidChangeDatabase(()=>{
+   const nextProfileId=database.activeConnectionProfile()?.id;
+   if(activeProfileId&&activeProfileId!==nextProfileId&&
+    !listSessions().some(row=>row.profileId===activeProfileId))manager.expireSessionPassword(activeProfileId);
+   activeProfileId=nextProfileId;
+   events.fire();
+  }));
  let captureSource, revealSource;
  if (desktop) {
   const view = vscode.window.createTreeView('rocketbrain.connections', { treeDataProvider: tree });

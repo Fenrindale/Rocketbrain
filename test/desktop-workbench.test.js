@@ -6341,7 +6341,9 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(input('Driver').disabled, true);
   assert.equal(input('Authentication').disabled, true);
   assert.equal(input('Save password').disabled, undefined);
-  assert.deepEqual(input('Save password').children.map(child => child.attributes.get('value')), ['never', 'forever']);
+  assert.deepEqual(input('Save password').children.map(child => child.attributes.get('value')),
+    ['never', 'forSession', 'untilRestart', 'forever']);
+  assert.equal(input('Save password').children.every(child => child.disabled === false), true);
   assert.equal(input('URL').readOnly, true);
   assert.equal(button('Test Connection').parentElement.className, 'rb-datasources-test-action');
   assert.deepEqual(descendants(dialog()).find(child => child.className === 'rb-clone-actions').children.map(child => child.textContent),
@@ -6576,7 +6578,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
       operations.push(['save', request.profile.name, request.rememberPassword]);
       const row = { id: request.profile.id, profile: structuredClone(request.profile),
         revision: (stored.get(request.profile.id)?.revision || 0) + 1,
-        hasSavedPassword: request.rememberPassword };
+        hasSavedPassword: request.rememberPassword, passwordPolicy: request.passwordPolicy };
       stored.set(row.id, row); return row;
     },
     async remove(request) { operations.push(['remove', request.id]); stored.delete(request.id); }
@@ -6674,16 +6676,22 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(input('Driver').value, 'mariadb');
   assert.equal(input('URL').value, 'jdbc:mariadb://localhost:3306');
   assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('bundled MySQL-compatible driver')), true);
-  for (const [label, value] of [['Name', 'Unapplied source'], ['User', 'dev'], ['Database', 'sample']]) {
+  assert.deepEqual(input('Save').children.map(child => child.attributes.get('value')),
+    ['never', 'forSession', 'untilRestart', 'forever']);
+  assert.equal(input('Save').children.every(child => child.disabled === false), true);
+  for (const [label, value] of [['Name', 'Unapplied source'], ['User', 'dev'],
+    ['Database', 'sample'], ['Password', 'ephemeral-078']]) {
     const field = input(label); field.value = value; field.listeners.get('input')();
   }
   const policy = input('Save'); policy.value = 'forSession'; policy.listeners.get('change')();
   button('Apply').click(); await flush(); await flush();
-  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('password lifetime is not implemented')), true);
-  assert.equal(stored.size, 1);
-  button('Cancel').click(); await flush();
+  assert.equal(stored.size, 2);
+  assert.equal([...stored.values()].find(row => row.profile.name === 'Unapplied source')?.passwordPolicy, 'forSession');
+  assert.equal(operations.at(-1)[2], false);
+  assert.equal(JSON.stringify([...stored.values()]).includes('ephemeral-078'), false);
+  button('Close').click(); await flush();
   assert.equal(dialog(), undefined);
-  assert.equal(stored.size, 1);
+  assert.equal(stored.size, 2);
 });
 
 test('Drivers tab edits and tests a custom JDBC driver before Apply and opens the saved connection', async () => {
