@@ -59,7 +59,8 @@ test('reviewed Gradle Java roots become a cache-only Eclipse project with origin
 test('source index rejects an altered review and storage inside the original project', t => {
   const { root, descriptor } = fixture(t);
   const plan = reviewGradleSourceFallback(descriptor);
-  assert.throws(() => createGradleSourceShadow(plan, path.join(root, '.cache')), /separate/);
+  assert.throws(() => createGradleSourceShadow(plan, path.join(root, '.cache')),
+    /separate|resolves into the original project/);
   fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app'\n");
   assert.throws(() => createGradleSourceShadow(plan, path.join(path.dirname(root), 'app-data')),
     /changed/);
