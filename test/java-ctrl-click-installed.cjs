@@ -8,6 +8,7 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { collectDefinitionPhases } = require('./helpers/java-navigation-log.cjs');
+const { isolatedDesktopEnvironment } = require('./helpers/isolated-desktop-env.cjs');
 
 const [executable, evidenceParent] = process.argv.slice(2);
 const databaseMode = process.env.RB_CTRL_CLICK_MODE === 'datagrip';
@@ -156,9 +157,7 @@ exports.activate = async context => {
 };
 `);
 
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
-  name !== 'ELECTRON_RUN_AS_NODE' && !/^(GIT_|ROCKETBRAIN_)/i.test(name)));
-Object.assign(env, {
+const env = isolatedDesktopEnvironment(process.env, {
   RB_CTRL_CLICK_FILE: path.join(project, sourceFile),
   RB_CTRL_CLICK_NEEDLE: methodCall,
   RB_CTRL_CLICK_EARLY: earlyClick ? '1' : '0',
