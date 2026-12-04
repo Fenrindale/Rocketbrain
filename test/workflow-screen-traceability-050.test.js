@@ -17,16 +17,16 @@ const screens = read('docs/requirements-coverage-ledger-20261202-p0ScreenContrac
 const byId = new Map(matrix.rows.map(row => [row.id, row]));
 
 test('all canonical workflows have a bounded screen or direct source disposition', () => {
-  assert.equal(matrix.rows.length, 183);
-  assert.equal(new Set(matrix.rows.map(row => row.id)).size, 183);
+  assert.equal(matrix.rows.length, 184);
+  assert.equal(new Set(matrix.rows.map(row => row.id)).size, 184);
   assert.deepEqual(matrix.counts, {
-    workflowGroups: 183,
+    workflowGroups: 184,
     selectedScreenContracts: 45,
     screenCovered: 21,
     sourceOnly: 2,
-    missingOrUncertain: 160,
+    missingOrUncertain: 161,
     p0ScreenCovered: 20,
-    proposedScreenContracts: 4,
+    proposedScreenContracts: 5,
     pairedInstalledAcceptedWorkflowGates: 0,
     pairedInstalledAcceptedSelectedScreenGates: 0,
   });
@@ -54,6 +54,12 @@ test('baseline context does not become screen or workflow source acceptance', ()
   assert.deepEqual(byId.get('DG-WF-DATA-SOURCE-TEMPLATES-001').classification, 'screen-covered');
   assert.deepEqual(matrix.rows.filter(row => row.classification === 'source-only').map(row => row.id),
     ['BOTH-WF-BOOKMARKS-001', 'DG-FN-ORACLE-DEBUG-001']);
+  const declaration = byId.get('IDEA-WF-DECLARATION-NAVIGATION-001');
+  assert.equal(declaration.priority, 'P0');
+  assert.equal(declaration.classification, 'missing-or-uncertain');
+  assert.deepEqual(declaration.selectedScreenIds, []);
+  assert.deepEqual(declaration.proposedScreenIds, ['P0-SCREEN-CAND-IDEA-DECLARATION-NAVIGATION-070']);
+  assert.equal(declaration.pairedInstalledAcceptedGateCount, 0);
 });
 
 test('new screen candidates are seven-gate proposals without installed claims', () => {
@@ -61,7 +67,7 @@ test('new screen candidates are seven-gate proposals without installed claims', 
     'errorOutcome', 'successOutcome', 'restartOrPersistence'];
   assert.deepEqual(proposals.map(item => item.workflowId).sort(),
     ['BOTH-WF-BOOKMARKS-001', 'IDEA-OFFICIAL-GAP-052', 'IDEA-OFFICIAL-GAP-122',
-      'IDEA-WF-PROJECT-ANALYSIS-001']);
+      'IDEA-WF-DECLARATION-NAVIGATION-001', 'IDEA-WF-PROJECT-ANALYSIS-001']);
   for (const proposal of proposals) {
     assert.deepEqual(Object.keys(proposal.acceptance).sort(), [...gates].sort());
     assert.ok(proposal.officialUrls.every(url => /\/2026\.3\//.test(url)));
