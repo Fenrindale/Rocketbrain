@@ -115,6 +115,7 @@ interface FocusViewSnapshot {
 interface WorkbenchAction {
 	label: string;
 	icon: string;
+	category?: string;
 	command?: string;
 	enabled?: () => boolean;
 	run?: () => void | Promise<unknown>;
@@ -352,7 +353,11 @@ const toolbarDefaultLabels: Record<ToolbarSection, string[]> = {
 	common: ['Search Everywhere', 'Settings', 'Check for Updates'],
 };
 const toolbarIconChoices = ['tools', 'play', 'debug-alt', 'debug-stop', 'beaker', 'gear', 'plug',
-	'terminal', 'file-code', 'check', 'discard', 'search', 'settings-gear', 'cloud-download'];
+	'terminal', 'file-code', 'check', 'discard', 'search', 'settings-gear', 'cloud-download',
+	'folder', 'repo-clone', 'refresh', 'symbol-method', 'symbol-class', 'references',
+	'list-tree', 'go-to-file', 'new-file', 'edit', 'wand', 'arrow-right', 'debug-step-into',
+	'debug-step-over', 'debug-continue', 'history', 'bookmark', 'replace', 'database',
+	'output', 'graph', 'save', 'table', 'notebook', 'git-commit', 'source-control'];
 const defaultToolbarState = (): ToolbarState => ({
 	java: [...toolbarDefaultLabels.java], database: [...toolbarDefaultLabels.database],
 	common: [...toolbarDefaultLabels.common], icons: {},
@@ -1190,6 +1195,65 @@ class RocketbrainWorkbench {
 			{ label: 'Settings', icon: 'settings-gear', command: 'rocketbrain.desktop.settingsDialog', compact: true },
 			{ label: 'Check for Updates', icon: 'cloud-download', command: 'rocketbrain.desktop.checkForUpdates', compact: true },
 		];
+		// These are public, zero-argument IDE commands with a usable toolbar entry point.
+		// Keep this catalog explicit: the Code OSS command registry includes hidden,
+		// argument-dependent, AI, and workbench-only commands that must not surface here.
+		const javaEditor = () => project() && this.context.getContextKeyValue('editorLangId') === 'java';
+		const sqlEditor = () => trusted() && this.context.getContextKeyValue('editorLangId') === 'sql';
+		const connected = () => trusted() && this.context.getContextKeyValue('rocketbrain.mysqlConnected') === true;
+		const stoppedJavaDebug = () => trusted() && this.context.getContextKeyValue('debugState') === 'stopped' &&
+			this.context.getContextKeyValue('debugType') === 'rocketbrain-java';
+		this.javaActions.push(
+			{ label: 'New Project…', icon: 'folder', category: 'Project', command: 'rocketbrain.desktop.newProjectDialog' },
+			{ label: 'Clone Project…', icon: 'repo-clone', category: 'Project', command: 'rocketbrain.desktop.cloneRepositoryDialog' },
+			{ label: 'Rebuild Project', icon: 'refresh', category: 'Project', command: 'rocketbrain.java.workbench.rebuildProject', enabled: project },
+			{ label: 'Go to Code Target', icon: 'go-to-file', category: 'Navigate', command: 'rocketbrain.java.navigateSymbol', enabled: javaEditor },
+			{ label: 'Find Usages', icon: 'references', category: 'Navigate', command: 'rocketbrain.java.findUsages', enabled: javaEditor },
+			{ label: 'Call Hierarchy', icon: 'list-tree', category: 'Navigate', command: 'rocketbrain.java.callHierarchy', enabled: javaEditor },
+			{ label: 'Type Hierarchy', icon: 'symbol-class', category: 'Navigate', command: 'rocketbrain.java.typeHierarchy', enabled: javaEditor },
+			{ label: 'File Structure', icon: 'symbol-method', category: 'Navigate', command: 'rocketbrain.java.fileStructure', enabled: javaEditor },
+			{ label: 'Go to Test', icon: 'beaker', category: 'Test', command: 'rocketbrain.java.goToTest', enabled: javaEditor },
+			{ label: 'Create Test', icon: 'new-file', category: 'Test', command: 'rocketbrain.java.createTest', enabled: javaEditor },
+			{ label: 'Extract Method', icon: 'symbol-method', category: 'Refactor', command: 'rocketbrain.java.extractMethod', enabled: javaEditor },
+			{ label: 'Extract Variable', icon: 'edit', category: 'Refactor', command: 'rocketbrain.java.extractVariable', enabled: javaEditor },
+			{ label: 'Inline Method', icon: 'arrow-right', category: 'Refactor', command: 'rocketbrain.java.inlineMethod', enabled: javaEditor },
+			{ label: 'Change Signature', icon: 'edit', category: 'Refactor', command: 'rocketbrain.java.changeSignature', enabled: javaEditor },
+			{ label: 'Move Class', icon: 'go-to-file', category: 'Refactor', command: 'rocketbrain.java.move', enabled: javaEditor },
+			{ label: 'Safe Delete', icon: 'discard', category: 'Refactor', command: 'rocketbrain.java.safeDelete', enabled: javaEditor },
+			{ label: 'Generate Members', icon: 'wand', category: 'Code', command: 'rocketbrain.java.generateMembers', enabled: javaEditor },
+			{ label: 'Evaluate Expression', icon: 'debug-alt', category: 'Debug', command: 'rocketbrain.java.evaluateExpression', enabled: stoppedJavaDebug },
+			{ label: 'Force Step Into', icon: 'debug-step-into', category: 'Debug', command: 'rocketbrain.java.forceStepInto', enabled: stoppedJavaDebug },
+			{ label: 'Force Step Over', icon: 'debug-step-over', category: 'Debug', command: 'rocketbrain.java.forceStepOver', enabled: stoppedJavaDebug },
+			{ label: 'Force Run to Cursor', icon: 'debug-continue', category: 'Debug', command: 'rocketbrain.java.forceRunToCursor', enabled: () => stoppedJavaDebug() && javaEditor() },
+		);
+		this.databaseActions.push(
+			{ label: 'Data Sources…', icon: 'database', category: 'Project', command: 'rocketbrain.desktop.dataSourcesDialog', enabled: trusted },
+			{ label: 'New Database Project…', icon: 'folder', category: 'Project', command: 'rocketbrain.db.project.new' },
+			{ label: 'Open Database Project…', icon: 'folder', category: 'Project', command: 'rocketbrain.db.project.open' },
+			{ label: 'New Query Console…', icon: 'terminal', category: 'Console', command: 'rocketbrain.db.files.newConsole', enabled: trusted },
+			{ label: 'Database Output', icon: 'output', category: 'Console', command: 'rocketbrain.dbServices.openOutput' },
+			{ label: 'Save Query', icon: 'save', category: 'Console', command: 'rocketbrain.sql.saveQuery', enabled: sqlEditor },
+			{ label: 'Saved Queries', icon: 'file-code', category: 'Console', command: 'rocketbrain.sql.savedQueries', enabled: trusted },
+			{ label: 'Query History', icon: 'history', category: 'Console', command: 'rocketbrain.sql.queryHistory', enabled: trusted },
+			{ label: 'Format SQL', icon: 'wand', category: 'Code', command: 'rocketbrain.sql.format', enabled: sqlEditor },
+			{ label: 'Open Referenced Table Data', icon: 'table', category: 'Navigate', command: 'rocketbrain.sql.openTableData', enabled: sqlEditor },
+			{ label: 'Browse Database Objects', icon: 'database', category: 'Navigate', command: 'rocketbrain.db.browseObjectNames', enabled: connected },
+			{ label: 'Refresh Database Objects', icon: 'refresh', category: 'Navigate', command: 'rocketbrain.db.refreshObjectMetadata', enabled: connected },
+			{ label: 'Search Database Sources', icon: 'search', category: 'Navigate', command: 'rocketbrain.db.searchSources', enabled: trusted },
+			{ label: 'Search Database Rows', icon: 'search', category: 'Navigate', command: 'rocketbrain.db.searchRows', enabled: connected },
+			{ label: 'Explain Plan', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.explainVisual', enabled: () => sqlEditor() && connected() },
+			{ label: 'Explain Analyse', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.measurePlan', enabled: () => sqlEditor() && connected() },
+			{ label: 'Compare Plans', icon: 'graph', category: 'Query', command: 'rocketbrain.sql.comparePlans', enabled: trusted },
+			{ label: 'SQL Generator', icon: 'wand', category: 'Query', command: 'rocketbrain.db.sqlGenerator', enabled: connected },
+		);
+		this.commonActions.push(
+			{ label: 'Find in Files', icon: 'search', category: 'Find', command: 'workbench.action.findInFiles' },
+			{ label: 'Replace in Files', icon: 'replace', category: 'Find', command: 'workbench.action.replaceInFiles' },
+			{ label: 'Show Bookmarks', icon: 'bookmark', category: 'Navigate', command: 'rocketbrain.bookmarks.show' },
+			{ label: 'Toggle Line Bookmark', icon: 'bookmark', category: 'Navigate', command: 'rocketbrain.bookmarks.toggle' },
+			{ label: 'Show Git Log', icon: 'history', category: 'Version Control', command: 'rocketbrain.vcs.log.show', enabled: trusted },
+			{ label: 'Show Commit', icon: 'git-commit', category: 'Version Control', command: 'rocketbrain.vcs.commit.show', enabled: trusted },
+		);
 
 		const header = this.element('div', 'rb-workbench-header');
 		const modes = this.group('Workspace mode', 'rb-workbench-modes');
@@ -4852,7 +4916,7 @@ class RocketbrainWorkbench {
 			if (!Array.isArray(labels)) continue;
 			const valid = new Set(this.toolbarActions(section).map(action => action.label));
 			const seen = new Set<string>();
-			state[section] = labels.slice(0, 32).filter(label => {
+			state[section] = labels.slice(0, 96).filter(label => {
 				if (label === toolbarSeparator) return true;
 				if (typeof label !== 'string' || !valid.has(label) || seen.has(label)) return false;
 				seen.add(label); return true;
@@ -9608,15 +9672,37 @@ class RocketbrainWorkbench {
 			};
 			control('Add…', true, () => {
 				const panel = popup('Add Action');
+				const search = this.element('input', 'rb-settings-input'); search.type = 'search';
+				search.setAttribute('aria-label', 'Search toolbar actions');
+				search.placeholder = 'Search actions'; panel.append(search);
+				const catalog = this.element('div', 'rb-settings-toolbar-catalog'); panel.append(catalog);
 				const choices = this.toolbarActions(toolbarSection).filter(action => !items.includes(action.label));
-				for (const action of choices) {
-					const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
-					button.textContent = action.label;
-					button.addEventListener('click', () => {
-						const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;
-						next[toolbarSection].splice(at, 0, action.label); toolbarIndex = at; stage(next);
-					}); panel.append(button);
-				}
+				const renderCatalog = () => {
+					const query = search.value.trim().toLocaleLowerCase();
+					const rows: HTMLElement[] = [];
+					let category = '';
+					for (const action of choices.filter(action => !query ||
+						`${action.label} ${action.category ?? ''}`.toLocaleLowerCase().includes(query))
+						.sort((a, b) => (a.category ?? 'Main').localeCompare(b.category ?? 'Main') || a.label.localeCompare(b.label))) {
+						const group = action.category ?? (toolbarSection === 'common' ? 'Common' : 'Main');
+						if (category !== group) {
+							category = group; const heading = this.element('div', 'rb-settings-toolbar-catalog-heading');
+							heading.textContent = group; rows.push(heading);
+						}
+						const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
+						button.textContent = action.label;
+						button.addEventListener('click', () => {
+							const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;
+							next[toolbarSection].splice(at, 0, action.label); toolbarIndex = at; stage(next);
+						}); rows.push(button);
+					}
+					if (!rows.length) {
+						const empty = this.element('div', 'rb-settings-toolbar-catalog-empty');
+						empty.textContent = 'No matching actions'; rows.push(empty);
+					}
+					catalog.replaceChildren(...rows);
+				};
+				search.addEventListener('input', renderCatalog); renderCatalog();
 				const separator = this.element('button', 'rb-settings-toolbar-choice'); separator.type = 'button';
 				separator.textContent = 'Separator'; separator.addEventListener('click', () => {
 					const next = clone(); const at = toolbarIndex < 0 ? items.length : toolbarIndex + 1;

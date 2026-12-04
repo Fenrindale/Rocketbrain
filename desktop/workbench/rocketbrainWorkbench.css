@@ -2523,6 +2523,15 @@
 	box-shadow: 0 4px 16px var(--vscode-widget-shadow); color: var(--vscode-menu-foreground, var(--vscode-foreground));
 }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-popup h4 { margin: 2px 8px 8px; }
+.monaco-workbench.rb-workbench .rb-settings-toolbar-catalog-heading {
+	padding: 9px 10px 3px; color: var(--vscode-descriptionForeground); font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-settings-toolbar-catalog-empty {
+	padding: 10px; color: var(--vscode-descriptionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-toolbar-popup .rb-settings-input {
+	box-sizing: border-box; width: 100%; margin: 2px 0 6px;
+}
 .monaco-workbench.rb-workbench .rb-workbench-toolbar-separator {
 	align-self: center; height: 20px; margin: 0 5px; border-left: 1px solid var(--vscode-panel-border, var(--rb-border));
 }
