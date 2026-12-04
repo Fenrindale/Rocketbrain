@@ -1428,6 +1428,38 @@
 	color: var(--vscode-descriptionForeground);
 }
 
+.monaco-workbench.rb-workbench .rb-processes-dialog {
+	width: min(560px, 100%);
+	height: auto;
+	min-height: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-processes-body {
+	display: grid;
+	gap: 12px;
+	padding: 16px 18px;
+}
+
+.monaco-workbench.rb-workbench .rb-processes-task {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.monaco-workbench.rb-workbench .rb-processes-progress {
+	height: 6px;
+	border-radius: 4px;
+	background: var(--vscode-progressBar-background);
+}
+
+.monaco-workbench.rb-workbench .rb-processes-detail {
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.rb-workbench .rb-processes-pause {
+	justify-self: end;
+}
+
 .monaco-workbench.rb-workbench .rb-conflicts-dialog {
 	width: min(680px, 100%);
 	height: min(540px, calc(100vh - 32px));

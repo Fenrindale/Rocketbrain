@@ -1774,6 +1774,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         },
         prepend(...elements) { for (const element of elements) { element.parentElement = this; this.children.unshift(element); } },
         setAttribute(name, value) { this.attributes.set(name, value); },
+        removeAttribute(name) { this.attributes.delete(name); },
         querySelector(selector) {
           const classes = selector.replace(/^:scope\s*>\s*/, '').split('.').filter(Boolean);
           return this.children.find(child => classes.every(name => child.className.split(/\s+/).includes(name)));
@@ -5132,6 +5133,39 @@ test('Repair IDE menu and cache dialog keep restart separate from index mutation
   assert.ok(dialog(), 'cancelled review leaves the dialog open for another choice');
   button('Just Restart').click(); await flush();
   assert.deepEqual(calls, ['rebuild', 'restart']);
+  assert.equal(dialog(), undefined);
+});
+
+test('Java project analysis status opens Processes and updates only safe phase labels', async t => {
+  let snapshot = { phase: 'scanning', active: true, percent: 35,
+    label: 'secret-token C:\\private\\Source.java' };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.projectAnalysis.snapshot': () => snapshot,
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-processes-backdrop')?.children[0];
+  const find = className => descendants(dialog()).find(child => child.className.split(/\s+/).includes(className));
+  t.after(() => {
+    if (dialog()) descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Close')?.click();
+  });
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectAnalysisDialog');
+  await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Processes');
+  assert.equal(find('rb-processes-task').textContent, 'Scanning files · 35%');
+  assert.equal(find('rb-processes-progress').attributes.get('aria-valuenow'), '35');
+  assert.equal(find('rb-processes-pause').hidden, true);
+  assert.doesNotMatch(descendants(dialog()).map(child => child.textContent || '').join(' '),
+    /secret-token|private/);
+  snapshot = { phase: 'analyzing', active: true, percent: 70 };
+  await new Promise(resolve => setTimeout(resolve, 760));
+  assert.equal(find('rb-processes-task').textContent, 'Analyzing project to enable smart features · 70%');
+  assert.equal(find('rb-processes-pause').disabled, true);
+  snapshot = { phase: 'ready', active: false, percent: null };
+  await new Promise(resolve => setTimeout(resolve, 760));
+  assert.equal(find('rb-processes-task').textContent, 'No background processes');
+  assert.equal(find('rb-processes-progress').hidden, true);
+  const close = descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Close');
+  close.click();
   assert.equal(dialog(), undefined);
 });
 

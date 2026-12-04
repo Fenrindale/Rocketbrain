@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const startup = require('../src/java/startup');
+const projectAnalysis = require('../src/java/project-analysis-core');
 
 test('a failed Quick Definition command leaves Java activated and native definitions working', async () => {
   const events = [];
@@ -72,6 +73,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
     } }],
     ['./null-checks', { resolveNullChecks: () => ({ profile: 'default' }) }],
     ['./startup', startup],
+    ['./project-analysis-core', projectAnalysis],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
     ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 } }],
   ]);

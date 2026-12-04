@@ -1417,6 +1417,8 @@ class RocketbrainWorkbench {
 			this.openManualSettingsImport()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.invalidateCachesDialog', () =>
 			this.openInvalidateCachesDialog()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectAnalysisDialog', () =>
+			this.openProjectAnalysisDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.enableVersionControlIntegration', () =>
 			this.openEnableVersionControlIntegration()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.vcsOperationsPopup', () =>
@@ -8309,6 +8311,89 @@ class RocketbrainWorkbench {
 			}
 		});
 		select.focus();
+	}
+
+	private openProjectAnalysisDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const document = this.root.ownerDocument;
+		const win = document.defaultView;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-processes-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-processes-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Processes');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Processes';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-processes-body');
+		const task = this.element('div', 'rb-processes-task'); task.setAttribute('role', 'status');
+		const progress = this.element('div', 'rb-processes-progress');
+		progress.setAttribute('role', 'progressbar');
+		const detail = this.element('p', 'rb-processes-detail');
+		const pause = this.element('button', 'rb-clone-button rb-processes-pause');
+		pause.type = 'button'; pause.textContent = 'Pause'; pause.disabled = true;
+		pause.title = 'Pausing JDT project analysis is not available.';
+		body.append(task, progress, detail, pause);
+		const footer = this.element('div', 'rb-clone-footer');
+		const actions = this.element('div', 'rb-clone-actions');
+		const close = this.element('button', 'rb-clone-button'); close.type = 'button'; close.textContent = 'Close';
+		actions.append(close); footer.append(actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let closed = false, timer: number | undefined;
+		const finish = () => {
+			if (closed) return;
+			closed = true;
+			if (timer !== undefined) win?.clearTimeout(timer);
+			this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		close.addEventListener('click', finish);
+		closeButton.addEventListener('click', finish);
+		const labels: Record<string, string> = {
+			starting: 'Starting Java project analysis', scanning: 'Scanning files',
+			analyzing: 'Analyzing project to enable smart features',
+			ready: 'No background processes', idle: 'No background processes',
+			error: 'Project analysis needs attention'
+		};
+		const refresh = async (): Promise<void> => {
+			try {
+				const result = await this.commands.executeCommand<{
+					phase?: string; percent?: number | null; active?: boolean
+				}>('rocketbrain.java.projectAnalysis.snapshot');
+				if (closed) return;
+				const phase = result?.phase && Object.hasOwn(labels, result.phase) ? result.phase : 'idle';
+				const percent = Number.isInteger(result?.percent) && result!.percent! >= 0 &&
+					result!.percent! <= 100 ? result!.percent : null;
+				task.textContent = labels[phase] + (percent === null ? '' : ` · ${percent}%`);
+				progress.setAttribute('aria-label', labels[phase]);
+				if (percent === null) progress.removeAttribute('aria-valuenow');
+				else progress.setAttribute('aria-valuenow', String(percent));
+				progress.hidden = result?.active !== true;
+				pause.hidden = phase !== 'analyzing';
+				detail.textContent = result?.active === true
+					? 'Java navigation and code assistance may be limited until analysis finishes.'
+					: phase === 'error' ? 'Check Java Setup and the Java output before retrying.' : '';
+			} catch {
+				if (!closed) { task.textContent = 'Project analysis status is unavailable.';
+					progress.hidden = true; pause.hidden = true; detail.textContent = ''; }
+			}
+			if (!closed) timer = win?.setTimeout(() => { void refresh(); }, 700);
+		};
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); }
+			else if (event.key === 'Tab') {
+				if (event.shiftKey && document.activeElement === closeButton) {
+					event.preventDefault(); close.focus();
+				} else if (!event.shiftKey && document.activeElement === close) {
+					event.preventDefault(); closeButton.focus();
+				}
+			}
+		});
+		void refresh();
+		win?.requestAnimationFrame(() => close.focus());
 	}
 
 	private openInvalidateCachesDialog(): void {

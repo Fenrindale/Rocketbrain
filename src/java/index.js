@@ -19,11 +19,13 @@ const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionRe
   createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
+const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 29);
+  const analysisStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
   const desktop = isRocketbrainDesktop(vscode) && !vscode.env?.remoteName;
   const localStorage = resolveJavaStorage(context, vscode);
   const managedEngine = path.join(localStorage.globalPath, 'java-engine');
@@ -41,6 +43,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
   let workspaceMode, setup, autostart, workspaceResetting = false;
   let definitionRetryAt = 0;
+  const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
   const javaModeActive = () => javaEngineAllowed(desktop, workspaceMode, vscode.workspace.textDocuments);
   const canStartDesktop = () => javaModeActive() && Boolean(vscode.workspace.workspaceFolders?.length ||
     vscode.workspace.textDocuments.some(document => document.uri.scheme === 'file' && ['java', 'kotlin', 'groovy'].includes(document.languageId)));
@@ -57,22 +60,37 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       output.appendLine(`definition ${phase}; count ${count}; engine ${state.state}; mode ${workspaceMode || 'unknown'}`);
     }
   }
-  const subscriptions = [output, status];
+  const subscriptions = [output, status, analysisStatus];
   const spring = registerSpringFeatures(vscode, context, output, { verifiedLocalPid: session => debuggerController?.verifiedLocalPid(session) });
   subscriptions.push(spring);
   function update(next, message) {
+    if (next === 'error') projectAnalysis.fail();
+    else if (!['starting', 'running'].includes(next)) projectAnalysis.stop();
     state = { ...state, state: next, message };
     showStatus();
     output.appendLine(`${next}: ${message}`);
   }
   function showStatus() {
     const next = state.state;
+    const analysis = projectAnalysis.snapshot();
+    if (desktop && analysis.active && javaModeActive()) {
+      status.hide();
+      analysisStatus.text = `$(sync~spin) ${analysis.label}${analysis.percent === null ? '' : ` · ${analysis.percent}%`}`;
+      analysisStatus.tooltip = 'Click to view project analysis in Processes. Java navigation may be limited until analysis finishes.';
+      analysisStatus.command = 'rocketbrain.desktop.projectAnalysisDialog';
+      analysisStatus.show();
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', 'indexing');
+      setup?.refresh();
+      return;
+    }
+    analysisStatus.hide();
     const indexing = (next === 'starting' || next === 'running') && definitionReadiness && !definitionReadiness.isReady;
     const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
       next === 'configuration-required' ? 'Setup' : next;
     status.text = `$(coffee) Rocketbrain Java · ${label}`;
     status.tooltip = indexing ? 'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message;
-    if (javaModeActive()) status.show(); else status.hide();
+    if (javaModeActive() && !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue)) status.show();
+    else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : next);
     setup?.refresh();
   }
@@ -266,10 +284,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         gradleJavaHome,gradleImportIssue:gradleImport.issue };
       client = next;
       definitionReadiness = readiness;
+      if (vscode.workspace.workspaceFolders?.length) projectAnalysis.begin();
       update('starting', 'Starting the independent Eclipse JDT Language Server.');
       next.onNotification('language/status', event => {
         if (event.type === 'ServiceReady') {
           readiness.complete();
+          if (client === next) projectAnalysis.ready();
           if (client === next && state.state === 'running') {
             showStatus();
             refreshProjectModel(next);
@@ -278,7 +298,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         if (event.type === 'Error') output.appendLine(`JDT LS: ${event.message}`);
         else output.appendLine(`JDT LS ${event.type}: ${event.message}`);
       });
-      next.onNotification('language/progressReport', event => { status.tooltip = `Java: ${event.task || ''} ${event.subTask || ''}`; });
+      next.onNotification('language/progressReport', event => {
+        if (client !== next) return;
+        projectAnalysis.progress(event);
+      });
       await next.start();
       await next.sendNotification('workspace/didChangeConfiguration', { settings });
       lastSettings=settings;
@@ -338,7 +361,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         else update(priorState.state, priorState.message);
       } };
     }),
-    getState: () => ({ ...state, ready: state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
+    getState: () => ({ ...state, projectAnalysis: projectAnalysis.snapshot(),
+      ready: state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
       indexingPending: (state.state === 'starting' || state.state === 'running') && Boolean(definitionReadiness && !definitionReadiness.isReady),
       springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),
     executeWorkspaceCommand: async (command, ...args) => {
@@ -685,6 +709,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     vscode.commands.registerCommand('rocketbrain.java.start', () => api.start().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.restart', () => api.restart().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.status', api.getState),
+    vscode.commands.registerCommand('rocketbrain.java.projectAnalysis.snapshot', () => projectAnalysis.snapshot()),
     vscode.commands.registerCommand('rocketbrain.javaSupport', async () => {
     if (desktop) return setup.open();
     const info = api.getState();
