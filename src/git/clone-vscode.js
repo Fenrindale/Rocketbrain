@@ -732,6 +732,7 @@ function registerCloneRepository(context, vscode, options = {}) {
       requiresContinuation: importResult.requiresContinuation === true,
       ...(importResult.model === 'folder' && { model: 'folder' }) };
     if (importResult?.status === 'imported') return { status: 'imported', path: target };
+    if (importResult?.status === 'source-indexed') return { status: 'source-indexed', path: target };
     if (importResult?.status === 'existing-observation' || importResult?.status === 'review-required') {
       return { status: 'review-required', path: target };
     }

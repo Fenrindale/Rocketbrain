@@ -1151,6 +1151,13 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       assert.equal(setup.status, 'setup-needed');
       assert.equal(app.calls.length, 1);
       app.calls.length = 0;
+      response = { status: 'source-indexed', root,
+        sourceRoots: 2, message: `private-test-token ${root}` };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+        { status: 'source-indexed', path: root });
+      assert.equal(app.calls.length, 1);
+      assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
+      app.calls.length = 0;
       response = { status: 'not-discovered' };
       assert.equal((await app.execute('rocketbrain.openClonedProject', { path: root })).status,
         'not-discovered');

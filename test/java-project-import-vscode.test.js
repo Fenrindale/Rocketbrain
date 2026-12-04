@@ -309,20 +309,46 @@ function pendingCloneFixture(t) {
 test('source-only clone continuation remains incomplete and becomes retryable after detach', async t => {
   const { root, key, pending, pendingState } = pendingCloneFixture(t);
   pending.set(key, { ...pending.get(key), state: 'retry-required', reason: 'source-indexed' });
-  const states = [];
+  const states = [], commands = new Map();
   const importer = registerProjectImport({
     workspace: { isTrusted: true },
     window: {},
-    commands: { registerCommand() { return { dispose() {} }; } }
+    commands: { registerCommand(name, handler) { commands.set(name, handler); return { dispose() {} }; } }
   }, {
-    java: { getState: () => ({}) }, workspaceRoots: () => [root],
+    java: { getState: () => ({}), getSourceFallback: () => ({ root }) },
+    resyncProject() { throw Error('An active source index must not resync Gradle.'); },
+    workspaceRoots: () => [root],
     configuredJdks: () => [], pendingState, autoResume: false,
     onContinuationState: state => states.push(state)
   });
   try {
-    assert.equal((await importer.resumePendingImport()).status, 'retry-required');
+    assert.equal((await importer.resumePendingImport()).status, 'source-indexed');
+    assert.equal((await importer.resumePendingImport({ manual: true })).status, 'source-indexed');
+    assert.equal((await commands.get('rocketbrain.java.importProject')()).status, 'source-indexed');
+    assert.equal((await commands.get('rocketbrain.java.reviewPendingImportModel')()).status, 'source-indexed');
+    assert.equal(pending.get(key).reason, 'source-indexed');
     assert.equal(states.at(-1).state, 'source-indexed');
     assert.equal((await importer.sourceFallbackDetached()).status, 'retry-required');
+    assert.equal(pending.get(key).reason, 'import');
+    assert.equal(states.at(-1).state, 'retry-required');
+  } finally { importer.dispose(); }
+});
+
+test('stale source-only continuation becomes retryable when the saved index is gone', async t => {
+  const { root, key, pending, pendingState } = pendingCloneFixture(t);
+  pending.set(key, { ...pending.get(key), state: 'retry-required', reason: 'source-indexed' });
+  const states = [];
+  const importer = registerProjectImport({
+    workspace: { isTrusted: true }, window: {},
+    commands: { registerCommand() { return { dispose() {} }; } }
+  }, {
+    java: { getState: () => ({}), getSourceFallback: () => null },
+    resyncProject() { throw Error('A stale index record must not replay a build.'); },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    pendingState, autoResume: false, onContinuationState: state => states.push(state)
+  });
+  try {
+    assert.equal((await importer.resumePendingImport()).status, 'retry-required');
     assert.equal(pending.get(key).reason, 'import');
     assert.equal(states.at(-1).state, 'retry-required');
   } finally { importer.dispose(); }

@@ -164,12 +164,26 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return updated;
   }
 
+  async function indexedContinuation(record) {
+    if (record.reason !== 'source-indexed') return null;
+    // An active source index blocks model resync. Keep its distinct state until
+    // the explicit detach action has restored ordinary Gradle import.
+    if (java.getSourceFallback?.() === null) {
+      await persistPending(record, 'import', 'retry-required');
+      return { status: 'retry-required', root: record.root };
+    }
+    publish(record, 'source-indexed');
+    return { status: 'source-indexed', root: record.root };
+  }
+
   async function resumePendingImport({ manual = false } = {}) {
     if (modelReviewInFlight) return { status: 'in-progress' };
     if (resumeInFlight) return resumeInFlight;
     resumeInFlight = (async () => {
       const record = await pendingForWorkspace();
       if (!record) { publish(null); return { status: 'none' }; }
+      const indexed = await indexedContinuation(record);
+      if (indexed) return indexed;
       if (record.state === 'retry-required' && !manual) {
         publish(record);
         return { status: 'retry-required', root: record.root };
@@ -293,6 +307,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     modelReviewInFlight = (async () => {
       const record = await pendingForWorkspace();
       if (!record || argument?.root && !same(argument.root, record.root)) return { status: 'none' };
+      const indexed = await indexedContinuation(record);
+      if (indexed) return indexed;
       if (record.reason === 'indeterminate') {
         publish(record, 'review-required');
         return { status: 'review-required', root: record.root };
