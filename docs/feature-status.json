@@ -1,5 +1,5 @@
 {
-  "version": "0.242.0",
+  "version": "0.243.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,31 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop092SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.92.0",
+    "extensionVersion": "0.243.0",
+    "combinedFocusedSourceTestsPassed": 399,
+    "mysqlMariaDbServicesLiveTestPassed": true,
+    "ideaImportFlowsReviewed": 26,
+    "ideaImportFlowsSourcePresent": 4,
+    "ideaImportFlowsPartial": 22,
+    "dataGripEditorResults": "multiple independent result grids below their SQL statements; draft and message isolation source-tested; installed input unverified",
+    "viewAppearance": "three main-menu placements and five viewing modes source-tested; installed input unverified",
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/idea-import-flow-census-092.json",
+      "docs/idea-pom-open-as-project-source-092.md",
+      "docs/view-popup-route-census-092.md",
+      "docs/datagrip-in-editor-results-source-099.md",
+      "docs/desktop-0920-source-status-20261205.md",
+      "docs/desktop-0920-package-candidate-20261205.md"
+    ]
   },
   "desktop091SourceRound": {
     "date": "2026-12-05",
@@ -639,9 +664,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.91.0",
-    "extensionVersion": "0.242.0",
-    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.92.0",
+    "extensionVersion": "0.243.0",
+    "scope": "source-tested-mysql-mariadb-services-live-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
     "datagripAllNamespacesSourceTested": true,
@@ -787,7 +812,13 @@
       "docs/desktop-0870-package-candidate-20261205.md",
       "docs/idea-edit-scopes-source-091.md",
       "docs/datagrip-output-results-settings-source-091.md",
-      "docs/feature-evidence-audit-092.md"
+      "docs/feature-evidence-audit-092.md",
+      "docs/desktop-0920-source-status-20261205.md",
+      "docs/desktop-0920-package-candidate-20261205.md",
+      "docs/idea-import-flow-census-092.json",
+      "docs/idea-pom-open-as-project-source-092.md",
+      "docs/view-popup-route-census-092.md",
+      "docs/datagrip-in-editor-results-source-099.md"
     ],
     "ideaProjectOptionsTenOfElevenRowsSourceTested": true,
     "ideaProjectEditScopesSourceTested": true,
@@ -6986,7 +7017,7 @@
     },
     {
       "id": "DG-058",
-      "desktopAssessment": { "status": "partial", "basis": "The pending Desktop source candidate places one selected query result inside its SQL editor. Multiple simultaneous results and the SQL Notebook runtime remain excluded; installed input is unverified." },
+      "desktopAssessment": { "status": "partial", "basis": "The Desktop source candidate places independent result grids below their SQL statements. Per-file switching, the SQL Notebook runtime and installed input parity remain unverified or absent." },
       "product": "DataGrip",
       "category": "쿼리 실행·세션",
       "feature": "편집기 안 결과·SQL notebook 대안",
@@ -6994,11 +7025,11 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "Desktop 소스 후보는 실행한 SQL 바로 아래의 편집기 영역에 선택한 결과 하나를 표시한다. 이전 SQL Notebook 구현 이력은 별도이며 현재 독립 Desktop 패키지에서 실행되지 않는다.",
+      "scope": "Desktop 소스 후보는 각 SQL 문장 바로 아래의 편집기 영역에 독립 결과 그리드를 표시하고 결과별 웹뷰·초안·메시지를 분리한다. 이전 SQL Notebook 구현 이력은 별도이며 현재 독립 Desktop 패키지에서 실행되지 않는다.",
       "remaining": [
-        "복수 결과의 동시 세로 표시와 파일별 In-Editor Results 전환은 없다.",
-        "독립된 Database Output 로그와 SQL Notebook 실행 경로는 없다.",
-        "파일·세션 전환 중 편집 초안 보존은 소스 시험으로만 확인했고 실제 원본·설치본 화면 입력 비교가 남아 있다."
+        "파일별 In-Editor Results 전환과 보조 창 사이의 초안 보존 재배치는 없다.",
+        "별도 창으로 분리된 Database Output 로그와 SQL Notebook 실행 경로는 없다.",
+        "복수 결과의 위치·키보드·편집 초안 보존은 소스 시험으로만 확인했고 실제 원본·설치본 화면 입력 비교가 남아 있다."
       ],
       "verification": {
         "state": "v0.41-installed-coverage",
@@ -7011,7 +7042,7 @@
         "testedScope": "실제 MySQL과 MariaDB에서 셀 순서, 쓰기 거부와 이후 실행 중단을 확인했다. 고정한 결과 하나만 파일에 저장하고 연결 없이 공유 사본을 열어 복원했다.",
         "currentDesktopSourceCandidate": {
           "state": "source-tested-installed-unverified",
-          "scope": "SQL 편집기 view zone과 선택 결과 웹뷰 경로를 소스 시험으로 확인했다. 이전 Notebook 설치 검증을 현행 Desktop 결과로 옮겨 세지 않는다.",
+          "scope": "SQL 문장별 view zone·웹뷰와 초안 격리를 소스 시험으로 확인했다. 이전 Notebook 설치 검증을 현행 Desktop 결과로 옮겨 세지 않는다.",
           "record": "docs/datagrip-in-editor-results-source-099.md"
         },
         "publicEvidence": [
