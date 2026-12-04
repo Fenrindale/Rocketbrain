@@ -1100,7 +1100,12 @@ class RocketbrainWorkbench {
 	private manualFirstRunFocus: HTMLElement | undefined;
 	private firstRunOverlay: HTMLElement | undefined;
 	private firstRunPanel: HTMLElement | undefined;
-	private firstRunView: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' = 'choices';
+	private firstRunView: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' | 'manual-zip' | 'manual-components' | 'manual-applied' = 'choices';
+	private manualZipPreview: { token: string; source: string; components: { id: string; label: string; supported: boolean; note: string }[]; entries: { key: string; label: string; value: unknown; changed: boolean }[] } | undefined;
+	private manualZipSelected = new Set<string>();
+	private manualZipMessage = '';
+	private manualZipSequence = 0;
+	private manualZipApplied: { source: string; count: number; components: string[] } | undefined;
 	private firstRunJetBrainsPreview: { token: string; source: string;
 		entries: { key: string; label: string; value: unknown; previous?: unknown; changed: boolean }[];
 		excluded: string } | undefined;
@@ -5853,6 +5858,7 @@ class RocketbrainWorkbench {
 		if (!this.firstRunComplete || this.firstRunOverlay || this.closeDialog || this.disposed) return false;
 		this.manualFirstRunFocus = this.root.ownerDocument.activeElement as HTMLElement | undefined;
 		this.installFirstRun(true);
+		void this.chooseManualSettingsZip();
 		return true;
 	}
 
@@ -5875,6 +5881,7 @@ class RocketbrainWorkbench {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
+				if (this.firstRunManual) { this.closeFirstRun(); return; }
 				if (this.firstRunView === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
 				if (this.firstRunView === 'vscode-preview') this.discardFirstRunVSCodePreview();
 				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
@@ -5891,7 +5898,7 @@ class RocketbrainWorkbench {
 			buttons[next].focus();
 		});
 		this.root.append(this.firstRunOverlay);
-		this.renderFirstRun('choices');
+		this.renderFirstRun(manual ? 'manual-zip' : 'choices');
 	}
 
 	private firstRunButton(label: string, style: string, action: () => void | Promise<void>): HTMLButtonElement {
@@ -6074,25 +6081,136 @@ class RocketbrainWorkbench {
 			.catch(() => undefined);
 	}
 
-	private renderFirstRun(view: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other'): void {
+	private async chooseManualSettingsZip(): Promise<void> {
+		const overlay = this.firstRunOverlay;
+		const sequence = ++this.manualZipSequence;
+		this.discardManualZipPreview();
+		this.manualZipMessage = '';
+		try {
+			const preview = await this.commands.executeCommand<typeof this.manualZipPreview>(
+				'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview');
+			if (this.firstRunOverlay !== overlay || sequence !== this.manualZipSequence) {
+				if (preview?.token) this.cancelFirstRunJetBrainsPreviewToken(preview.token);
+				return;
+			}
+			if (!preview) { this.closeFirstRun(); return; }
+			if (typeof preview.token !== 'string' || !Array.isArray(preview.components) ||
+				!Array.isArray(preview.entries)) throw new Error('The settings ZIP preview was unavailable.');
+			this.manualZipPreview = preview;
+			this.manualZipSelected = new Set(preview.components.filter(item => item.supported).map(item => item.id));
+			this.renderFirstRun('manual-components');
+		} catch (error) {
+			if (this.firstRunOverlay !== overlay || sequence !== this.manualZipSequence) return;
+			this.manualZipMessage = `Settings ZIP could not be inspected: ${String(error)}`;
+			this.renderFirstRun('manual-zip');
+		}
+	}
+
+	private async applyManualSettingsZip(): Promise<void> {
+		const overlay = this.firstRunOverlay;
+		const preview = this.manualZipPreview;
+		if (!preview || !this.manualZipSelected.size) return;
+		try {
+			const result = await this.commands.executeCommand<{ count: number; components: string[] }>(
+				'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents',
+				preview.token, [...this.manualZipSelected]);
+			if (this.firstRunOverlay !== overlay || this.manualZipPreview !== preview) return;
+			this.manualZipApplied = { source: preview.source, count: result?.count ?? 0,
+				components: result?.components ?? [] };
+			this.manualZipPreview = undefined;
+			this.manualZipSelected.clear();
+			this.manualZipMessage = '';
+			this.renderFirstRun('manual-applied');
+		} catch (error) {
+			if (this.firstRunOverlay !== overlay || this.manualZipPreview !== preview) return;
+			this.manualZipMessage = `Import did not finish: ${String(error)}`;
+			this.renderFirstRun('manual-components');
+		}
+	}
+
+	private discardManualZipPreview(): void {
+		const token = this.manualZipPreview?.token;
+		this.manualZipPreview = undefined;
+		this.manualZipSelected.clear();
+		if (token) this.cancelFirstRunJetBrainsPreviewToken(token);
+	}
+
+	private renderFirstRun(view: 'choices' | 'jetbrains' | 'jetbrains-preview' | 'jetbrains-applied' | 'vscode' | 'vscode-preview' | 'vscode-applied' | 'other' | 'manual-zip' | 'manual-components' | 'manual-applied'): void {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
 		if (this.firstRunView === 'jetbrains' && view !== 'jetbrains') this.firstRunJetBrainsPreviewSequence++;
 		if (this.firstRunView === 'vscode' && view !== 'vscode') this.firstRunVSCodePreviewSequence++;
 		this.firstRunView = view;
-		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview');
+		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview' || view === 'manual-components');
 		this.firstRunButtons = [];
 		while (panel.firstElementChild) panel.firstElementChild.remove();
 		const brand = this.element('div', 'rb-first-run-brand');
 		brand.textContent = 'Rocketbrain';
 		const main = this.element('div', 'rb-first-run-main');
 		const heading = this.element('h1', 'rb-first-run-heading');
-		heading.textContent = 'Import Settings';
+		heading.textContent = view === 'manual-components' ? 'Select Components to Import' : 'Import Settings';
 		main.append(heading);
 		const actions = this.element('div', 'rb-first-run-actions');
 		const footer = this.element('div', 'rb-first-run-footer');
 		let first: HTMLButtonElement | undefined;
-		if (view === 'choices') {
+		if (view === 'manual-zip') {
+			const detail = this.element('p', 'rb-first-run-detail');
+			detail.textContent = 'Select an exported settings ZIP to review its components.';
+			main.append(detail);
+			if (this.manualZipMessage) {
+				const error = this.element('p', 'rb-first-run-detail');
+				error.textContent = this.manualZipMessage;
+				main.append(error);
+			}
+			const choose = this.firstRunButton('Choose Settings ZIP…', 'rb-first-run-source', () => this.chooseManualSettingsZip());
+			first = choose;
+			actions.append(choose, this.firstRunButton('Cancel', 'rb-first-run-link', () => this.closeFirstRun()));
+		} else if (view === 'manual-components') {
+			const preview = this.manualZipPreview;
+			if (preview) {
+				const detail = this.element('p', 'rb-first-run-detail');
+				detail.textContent = `From ${preview.source}: select the supported components to import.`;
+				main.append(detail);
+				const list = this.element('div', 'rb-first-run-preview');
+				for (const component of preview.components) {
+					const selected = this.manualZipSelected.has(component.id);
+					const line = this.firstRunButton(`${selected ? '☑' : '☐'} ${component.label}` +
+						(component.supported ? '' : ' (unavailable)'), 'rb-first-run-preview-item', () => {
+							if (selected) this.manualZipSelected.delete(component.id);
+							else this.manualZipSelected.add(component.id);
+							this.renderFirstRun('manual-components');
+						});
+					line.setAttribute('aria-pressed', selected ? 'true' : 'false');
+					line.disabled = !component.supported;
+					list.append(line);
+					const note = this.element('p', 'rb-first-run-detail');
+					note.textContent = component.note;
+					list.append(note);
+				}
+				if (!preview.components.length) {
+					const empty = this.element('p', 'rb-first-run-detail');
+					empty.textContent = 'No settings components were found in this ZIP.';
+					list.append(empty);
+				}
+				main.append(list);
+			}
+			if (this.manualZipMessage) {
+				const error = this.element('p', 'rb-first-run-detail');
+				error.textContent = this.manualZipMessage;
+				main.append(error);
+			}
+			const cancel = this.firstRunButton('Cancel', 'rb-first-run-link', () => this.closeFirstRun());
+			first = cancel;
+			actions.append(cancel, this.firstRunButton('Choose Another ZIP…', 'rb-first-run-link', () => this.chooseManualSettingsZip()));
+			if (this.manualZipSelected.size) actions.append(this.firstRunButton('OK', 'rb-first-run-source', () => this.applyManualSettingsZip()));
+		} else if (view === 'manual-applied') {
+			const detail = this.element('p', 'rb-first-run-detail');
+			detail.textContent = `${this.manualZipApplied?.count ?? 0} supported editor settings were imported from ${this.manualZipApplied?.source ?? 'the selected ZIP'}. Other components were not imported. No restart is required for these settings.`;
+			main.append(detail);
+			const done = this.firstRunButton('Done', 'rb-first-run-source', () => this.closeFirstRun());
+			first = done;
+			actions.append(done);
+		} else if (view === 'choices') {
 			const jetbrains = this.firstRunButton('JetBrains IDEs', 'rb-first-run-source', () => this.loadFirstRunJetBrainsSources());
 			const vscode = this.firstRunButton('Visual Studio Code', 'rb-first-run-source', () => this.loadFirstRunVSCodeSources());
 			first = jetbrains;
@@ -6281,8 +6399,10 @@ class RocketbrainWorkbench {
 
 	private closeFirstRun(): void {
 		const manualFocus = this.manualFirstRunFocus;
+		this.manualZipSequence++;
 		this.firstRunJetBrainsPreviewSequence++;
 		this.firstRunVSCodePreviewSequence++;
+		this.discardManualZipPreview();
 		this.discardFirstRunJetBrainsPreview();
 		this.discardFirstRunVSCodePreview();
 		this.firstRunOverlay?.remove();
@@ -6301,6 +6421,8 @@ class RocketbrainWorkbench {
 		this.firstRunJetBrainsSources = [];
 		this.firstRunJetBrainsShowOlder = false;
 		this.firstRunJetBrainsSelected.clear();
+		this.manualZipApplied = undefined;
+		this.manualZipMessage = '';
 		this.restoreFirstRunFocus();
 		manualFocus?.focus?.();
 	}

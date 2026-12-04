@@ -253,5 +253,81 @@ async function readZipCodeStyle(file, fileSystem = fs) {
     source: path.basename(file) + (result.scheme ? ' · ' + result.scheme : ' (no unambiguous code style)') };
 }
 
+function listZipComponentKinds(bytes) {
+  return new Promise((resolve, reject) => {
+    yauzl.fromBuffer(bytes, { lazyEntries: true, strictFileNames: true,
+      validateEntrySizes: true }, (openError, zip) => {
+      if (openError) return reject(Error('Choose a valid exported settings ZIP.'));
+      const names = new Set(), kinds = new Set();
+      let count = 0, expanded = 0, finished = false;
+      const fail = error => {
+        if (finished) return;
+        finished = true;
+        zip.close();
+        reject(error);
+      };
+      zip.on('error', () => fail(Error('The settings ZIP is damaged.')));
+      zip.on('entry', entry => {
+        try {
+          const name = entry.fileName, key = name.toLowerCase();
+          const mode = (entry.externalFileAttributes >>> 16) & 0xF000;
+          if (++count > MAX_ENTRIES || !safeZipName(name) || names.has(key) ||
+              entry.generalPurposeBitFlag & 1 || ![0, 8].includes(entry.compressionMethod) ||
+              ![0, 0x8000, 0x4000].includes(mode) ||
+              mode === 0x8000 && name.endsWith('/') ||
+              mode === 0x4000 && !name.endsWith('/')) {
+            throw Error('The settings ZIP has unsafe or duplicate entries.');
+          }
+          names.add(key);
+          expanded += entry.uncompressedSize;
+          if (expanded > MAX_EXPANDED_BYTES) throw Error('The settings ZIP expands beyond 32 MiB.');
+          if (!name.endsWith('/')) {
+            if (schemePath.test(name)) kinds.add('code-style');
+            else if (keymapPath.test(name)) kinds.add('keymap');
+            else if (/(?:^|\/)(?:colors|colorschemes)\//iu.test(name)) kinds.add('colors');
+            else if (/(?:^|\/)(?:templates|livetemplates)\//iu.test(name)) kinds.add('templates');
+            else if (/(?:^|\/)(?:dataSources|globalDataSources)\.xml$/iu.test(name)) kinds.add('global-data-sources');
+            else if (/(?:^|\/)(?:jdbc-drivers|drivers)\/|(?:^|\/)databaseDrivers\.xml$/iu.test(name)) kinds.add('drivers');
+            else if (/(?:^|\/)(?:installed|plugins)\.(?:txt|xml)$/iu.test(name)) kinds.add('plugins');
+            else kinds.add('other');
+          }
+          zip.readEntry();
+        } catch (error) { fail(error); }
+      });
+      zip.on('end', () => {
+        if (finished) return;
+        finished = true;
+        resolve(kinds);
+      });
+      zip.readEntry();
+    });
+  });
+}
+
+async function readZipComponentPreview(file, fileSystem = fs) {
+  const stat = await fileSystem.lstat(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES) {
+    throw Error('Choose a physical exported settings ZIP up to 16 MiB.');
+  }
+  const bytes = await fileSystem.readFile(file);
+  if (bytes.length > MAX_ARCHIVE_BYTES) throw Error('The settings ZIP exceeds 16 MiB.');
+  const kinds = await listZipComponentKinds(bytes);
+  const style = kinds.has('code-style') ? await readCodeStylesFromZip(bytes) : { entries: [] };
+  const labels = new Map([
+    ['code-style', 'Code Style'], ['keymap', 'Keymaps'], ['colors', 'Color Schemes'],
+    ['templates', 'Live Templates'], ['global-data-sources', 'Database: global data sources'],
+    ['drivers', 'Database drivers'], ['plugins', 'Plugins'], ['other', 'Other settings'],
+  ]);
+  return { fingerprint: sha(bytes), source: path.basename(file), entries: style.entries,
+    components: [...labels].filter(([id]) => kinds.has(id)).map(([id, label]) => ({
+      id, label, supported: id === 'code-style' && style.entries.length > 0,
+      note: id === 'code-style' && style.entries.length > 0
+        ? 'Only the default indent style and width can be imported.'
+        : id === 'code-style' ? 'No single default code style could be selected.'
+          : 'This component is present but cannot be imported in this flow.',
+    })) };
+}
+
 module.exports = { parseGlobalCodeStyleXml, discoverJetBrainsProfiles,
-  readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip, readKeymapsFromZip };
+  readProfileCodeStyle, readZipCodeStyle, readCodeStylesFromZip, readKeymapsFromZip,
+  readZipComponentPreview };

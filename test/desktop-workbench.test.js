@@ -7708,6 +7708,11 @@ test('JetBrains first-run and manual import expose detected profiles, older vers
           excluded: 'Only default indentation is supported.',
           entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 6, changed: true }] };
       },
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
+        token: 'manual-zip-review', source: 'settings.zip',
+        entries: [{ key: 'editor.tabSize', label: 'Default indent width', value: 6, changed: true }],
+        components: [{ id: 'code-style', label: 'Code Style', supported: true, note: 'Basic indentation only.' }],
+      }),
       'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelledTokens.push(token); return true; },
       'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
         assert.equal(token, 'zip-review');
@@ -7739,11 +7744,12 @@ test('JetBrains first-run and manual import expose detected profiles, older vers
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
   await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await click('JetBrains IDEs');
-  assert.ok(button('IntelliJ IDEA 2026.3'));
+  await flush();
+  assert.ok(button('☑ Code Style'));
   await click('Cancel');
   assert.equal(workbench.firstRun, undefined);
   assert.equal(applied, 1);
+  assert.deepEqual(cancelledTokens, ['profile-review', 'zip-review', 'manual-zip-review']);
 });
 
 test('late JetBrains preview cannot reopen a left view or replace a newer review', async () => {
@@ -7856,6 +7862,7 @@ test('VS Code import Back, Escape, Skip and manual Cancel discard each preview t
         entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
       'rocketbrain.desktop.settingsImport.cancel': token => { cancelled.push(token); return true; },
       'rocketbrain.desktop.settingsImport.apply': () => { throw Error('cancelled review must not apply'); },
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => undefined,
     } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const button = label => descendants(workbench.firstRun).find(item =>
@@ -7879,11 +7886,9 @@ test('VS Code import Back, Escape, Skip and manual Cancel discard each preview t
   assert.deepEqual(cancelled, ['review-1', 'review-2', 'review-3']);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await click('Visual Studio Code');
-  await click('Visual Studio Code profile');
-  await click('Cancel');
+  await flush();
   assert.equal(workbench.firstRun, undefined);
-  assert.deepEqual(cancelled, ['review-1', 'review-2', 'review-3', 'review-4']);
+  assert.deepEqual(cancelled, ['review-1', 'review-2', 'review-3']);
 });
 
 test('late VS Code preview cannot replace a newer review after Back or another request', async () => {
@@ -7955,27 +7960,23 @@ test('File Manage IDE Settings reopens import after setup without changing compl
     ['rocketbrain.workbench.firstRunComplete.java.v1', 'true'],
     ['rocketbrain.workbench.firstRunComplete.database.v1', 'true'],
   ]);
-  let completionWrites = 0, styleApplies = 0, editorApplies = 0;
+  let completionWrites = 0, zipApplies = 0, zipPreviews = 0;
   const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
     externalCommands: {
-      'rocketbrain.desktop.jetbrainsCodeStyle.chooseAndPreview': () => ({
-        token: 'manual-style', source: 'exported.editorconfig', excluded: '',
-        entries: [
-          { key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true },
-          { key: 'files.insertFinalNewline', label: 'Final newline', value: true, changed: true },
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
+        token: `manual-${++zipPreviews}`, source: 'settings.zip',
+        entries: [{ key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true }],
+        components: [
+          { id: 'code-style', label: 'Code Style', supported: true, note: 'Basic indentation only.' },
+          { id: 'global-data-sources', label: 'Database: global data sources', supported: false,
+            note: 'Present but unavailable.' },
         ],
       }),
-      'rocketbrain.desktop.jetbrainsCodeStyle.apply': (token, keys) => {
-        assert.equal(token, 'manual-style');
-        assert.deepEqual([...keys], ['editor.tabSize']);
-        styleApplies++;
-        return { count: 1 };
-      },
-      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code profile' }],
-      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'manual-vscode', source: 'Visual Studio Code',
-        excluded: '', entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
-      'rocketbrain.desktop.settingsImport.apply': token => {
-        assert.equal(token, 'manual-vscode'); editorApplies++; return { count: 1 };
+      'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents': (token, components) => {
+        assert.equal(token, 'manual-2');
+        assert.deepEqual([...components], ['code-style']);
+        zipApplies++;
+        return { count: 1, components: ['code-style'] };
       },
     } });
   await flush();
@@ -7994,34 +7995,26 @@ test('File Manage IDE Settings reopens import after setup without changing compl
     item.tag === 'button' && item.textContent === label);
   const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), true);
+  await flush();
   assert.ok(workbench.firstRun);
   assert.equal(workbench.firstRun.attributes.get('aria-modal'), 'true');
+  assert.ok(descendants(workbench.firstRun).some(item => item.textContent === 'Select Components to Import'));
+  assert.ok(button('☑ Code Style'));
+  assert.equal(button('☐ Database: global data sources (unavailable)').disabled, true);
   assert.ok(button('Cancel'));
   assert.equal(button('Skip Import'), undefined);
   await click('Cancel');
   assert.equal(workbench.firstRun, undefined);
-  assert.equal(styleApplies + editorApplies, 0);
+  assert.equal(zipApplies, 0);
 
   await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await click('JetBrains IDEs');
-  await click('Choose Exported Code Style…');
-  assert.ok(button('☑ Indent width: 4'));
-  await click('☑ Final newline: true');
-  await click('Import Selected Settings');
-  assert.equal(styleApplies, 1);
-  assert.equal(workbench.firstRun, undefined);
-
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await click('Visual Studio Code');
-  await click('Visual Studio Code profile');
-  assert.ok(button('Cancel'));
-  await click('Cancel');
-  assert.equal(editorApplies, 0);
-  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
-  await click('Visual Studio Code');
-  await click('Visual Studio Code profile');
-  await click('Import Editor Settings');
-  assert.equal(editorApplies, 1);
+  await flush();
+  await click('OK');
+  assert.equal(zipApplies, 1);
+  assert.ok(button('Done'));
+  assert.ok(descendants(workbench.firstRun).some(item =>
+    String(item.textContent || '').includes('1 supported editor settings were imported')));
+  await click('Done');
   assert.equal(workbench.firstRun, undefined);
   assert.equal(completionWrites, 0);
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
@@ -8029,6 +8022,28 @@ test('File Manage IDE Settings reopens import after setup without changing compl
   const reopened = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true });
   await flush();
   assert.equal(reopened.firstRun, undefined);
+});
+
+test('late manual ZIP preview is discarded after Cancel without changing first-run state', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
+  const cancelled = [];
+  let resolvePreview;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () =>
+        new Promise(resolve => { resolvePreview = resolve; }),
+      'rocketbrain.desktop.jetbrainsCodeStyle.cancel': token => { cancelled.push(token); return true; },
+    } });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog'), true);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const cancel = descendants(workbench.firstRun).find(item => item.tag === 'button' && item.textContent === 'Cancel');
+  assert.ok(cancel);
+  cancel.click(); await flush();
+  assert.equal(workbench.firstRun, undefined);
+  resolvePreview({ token: 'late-manual', source: 'settings.zip', entries: [], components: [] });
+  await flush();
+  assert.deepEqual(cancelled, ['late-manual']);
+  assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
 });
 
 test('manual import Escape and mode switch close the dialog without completing the other mode', async () => {
