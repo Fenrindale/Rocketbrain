@@ -291,7 +291,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-012 | IntelliJ IDEA | 인레이 힌트·의미 강조 | 구현 |
 | IDEA-013 | IntelliJ IDEA | 로컬 변경 이력·삭제 복구 | VS Code 재사용 |
 | IDEA-014 | IntelliJ IDEA | 새 파일 템플릿 | 구현 |
-| IDEA-015 | IntelliJ IDEA | 선언·타입·구현·상위 메서드 이동 | 구현 |
+| IDEA-015 | IntelliJ IDEA | 선언·타입·구현·상위 메서드 이동 | 부분 구현 |
 | IDEA-016 | IntelliJ IDEA | Find Usages·참조 탐색 | 구현 |
 | IDEA-017 | IntelliJ IDEA | 호출 계층 | 구현 |
 | IDEA-018 | IntelliJ IDEA | 타입·상속 계층 | 구현 |
