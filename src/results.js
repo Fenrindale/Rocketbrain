@@ -125,8 +125,11 @@ class ResultsView {
         this.protectedResult(record))) {
       throw Error('Submit or discard the pending result changes in this SQL file before changing its result location.');
     }
-    if (enabled && !this.inlineViews.size && this.panelView &&
-        this.history.some(record => record.surface !== 'table' && this.protectedResult(record))) {
+    if (enabled && this.panelView && this.history.some(record => {
+      if (record.surface === 'table' || !this.protectedResult(record)) return false;
+      const owner = this.queryEditors.get(record);
+      return !owner?.uri || !this.inlineViews.has(record.id) || this.resultsLocation(owner.uri) !== 'editor';
+    })) {
       throw Error('Submit or discard pending result changes in the tool window before enabling in-editor results.');
     }
     const next = new Map(this.fileResultsLocations);

@@ -254,6 +254,13 @@ test('per-file In-Editor Results toggles independently and retains another SQL f
   assert.deepEqual(panelMessages.at(-1).visibleResultIds, [second],
     'the ordinary tool window cannot act on an inline grid draft from another file');
 
+  host.editState(second, { hasDraft: true });
+  active = 'file:///third.sql';
+  await assert.rejects(host.setInEditorForFile(active, true), /tool window/,
+    'a retained but disabled inline view must not let another file hide its panel draft');
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  host.editState(second, { hasDraft: false });
+
   active = 'file:///first.sql';
   host.followQueryEditor(vscode.window.activeTextEditor);
   await new Promise(resolve => setImmediate(resolve));
