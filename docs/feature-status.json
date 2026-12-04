@@ -1,5 +1,5 @@
 {
-  "version": "0.249.0",
+  "version": "0.250.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,29 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop099SourceRound": {
+    "date": "2026-12-05",
+    "status": "local-source-tested-isolated-package-verified-installed-input-unverified",
+    "desktopVersion": "0.99.0",
+    "extensionVersion": "0.250.0",
+    "ideaProjectTree": "displays .idea and JDT imported local classpath/modulepath entries under External Libraries; JAR packages and Scratches remain unimplemented",
+    "ideaProjectOptions": "keyboard traversal and activation for tool window options; original arrow-key behavior and installed display remain unverified",
+    "datagripCentralTab": "initial MySQL/MariaDB connection refusal keeps table tab with error and retry; owned server retry/edit/commit passed; installed F4 and original retry button unverified",
+    "javaCtrlClickProbe": "test harness no longer blocks a resolved definition solely because Gradle warning leaves aggregate ready false; app click failure remains unresolved",
+    "offlineTests": { "total": 3755, "passed": 3438, "skipped": 317, "failed": 0 },
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/idea-project-frame-source-audit-20261205.md",
+      "docs/idea-view-options-keyboard-099-source.md",
+      "docs/datagrip-connection-failure-central-tab-099.md",
+      "docs/java-ctrl-click-probe-readiness-099-source.md",
+      "docs/desktop-0990-source-status-20261205.md",
+      "docs/desktop-0990-package-candidate-20261205.md"
+    ]
   },
   "desktop098SourceRound": {
     "date": "2026-12-05",
