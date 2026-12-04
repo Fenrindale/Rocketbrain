@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers,
+const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticReview,
   mavenBuildOnlyPackaging, projectToolFromNatures } = require('./workbench-model');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
   reviewExistingSourcesConfiguration, reviewEclipseWorkspace,
@@ -34,6 +34,15 @@ const eclipsePendingKey = root => PENDING_ECLIPSE_WORKSPACE_PREFIX + createHash(
   .update(path.resolve(root).toLowerCase()).digest('hex');
 const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
   name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
+function partialGradleCounts(review, components) {
+  const observedModules = review.members.filter(member =>
+    components.some(project => same(project.root, member.root))).length;
+  return { reviewedModules: review.members.length, observedModules,
+    unobservedReviewedModules: review.members.length - observedModules,
+    unavailableDeclarations: review.missing.length,
+    unverifiedReviewEntries: review.unsupportedCount,
+    unresolvedDeclarations: review.missing.length };
+}
 
 function declaredModelRoot(project, roots) {
   let modelRoot = project.root, parent = path.dirname(modelRoot);
@@ -179,9 +188,14 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           const members = requiredMembers.map(member => projects.find(project =>
             same(project.root, member) && matchesModel(project))).filter(Boolean);
           const direct = projects.find(project => same(project.root, projectRoot) && matchesModel(project));
+          const partialReview = selectedModel?.model === 'gradle' && !selectedModel.moduleGraph &&
+            selectedModel.moduleReview && !selectedModel.moduleReview.complete;
+          const observedPartial = partialReview ? selectedModel.moduleReview.members.map(member =>
+            projects.find(project => same(project.root, member.root) && matchesModel(project))).filter(Boolean) : [];
           const observed = record.model.model === 'sources'
             ? projects.filter(project => project.sourceRoots.some(source => !source.unavailable &&
               inside(source.path, reviewed.existingSources.triggerFile)))
+            : partialReview ? [direct, ...observedPartial].filter(Boolean)
             : members.length === requiredMembers.length && (direct || members.length)
               ? [direct, ...members].filter(Boolean) : [];
           if (!observed.length) {
@@ -189,12 +203,28 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
               .catch(error => output?.appendLine('Project import status notice: ' + error.message));
             return { status: 'review-required', root: record.root };
           }
+          const unchangedPrior = partialReview && record.priorObservedRoots?.length &&
+            observed.every(project => record.priorObservedRoots.some(root => same(root, project.root)));
+          if (partialReview && (observedPartial.length < selectedModel.moduleReview.members.length ||
+              unchangedPrior)) {
+            const counts = partialGradleCounts(selectedModel.moduleReview, observed);
+            void window.showWarningMessage(`JDT reports ${counts.observedModules} of ${counts.reviewedModules} statically reviewed Gradle modules. The import outcome is still uncertain; ${counts.unobservedReviewedModules} existing modules have not appeared. Review Java output before retrying.`)
+              .catch(error => output?.appendLine('Project import status notice: ' + error.message));
+            return { status: 'review-required', root: record.root,
+              completeness: 'partial', ...counts };
+          }
           const sourceRoots = observed.flatMap(project => project.sourceRoots.filter(source => !source.unavailable)).length;
           await clearPending(record.root);
-          void window.showInformationMessage(`JDT now reports ${observed.length} Java project components and ${sourceRoots} source roots. Review Java Projects.`)
+          const counts = partialReview
+            ? partialGradleCounts(selectedModel.moduleReview, observed) : null;
+          const notice = partialReview
+            ? `JDT now reports ${counts.observedModules} of ${counts.reviewedModules} existing statically reviewed Gradle modules and ${sourceRoots} source roots. ${counts.unobservedReviewedModules} existing modules are not yet observed; ${counts.unavailableDeclarations} declarations lack a directory or build file; ${counts.unverifiedReviewEntries} settings entries or module paths could not be verified statically. The full module graph remains unverified.`
+            : `JDT now reports ${observed.length} Java project components and ${sourceRoots} source roots. Review Java Projects.`;
+          void (partialReview ? window.showWarningMessage(notice) : window.showInformationMessage(notice))
             .catch(error => output?.appendLine('Project import status notice: ' + error.message));
           return { status: 'observed-after-timeout', root: record.root,
-            components: observed.length, sourceRoots };
+            components: observed.length, sourceRoots,
+            ...(partialReview && { completeness: 'partial', ...counts }) };
         } catch (error) {
           output?.appendLine('Project import status check: ' + error.message);
           void window.showWarningMessage('Java project metadata could not be read. Review Java output before starting a new import.')
@@ -222,6 +252,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           await persistPending(record, 'discovery', 'not-discovered');
         } else if (result.status === 'trust-needed') {
           publish(record, 'trust-needed');
+        } else if (result.status === 'existing-observation') {
+          await persistPending({ ...record, priorObservedRoots: result.priorObservedRoots },
+            'indeterminate', 'review-required');
         } else {
           await persistPending(record, 'import', 'retry-required');
         }
@@ -310,6 +343,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       } else if (result.status === 'trust-needed') {
         await pendingState.update(pendingKey(record.root), nextRecord);
         publish(nextRecord, 'trust-needed');
+      } else if (result.status === 'existing-observation') {
+        await persistPending({ ...nextRecord, priorObservedRoots: result.priorObservedRoots },
+          'indeterminate', 'review-required');
       } else {
         await persistPending(nextRecord, 'import', 'retry-required');
       }
@@ -415,9 +451,11 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const roots = workspaceRoots(), modelRoot = declaredModelRoot(current, roots);
     const observed = snapshot.projects.filter(item => inside(modelRoot, item.root))
       .sort((left, right) => left.root.localeCompare(right.root));
+    const gradleReview = current.tool === 'gradle' ? gradleStaticReview(modelRoot, roots) : undefined;
     const declared = current.tool === 'maven' ? mavenReactorMembers(modelRoot, roots) :
-      current.tool === 'gradle' ? gradleStaticMembers(modelRoot, roots) : undefined;
+      gradleReview?.members;
     const missing = declared?.filter(member => !observed.some(item => same(item.root, member))) || [];
+    const unresolved = gradleReview?.missing || [];
     const rows = [
       ...observed.map(item => ({
         label: path.relative(modelRoot, item.root) || '.',
@@ -427,7 +465,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       })),
       ...missing.map(root => ({ label: path.relative(modelRoot, root),
         description: `Declared local ${current.tool === 'maven' ? 'Maven' : 'Gradle'} module · not observed by JDT`,
-        detail: root, project: null }))
+        detail: root, project: null })),
+      ...unresolved.map(item => ({ label: item.relative,
+        description: item.reason === 'missing-build'
+          ? 'Declared Gradle module · build descriptor missing'
+          : 'Declared Gradle module · directory missing',
+        detail: path.join(modelRoot, item.relative), project: null, unresolved: true }))
     ];
     if (!rows.length) {
       await window.showWarningMessage('The Java engine reported no components under ' + modelRoot + '.');
@@ -436,12 +479,14 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const choice = await window.showQuickPick(rows, {
       title: `${path.basename(modelRoot)} · ${observed.length} observed project components`,
       placeHolder: declared
-        ? `${declared.length} local ${current.tool === 'maven' ? 'Maven reactor' : 'static Gradle'} members were verified; select a component`
+        ? `${declared.length} local ${current.tool === 'maven' ? 'Maven reactor' : 'static Gradle'} members reviewed; ${unresolved.length} missing declarations and ${gradleReview?.unsupportedCount || 0} unverified settings entries or module paths; select a component`
         : 'JDT observed components only; dynamic Gradle and Maven module membership is not inferred here'
     });
     if (!choice) return { status: 'cancelled', modelRoot };
     if (!choice.project) {
-      await window.showWarningMessage('This declared module was not reported by the Java engine. Review Java output before using its source roots.');
+      await window.showWarningMessage(choice.unresolved
+        ? 'This declared Gradle module is absent or has no supported build descriptor. Review settings.gradle and the module files before using it.'
+        : 'This declared module was not reported by the Java engine. Review Java output before using its source roots.');
     } else {
       const item = choice.project;
       const details = [
@@ -455,12 +500,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         { modal: true, detail: details }, 'Review Source Roots');
       if (action === 'Review Source Roots') await reviewSourceRoots({ projectUri: item.uri });
     }
-    return { status: missing.length ? 'incomplete-observation' : 'reviewed', modelRoot,
+    return { status: missing.length || unresolved.length || gradleReview && !gradleReview.complete
+      ? 'incomplete-observation' : 'reviewed', modelRoot,
       observed: observed.map(item => ({ root: item.root, tool: item.tool,
         sourceRoots: item.sourceRoots.filter(sourceRoot => !sourceRoot.unavailable).length })),
       verifiedMavenMembers: current.tool === 'maven' ? declared?.length ?? null : null,
-      verifiedGradleMembers: current.tool === 'gradle' ? declared?.length ?? null : null,
-      missing: missing.map(root => root) };
+      verifiedGradleMembers: current.tool === 'gradle' && gradleReview?.complete
+        ? declared?.length ?? null : null,
+      missing: missing.map(root => root),
+      ...(gradleReview && { missingDeclaredModules: unresolved,
+        unverifiedReviewEntries: gradleReview.unsupportedCount }) };
   }
 
   async function editSourceRoots(argument) {
@@ -697,15 +746,20 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 
     const engineJdk = java.getState().javaHome || null;
     const jdks = configuredJdks();
-    const sourcePreview = review.sourceRoots.length ? review.sourceRoots.slice(0, 8)
+    const candidateSources = selectedModel.model === 'gradle' && selectedModel.moduleReview
+      ? [...review.sourceRoots, ...selectedModel.moduleReview.members.flatMap(member => member.sourceRoots)]
+      : review.sourceRoots;
+    const sourcePreview = candidateSources.length ? candidateSources.slice(0, 8)
       .map(item => `${item.relative} · ${item.role}`).join('\n') : 'No conventional source directories found';
     const detail = [
       `${openRoot === review.root ? review.root : `${openRoot}\nNested project: ${review.root}`}\n${selectedModel.label} · ${selectedModel.file}`,
       `Language engine JDK: ${engineJdk || 'resolved when the Java engine starts'}`,
       `Other configured execution JDKs: ${jdks.length}`,
-      `Candidate source roots (the imported model decides actual roots):\n${sourcePreview}`,
+      `Candidate source roots (${candidateSources.length} reviewed; the imported model decides actual roots):\n${sourcePreview}`,
       selectedModel.moduleGraph
         ? `${selectedModel.moduleGraph.members.length} local declared modules passed a bounded static review. The Java engine must still report imported components.`
+        : selectedModel.model === 'gradle' && selectedModel.moduleReview && !selectedModel.moduleReview.complete
+          ? `${selectedModel.moduleReview.members.length} statically reviewed Gradle modules have physical directories and build files. ${selectedModel.moduleReview.missing.length} declarations lack a directory or build file; ${selectedModel.moduleReview.unsupportedCount} settings entries or module paths could not be verified statically. The full module graph remains unverified. Only components actually reported by the Java engine will be available.`
         : 'Module membership is determined by the Java engine; dynamic build declarations are not inferred here.',
       existingSources
         ? review.netBeansAnt
@@ -800,39 +854,74 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     projectWorkspaceRoot(argument, review.root);
     if (existingSources) return observeExistingSources(review);
     if (onBeforeConfiguration) await onBeforeConfiguration();
-    const result = await window.withProgress({
-      location: vscode.ProgressLocation.Notification,
-      title: 'Import ' + review.name + ' · ' + selectedModel.label,
-      cancellable: true
-    }, (_, cancellation) => resyncProject({
-      projectUri: pathToFileURL(review.root).href,
-      configurationFile: selectedModel.path,
-      expectedDescriptorDigest: selectedModel.digest,
-      expectedFingerprint: review.fingerprint,
-       expectedModuleFingerprint: selectedModel.moduleGraph?.fingerprint,
-      expectedModel: selectedModel.model,
-      allowProjectExecution: true,
-      cancellation
-    }));
-    const modules = selectedModel.moduleGraph?.members || [];
-    const imported = result.projects.find(item => same(item.root, review.root));
+    const indeterminateRecord = priorObservedRoots => ({ version: 1, root: openRoot,
+      ...(!same(openRoot, review.root) && { projectRoot: review.root }),
+      selected: review.selected, reviewId: review.reviewId,
+      model: { model: selectedModel.model, file: selectedModel.file,
+        digest: selectedModel.digest }, createdAt: now(),
+      ...(priorObservedRoots?.length && { priorObservedRoots }) });
+    let result;
+    try {
+      result = await window.withProgress({
+        location: vscode.ProgressLocation.Notification,
+        title: 'Import ' + review.name + ' · ' + selectedModel.label,
+        cancellable: true
+      }, (_, cancellation) => resyncProject({
+        projectUri: pathToFileURL(review.root).href,
+        configurationFile: selectedModel.path,
+        expectedDescriptorDigest: selectedModel.digest,
+        expectedFingerprint: review.fingerprint,
+        expectedModuleFingerprint: selectedModel.moduleGraph?.fingerprint,
+        expectedModuleReviewFingerprint: selectedModel.model === 'gradle' &&
+          !selectedModel.moduleGraph ? selectedModel.moduleReview?.fingerprint : undefined,
+        expectedModel: selectedModel.model,
+        allowProjectExecution: true,
+        cancellation
+      }));
+    } catch (error) {
+      if (!pending && !onBeforeConfiguration && pendingState &&
+          /may still be running/i.test(error.message || '')) {
+        await persistPending(indeterminateRecord(), 'indeterminate', 'review-required');
+      }
+      throw error;
+    }
+    const partialReview = selectedModel.model === 'gradle' && !selectedModel.moduleGraph &&
+      selectedModel.moduleReview && !selectedModel.moduleReview.complete;
+    const modules = selectedModel.moduleGraph?.members ||
+      (partialReview ? selectedModel.moduleReview.members.map(member => member.root) : []);
+    const imported = result.projects.find(item => same(item.root, review.root) &&
+      (!partialReview || projectToolFromNatures(item.natures) === 'gradle'));
     const components = result.projects.filter(item => same(item.root, review.root) ||
-      modules.some(member => same(member, item.root)));
+      modules.some(member => same(member, item.root)))
+      .filter(item => !partialReview || projectToolFromNatures(item.natures) === 'gradle');
     if (!imported && !components.length) {
       throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');
     }
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
+    const existingObservation = Boolean(partialReview && result.importObservation &&
+      result.importObservation.newlyObservedRoots.length === 0);
+    if (existingObservation && !pending && !onBeforeConfiguration && pendingState) {
+      await persistPending(indeterminateRecord(result.importObservation.preexistingRoots),
+        'indeterminate', 'review-required');
+    }
     const projectForReview = components.find(item => item.sourceRoots.some(root => !root.unavailable)) ||
       imported || components[0];
-    if (!silentResult) void window.showInformationMessage(
-      `${review.name} imported. ${components.length} project components and ${actualRoots.length} source roots are available in Java Projects.`,
+    const counts = partialReview
+      ? partialGradleCounts(selectedModel.moduleReview, components) : null;
+    if (!silentResult || partialReview) void (partialReview ? window.showWarningMessage : window.showInformationMessage)(
+      partialReview
+        ? `${review.name}: JDT reports ${counts.observedModules} of ${counts.reviewedModules} existing statically reviewed Gradle modules and ${actualRoots.length} source roots. ${counts.unobservedReviewedModules} existing modules are not yet observed; ${counts.unavailableDeclarations} declarations lack a directory or build file; ${counts.unverifiedReviewEntries} settings entries or module paths could not be verified statically. The full module graph remains unverified.${existingObservation ? ' The root import was requested, but JDT has shown no new component; review Java output before retrying.' : ''}`
+        : `${review.name} imported. ${components.length} project components and ${actualRoots.length} source roots are available in Java Projects.`,
       'Review Source Roots', 'Review Project Modules').then(async action => {
         if (action === 'Review Source Roots') await reviewSourceRoots({ projectUri: projectForReview.uri });
         if (action === 'Review Project Modules') await reviewProjectModules({ projectUri: projectForReview.uri });
       }).catch(error => output?.appendLine('Project import review: ' + error.message));
-    return { status: 'imported', root: review.root, tool: selectedModel.model,
+    return { status: existingObservation ? 'existing-observation' : 'imported',
+      root: review.root, tool: selectedModel.model,
       components: components.map(item => item.root),
-      sourceRoots: actualRoots.map(item => ({ path: item.path, scope: item.scope })) };
+      sourceRoots: actualRoots.map(item => ({ path: item.path, scope: item.scope })),
+      ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }),
+      ...(partialReview && { completeness: 'partial', ...counts }) };
   }
 
   let eclipseResumeInFlight;

@@ -8,6 +8,7 @@ const {chooseSpringLaunch}=require('./spring-launch-vscode');
 const {registerSharedRuns}=require('./shared-run-vscode');
 const {createRuntimeReview}=require('./module-runtimes-vscode');
 const {registerMavenResolution}=require('./maven-resolution-vscode');
+const {reviewProjectSelection}=require('./project-import');
 const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
@@ -270,22 +271,40 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(options.expectedModuleFingerprint&&graph?.fingerprint!==options.expectedModuleFingerprint){
     throw M.fail('The reviewed project module graph changed. Review the import again.');
    }
+   const reviewedModules=()=>reviewProjectSelection(root).available.find(item=>
+     item.model==='gradle'&&item.path===selectedDescriptor)?.moduleReview;
+   const moduleReview=options.expectedModuleReviewFingerprint&&expectedModel==='gradle'
+    ?reviewedModules():undefined;
+   if(options.expectedModuleReviewFingerprint&&
+      (moduleReview?.fingerprint!==options.expectedModuleReviewFingerprint||graph||moduleReview.complete)){
+    throw M.fail('The reviewed Gradle module declarations changed. Review the import again.');
+   }
+   const partialMembers=moduleReview?.members.map(item=>{
+    const member=M.physicalWorkspacePath(item.root,workspace);
+    if(member===root||!M.inside(root,member))throw M.fail('A reviewed Gradle module left the project root.');
+    return member;
+   });
+   if(partialMembers?.length>M.LIMITS.projects)throw M.fail('Inspect at most 30 reviewed Gradle modules.');
    const members=graph?.members;
    const requiredMembers=members?.filter(member=>expectedModel!=='maven'||
      !M.mavenBuildOnlyPackaging(member));
-   const args=packaging||members?.length?M.includeNonJavaProjects:[];
+   const args=packaging||members?.length||partialMembers?.length?M.includeNonJavaProjects:[];
   const observed=async requireMembers=>{
    const entries=await request('java.project.getAll',args,options.cancellation,operation);
    if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail('Inspect at most 30 imported Java and Maven build projects.');
    const physical=M.observedProjectRoots(entries,workspace);
+    const available=partialMembers?.filter(member=>physical.has(member))||[];
     const complete=requiredMembers?.length&&requiredMembers.every(member=>physical.has(member));
     if(requireMembers&&requiredMembers?.length&&!complete)return [];
-    if(physical.has(root))return [uri,...(complete?requiredMembers.map(member=>pathToFileURL(member).href):[])];
+    if(physical.has(root))return [uri,...(complete?requiredMembers.map(member=>pathToFileURL(member).href):
+      available.map(member=>pathToFileURL(member).href))];
     if(complete)return requiredMembers.map(member=>pathToFileURL(member).href);
+    if(available.length)return available.map(member=>pathToFileURL(member).href);
    return [];
   };
   const updates=await observed(),known=updates.length>0;
-   if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length){
+   const partialNeedsRootImport=Boolean(moduleReview&&known&&!updates.includes(uri));
+   if(expectedModel&&known&&!updates.includes(uri)&&!requiredMembers?.length&&!moduleReview){
     throw M.fail('The selected project root is not directly reported by the Java engine. Review its imported modules first.');
    }
   let replaceModel=false;
@@ -309,14 +328,14 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     }
    }
   }
-  const configuration=known?null:selectedDescriptor||['pom.xml','build.gradle','build.gradle.kts','.project']
+  const configuration=known&&!partialNeedsRootImport?null:selectedDescriptor||['pom.xml','build.gradle','build.gradle.kts','.project']
    .map(name=>path.join(root,name)).find(file=>fs.existsSync(file));
   if(!known&&!configuration)throw M.fail('Choose a Maven, Gradle or Eclipse project with an observed local build configuration.');
   const descriptor=(replaceModel?selectedDescriptor:configuration)&&
    M.physicalWorkspacePath(replaceModel?selectedDescriptor:configuration,workspace,{directory:false});
   if(buildIdentity&&M.buildFingerprint(root)!==buildIdentity)throw M.fail('The reviewed Maven build descriptor changed.');
   await request('java.project.changeImportedProjects',[
-   descriptor?[pathToFileURL(descriptor).href]:[],replaceModel?[]:updates,replaceModel?[uri]:[]
+   descriptor?[pathToFileURL(descriptor).href]:[],replaceModel||partialNeedsRootImport?[]:updates,replaceModel?[uri]:[]
   ],options.cancellation,operation);
   if(replaceModel){
    while(true){
@@ -335,7 +354,10 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     const modulesConfirmed=requiredMembers?.length&&requiredMembers.every(member=>
       result.projects.some(project=>project.root===member&&
         observedModel(project.natures)===expectedModel));
-    if(requiredMembers?.length?!modulesConfirmed:
+    const partialConfirmed=moduleReview&&result.projects.some(project=>
+      (project.root===root||partialMembers.includes(project.root))&&
+      observedModel(project.natures)==='gradle');
+    if(moduleReview?!partialConfirmed:requiredMembers?.length?!modulesConfirmed:
       observedModel(imported?.natures)!==expectedModel){
     throw M.fail('The Java engine did not confirm the selected '+expectedModel+' project model. Inspect Java output before retrying.');
    }
@@ -350,11 +372,24 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
      options.expectedModuleFingerprint){
     throw M.fail('The reviewed project module graph changed during import. Refresh and review the project again.');
    }
+   if(moduleReview&&reviewedModules()?.fingerprint!==
+     options.expectedModuleReviewFingerprint){
+    throw M.fail('The reviewed Gradle module declarations changed during import. Refresh and review the project again.');
+   }
   if(buildIdentity&&(M.buildFingerprint(root)!==buildIdentity||
      members&&JSON.stringify(M.mavenReactorMembers(root,workspace))!==JSON.stringify(members)||
       !result.projects.some(project=>M.physicalWorkspacePath(project.root,workspace)===root||
         requiredMembers?.includes(M.physicalWorkspacePath(project.root,workspace))))){
    throw M.fail('The reviewed Maven build project changed or is no longer observed.');
+  }
+  if(moduleReview){
+   const beforeRoots=new Set(updates.map(value=>M.physicalWorkspacePath(value,workspace)));
+   const confirmed=result.projects.filter(project=>
+    (project.root===root||partialMembers.includes(project.root))&&
+    observedModel(project.natures)==='gradle').map(project=>project.root);
+   return {...result,importObservation:{rootDescriptorSubmitted:Boolean(descriptor),
+    preexistingRoots:[...beforeRoots],confirmedRoots:confirmed,
+    newlyObservedRoots:confirmed.filter(member=>!beforeRoots.has(member))}};
   }
   return result;
  }
