@@ -1,5 +1,5 @@
 {
-  "version": "0.227.0",
+  "version": "0.228.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
@@ -37,6 +37,33 @@
       "docs/datagrip-central-table-action-bar-source-scope-20261204.md",
       "docs/enterprise-gradle-jdt-076-source.md",
       "docs/desktop-0760-package-candidate-20261204.md"
+    ]
+  },
+  "desktop077SourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-isolated-package-and-native-input-comparison",
+    "ideaGithubSettingsThreeAddPathsSourceTested": true,
+    "ideaGithubEnterpriseMultipleAccountsPerServerSourceTested": true,
+    "ideaGithubProjectDefaultAndRemovalRollbackSourceTested": true,
+    "ideaGithubCloneAccountSelectionSourceTested": false,
+    "datagripLocalDataSourceTemplateSourceTested": true,
+    "datagripTemplateJetBrainsAccountSyncImplemented": false,
+    "datagripGridSqlExpressionSourceTested": true,
+    "datagripGridSqlExpressionOwnedMysqlLiveTested": true,
+    "datagripGridSqlExpressionOwnedMariaDbLiveTested": true,
+    "javaDefinitionGateReasonLogSourceTested": true,
+    "javaUserReportedAllFileCtrlClickFailureCause": "unconfirmed",
+    "previous076IsolatedInstallPreservesRegisteredShellIntegration": true,
+    "candidate077IsolatedPackageHashVerified": false,
+    "originalAndInstalledSameInputCompared": false,
+    "installedPairedScreenGates": 0,
+    "installedPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/desktop-0770-source-status-20261204.md",
+      "docs/datagrip-data-source-templates-077-source.md",
+      "docs/datagrip-grid-sql-expression-077-source.md",
+      "docs/idea-github-account-settings-gap-077.md",
+      "docs/java-ctrl-click-qa-isolation-077.md"
     ]
   },
   "enterpriseLargeGradlePreflight079": {
@@ -249,9 +276,14 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.76.0",
-    "extensionVersion": "0.227.0",
-    "scope": "source-and-isolated-package-candidate-awaiting-installed-input",
+    "desktopVersion": "0.77.0",
+    "extensionVersion": "0.228.0",
+    "scope": "source-candidate-awaiting-isolated-package-and-installed-input",
+    "ideaGithubSettingsAndMultipleAccountsSourceTested": true,
+    "ideaGithubCloneAccountSelectionSourceTested": false,
+    "datagripLocalTemplateSourceTested": true,
+    "datagripGridSqlExpressionMysqlMariaDbSourceAndLiveTested": true,
+    "javaDefinitionGateReasonsSourceTested": true,
     "enterpriseCliSessionLoginSourceTested": true,
     "enterpriseLargeGradlePartialReviewSourceTested": true,
     "projectGroupTabsSourceTested": true,
@@ -277,7 +309,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": true,
+    "isolatedQaPackageHashVerified": false,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,
@@ -338,7 +370,11 @@
       "docs/netbeans-ant-open-070-source.md",
       "docs/eclipse-workspace-import-070.md",
       "docs/idea-project-analysis-070-source.md",
-      "docs/datagrip-custom-jdbc-070-source.md"
+      "docs/datagrip-custom-jdbc-070-source.md",
+      "docs/desktop-0770-source-status-20261204.md",
+      "docs/datagrip-data-source-templates-077-source.md",
+      "docs/datagrip-grid-sql-expression-077-source.md",
+      "docs/java-ctrl-click-qa-isolation-077.md"
     ]
   },
   "sourceAudit056RepairIde": {
@@ -5044,6 +5080,13 @@
       "delivery": "rocketbrain",
       "scope": "연결 프로필을 별도 ID의 편집 화면으로 복제하고 이름 충돌을 검토해 건너뛰거나 새 이름으로 가져온다. 공유 파일은 접속·세션 설정을 보존하며 자격 증명은 별도로 입력한다.",
       "remaining": [],
+      "desktop077SourceScope": {
+        "status": "partial-source-wired-awaiting-original-and-installed-clicks",
+        "localDataSourceTemplate": true,
+        "templateCreateExcludesUserAndPassword": true,
+        "jetBrainsAccountTemplateSync": false,
+        "evidence": "docs/datagrip-data-source-templates-077-source.md"
+      },
       "verification": {
         "state": "v0.66-installed-coverage",
         "scopeProvenance": {
@@ -6550,6 +6593,14 @@
       "remaining": [
         "view·trigger·비트랜잭션/불명확 식별 행은 편집 대상에서 제한한다."
       ],
+      "desktop077SourceScope": {
+        "status": "source-and-owned-mysql-mariadb-tested-awaiting-original-and-installed-clicks",
+        "sqlExpressionCellAndValueEditor": true,
+        "sameTypeMultiCell": true,
+        "ownedMysqlMariaDbLiveCases": 2,
+        "fullProviderExpressionList": false,
+        "evidence": "docs/datagrip-grid-sql-expression-077-source.md"
+      },
       "verification": {
         "state": "source-and-scoped-execution",
         "scopeProvenance": {
