@@ -3172,7 +3172,10 @@
       showOutputTimestamp = event.data.showTimestamp === true;
       const changed = activeClientId !== event.data.activeClientId;
       if (event.data.selectedClient?.id) selectedOutputClient = event.data.selectedClient;
-      if (event.data.selectClient && selectedOutputClient) clientFilter = selectedOutputClient.id;
+      if (event.data.selectCompletedClient) {
+        selectedOutputClient = undefined;
+        clientFilter = 'active';
+      } else if (event.data.selectClient && selectedOutputClient) clientFilter = selectedOutputClient.id;
       else if (changed) {
         selectedOutputClient = undefined;
         if (clientFilter !== 'all') clientFilter = 'active';

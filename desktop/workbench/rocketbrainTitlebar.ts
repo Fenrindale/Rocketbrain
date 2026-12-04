@@ -524,6 +524,8 @@ const settingsPages: SettingsPage[] = [
 				{ value: 'resultSets', label: 'Result sets' },
 				{ value: 'never', label: 'Never' },
 			] },
+		{ key: 'rocketbrain.database.activateOutputOnlyForSelectedFile', label: 'Activate the output pane only for the selected file',
+			kind: 'checkbox', description: 'Keep the selected SQL console in Database Output while another query finishes.' },
 	], note: 'Results location and advanced output settings are not available yet.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },

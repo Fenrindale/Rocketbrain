@@ -37,7 +37,10 @@ test('DataGrip query result setting reuses an unpinned tab per SQL editor and se
   const closed = [];
   const vscode = { workspace: { getConfiguration(section) {
     assert.equal(section, 'rocketbrain.database');
-    return { get(key, fallback) { assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback; } };
+    return { get(key, fallback) {
+      if (key === 'activateOutputOnlyForSelectedFile') return true;
+      assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback;
+    } };
   } } };
   const host = new ResultsView(vscode, { subscriptions: [] }, { resultClosed: id => closed.push(id) });
   const editor = { uri: 'file:///console.sql' };

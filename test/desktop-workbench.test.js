@@ -1512,6 +1512,43 @@ test('DataGrip Output auto-open choice applies and reopens while Cancel keeps th
   button('Cancel').click();
 });
 
+test('DataGrip selected-file Output policy cancels, applies, and survives a fresh workbench', async () => {
+  const key = 'rocketbrain.database.activateOutputOnlyForSelectedFile', writes = [];
+  let value = true;
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    inspect: () => ({ defaultValue: true, userValue: value }),
+    async updateValue(changed, next, target) { writes.push([changed, next, target]); value = next; },
+  };
+  const open = async workbench => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+    const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const items = descendants(dialog);
+    return {
+      field: items.find(element => element.attributes.get('aria-label') ===
+        'Activate the output pane only for the selected file'),
+      button: label => items.find(element => element.tag === 'button' && element.textContent === label),
+    };
+  };
+  const first = createWorkbench('datagrip', false, 1, [], { configurationService });
+  let form = await open(first);
+  assert.equal(form.field.checked, true);
+  form.field.checked = false; form.field.listeners.get('change')();
+  form.button('Cancel').click();
+  assert.deepEqual(writes, []);
+  form = await open(first);
+  assert.equal(form.field.checked, true);
+  form.field.checked = false; form.field.listeners.get('change')();
+  form.button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, false, 2]]);
+  form.button('OK').click(); await flush();
+  const restarted = createWorkbench('datagrip', false, 1, [], { configurationService });
+  form = await open(restarted);
+  assert.equal(form.field.checked, false);
+  form.button('Cancel').click();
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;

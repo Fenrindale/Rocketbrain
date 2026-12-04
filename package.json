@@ -3213,6 +3213,12 @@
           "scope": "resource",
           "description": "Database | Query Execution | Output and Results: which completed SQL executions automatically reveal Database Output. The query-output option currently has the same effect as errors and result sets until server message capture is implemented."
         },
+        "rocketbrain.database.activateOutputOnlyForSelectedFile": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Database | Query Execution | Output and Results: keep Database Output on the selected SQL file when another console finishes. When off, select the console whose query completed."
+        },
         "rocketbrain.database.dataEditor.pageSize": {
           "type": "number",
           "default": 200,

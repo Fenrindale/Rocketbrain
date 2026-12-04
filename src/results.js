@@ -534,7 +534,11 @@ class ResultsView {
     }
     return this.focus('focusDatabaseOutput');
   }
-  sendDatabaseOutput(selectOutput = false, followEditor = false) {
+  activateOutputOnlyForSelectedFile() {
+    return this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
+      ?.get?.('activateOutputOnlyForSelectedFile', true) !== false;
+  }
+  sendDatabaseOutput(selectOutput = false, followEditor = false, selectCompletedClient = false) {
     if (this.viewReady) {
       const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
         ?.get?.('showTimestampForQueryOutput', false) === true;
@@ -542,7 +546,8 @@ class ResultsView {
         activeClientId: this.activeClientId, selectedClient: this.outputClient,
         showTimestamp,
         selectClient: this.forceOutputClient, ...(selectOutput && { selectOutput: true }),
-        ...(followEditor && { followEditor: true }) });
+        ...(followEditor && { followEditor: true }),
+        ...(selectCompletedClient && { selectCompletedClient: true }) });
       this.forceOutputClient = false;
     }
   }
@@ -719,13 +724,17 @@ class ResultsView {
     const key = resultTableKey(tableLayoutConnection, table);
     if (key) this.layoutKeys.set(record, { key, table });
     this.history.push(record);
+    const selectedEditorUri = this.vscode.window?.activeTextEditor?.document?.uri?.toString?.();
+    const selectedQuery = !queryEditor?.uri || !selectedEditorUri || selectedEditorUri === queryEditor.uri;
     if (surface !== 'table') {
-      this.activeClientId = clientId;
-      this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
+      if (selectedQuery) {
+        this.activeClientId = clientId;
+        this.selectedResultId = active?.result?.edit && !active.readOnly && this.history.includes(active) ? active.id : record.id;
+      }
       this.databaseOutput.begin({ ...record, clientUri: queryEditor?.uri });
       this.sendDatabaseOutput();
     }
-    this.send(surface !== 'table');
+    this.send(surface !== 'table' && selectedQuery);
     return record.id;
   }
   endQueryCancellation(id) {
@@ -887,8 +896,15 @@ class ResultsView {
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
       if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error)) {
+        const selectCompletedClient = !this.activateOutputOnlyForSelectedFile();
+        if (selectCompletedClient) {
+          this.activeClientId = record.clientId;
+          this.outputClient = undefined;
+          this.forceOutputClient = false;
+        }
         this.sendDatabaseOutput(this.queryEditors.has(record) && record.clientId === this.activeClientId &&
-          !result?.columns?.length);
+          !result?.columns?.length, false, selectCompletedClient);
+        if (selectCompletedClient) this.sendQueryPlans();
       }
       this.send();
     }
