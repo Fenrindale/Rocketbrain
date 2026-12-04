@@ -31,7 +31,7 @@ const providerProblem=provider=>({kind:'provider',message:provider.name+
  'Open its separate setup to use the existing Rocketbrain backend. Test, Apply, and Cancel are not shared with this dialog.':
  'Its documented DataGrip tier does not imply Rocketbrain support.')});
 const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
- ?{id,name:'New '+provider.name,host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
+ ?{id,name:'postgres@localhost',host:'127.0.0.1',port:5432,user:'',database:'postgres',schema:'public',
    postgresqlTls:'loopback',ca:'',jar:'',connectionType:'default'}
  :provider.dialogAdapter==='sqlite'?{id,name:'New SQLite Data Source',file:'',connectionType:'default'}
  :provider.dialogAdapter==='duckdb'?{id,name:'New DuckDB Data Source',client:'',file:'',connectionType:'default'}

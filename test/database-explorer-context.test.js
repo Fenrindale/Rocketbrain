@@ -691,8 +691,9 @@ test('Explorer manifest contributes each command at its supported node and remov
     commands.newPrimaryKey, commands.newForeignKey]) assert.ok(newMenu.some(item => item.command === command));
   assert.ok(manifest.contributes.menus['view/title'].some(item => item.command === commands.newObject &&
     item.when.includes('view == rocketbrain.databases')));
-  assert.ok(manifest.contributes.menus['view/title'].some(item => item.command === 'rocketbrain.connections.add' &&
-    item.when.includes('view == rocketbrain.databases')));
+  assert.ok(!manifest.contributes.menus['view/title'].some(item => item.command === 'rocketbrain.connections.add' &&
+    item.when.includes('view == rocketbrain.databases')),
+    'the Explorer header has one New button; its empty-tree menu still offers Data Source');
   assert.ok(placed(commands.editData, 'rocketbrain.table'));
   assert.ok(placed(commands.goToDdl, 'rocketbrain.tableColumn'));
   assert.ok(placed(commands.rename, 'rocketbrain.tableColumn'));

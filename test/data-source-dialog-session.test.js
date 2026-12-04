@@ -592,6 +592,8 @@ test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, 
  const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
  let state=dialog.snapshot();
  assert.equal(state.selected.profile.connectionType,'default');
+ assert.equal(state.selected.profile.name,'postgres@localhost');
+ assert.equal(state.selected.profile.host,'127.0.0.1');
  assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
  await dialog.dispatch({action:'edit',values:{name:'Reports',user:'reader',jar:'C:\\driver.jar'}});
  state=await dialog.dispatch({action:'edit',values:{connectionType:'url-only'}});
