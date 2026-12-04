@@ -1112,6 +1112,8 @@ class RocketbrainWorkbench {
 	private firstRunVSCodePreview: { token: string; source: string;
 		entries: { key: string; value: unknown; previous?: unknown; changed: boolean }[];
 		excluded: string } | undefined;
+	private firstRunVSCodeSelected = new Set<string>();
+	private firstRunVSCodePreviewSequence = 0;
 	private firstRunVSCodeMessage = '';
 	private firstRunVSCodeApplied: { source: string; count: number } | undefined;
 	private firstRunButtons: HTMLButtonElement[] = [];
@@ -5840,6 +5842,7 @@ class RocketbrainWorkbench {
 			event.stopImmediatePropagation();
 			if (event.key === 'Escape') {
 				if (this.firstRunView === 'jetbrains-preview') this.discardFirstRunJetBrainsPreview();
+				if (this.firstRunView === 'vscode-preview') this.discardFirstRunVSCodePreview();
 				if (this.firstRunView !== 'choices' && this.firstRunView !== 'vscode-applied' && this.firstRunView !== 'jetbrains-applied') this.renderFirstRun('choices');
 				else if (this.firstRunManual) this.closeFirstRun();
 				else this.firstRunButtons[0]?.focus();
@@ -5874,6 +5877,8 @@ class RocketbrainWorkbench {
 
 	private async loadFirstRunVSCodeSources(): Promise<void> {
 		const overlay = this.firstRunOverlay;
+		this.firstRunVSCodePreviewSequence++;
+		this.discardFirstRunVSCodePreview();
 		this.firstRunVSCodeSources = [];
 		this.firstRunVSCodeMessage = 'Looking for a Visual Studio Code settings profile…';
 		this.renderFirstRun('vscode');
@@ -5894,18 +5899,26 @@ class RocketbrainWorkbench {
 
 	private async previewFirstRunVSCode(sourceId: string): Promise<void> {
 		const overlay = this.firstRunOverlay;
+		const sequence = ++this.firstRunVSCodePreviewSequence;
 		try {
 			const preview = await this.commands.executeCommand<typeof this.firstRunVSCodePreview>(
 				'rocketbrain.desktop.settingsImport.preview', sourceId);
-			if (this.firstRunOverlay !== overlay) return;
+			if (this.firstRunOverlay !== overlay || this.firstRunView !== 'vscode' ||
+				this.firstRunVSCodePreviewSequence !== sequence) {
+				if (typeof preview?.token === 'string') this.cancelFirstRunVSCodePreviewToken(preview.token);
+				return;
+			}
 			if (!preview || !Array.isArray(preview.entries) || typeof preview.token !== 'string') {
 				throw new Error('The settings preview was unavailable.');
 			}
+			this.discardFirstRunVSCodePreview();
 			this.firstRunVSCodePreview = preview;
+			this.firstRunVSCodeSelected = new Set(preview.entries.filter(entry => entry.changed).map(entry => entry.key));
 			this.firstRunVSCodeMessage = '';
 			this.renderFirstRun('vscode-preview');
 		} catch (error) {
-			if (this.firstRunOverlay !== overlay) return;
+			if (this.firstRunOverlay !== overlay || this.firstRunView !== 'vscode' ||
+				this.firstRunVSCodePreviewSequence !== sequence) return;
 			this.firstRunVSCodeMessage = `Settings could not be inspected: ${String(error)}`;
 			this.renderFirstRun('vscode');
 		}
@@ -5914,22 +5927,37 @@ class RocketbrainWorkbench {
 	private async applyFirstRunVSCode(): Promise<void> {
 		const overlay = this.firstRunOverlay;
 		const preview = this.firstRunVSCodePreview;
-		if (!preview) return;
+		if (!preview || !this.firstRunVSCodeSelected.size) return;
 		let result: { count: number } | undefined;
 		try {
 			result = await this.commands.executeCommand<{ count: number }>(
-				'rocketbrain.desktop.settingsImport.apply', preview.token);
+				'rocketbrain.desktop.settingsImport.apply', preview.token, [...this.firstRunVSCodeSelected]);
 		} catch (error) {
-			if (this.firstRunOverlay !== overlay) return;
+			if (this.firstRunOverlay !== overlay || this.firstRunVSCodePreview !== preview ||
+				this.firstRunView !== 'vscode-preview') return;
 			this.firstRunVSCodeMessage = `Import did not finish: ${String(error)}`;
 			this.renderFirstRun('vscode-preview');
 			return;
 		}
-		if (this.firstRunOverlay !== overlay) return;
+		if (this.firstRunOverlay !== overlay || this.firstRunVSCodePreview !== preview ||
+			this.firstRunView !== 'vscode-preview') return;
 		this.firstRunVSCodeApplied = { source: preview.source, count: result?.count ?? 0 };
 		this.notifications.info(`${this.firstRunVSCodeApplied.count} editor settings imported from ${preview.source}.`);
 		this.completeFirstRun();
 		if (this.firstRunOverlay === overlay) this.renderFirstRun('vscode-applied');
+	}
+
+	private discardFirstRunVSCodePreview(): void {
+		const token = this.firstRunVSCodePreview?.token;
+		this.firstRunVSCodePreview = undefined;
+		this.firstRunVSCodeSelected.clear();
+		if (token) this.cancelFirstRunVSCodePreviewToken(token);
+	}
+
+	private cancelFirstRunVSCodePreviewToken(token: string): void {
+		void Promise.resolve().then(() =>
+			this.commands.executeCommand('rocketbrain.desktop.settingsImport.cancel', token))
+			.catch(() => undefined);
 	}
 
 	private async loadFirstRunJetBrainsSources(): Promise<void> {
@@ -6016,6 +6044,7 @@ class RocketbrainWorkbench {
 		const panel = this.firstRunPanel;
 		if (!panel) return;
 		if (this.firstRunView === 'jetbrains' && view !== 'jetbrains') this.firstRunJetBrainsPreviewSequence++;
+		if (this.firstRunView === 'vscode' && view !== 'vscode') this.firstRunVSCodePreviewSequence++;
 		this.firstRunView = view;
 		panel.classList.toggle('rb-first-run-review', view === 'vscode-preview' || view === 'jetbrains-preview');
 		this.firstRunButtons = [];
@@ -6114,9 +6143,16 @@ class RocketbrainWorkbench {
 				if (preview) {
 					const list = this.element('div', 'rb-first-run-preview');
 					for (const entry of preview.entries) {
-						const line = this.element('div', 'rb-first-run-preview-item');
-						line.textContent = `${entry.key}: ${JSON.stringify(entry.value)}` +
-							(entry.changed ? ` (was ${entry.previous === undefined ? 'unset' : JSON.stringify(entry.previous)})` : ' (already set)');
+						const selected = this.firstRunVSCodeSelected.has(entry.key);
+						const line = this.firstRunButton(`${selected ? '☑' : '☐'} ${entry.key}: ${JSON.stringify(entry.value)}` +
+							(entry.changed ? ` (was ${entry.previous === undefined ? 'unset' : JSON.stringify(entry.previous)})` : ' (already set)'),
+							'rb-first-run-preview-item', () => {
+								if (selected) this.firstRunVSCodeSelected.delete(entry.key);
+								else if (entry.changed) this.firstRunVSCodeSelected.add(entry.key);
+								this.renderFirstRun('vscode-preview');
+							});
+						line.setAttribute('aria-pressed', selected ? 'true' : 'false');
+						line.disabled = !entry.changed;
 						list.append(line);
 					}
 					if (!preview.entries.length) {
@@ -6128,7 +6164,7 @@ class RocketbrainWorkbench {
 					const note = this.element('p', 'rb-first-run-detail');
 					note.textContent = preview.excluded;
 					main.append(note);
-					if (preview.entries.some(entry => entry.changed)) {
+					if (this.firstRunVSCodeSelected.size) {
 						actions.append(this.firstRunButton('Import Editor Settings', 'rb-first-run-source', () => this.applyFirstRunVSCode()));
 					}
 				}
@@ -6138,8 +6174,10 @@ class RocketbrainWorkbench {
 				error.textContent = this.firstRunVSCodeMessage;
 				main.append(error);
 			}
-			const back = this.firstRunButton('Back', 'rb-first-run-link', () =>
-				this.renderFirstRun(view === 'vscode-preview' ? 'vscode' : 'choices'));
+			const back = this.firstRunButton('Back', 'rb-first-run-link', () => {
+				if (view === 'vscode-preview') this.discardFirstRunVSCodePreview();
+				this.renderFirstRun(view === 'vscode-preview' ? 'vscode' : 'choices');
+			});
 			first = back;
 			actions.prepend(back);
 			actions.append(this.firstRunButton(this.firstRunManual ? 'Cancel' : 'Continue without Import', 'rb-first-run-link', () => this.completeFirstRun()));
@@ -6210,7 +6248,9 @@ class RocketbrainWorkbench {
 	private closeFirstRun(): void {
 		const manualFocus = this.manualFirstRunFocus;
 		this.firstRunJetBrainsPreviewSequence++;
+		this.firstRunVSCodePreviewSequence++;
 		this.discardFirstRunJetBrainsPreview();
+		this.discardFirstRunVSCodePreview();
 		this.firstRunOverlay?.remove();
 		this.firstRunOverlay = undefined;
 		this.firstRunPanel = undefined;
@@ -6219,7 +6259,6 @@ class RocketbrainWorkbench {
 		this.manualFirstRunFocus = undefined;
 		this.firstRunButtons = [];
 		this.firstRunVSCodeSources = [];
-		this.firstRunVSCodePreview = undefined;
 		this.firstRunVSCodeApplied = undefined;
 		this.firstRunVSCodeMessage = '';
 		this.firstRunJetBrainsPreview = undefined;

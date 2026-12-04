@@ -7742,18 +7742,22 @@ test('late JetBrains preview cannot reopen a left view or replace a newer review
 
 test('first-run Visual Studio Code settings have a review step before application', async () => {
   const profileStorage = new Map();
-  let applied = false;
+  let appliedKeys;
   const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
     externalCommands: {
       'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code' }],
       'rocketbrain.desktop.settingsImport.preview': id => {
         assert.equal(id, 'code');
         return { token: 'review-1', source: 'Visual Studio Code', excluded: 'Keybindings are left out.',
-          entries: [{ key: 'editor.fontSize', value: 15, changed: true }] };
+          entries: [
+            { key: 'editor.fontSize', value: 15, previous: 13, changed: true },
+            { key: 'editor.tabSize', value: 4, changed: true },
+            { key: 'editor.wordWrap', value: 'off', previous: 'off', changed: false },
+          ] };
       },
-      'rocketbrain.desktop.settingsImport.apply': token => {
+      'rocketbrain.desktop.settingsImport.apply': (token, keys) => {
         assert.equal(token, 'review-1');
-        applied = true;
+        appliedKeys = keys;
         return { count: 1 };
       },
     } });
@@ -7767,15 +7771,124 @@ test('first-run Visual Studio Code settings have a review step before applicatio
   await flush();
   assert.ok(text().includes('Choose a profile to review before importing.'));
   await click('Visual Studio Code');
-  assert.equal(applied, false);
-  assert.ok(text().some(value => value.startsWith('editor.fontSize: 15')));
+  assert.equal(appliedKeys, undefined);
+  assert.ok(text().some(value => value.startsWith('☑ editor.fontSize: 15')));
   assert.ok(text().includes('Keybindings are left out.'));
   assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
+  await click('☑ editor.fontSize: 15 (was 13)');
+  assert.ok(text().some(value => value.startsWith('☐ editor.fontSize: 15')));
+  assert.equal(descendants(workbench.firstRun).find(element =>
+    element.tag === 'button' && element.textContent === '☐ editor.fontSize: 15 (was 13)').attributes.get('aria-pressed'), 'false');
   await click('Import Editor Settings');
-  assert.equal(applied, true);
+  assert.deepEqual([...appliedKeys], ['editor.tabSize']);
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
   assert.equal(workbench.firstRun, undefined);
   assert.ok(workbench.events.some(event => event[0] === 'info' && event[1].includes('1 editor settings')));
+});
+
+test('VS Code import Back, Escape, Skip and manual Cancel discard each preview token', async () => {
+  const cancelled = [];
+  let serial = 0;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage: new Map(), firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code profile' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: `review-${++serial}`,
+        source: 'Visual Studio Code', excluded: '',
+        entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.cancel': token => { cancelled.push(token); return true; },
+      'rocketbrain.desktop.settingsImport.apply': () => { throw Error('cancelled review must not apply'); },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  const escape = async () => { workbench.firstRun.listeners.get('keydown')({ key: 'Escape',
+    preventDefault() {}, stopImmediatePropagation() {} }); await flush(); };
+
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Back');
+  assert.deepEqual(cancelled, ['review-1']);
+  await click('Visual Studio Code profile');
+  await escape();
+  assert.ok(button('Visual Studio Code'));
+  assert.deepEqual(cancelled, ['review-1', 'review-2']);
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Continue without Import');
+  assert.equal(workbench.firstRun, undefined);
+  assert.deepEqual(cancelled, ['review-1', 'review-2', 'review-3']);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Cancel');
+  assert.equal(workbench.firstRun, undefined);
+  assert.deepEqual(cancelled, ['review-1', 'review-2', 'review-3', 'review-4']);
+});
+
+test('late VS Code preview cannot replace a newer review after Back or another request', async () => {
+  const pending = [], cancelled = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage: new Map(), firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code profile' }],
+      'rocketbrain.desktop.settingsImport.preview': () => new Promise(resolve => pending.push(resolve)),
+      'rocketbrain.desktop.settingsImport.cancel': token => { cancelled.push(token); return true; },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  const preview = (token, size) => ({ token, source: 'Visual Studio Code', excluded: '',
+    entries: [{ key: 'editor.fontSize', value: size, changed: true }] });
+
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Back');
+  pending[0](preview('left-view', 13)); await flush();
+  assert.ok(button('Visual Studio Code'));
+  assert.deepEqual(cancelled, ['left-view']);
+
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Visual Studio Code profile');
+  pending[2](preview('newer', 16)); await flush();
+  assert.ok(button('☑ editor.fontSize: 16 (was unset)'));
+  pending[1](preview('older', 14)); await flush();
+  assert.equal(button('☑ editor.fontSize: 14 (was unset)'), undefined);
+  assert.deepEqual(cancelled, ['left-view', 'older']);
+  await click('Back');
+  assert.deepEqual(cancelled, ['left-view', 'older', 'newer']);
+});
+
+test('cancelled VS Code apply cannot reopen its review or finish first-run setup', async () => {
+  let rejectApply;
+  const cancelled = [];
+  const profileStorage = new Map();
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.settingsImport.sources': () => [{ id: 'code', label: 'Visual Studio Code profile' }],
+      'rocketbrain.desktop.settingsImport.preview': () => ({ token: 'in-flight',
+        source: 'Visual Studio Code', excluded: '',
+        entries: [{ key: 'editor.fontSize', value: 15, changed: true }] }),
+      'rocketbrain.desktop.settingsImport.apply': () => new Promise((resolve, reject) => { rejectApply = reject; }),
+      'rocketbrain.desktop.settingsImport.cancel': token => { cancelled.push(token); return true; },
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  await click('Visual Studio Code');
+  await click('Visual Studio Code profile');
+  await click('Import Editor Settings');
+  assert.equal(typeof rejectApply, 'function');
+  await click('Back');
+  assert.deepEqual(cancelled, ['in-flight']);
+  rejectApply(Error('The settings preview was cancelled.'));
+  await flush();
+  assert.ok(button('Visual Studio Code profile'));
+  assert.equal(button('Import Editor Settings'), undefined);
+  assert.equal(profileStorage.has('rocketbrain.workbench.firstRunComplete.java.v1'), false);
 });
 
 test('File Manage IDE Settings reopens import after setup without changing completion', async () => {
