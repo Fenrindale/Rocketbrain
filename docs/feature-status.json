@@ -1,5 +1,5 @@
 {
-  "version": "0.245.0",
+  "version": "0.246.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,26 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop095SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-awaiting-installed-input-comparison",
+    "desktopVersion": "0.95.0",
+    "extensionVersion": "0.246.0",
+    "runAnything": "explicit command, help and recent-project routes source-tested; original in-popup suggestions and installed interaction remain open",
+    "datagripResultLocation": "another SQL file's protected panel draft no longer becomes hidden when enabling inline results elsewhere; source-tested",
+    "javaCompletionPopup": "source census corrected to editor suggestion widget; distinct Enter/Tab edits and installed popup parity remain open",
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/idea-run-anything-source-095.md",
+      "docs/datagrip-result-location-draft-guard-095.md",
+      "docs/java-completion-popup-source-audit-095.md",
+      "docs/desktop-0950-source-status-20261205.md",
+      "docs/desktop-0950-package-candidate-20261205.md"
+    ]
   },
   "desktop094SourceRound": {
     "date": "2026-12-05",
@@ -714,8 +734,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.94.0",
-    "extensionVersion": "0.245.0",
+    "desktopVersion": "0.95.0",
+    "extensionVersion": "0.246.0",
     "scope": "source-tested-mysql-mariadb-services-live-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
