@@ -110,13 +110,16 @@ function editMysqlProfile(row,patch){
 }
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,
- jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter}={}) {
+ jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,
+ templateAdapter}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
  const driverDrafts=new Map(),driverRemovals=new Map();
+ const templateDrafts=new Map(),templateRemovals=new Map();
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
- let driverId=null,selectedDriverId=null,closed=false,busy=false,dialogProblem=null,appliedChanges=0,lastApply=null;
+ let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
+  appliedChanges=0,lastApply=null;
 
  function savedRows(){return manager.list().concat(jdbcAdapter&&isTrusted()?jdbcAdapter.list():[],
   sqliteAdapter&&isTrusted()?sqliteAdapter.list():[],
@@ -125,6 +128,12 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   oracleAdapter&&isTrusted()?oracleAdapter.list():[],h2Adapter&&isTrusted()?h2Adapter.list():[],
   customJdbcAdapter&&isTrusted()?customJdbcAdapter.list():[]);}
  function savedDrivers(){return driverAdapter&&isTrusted()?driverAdapter.list():[];}
+ function templateRows(){
+  const saved=templateAdapter&&isTrusted()?templateAdapter.list():[];
+  return saved.filter(row=>!templateRemovals.has(row.id)).map(row=>templateDrafts.get(row.id)||row)
+   .concat([...templateDrafts.values()].filter(row=>!saved.some(savedRow=>savedRow.id===row.id)));
+ }
+ function currentTemplate(){return templateRows().find(row=>row.id===selectedTemplateId)||null;}
  function customDriverRows(){return savedDrivers().filter(row=>!driverRemovals.has(row.id)).map(row=>
   driverDrafts.get(row.id)||{profile:row.profile,revision:row.revision,created:false,dirty:false,test:null})
   .concat([...driverDrafts.values()].filter(row=>row.created&&!driverRemovals.has(row.profile.id)));}
@@ -216,7 +225,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   assertOpen();
   const chosen=current();
   return {
-   section,tab,selectedId:selected,driverId,selectedDriverId,restricted:!isTrusted(),busy,appliedChanges,
+   section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId,
+   restricted:!isTrusted(),busy,appliedChanges,
    lastApply:lastApply?clone(lastApply):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
@@ -229,6 +239,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:provider),
    customDrivers:customDriverRows().map(row=>({id:row.profile.id,name:row.profile.name,
     created:row.created,dirty:row.dirty,pendingRemoval:false})),
+   templates:templateRows().map(row=>({id:row.id,name:row.name,engine:row.engine,
+    created:templateDrafts.has(row.id)&&!templateAdapter?.list().some(saved=>saved.id===row.id)})),
+   selectedTemplate:currentTemplate()?clone(currentTemplate()):null,
    selectedDriver:currentDriver()?{profile:clone(currentDriver().profile),
     revision:currentDriver().revision??null,created:currentDriver().created,
     test:currentDriver().test?clone(currentDriver().test):null}:null,
@@ -245,9 +258,12 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     ...(chosen.driverStatus&&{driverStatus:chosen.driverStatus}),
     ...(chosen.rebindDriver&&{rebindDriver:true}),
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
-   pendingRemovals:[...removed.keys()],problem:dialogProblem,
-   actions:{test:!!(section==='Drivers'?currentDriver():chosen)&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
-    (removed.size>0||driverRemovals.size>0||[...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
+   pendingRemovals:[...removed.keys()],pendingTemplateRemovals:[...templateRemovals.keys()],problem:dialogProblem,
+   actions:{test:!!(section==='Drivers'?currentDriver():section==='Data Sources'?chosen:null)&&!busy&&isTrusted(),
+    saveTemplate:section==='Data Sources'&&!!chosen&&chosen.engine!=='mysql-family'&&
+     !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
+    (removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
+     [...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
     ok:!busy&&isTrusted(),cancel:!busy}
   };
  }
@@ -266,15 +282,78 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='snapshot')return snapshot();
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
-   drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();closed=true;
+   drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();
+   templateDrafts.clear();templateRemovals.clear();closed=true;
    return {closed:true,applied:appliedChanges>0};
   }
   if(busy)throw Error('Wait for the current data source operation.');
   assertTrusted();
   dialogProblem=null;
   if(action==='section'){
-   if(!['Data Sources','Drivers'].includes(request.value))throw Error('Select Data Sources or Drivers.');
-   section=request.value;return snapshot();
+   if(!['Data Sources','Drivers','Data Source Templates'].includes(request.value))
+    throw Error('Select Data Sources, Drivers or Data Source Templates.');
+   section=request.value;
+   if(section==='Data Source Templates'){
+    selectedTemplateId=templateRows().some(row=>row.id===selectedTemplateId)?selectedTemplateId:
+     templateRows()[0]?.id||null;
+    tab='General';
+   }
+   return snapshot();
+  }
+  if(action==='templateSave'){
+   if(section!=='Data Sources'||!templateAdapter)throw dialogFail('Select a data source to save as a template.');
+   const source=current();
+   if(!source||source.engine==='mysql-family')
+    throw dialogFail('Choose a supported data source with a specific driver first.');
+   const template=templateAdapter.prepare({name:request.name,engine:source.engine,profile:source.profile});
+   if(templateRows().some(row=>row.name.toLocaleLowerCase()===template.name.toLocaleLowerCase()))
+    throw dialogFail('Choose a distinct template name.');
+   templateDrafts.set(template.id,template);
+   selectedTemplateId=template.id;section='Data Source Templates';tab='General';return snapshot();
+  }
+  if(action==='templateSelect'){
+   if(!templateRows().some(row=>row.id===request.id))
+    throw dialogFail('The selected data source template no longer exists.');
+   selectedTemplateId=request.id;section='Data Source Templates';tab='General';return snapshot();
+  }
+  if(action==='templateRemove'){
+   const chosen=currentTemplate();if(!chosen)throw dialogFail('Select a data source template first.');
+   if(templateDrafts.has(chosen.id))templateDrafts.delete(chosen.id);
+   else templateRemovals.set(chosen.id,chosen.revision);
+   selectedTemplateId=templateRows()[0]?.id||null;return snapshot();
+  }
+  if(action==='templateCreateSource'){
+   const template=currentTemplate();if(!template)throw dialogFail('Select a data source template first.');
+   if(rows().length>=32)throw dialogFail('At most 32 data sources are supported.');
+   const provider=providerFor(template.engine);
+   if(template.engine==='custom-jdbc'){
+    if(!customJdbcAdapter||!driverAdapter?.list().some(row=>row.id===template.profile.driverId))
+     throw dialogFail('The approved JDBC driver for this template is unavailable.');
+   }else if(!provider?.dialogAdapter||
+    provider.dialogAdapter==='postgresql'&&!jdbcAdapter||
+    provider.dialogAdapter==='sqlite'&&!sqliteAdapter||
+    provider.dialogAdapter==='duckdb'&&!duckDbAdapter||
+    provider.dialogAdapter==='sqlserver'&&!sqlServerAdapter||
+    provider.dialogAdapter==='oracle'&&!oracleAdapter||
+    provider.dialogAdapter==='h2'&&!h2Adapter)
+    throw dialogFail('The database driver for this template is unavailable.');
+   const id=randomUUID(),engine=template.engine;
+   const baseline=engine==='custom-jdbc'?{id,name:template.name,driverId:template.profile.driverId,
+    jdbcUrl:'',user:''}:newProfile(provider,id);
+   if((engine==='mysql'||engine==='mariadb')&&template.profile.transport){
+    delete baseline.host;delete baseline.port;
+   }
+   const taken=new Set(rows().map(row=>row.profile.name.toLocaleLowerCase()));
+   let name=template.name,number=2;
+   while(taken.has(name.toLocaleLowerCase())){
+    const suffix=` [${number++}]`;name=template.name.slice(0,120-suffix.length).trimEnd()+suffix;
+   }
+   const profile={...baseline,...clone(template.profile),id,name};
+   if(!['sqlite','duckdb'].includes(engine))profile.user='';
+   const row={profile,engine,created:true,dirty:true,passwordPolicy:'never',
+    hasSavedPassword:false,hasAvailablePassword:false,test:null,problems:[]};
+   drafts.set(id,row);engineLabels.set(id,engine);selected=id;
+   section='Data Sources';tab='General';return snapshot();
   }
   if(action==='tab'){
    if(!tabs.includes(request.value))throw Error('Select a data source settings tab.');
@@ -516,7 +595,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }else{
     const credentials=request.credentialsById&&typeof request.credentialsById==='object'&&!Array.isArray(request.credentialsById)
      ?request.credentialsById:{};
-    lastApply={attempted:removed.size+driverRemovals.size+
+    lastApply={attempted:removed.size+driverRemovals.size+templateRemovals.size+templateDrafts.size+
      [...drafts.values(),...driverDrafts.values()].filter(row=>row.dirty).length,
      applied:0,partial:false,failed:false};
     // Reject local errors before the first persisted mutation. The manager
@@ -529,6 +608,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       throw dialogFail('A custom JDBC driver changed since this dialog opened. Reopen it.');
      if(rows().some(row=>row.engine==='custom-jdbc'&&row.profile.driverId===id))
       throw dialogFail('Remove or reassign data sources using this custom JDBC driver first.');
+    }
+    for(const [id,revision] of templateRemovals){
+     if(templateAdapter.list().find(row=>row.id===id)?.revision!==revision)
+      throw dialogFail('A data source template changed since this dialog opened. Reopen it.');
     }
     for(const [id,row] of driverDrafts){
      if(!row.dirty)continue;
@@ -601,14 +684,23 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      await driverAdapter.remove({id,expectedRevision:revision});
      driverRemovals.delete(id);appliedChanges++;batchApplied++;
     }
+    for(const [id,revision] of templateRemovals){
+     await templateAdapter.remove({id,expectedRevision:revision});
+     templateRemovals.delete(id);appliedChanges++;batchApplied++;
+    }
+    for(const [id,template] of templateDrafts){
+     await templateAdapter.save({template});
+     templateDrafts.delete(id);appliedChanges++;batchApplied++;
+    }
     lastApply={...lastApply,applied:batchApplied};
     if(action==='ok'){closed=true;drafts.clear();removed.clear();engineLabels.clear();
-     driverDrafts.clear();driverRemovals.clear();return {closed:true,applied:true};}
+     driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
+     return {closed:true,applied:true};}
    }
   }catch(error){
    dialogProblem=problem(error,action==='test'?'connection':'save');
    if(action!=='test')lastApply={attempted:lastApply?.attempted??removed.size+drafts.size+
-    driverRemovals.size+driverDrafts.size,
+    driverRemovals.size+driverDrafts.size+templateRemovals.size+templateDrafts.size,
     applied:batchApplied,partial:batchApplied>0,failed:true};
   }finally{busy=false;}
   return snapshot();
@@ -639,7 +731,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
  }
  return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();
-  driverDrafts.clear();driverRemovals.clear();closed=true;}};
+  driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();closed=true;}};
 }
 
 module.exports={createDataSourceDialogSession,tabs};

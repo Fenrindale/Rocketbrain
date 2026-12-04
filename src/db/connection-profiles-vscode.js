@@ -7,6 +7,7 @@ const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
+const { createDataSourceTemplates } = require('./data-source-templates');
 const { safeJdbcError } = require('./jdbc-safe-error');
 const { providers } = require('./data-source-provider-catalog');
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
@@ -252,6 +253,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
+ const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
+  isTrusted:()=>vscode.workspace.isTrusted});
  const events=new vscode.EventEmitter();
  const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
@@ -404,7 +407,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
-   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter
+   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,templateAdapter
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};

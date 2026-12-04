@@ -308,7 +308,8 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 
 interface DataSourceDialogState {
 	sessionId?: string;
-	section: 'Data Sources' | 'Drivers'; tab: string; selectedId: string | null; driverId: string | null;
+	section: 'Data Sources' | 'Drivers' | 'Data Source Templates'; tab: string;
+	selectedId: string | null; driverId: string | null; selectedTemplateId?: string | null;
 	selectedDriverId?: string | null;
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
@@ -318,6 +319,10 @@ interface DataSourceDialogState {
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
 	customDrivers?: { id: string; name: string; dirty: boolean; created: boolean }[];
+	templates?: { id: string; name: string; engine: string; created: boolean }[];
+	selectedTemplate?: { id: string; revision: string; name: string; engine: string;
+		profile: Record<string, unknown> } | null;
+	pendingTemplateRemovals?: string[];
 	selectedDriver?: { profile: { id: string; name: string; driverClass: string; jar: string;
 		libraries: string[]; urlTemplate: string; user: string }; revision: string | null; created: boolean;
 		test: { ok: boolean; database?: string; serverVersion?: string; product?: string;
@@ -326,7 +331,7 @@ interface DataSourceDialogState {
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
 		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
 	passwordPolicies: { id: string; enabled: boolean }[];
-	actions: { test: boolean; apply: boolean; ok: boolean; cancel: boolean };
+	actions: { test: boolean; saveTemplate?: boolean; apply: boolean; ok: boolean; cancel: boolean };
 	problem: { kind: string; message: string } | null;
 }
 
@@ -2202,10 +2207,12 @@ class RocketbrainWorkbench {
 		let dialogGoToDriverButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
 		const openComments = new Set<string>();
+		let templateOverlay: HTMLElement | undefined;
 		const finish = () => {
 			if (closed) return;
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
+			templateOverlay?.remove(); templateOverlay = undefined;
 			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
 		};
 		const cancel = async () => {
@@ -2324,6 +2331,40 @@ class RocketbrainWorkbench {
 			}
 			row.append(caption, input); return row;
 		};
+		const openTemplateNameDialog = async (returnFocus: HTMLElement) => {
+			if (templateOverlay || !state?.selected || state.restricted || busy || !await flush()) return;
+			const overlay = this.element('div', 'rb-datasources-template-overlay');
+			const box = this.element('div', 'rb-datasources-template-dialog');
+			box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+			box.setAttribute('aria-label', 'Save Data Source as Template');
+			const heading = this.element('h3', 'rb-datasources-heading');
+			heading.textContent = 'Save Data Source as Template';
+			const label = this.element('label', 'rb-datasources-field');
+			const caption = this.element('span', 'rb-datasources-field-label'); caption.textContent = 'Name';
+			const input = this.element('input', 'rb-datasources-input') as HTMLInputElement;
+			input.type = 'text'; input.maxLength = 120; input.value = String(state.selected.profile.name || '');
+			input.setAttribute('aria-label', 'Template name'); label.append(caption, input);
+			const error = this.element('p', 'rb-datasources-template-error'); error.setAttribute('role', 'status');
+			const buttons = this.element('div', 'rb-clone-actions');
+			const dismiss = () => {
+				overlay.remove(); templateOverlay = undefined;
+				(content.querySelector<HTMLButtonElement>('.rb-datasources-save-template') || returnFocus).focus();
+			};
+			const save = async () => {
+				if (!input.value.trim()) { error.textContent = 'Enter a template name.'; input.focus(); return; }
+				if (await command('templateSave', { name: input.value })) dismiss();
+				else { error.textContent = 'Review the template name and the data source URL.'; input.focus(); }
+			};
+			buttons.append(makeButton('OK', () => { void save(); }, true), makeButton('Cancel', dismiss));
+			box.append(heading, label, error, buttons); overlay.append(box); backdrop.append(overlay);
+			templateOverlay = overlay;
+			overlay.addEventListener('click', event => { if (event.target === overlay) dismiss(); });
+			box.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); }
+				if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void save(); }
+			});
+			input.focus(); input.select?.();
+		};
 		const render = (preserveDrafts = false) => {
 			if (closed || !state) return;
 			if (driverTestOwner !== (state.selectedDriverId || null)) {
@@ -2332,13 +2373,14 @@ class RocketbrainWorkbench {
 			}
 			rail.replaceChildren(); sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); testAction.replaceChildren();
 			if (!preserveDrafts) { pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined; }
-			for (const section of ['Data Sources', 'Drivers'] as const) {
+			for (const section of ['Data Sources', 'Drivers', 'Data Source Templates'] as const) {
 				const button = makeButton(section, () => { void (async () => {
 					if (!await flush()) return; showingProviders = false; await command('section', { value: section });
 				})(); });
 				button.setAttribute('aria-label', section);
 				button.setAttribute('title', section);
-				button.classList.add(section === 'Data Sources' ? 'rb-datasources-rail-sources' : 'rb-datasources-rail-drivers');
+				button.classList.add(section === 'Data Sources' ? 'rb-datasources-rail-sources' :
+					section === 'Drivers' ? 'rb-datasources-rail-drivers' : 'rb-datasources-rail-templates');
 				button.classList.toggle('rb-datasources-selected', state.section === section);
 				rail.append(button);
 			}
@@ -2350,18 +2392,22 @@ class RocketbrainWorkbench {
 			const add = makeButton('+', () => { void (async () => { if (!await flush()) return;
 				if (state?.section === 'Drivers') await command('driverAdd');
 				else { showingProviders = !showingProviders; render(); }
-			})(); }, false, state.restricted || busy);
+			})(); }, false, state.restricted || busy || state.section === 'Data Source Templates');
 			add.setAttribute('aria-label', state.section === 'Drivers' ? 'Add driver' : 'Add data source');
 			const duplicate = makeButton('⧉', () => { void (async () => {
 				if (await flush()) await command(state?.section === 'Drivers' ? 'driverDuplicate' : 'duplicate');
 			})(); }, false,
-				!(state.section === 'Drivers' ? state.selectedDriverId : state.selectedId) || state.restricted || busy);
+				!(state.section === 'Drivers' ? state.selectedDriverId :
+					state.section === 'Data Source Templates' ? null : state.selectedId) || state.restricted || busy);
 			duplicate.setAttribute('aria-label', state.section === 'Drivers' ? 'Duplicate driver' : 'Duplicate data source');
 			const remove = makeButton('−', () => { void (async () => {
-				if (await flush()) await command(state?.section === 'Drivers' ? 'driverRemove' : 'remove');
+				if (await flush()) await command(state?.section === 'Drivers' ? 'driverRemove' :
+					state?.section === 'Data Source Templates' ? 'templateRemove' : 'remove');
 			})(); }, false,
-				!(state.section === 'Drivers' ? state.selectedDriverId : state.selectedId) || state.restricted || busy);
-			remove.setAttribute('aria-label', state.section === 'Drivers' ? 'Remove driver' : 'Remove data source');
+				!(state.section === 'Drivers' ? state.selectedDriverId :
+					state.section === 'Data Source Templates' ? state.selectedTemplateId : state.selectedId) || state.restricted || busy);
+			remove.setAttribute('aria-label', state.section === 'Drivers' ? 'Remove driver' :
+				state.section === 'Data Source Templates' ? 'Remove template' : 'Remove data source');
 			const linkedDriver = state.selected?.engine === 'custom-jdbc' ?
 				state.customDrivers?.find(driver => driver.id === state?.selected?.profile.driverId && !driver.created) :
 				state.drivers.find(driver => driver.dialogAdapter === state?.selected?.engine);
@@ -2380,7 +2426,17 @@ class RocketbrainWorkbench {
 				const heading = this.element('div', 'rb-datasources-list-heading');
 				heading.textContent = 'Project Data Sources'; list.append(heading);
 			}
-			if (showingProviders || state.section === 'Drivers') {
+			if (state.section === 'Data Source Templates') {
+				for (const template of state.templates || []) {
+					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
+					item.textContent = template.name + (template.created ? ' *' : '');
+					item.setAttribute('aria-label', template.name + ' data source template');
+					item.classList.toggle('rb-datasources-selected', state.selectedTemplateId === template.id);
+					item.addEventListener('click', () => { void (async () => {
+						if (await flush()) await command('templateSelect', { id: template.id });
+					})(); }); list.append(item);
+				}
+			} else if (showingProviders || state.section === 'Drivers') {
 				for (const provider of state.drivers) {
 					const item = this.element('button', 'rb-datasources-list-item'); item.type = 'button';
 					item.textContent = provider.name;
@@ -2509,6 +2565,45 @@ class RocketbrainWorkbench {
 					else if (provider && separateCommand(provider)) content.append(makeButton('Open ' + provider.name + ' setup',
 						() => { void openSeparateSetup(provider); }, false, state.restricted || busy));
 				}
+			} else if (state.section === 'Data Source Templates') {
+				const template = state.selectedTemplate;
+				if (template) {
+					const heading = this.element('h3', 'rb-datasources-heading'); heading.textContent = template.name;
+					content.append(heading);
+					const tabs = this.element('nav', 'rb-datasources-settings-tabs'); tabs.setAttribute('role', 'tablist');
+					for (const name of ['General', 'Advanced']) {
+						const button = makeButton(name, () => { void command('tab', { value: name }); });
+						button.classList.toggle('rb-datasources-selected', state.tab === name); tabs.append(button);
+					}
+					content.append(tabs);
+					const fields = this.element('div', 'rb-datasources-fields');
+					const display = (label: string, value: string) => {
+						const row = makeField(label, value, () => {});
+						const input = row.children[1] as HTMLInputElement | undefined;
+						if (input) input.disabled = true;
+						fields.append(row);
+					};
+					if (state.tab === 'General') {
+						display('Driver', template.engine);
+						for (const [key, value] of Object.entries(template.profile)) {
+							if (key === 'jar' || key === 'provider' || value === undefined) continue;
+							display(key === 'jdbcUrl' ? 'URL' : key.charAt(0).toUpperCase() + key.slice(1),
+								typeof value === 'object' ? JSON.stringify(value) : String(value));
+						}
+					} else if (template.profile.jar) display('Driver JAR', String(template.profile.jar));
+					else { const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'No additional driver properties in this template.'; fields.append(note); }
+					content.append(fields);
+					const localNote = this.element('p', 'rb-datasources-note');
+					localNote.textContent = 'Templates saved here are available on this device.';
+					content.append(localNote);
+					content.append(makeButton('Create Data Source', () => { void command('templateCreateSource'); },
+						false, state.restricted || busy));
+				} else {
+					const empty = this.element('p', 'rb-datasources-note');
+					empty.textContent = 'Save a data source as a template to reuse its connection settings.';
+					content.append(empty);
+				}
 			} else if (state.selected) {
 				const profile = state.selected.profile;
 				const postgreSql = state.selected.engine === 'postgresql';
@@ -2557,8 +2652,10 @@ class RocketbrainWorkbench {
 					button.classList.toggle('rb-datasources-selected', state.tab === tab); tabs.append(button);
 				}
 				tabsRow.append(tabs);
-				const template = makeButton('Save as Template', () => {}, false, true);
-				template.setAttribute('title', 'Data source templates are unavailable');
+				const template = makeButton('Save as Template', () => {
+					void openTemplateNameDialog(template);
+				}, false, !state.actions.saveTemplate || busy);
+				template.classList.add('rb-datasources-save-template');
 				tabsRow.append(template); content.append(tabsRow);
 				const fields = this.element('div', 'rb-datasources-fields');
 				const field = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>

@@ -4,6 +4,6 @@ DataGrip 2026.3의 MySQL·MariaDB 기본 연결창을 Craft Anything CLI로 촬�
 
 이번 소스 변경은 Rocketbrain 중앙 `Data Sources and Drivers`의 MySQL·MariaDB에서 버튼을 누르면 인라인 Comment 입력을 보여 준다. 입력은 대화창 초안으로 남으며 Cancel은 버리고 Apply는 프로젝트 데이터 소스 메타데이터에 저장한다. 잘못된 입력으로 Apply가 실패하면 Comment와 다른 필드 초안을 화면에 보존한다. 다시 열기·선택 전환·복제·삭제에서도 해당 메타데이터가 유지되거나 제거된다. Comment는 한 줄 최대 1024자로 제한하며 일반적인 자격값 대입문·URL 사용자 정보·개인 키 표식을 거부한다. 연결 실행 설정에는 Comment를 전달하지 않는다. 임의의 비밀 문자열을 형식만으로 모두 식별할 수는 없으므로 비밀번호는 Comment에 입력하지 않아야 한다.
 
-`Save as Template`는 여전히 미구현이다. [DataGrip 2026.3 공식 문서](https://www.jetbrains.com/help/datagrip/2026.3/data-source-templates.html)는 이름 입력 대화창, 왼쪽 Data Source Templates 목록, `Create Data Source` 재사용, General·Advanced 설정 복사, User·Password 제외, JetBrains Account의 설치본 간 동기화를 계약으로 밝힌다. 현재 Rocketbrain에는 이 목록·재사용·계정 동기화가 없다. 버튼만 켜거나 로컬 파일만 저장하는 것을 동등 구현으로 세지 않는다.
+`Save as Template`의 버튼·이름 창·왼쪽 목록·`Create Data Source`·자격 정보 제외를 로컬 소스에 연결했다. [구현 범위와 남은 동기화 차이](datagrip-data-source-templates-077-source.md)를 별도로 기록했다. [DataGrip 2026.3 공식 문서](https://www.jetbrains.com/help/datagrip/2026.3/data-source-templates.html)의 JetBrains Account 동기화와 원본 버튼 클릭 후 실제 창 흐름은 여전히 미구현·미검증이다. 로컬 저장만으로 전체 동등성을 주장하지 않는다.
 
 검증은 `test/data-source-dialog-session.test.js`, `test/connection-profiles.test.js`, `test/desktop-workbench.test.js`의 focused tests와 소스 빌드에 한정한다. 원본 `Add comment` 클릭 후 실제 초점·팝업·취소 동작, Rocketbrain 설치본 화면, 두 제품의 동일 입력 수락 검사는 아직 수행하지 않았다.

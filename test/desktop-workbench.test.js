@@ -10,6 +10,7 @@ const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover,
   patchJavaDefinitionFailureMessage } = require('../desktop/patch-workbench.cjs');
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { createDataSourceTemplates } = require('../src/db/data-source-templates');
 
 const exclusiveNativeCommands = [
   'workbench.action.showCommands', 'workbench.view.extensions', 'workbench.extensions.installExtension',
@@ -6817,6 +6818,69 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   button('Close').click(); await flush();
   assert.equal(dialog(), undefined);
   assert.equal(stored.size, 2);
+});
+
+test('Data source template button opens its name dialog and reuses settings from the left template section', async () => {
+  const source = { id: '11111111-1111-4111-8111-111111111111', name: 'Shared MySQL',
+    provider: 'mysql', group: '', color: 'none', host: 'mysql.example.test', port: 3306,
+    user: 'operator', database: 'app', tls: { mode: 'disabled' }, ssh: null };
+  const stored = new Map([[source.id, { id: source.id, profile: source, revision: 1,
+    hasSavedPassword: true, passwordPolicy: 'forever' }]]);
+  const persisted = new Map();
+  const templateAdapter = createDataSourceTemplates({ state: {
+    get: (key, fallback) => structuredClone(persisted.get(key) ?? fallback),
+    async update(key, value) { persisted.set(key, structuredClone(value)); }
+  } });
+  const manager = { list: () => structuredClone([...stored.values()]),
+    async test() { throw Error('No connection should open.'); },
+    async save(request) {
+      const row = { id: request.profile.id, profile: structuredClone(request.profile), revision: 1,
+        hasSavedPassword: request.rememberPassword, passwordPolicy: request.passwordPolicy };
+      stored.set(row.id, row); return row;
+    }, async remove({ id }) { stored.delete(id); } };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { selectedId: options?.selectedId, templateAdapter });
+      return { sessionId: 'template-dialog-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const backdrop = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'));
+  const dialog = () => backdrop()?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  const nameDialog = () => backdrop()?.children.find(child => child.className.includes('rb-datasources-template-overlay'));
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: source.id });
+  await flush();
+  assert.equal(button('Save as Template').disabled, false);
+  assert.equal(button('Save as Template').parentElement.className, 'rb-datasources-tabs-row');
+  button('Save as Template').click(); await flush(); await flush();
+  assert.equal(nameDialog().children[0].attributes.get('aria-label'), 'Save Data Source as Template');
+  const modalButton = label => descendants(nameDialog()).find(child => child.tag === 'button' && child.textContent === label);
+  modalButton('Cancel').click(); await flush();
+  assert.equal(nameDialog(), undefined);
+  assert.equal(templateAdapter.list().length, 0);
+  button('Save as Template').click(); await flush(); await flush();
+  const name = descendants(nameDialog()).find(child => child.attributes.get('aria-label') === 'Template name');
+  name.value = 'Reusable MySQL';
+  modalButton('OK').click(); await flush(); await flush();
+  assert.equal(nameDialog(), undefined);
+  assert.equal(session.snapshot().section, 'Data Source Templates');
+  assert.equal(button('Data Source Templates').classList.contains('rb-datasources-selected'), true);
+  assert.equal(button('Create Data Source').disabled, false);
+  assert.equal(templateAdapter.list().length, 0, 'outer Apply owns persistence');
+  button('Create Data Source').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.host, source.host);
+  assert.equal(session.snapshot().selected.profile.user, '');
+  assert.equal(session.snapshot().selected.passwordPolicy, 'never');
+  assert.equal(input('User').value, '');
+  const user = input('User'); user.value = 'new-user'; user.listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(templateAdapter.list().length, 1);
+  assert.equal(stored.size, 2);
+  assert.equal(JSON.stringify([...persisted.values()]).includes('operator'), false);
 });
 
 test('invalid data source comment keeps the visible draft and other fields until corrected', async () => {
