@@ -3206,8 +3206,9 @@ test('Project Options shows the observed View Mode order and restores dock modes
   const modeRow = () => popup().children.find(child => child.children[0]?.textContent === 'View Mode');
   const choices = () => modeRow().children[1].children;
   options.click();
-  assert.deepEqual(popup().children.slice(0, 6).map(row => row.children[0].textContent),
-    ['Behavior', 'Appearance', 'Sort By', 'Group Tabs', 'View Mode', 'Move to']);
+  assert.deepEqual(popup().children.map(row => (row.children[0] ?? row).textContent),
+    ['Behavior', 'Appearance', 'Sort By', 'Speed Search', 'Group Tabs', 'View Mode',
+      'Move to', 'Resize', 'Remove from Sidebar', 'Help']);
   modeRow().children[0].listeners.get('mouseenter')();
   assert.equal(modeRow().children[1].hidden, false);
   assert.deepEqual(choices().map(item => item.textContent),
@@ -3288,6 +3289,76 @@ test('Project header routes observed option entries to their existing scoped con
     assert.ok(workbench.events.some(event => event[0] === 'command' &&
       event[1] === 'rocketbrain.project.options' && event[2] === group));
   }
+});
+
+test('Project Speed Search focuses its tree before opening the native list finder', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  const popup = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  popup.children.find(row => row.textContent === 'Speed Search').click();
+  await flush();
+  const commands = workbench.events.filter(event => event[0] === 'command').map(event => event[1]);
+  assert.ok(commands.indexOf('rocketbrain.project.focus') >= 0);
+  assert.ok(commands.indexOf('rocketbrain.project.focus') < commands.indexOf('list.find'));
+  assert.equal(workbench.root.children.some(child => child.className === 'rb-tool-window-context-menu'), false);
+});
+
+test('Project Resize changes its docked edge and Help opens the documented reference', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  options.click();
+  const resize = popup().children.find(row => row.children[0]?.textContent === 'Resize');
+  assert.deepEqual(resize.children[1].children.map(item => item.textContent),
+    ['Stretch to Left', 'Stretch to Right']);
+  resize.children[0].click();
+  assert.equal(resize.children[1].hidden, false);
+  resize.children[1].children[1].click();
+  assert.deepEqual(workbench.events.filter(event => event[0] === 'resize').at(-1),
+    ['resize', 'workbench.parts.sidebar', 40, 0]);
+  options.click();
+  popup().children.find(row => row.textContent === 'Help').click();
+  await flush();
+  const opened = workbench.events.filter(event => event[0] === 'command' && event[1] === 'vscode.open').at(-1);
+  assert.equal(opened[2].toString(), 'https://www.jetbrains.com/help/idea/project-tool-window.html');
+});
+
+test('Project removal survives restart and View Tool Windows or Alt+1 restores the rail button', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush();
+  const remove = async () => {
+    workbench.button('Project').listeners.get('contextmenu')({ clientX: 24, clientY: 80,
+      preventDefault() {}, stopPropagation() {} });
+    workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+      .children.find(child => child.textContent === 'Remove from Sidebar').click();
+    await flush();
+  };
+  await remove();
+  assert.equal(workbench.button('Project').hidden, true);
+  assert.equal(profileStorage.get('rocketbrain.workbench.projectRemovedFromSidebar.v1'), 'true');
+  workbench.button('More Tools').click();
+  await flush();
+  assert.equal(workbench.events.filter(event => event[0] === 'pick' &&
+    event[1] === 'Select a tool window').at(-1)[2].includes('Project'), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
+  assert.equal(workbench.picker.items.some(item => item.label === 'Project'), false);
+  workbench.picker.hide();
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush();
+  assert.equal(workbench.button('Project').hidden, true);
+  assert.equal(workbench.visible.has(0), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.toolWindow.0');
+  assert.equal(workbench.button('Project').hidden, false);
+  await remove();
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusProjectToolWindow');
+  assert.equal(workbench.button('Project').hidden, false);
+  assert.equal(profileStorage.get('rocketbrain.workbench.projectRemovedFromSidebar.v1'), 'false');
 });
 
 test('Database Explorer keeps one live tree through five view modes and restores its own bounds', async () => {
@@ -4120,15 +4191,17 @@ test('dragging a tool button exposes edge targets and moves the selected tool on
     .locations['workbench.view.extension.rocketbrain'], 2);
 });
 
-test('tool button Hide closes the selected view without moving its peers', async () => {
+test('Project Remove from Sidebar closes the tool without moving its peers', async () => {
   const { button, events, kinds, profileStorage, root, visible } = createWorkbench('intellij');
   await flush();
   button('Project').listeners.get('contextmenu')({ clientX: 24, clientY: 80,
     preventDefault() {}, stopPropagation() {} });
   const menu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children.find(child => child.textContent === 'Hide').listeners.get('click')();
+  menu.children.find(child => child.textContent === 'Remove from Sidebar').listeners.get('click')();
+  await flush();
   assert.deepEqual(events.at(-1), ['close-container', 'workbench.view.extension.rocketbrain']);
   assert.equal(visible.has(0), false);
+  assert.equal(button('Project').hidden, true);
   assert.equal(kinds.get('rocketbrain.bookmarks.view'), 0);
   assert.equal(profileStorage.get('rocketbrain.workbench.layout.java'), 'custom');
 });

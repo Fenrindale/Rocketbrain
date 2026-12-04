@@ -73,6 +73,7 @@ const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; labe
 ];
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
+const projectRemovedFromSidebarStorageKey = 'rocketbrain.workbench.projectRemovedFromSidebar.v1';
 const projectViews = [
 	{ id: 'project', label: 'Project' },
 	{ id: 'packages', label: 'Packages' },
@@ -1052,6 +1053,7 @@ class RocketbrainWorkbench {
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private readonly projectGroupTabsContext: IContextKey<boolean>;
 	private projectGroupTabs = true;
+	private projectRemovedFromSidebar = false;
 	private projectViewId: ProjectViewId = 'project';
 	private closeProjectViewList: (() => void) | undefined;
 	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
@@ -1193,6 +1195,7 @@ class RocketbrainWorkbench {
 		try {
 			layoutStorage = window.localStorage;
 			this.projectGroupTabs = layoutStorage.getItem(projectGroupTabsStorageKey) !== 'false';
+			this.projectRemovedFromSidebar = layoutStorage.getItem(projectRemovedFromSidebarStorageKey) === 'true';
 			const savedProjectViewMode = layoutStorage.getItem(projectToolWindowViewModeStorageKey);
 			if (projectToolWindowViewModes.some(option => option.id === savedProjectViewMode)) {
 				this.projectToolWindowViewMode = savedProjectViewMode as ProjectToolWindowViewMode;
@@ -8054,6 +8057,7 @@ class RocketbrainWorkbench {
 		const mode = this.currentMode();
 		if (mode === 'java') {
 			await this.disposeProjectDetachedHost(true, false);
+			this.setProjectRemovedFromSidebar(false);
 			await this.disposeRunDetachedHost(true, false);
 			this.projectToolWindowViewMode = 'dock-pinned';
 			this.projectDetachedOpen = false;
@@ -8479,9 +8483,10 @@ class RocketbrainWorkbench {
 
 	private async openMoreTools(): Promise<void> {
 		const mode = this.currentMode();
-		const actions = mode === 'java'
+		const actions = (mode === 'java'
 			? [...this.javaToolActions, ...this.javaSupplementaryActions]
-			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
+			: [...this.databaseToolActions, ...this.databaseSupplementaryActions])
+			.filter(action => !this.projectRemovedFromSidebar || action !== this.javaToolActions[0]);
 		const selected = await this.quickInput.pick(actions.map(action => ({ label: action.label, action })), {
 			placeHolder: 'Select a tool window',
 		});
@@ -8593,9 +8598,10 @@ class RocketbrainWorkbench {
 				}
 			}
 		}));
-		const tools = mode === 'java'
+		const tools = (mode === 'java'
 			? [...this.javaToolActions, ...this.javaSupplementaryActions]
-			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
+			: [...this.databaseToolActions, ...this.databaseSupplementaryActions])
+			.filter(action => !this.projectRemovedFromSidebar || action !== this.javaToolActions[0]);
 		const toolChoices: Choice[] = tools.map(tool => ({ label: tool.label, open: () => tool.open?.() }));
 		const choices = [...editorChoices, ...toolChoices];
 		const picker = this.quickInput.createQuickPick<Choice>({ useSeparators: true });
@@ -9380,8 +9386,25 @@ class RocketbrainWorkbench {
 	}
 
 	private async focusProjectToolWindow(): Promise<void> {
+		this.setProjectRemovedFromSidebar(false);
 		if (this.isProjectDetachedMode()) await this.openProjectDetachedHost();
 		else await this.commands.executeCommand('rocketbrain.project.focus');
+	}
+
+	private setProjectRemovedFromSidebar(removed: boolean): void {
+		if (this.projectRemovedFromSidebar === removed) return;
+		this.projectRemovedFromSidebar = removed;
+		try { this.layoutStorage?.setItem(projectRemovedFromSidebarStorageKey, String(removed)); }
+		catch { /* The current window still reflects the change without profile storage. */ }
+		this.updateToolButtons();
+	}
+
+	private async removeProjectFromSidebar(): Promise<void> {
+		if (this.projectDetachedHost) await this.hideProjectDetachedHost();
+		if (this.views.isViewContainerVisible(projectContainer)) this.views.closeViewContainer(projectContainer);
+		this.setProjectRemovedFromSidebar(true);
+		this.rememberLayout('custom', 'java');
+		this.captureModeLayout('java');
 	}
 
 	private databaseTreeView(): ITreeView | undefined {
@@ -10008,8 +10031,7 @@ class RocketbrainWorkbench {
 		else await this.setRunToolWindowViewMode(selected.id);
 	}
 
-	private stretchTool(direction: StretchDirection): void {
-		const part = this.focusedToolPart();
+	private stretchTool(direction: StretchDirection, part = this.focusedToolPart()): void {
 		if (!part || !['left', 'right', 'up', 'down'].includes(direction)) {
 			return;
 		}
@@ -12710,18 +12732,24 @@ class RocketbrainWorkbench {
 		submenu.hidden = true;
 		let viewMode: HTMLButtonElement | undefined;
 		let viewModeSubmenu: HTMLElement | undefined;
+		let resize: HTMLButtonElement | undefined;
+		let resizeSubmenu: HTMLElement | undefined;
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
 			document.removeEventListener('keydown', keydown, true);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
-		const openSubmenu = (selected: 'move' | 'viewMode') => {
+		const openSubmenu = (selected: 'move' | 'viewMode' | 'resize') => {
 			submenu.hidden = selected !== 'move';
 			move.setAttribute('aria-expanded', String(selected === 'move'));
 			if (viewMode && viewModeSubmenu) {
 				viewModeSubmenu.hidden = selected !== 'viewMode';
 				viewMode.setAttribute('aria-expanded', String(selected === 'viewMode'));
+			}
+			if (resize && resizeSubmenu) {
+				resizeSubmenu.hidden = selected !== 'resize';
+				resize.setAttribute('aria-expanded', String(selected === 'resize'));
 			}
 		};
 		const outside = (event: PointerEvent) => {
@@ -12733,22 +12761,31 @@ class RocketbrainWorkbench {
 				event.stopPropagation();
 				close();
 				button.focus();
-		} else if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') &&
-			(document.activeElement === move || document.activeElement === viewMode)) {
+			} else if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') &&
+				(document.activeElement === move || document.activeElement === viewMode || document.activeElement === resize)) {
 				event.preventDefault();
-				const selected = document.activeElement === viewMode ? 'viewMode' : 'move';
+				const selected = document.activeElement === viewMode ? 'viewMode'
+					: document.activeElement === resize ? 'resize' : 'move';
 				openSubmenu(selected);
-				((selected === 'viewMode' ? viewModeSubmenu : submenu)?.firstElementChild as HTMLElement | null)?.focus();
+				((selected === 'viewMode' ? viewModeSubmenu : selected === 'resize' ? resizeSubmenu : submenu)
+					?.firstElementChild as HTMLElement | null)?.focus();
 			} else if (event.key === 'ArrowLeft' &&
-				(submenu.contains(document.activeElement) || viewModeSubmenu?.contains(document.activeElement))) {
+				(submenu.contains(document.activeElement) || viewModeSubmenu?.contains(document.activeElement) ||
+					resizeSubmenu?.contains(document.activeElement))) {
 				event.preventDefault();
+				const parent = submenu.contains(document.activeElement) ? move
+					: viewModeSubmenu?.contains(document.activeElement) ? viewMode : resize;
 				submenu.hidden = true;
 				move.setAttribute('aria-expanded', 'false');
 				if (viewModeSubmenu && viewMode) {
 					viewModeSubmenu.hidden = true;
 					viewMode.setAttribute('aria-expanded', 'false');
 				}
-				(submenu.contains(document.activeElement) ? move : viewMode)?.focus();
+				if (resizeSubmenu && resize) {
+					resizeSubmenu.hidden = true;
+					resize.setAttribute('aria-expanded', 'false');
+				}
+				parent?.focus();
 			}
 		};
 		move.addEventListener('click', () => openSubmenu('move'));
@@ -12771,6 +12808,17 @@ class RocketbrainWorkbench {
 				row.append(item);
 				menu.append(row);
 			}
+			const search = this.element('button', 'rb-tool-window-context-item');
+			search.type = 'button';
+			search.textContent = 'Speed Search';
+			search.setAttribute('role', 'menuitem');
+			search.addEventListener('click', () => {
+				close();
+				void this.focusProjectToolWindow()
+					.then(() => this.commands.executeCommand('list.find'))
+					.catch(error => this.notifications.error(error));
+			});
+			menu.append(search);
 			const row = this.element('div', 'rb-tool-window-context-parent');
 			const groupTabs = this.element('button', 'rb-tool-window-context-item');
 			groupTabs.type = 'button';
@@ -12860,6 +12908,58 @@ class RocketbrainWorkbench {
 			this.updateToolButtons();
 		});
 		menu.append(moveRow);
+		if (kind === 'container' && id === projectContainer && this.currentMode() === 'java') {
+			const row = this.element('div', 'rb-tool-window-context-parent');
+			resize = this.element('button', 'rb-tool-window-context-item');
+			resize.type = 'button';
+			resize.textContent = 'Resize';
+			resize.setAttribute('role', 'menuitem');
+			resize.setAttribute('aria-haspopup', 'menu');
+			resize.setAttribute('aria-expanded', 'false');
+			resizeSubmenu = this.element('div', 'rb-tool-window-context-submenu');
+			resizeSubmenu.setAttribute('role', 'menu');
+			resizeSubmenu.setAttribute('aria-label', 'Resize');
+			resizeSubmenu.hidden = true;
+			const part = this.projectToolPart();
+			const directions: readonly { direction: StretchDirection; label: string }[] = part === Parts.PANEL_PART
+				? [{ direction: 'up', label: 'Stretch to Top' }, { direction: 'down', label: 'Stretch to Bottom' }]
+				: [{ direction: 'left', label: 'Stretch to Left' }, { direction: 'right', label: 'Stretch to Right' }];
+			resize.disabled = this.isProjectDetachedMode() || !part;
+			resize.addEventListener('click', () => { if (!resize?.disabled) openSubmenu('resize'); });
+			resize.addEventListener('mouseenter', () => { if (!resize?.disabled) openSubmenu('resize'); });
+			for (const { direction, label: stretchLabel } of directions) {
+				const item = this.element('button', 'rb-tool-window-context-item');
+				item.type = 'button';
+				item.textContent = stretchLabel;
+				item.setAttribute('role', 'menuitem');
+				item.addEventListener('click', () => {
+					close();
+					this.stretchTool(direction, part);
+				});
+				resizeSubmenu.append(item);
+			}
+			row.append(resize, resizeSubmenu);
+			menu.append(row);
+			const remove = this.element('button', 'rb-tool-window-context-item');
+			remove.type = 'button';
+			remove.textContent = 'Remove from Sidebar';
+			remove.setAttribute('role', 'menuitem');
+			remove.addEventListener('click', () => {
+				close();
+				void this.removeProjectFromSidebar().catch(error => this.notifications.error(error));
+			});
+			menu.append(remove);
+			const help = this.element('button', 'rb-tool-window-context-item');
+			help.type = 'button';
+			help.textContent = 'Help';
+			help.setAttribute('role', 'menuitem');
+			help.addEventListener('click', () => {
+				close();
+				void this.commands.executeCommand('vscode.open', URI.parse('https://www.jetbrains.com/help/idea/project-tool-window.html'))
+					.catch(error => this.notifications.error(error));
+			});
+			menu.append(help);
+		}
 		if (unpin) {
 			const item = this.element('button', 'rb-tool-window-context-item');
 			item.type = 'button';
@@ -12869,7 +12969,7 @@ class RocketbrainWorkbench {
 			item.addEventListener('click', () => { close(); unpin(); });
 			menu.append(item);
 		}
-		menu.append(hide);
+		if (id !== projectContainer) menu.append(hide);
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));
@@ -12944,6 +13044,7 @@ class RocketbrainWorkbench {
 			(id === javaRunContainer && !!this.runDetachedHost) ||
 			(this.layout.isVisible(part()) && (container ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id)));
 		const open = async () => {
+			if (id === projectContainer) this.setProjectRemovedFromSidebar(false);
 			if (id === projectContainer && this.isProjectDetachedMode()) {
 				await this.openProjectDetachedHost();
 				return;
@@ -13002,6 +13103,7 @@ class RocketbrainWorkbench {
 		for (const action of [...this.toolActions, ...this.databaseTopActions]) {
 			action.button?.setAttribute('aria-pressed', String(action.pressed?.() === true));
 		}
+		if (this.javaToolActions?.[0]?.button) this.javaToolActions[0].button.hidden = this.projectRemovedFromSidebar;
 		this.updateToolWindowHeaders();
 	}
 
