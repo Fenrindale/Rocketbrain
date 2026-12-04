@@ -12554,6 +12554,22 @@ class RocketbrainWorkbench {
 		move.addEventListener('mouseenter', () => openSubmenu('move'));
 		moveRow.append(move, submenu);
 		if (kind === 'container' && id === projectContainer && this.currentMode() === 'java') {
+			for (const [title, group] of [
+				['Behavior', 'behavior'], ['Appearance', 'appearance'], ['Sort By', 'sortBy']
+			] as const) {
+				const row = this.element('div', 'rb-tool-window-context-parent');
+				const item = this.element('button', 'rb-tool-window-context-item');
+				item.type = 'button';
+				item.textContent = title;
+				item.setAttribute('role', 'menuitem');
+				item.addEventListener('click', () => {
+					close();
+					void this.commands.executeCommand('rocketbrain.project.options', group)
+						.catch(error => this.notifications.error(error));
+				});
+				row.append(item);
+				menu.append(row);
+			}
 			const row = this.element('div', 'rb-tool-window-context-parent');
 			const groupTabs = this.element('button', 'rb-tool-window-context-item');
 			groupTabs.type = 'button';

@@ -3196,7 +3196,8 @@ test('Project Options shows the observed View Mode order and restores dock modes
   const modeRow = () => popup().children.find(child => child.children[0]?.textContent === 'View Mode');
   const choices = () => modeRow().children[1].children;
   options.click();
-  assert.equal(popup().children[0].children[0].textContent, 'Group Tabs');
+  assert.deepEqual(popup().children.slice(0, 6).map(row => row.children[0].textContent),
+    ['Behavior', 'Appearance', 'Sort By', 'Group Tabs', 'View Mode', 'Move to']);
   modeRow().children[0].listeners.get('mouseenter')();
   assert.equal(modeRow().children[1].hidden, false);
   assert.deepEqual(choices().map(item => item.textContent),
@@ -3259,6 +3260,24 @@ test('Project Options shows the observed View Mode order and restores dock modes
     .children[1].children[0].attributes.get('aria-checked'), 'true');
   await restarted.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
+});
+
+test('Project header routes observed option entries to their existing scoped controls', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  for (const [title, group] of [
+    ['Behavior', 'behavior'], ['Appearance', 'appearance'], ['Sort By', 'sortBy']
+  ]) {
+    options.click();
+    popup().children.find(row => row.children[0]?.textContent === title).children[0].click();
+    await flush();
+    assert.equal(popup(), undefined);
+    assert.ok(workbench.events.some(event => event[0] === 'command' &&
+      event[1] === 'rocketbrain.project.options' && event[2] === group));
+  }
 });
 
 test('Database Explorer keeps one live tree through five view modes and restores its own bounds', async () => {

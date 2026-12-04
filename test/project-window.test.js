@@ -138,6 +138,44 @@ test('Project and Packages views project real roots and files, then restore pers
   assert.equal(restored.options.flattenPackages, true);
 });
 
+test('Project header option groups use existing choices and persist only a completed selection', async t => {
+  const h = await host(t);
+  h.selection.push(items => {
+    assert.deepEqual(items.map(item => item.name),
+      ['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']);
+    return items.find(item => item.name === 'previewTab');
+  });
+  await h.commands.get(COMMANDS.options)('behavior');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Behavior');
+  assert.equal(h.project.options.previewTab, true);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
+
+  h.selection.push(items => {
+    assert.deepEqual(items.map(item => item.name), ['excludedFiles', 'fileDetails', 'foldersOnTop']);
+    return items.find(item => item.name === 'fileDetails');
+  });
+  await h.commands.get(COMMANDS.options)('appearance');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Appearance');
+  assert.equal(h.project.options.fileDetails, true);
+
+  const persisted = h.stored.get('rocketbrain.project.window.v1');
+  h.selection.push(() => undefined);
+  await h.commands.get(COMMANDS.options)('sortBy');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Sort By');
+  assert.deepEqual(h.quickPicks.at(-1).items.map(item => item.id),
+    ['name', 'type', 'modifiedNewest', 'modifiedOldest']);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1'), persisted,
+    'cancelling Sort By must not save an option');
+
+  h.selection.push(items => items.find(item => item.id === 'type'));
+  await h.commands.get(COMMANDS.options)('sortBy');
+  assert.equal(h.project.options.sortBy, 'type');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.sortBy, 'type');
+  const quickPickCount = h.quickPicks.length;
+  await h.commands.get(COMMANDS.options)('unknown');
+  assert.equal(h.quickPicks.length, quickPickCount);
+});
+
 test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {
   const h = await host(t);
   h.project.setViewMode('openFiles');

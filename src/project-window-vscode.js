@@ -39,6 +39,11 @@ const OPTION_CHOICES = Object.freeze([
   ['fileDetails', 'File Details'],
   ['foldersOnTop', 'Folders Always on Top']
 ]);
+const OPTION_GROUPS = Object.freeze({
+  behavior: Object.freeze(['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']),
+  appearance: Object.freeze(['modules', 'excludedFiles', 'compactMiddlePackages',
+    'flattenPackages', 'fileDetails', 'foldersOnTop'])
+});
 const PACKAGE_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const PREVIEW_MAX_BYTES = 256 * 1024;
 const PREVIEW_MAX_LINES = 5000;
@@ -153,21 +158,26 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     const next = VIEWS[(index + step + VIEWS.length) % VIEWS.length];
     return selectView(next.id);
   }
-  async function options() {
-    const choices = OPTION_CHOICES.filter(([name]) => name !== 'excludedFiles' || project.viewMode === 'project')
+  async function options(group) {
+    if (group && group !== 'sortBy' && !Object.hasOwn(OPTION_GROUPS, group)) return;
+    const allowed = group && group !== 'sortBy' ? OPTION_GROUPS[group] : undefined;
+    const choices = OPTION_CHOICES.filter(([name]) => !allowed || allowed.includes(name))
+      .filter(([name]) => name !== 'excludedFiles' || project.viewMode === 'project')
       .filter(([name]) => name !== 'openSingleClick' || !project.options.previewTab)
       .filter(([name]) => !['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
         project.viewMode === 'packages')
       .map(([name, label]) => ({ name, label, description: project.options[name] ? 'On' : 'Off' }));
-    choices.push({ name: 'sortBy', label: 'Sort By', description: project.options.sortBy });
-    const picked = await vscode.window.showQuickPick(choices, { title: 'Project View Options' });
+    if (!group || group === 'sortBy') choices.push({ name: 'sortBy', label: 'Sort By', description: project.options.sortBy });
+    const title = group ? `Project ${group === 'sortBy' ? 'Sort By' : group === 'behavior' ? 'Behavior' : 'Appearance'}`
+      : 'Project View Options';
+    const picked = group === 'sortBy' ? choices.at(-1) : await vscode.window.showQuickPick(choices, { title });
     if (!picked || disposed) return;
     if (picked.name === 'sortBy') {
       const selected = await vscode.window.showQuickPick([
         { label: 'Name', id: 'name' }, { label: 'Type', id: 'type' },
         { label: 'Modification Time (Newest First)', id: 'modifiedNewest' },
         { label: 'Modification Time (Oldest First)', id: 'modifiedOldest' }
-      ], { title: 'Project Sort By' });
+      ], { title });
       if (!selected || disposed) return;
       project.setOption('sortBy', selected.id);
     } else project.setOption(picked.name, !project.options[picked.name]);
@@ -341,5 +351,5 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   return api;
 }
 
-module.exports = { STORAGE_KEY, COMMANDS, VIEWS, OPTION_CHOICES, PACKAGE_NAME,
+module.exports = { STORAGE_KEY, COMMANDS, VIEWS, OPTION_CHOICES, OPTION_GROUPS, PACKAGE_NAME,
   newActions, createPackage, registerProjectWindow };
