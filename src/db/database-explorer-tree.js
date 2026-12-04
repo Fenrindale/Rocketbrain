@@ -6,6 +6,7 @@ class SchemaTree {
   constructor(state, vscode = require('vscode')) {
     this.state = state;
     this.vscode = vscode;
+    this.quickStartVisible = false;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
   }
@@ -41,6 +42,12 @@ class SchemaTree {
   }
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
+  setQuickStartVisible(visible) {
+    if (this.quickStartVisible === visible) return;
+    this.quickStartVisible = visible;
+    void Promise.resolve(this.vscode.commands?.executeCommand?.('setContext',
+      'rocketbrain.databaseQuickStart', visible)).catch(() => { /* The tree remains usable without the desktop overlay. */ });
+  }
   quickSourceItems() {
     const heading = name => {
       const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
@@ -355,14 +362,18 @@ class SchemaTree {
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];
       const sqlite = this.sqliteSource?.getChildren() || [];
+      const duckDb = this.duckDbSource?.getChildren() || [];
       const sqlServer = this.sqlServerSource?.getChildren() || [];
       const oracle = this.oracleSource?.getChildren() || [];
       const h2 = this.h2Source?.getChildren() || [];
       const hsqldb = this.hsqldbSource?.getChildren() || [];
-      if (state.desktop && !state.mysql && !state.sampleData && !groups.length && !jdbc.length && !sqlite.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length) {
+      const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
+        !jdbc.length && !sqlite.length && !duckDb.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length;
+      if (state.desktop) this.setQuickStartVisible(quickStart);
+      if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2, ...hsqldb];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...duckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -370,7 +381,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...sources, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2, ...hsqldb];
+      return [root, ...sources, ...jdbc, ...sqlite, ...duckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
@@ -431,7 +442,10 @@ class SchemaTree {
     });
   }
   refresh() { this.events.fire(); }
-  dispose() { this.connectionChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose(); }
+  dispose() {
+    if (this.quickStartVisible) this.setQuickStartVisible(false);
+    this.connectionChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose();
+  }
 }
 
 module.exports = { SchemaTree };

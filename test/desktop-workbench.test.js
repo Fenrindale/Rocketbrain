@@ -3135,6 +3135,50 @@ test('DataGrip Explorer keeps one visible title while retaining its view action 
   assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
 });
 
+test('empty DataGrip Explorer replaces tree rows with grouped quick actions and restores the live tree', async () => {
+  const errors = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    sidebarPaneTitles: ['Database Explorer'],
+    onNotificationError: error => errors.push(error),
+  });
+  await flush();
+  const host = workbench.nativeDatabaseTreeContainer;
+  assert.equal(host.querySelector('.rb-database-quick-start'), undefined);
+  workbench.updateContext('rocketbrain.databaseQuickStart', true);
+  await flush();
+  const quick = host.querySelector('.rb-database-quick-start');
+  assert.ok(quick);
+  assert.equal(host.classList.contains('rb-database-quick-start-host'), true);
+  assert.deepEqual(quick.children.map(group => [group.children[0].textContent,
+    ...group.children.slice(1).map(button => button.attributes.get('aria-label'))]), [
+    ['Create Data Source', 'PostgreSQL', 'MySQL', 'Microsoft SQL Server', 'All Data Sources'],
+    ['Connect to Cloud Provider', 'Google Cloud', 'AWS', 'Azure Cloud Explorer'],
+    ['Explore Demo Databases', 'Demo PostgreSQL', 'Demo MySQL', 'Demo SQLite'],
+  ]);
+  assert.equal(quick.children[1].children[1].disabled, true);
+  assert.equal(quick.children[2].children[1].disabled, true);
+  assert.equal(quick.children[2].children.at(-1).disabled, false);
+  quick.children[0].children[1].click();
+  await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' &&
+    event[1] === 'rocketbrain.desktop.dataSourcesDialog' && event[2]?.engine === 'PostgreSQL'));
+  assert.match(String(errors.at(-1)), /Data Sources and Drivers is unavailable/);
+  quick.children[0].children.at(-1).click();
+  await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' &&
+    event[1] === 'rocketbrain.desktop.allDataSourcesMenu'));
+  workbench.updateContext('rocketbrain.databaseQuickStart', false);
+  await flush();
+  assert.equal(host.querySelector('.rb-database-quick-start'), undefined);
+  assert.equal(host.classList.contains('rb-database-quick-start-host'), false);
+  workbench.updateContext('rocketbrain.databaseQuickStart', true);
+  await flush();
+  assert.equal(host.querySelector('.rb-database-quick-start'), quick);
+  workbench.button('Java Mode').click();
+  await flush();
+  assert.equal(host.querySelector('.rb-database-quick-start'), undefined);
+});
+
 test('Project Group Tabs switches the header selector to real view tabs and restores the choice', async () => {
   const selections = [];
   const externalCommands = {

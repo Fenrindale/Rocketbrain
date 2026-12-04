@@ -49,3 +49,47 @@ test('DataGrip Explorer shows one title and keeps its view toolbar available',
     assert.equal(await page.locator('.rb-database-explorer-header h3.title').evaluate(title =>
       getComputedStyle(title).display), 'block', 'the collapsed view retains its restore label');
   });
+
+test('empty DataGrip Explorer quick actions occupy wide rows below the native toolbar',
+  { skip: runtime.skip }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(`
+      <main class="monaco-workbench rb-workbench">
+        <div id="tree" class="rb-database-quick-start-host" style="width:455px;height:620px">
+          <div id="native-tree">Native tree rows</div>
+          <section class="rb-database-quick-start" aria-label="Create a data source">
+            <section class="rb-database-quick-start-group">
+              <h3 class="rb-database-quick-start-heading">Create Data Source</h3>
+              <button class="rb-workbench-button rb-database-quick-start-button">PostgreSQL</button>
+              <button class="rb-workbench-button rb-database-quick-start-button">MySQL</button>
+              <button class="rb-workbench-button rb-database-quick-start-button">Microsoft SQL Server</button>
+              <button class="rb-workbench-button rb-database-quick-start-button">All Data Sources</button>
+            </section>
+            <section class="rb-database-quick-start-group">
+              <h3 class="rb-database-quick-start-heading">Connect to Cloud Provider</h3>
+              <button class="rb-workbench-button rb-database-quick-start-button" disabled>Google Cloud</button>
+            </section>
+          </section>
+        </div>
+      </main>
+    `);
+    await page.addStyleTag({ content: fs.readFileSync(path.join(__dirname,
+      '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8') });
+    const layout = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const overlay = rect('.rb-database-quick-start');
+      const buttons = [...document.querySelectorAll('.rb-database-quick-start-group:first-child button')]
+        .map(button => button.getBoundingClientRect());
+      const heading = rect('.rb-database-quick-start-group:nth-child(2) h3');
+      return { left: buttons[0].left - overlay.left, width: buttons[0].width, height: buttons[0].height,
+        rowStep: buttons[1].top - buttons[0].top, groupGap: heading.top - buttons.at(-1).bottom,
+        nativeVisibility: getComputedStyle(document.querySelector('#native-tree')).visibility,
+        disabled: getComputedStyle(document.querySelector('button:disabled')).opacity };
+    });
+    assert.deepEqual(layout, { left: 15, width: 425, height: 34, rowStep: 42,
+      groupGap: 39, nativeVisibility: 'hidden', disabled: '0.72' });
+    await page.locator('#tree').evaluate(tree => tree.classList.remove('rb-database-quick-start-host'));
+    assert.equal(await page.locator('#native-tree').evaluate(tree => getComputedStyle(tree).visibility), 'visible');
+  });

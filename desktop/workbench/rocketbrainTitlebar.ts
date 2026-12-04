@@ -624,6 +624,7 @@ const stateKeys = new Set([
 	modeKey, 'isWorkspaceTrusted', 'workspaceFolderCount', 'inDebugMode',
 	'gitOpenRepositoryCount',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
+	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
 
@@ -1097,6 +1098,7 @@ class RocketbrainWorkbench {
 	private homeSidebar: HTMLElement | undefined;
 	private homeEditor: HTMLElement | undefined;
 	private databaseHomeEditor: HTMLElement | undefined;
+	private databaseQuickStart: HTMLElement | undefined;
 	private homeRecentList: HTMLElement | undefined;
 	private homeSearch: HTMLInputElement | undefined;
 	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string; workspaceFile: boolean }[] = [];
@@ -1775,7 +1777,10 @@ class RocketbrainWorkbench {
 		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => this.openDatabaseTableOnDoubleClick(event);
 		this.root.addEventListener('dblclick', openDatabaseTableOnDoubleClick, true);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', openDatabaseTableOnDoubleClick, true) });
-		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
+		this.disposables.add(this.views.onDidChangeViewVisibility(() => {
+			this.updateToolButtons();
+			this.updateDatabaseQuickStart();
+		}));
 		this.disposables.add(this.views.onDidChangeViewContainerVisibility(event => {
 			this.updateToolButtons();
 			if (event.id === projectContainer && event.visible && this.projectDetachedHost) {
@@ -1784,6 +1789,7 @@ class RocketbrainWorkbench {
 			if (event.id === databaseContainer && event.visible && this.databaseDetachedHost) {
 				window.setTimeout(() => this.rehostDatabaseTree(), 0);
 			}
+			if (event.id === databaseContainer) this.updateDatabaseQuickStart();
 			if (event.id === resultsContainer && event.visible) this.ensureInitialDatabasePanelHeight();
 			if (event.id === nativeFilesContainer && event.visible) {
 				void this.ensureJavaProjectVisible().catch(error => this.notifications.error(error));
@@ -1803,6 +1809,7 @@ class RocketbrainWorkbench {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
 				this.updateHomeVisibility();
+				this.updateDatabaseQuickStart();
 				this.updateVersionControlMenu();
 				if (event.affectsSome(modeStateKeys)) {
 					this.updateToolWindowMenu(this.currentMode());
@@ -9431,6 +9438,66 @@ class RocketbrainWorkbench {
 		return (views.getView('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView;
 	}
 
+	private updateDatabaseQuickStart(): void {
+		const visible = this.currentMode() === 'database' &&
+			this.context.getContextKeyValue('rocketbrain.databaseQuickStart') === true;
+		if (!visible) {
+			this.databaseQuickStart?.parentElement?.classList.remove('rb-database-quick-start-host');
+			this.databaseQuickStart?.remove();
+			return;
+		}
+		const container = this.databaseTreeView()?.container as HTMLElement | undefined;
+		if (!container) return;
+		if (!this.databaseQuickStart) {
+			const overlay = this.element('section', 'rb-database-quick-start');
+			overlay.setAttribute('aria-label', 'Create a data source');
+			const addGroup = (heading: string, entries: readonly { label: string; icon: string;
+				command?: string; engine?: string; reason?: string }[]) => {
+				const group = this.element('section', 'rb-database-quick-start-group');
+				group.setAttribute('aria-label', heading);
+				const title = this.element('h3', 'rb-database-quick-start-heading');
+				title.textContent = heading;
+				group.append(title);
+				for (const entry of entries) {
+					const button = this.button({ label: entry.label, icon: entry.icon,
+						...(entry.command ? { run: () => this.commands.executeCommand(entry.command!,
+							...(entry.engine ? [{ engine: entry.engine }] : [])) } : { enabled: () => false }) });
+					button.classList.add('rb-database-quick-start-button');
+					button.dataset.quickSource = entry.label;
+					if (entry.reason) button.title = entry.reason;
+					if (entry.label === 'All Data Sources') {
+						const arrow = this.element('span', 'codicon codicon-chevron-right rb-database-quick-start-arrow');
+						arrow.setAttribute('aria-hidden', 'true');
+						button.append(arrow);
+					}
+					group.append(button);
+				}
+				overlay.append(group);
+			};
+			addGroup('Create Data Source', [
+				{ label: 'PostgreSQL', icon: 'database', command: 'rocketbrain.desktop.dataSourcesDialog', engine: 'PostgreSQL' },
+				{ label: 'MySQL', icon: 'database', command: 'rocketbrain.desktop.dataSourcesDialog', engine: 'MySQL' },
+				{ label: 'Microsoft SQL Server', icon: 'database', command: 'rocketbrain.desktop.dataSourcesDialog', engine: 'Microsoft SQL Server' },
+				{ label: 'All Data Sources', icon: 'ellipsis', command: 'rocketbrain.desktop.allDataSourcesMenu' },
+			]);
+			addGroup('Connect to Cloud Provider', [
+				{ label: 'Google Cloud', icon: 'cloud', reason: 'Cloud provider discovery is not implemented.' },
+				{ label: 'AWS', icon: 'cloud', reason: 'Cloud provider discovery is not implemented.' },
+				{ label: 'Azure Cloud Explorer', icon: 'cloud', reason: 'Cloud provider discovery is not implemented.' },
+			]);
+			addGroup('Explore Demo Databases', [
+				{ label: 'Demo PostgreSQL', icon: 'database', reason: 'This ready-to-use demo database is not bundled.' },
+				{ label: 'Demo MySQL', icon: 'database', reason: 'This ready-to-use demo database is not bundled.' },
+				{ label: 'Demo SQLite', icon: 'database', command: 'rocketbrain.connections.demoSqlite' },
+			]);
+			overlay.hidden = true;
+			this.databaseQuickStart = overlay;
+		}
+		if (this.databaseQuickStart.parentElement !== container) container.append(this.databaseQuickStart);
+		this.databaseQuickStart.hidden = false;
+		container.classList.add('rb-database-quick-start-host');
+	}
+
 	private openDatabaseTableOnDoubleClick(event: MouseEvent): void {
 		if (event.button !== 0 || this.currentMode() !== 'database' ||
 			this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
@@ -12822,6 +12889,7 @@ class RocketbrainWorkbench {
 		if (this.currentMode() !== 'java' ||
 			(!this.projectDetachedHost && ![...this.toolWindowHeaderButtons].some(([part]) =>
 				this.activeToolWindowAt(part)?.id === projectContainer))) this.closeProjectViewList?.();
+		this.updateDatabaseQuickStart();
 	}
 
 	private registerToolWindowDrag(button: HTMLButtonElement, target: { id: string; kind: 'view' | 'container' }): void {

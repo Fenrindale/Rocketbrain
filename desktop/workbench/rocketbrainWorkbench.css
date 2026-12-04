@@ -894,6 +894,75 @@
 	justify-content: flex-start;
 }
 
+/* The empty Database Explorer uses DataGrip's grouped, full-width quick actions. */
+.monaco-workbench.rb-workbench .rb-database-quick-start-host {
+	position: relative;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-host > :not(.rb-database-quick-start) {
+	visibility: hidden;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start {
+	box-sizing: border-box;
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	overflow: auto;
+	padding: 22px 15px 16px;
+	background: var(--vscode-sideBar-background);
+	color: var(--vscode-sideBar-foreground);
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start[hidden] {
+	display: none !important;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-group + .rb-database-quick-start-group {
+	margin-top: 39px;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-heading {
+	margin: 0 0 8px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	font-weight: 400;
+	line-height: 16px;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-button.rb-workbench-button {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	width: 100%;
+	height: 34px;
+	margin-top: 8px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 6px;
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
+	text-align: left;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-heading + .rb-database-quick-start-button {
+	margin-top: 0;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-button.rb-workbench-button:hover:not(:disabled),
+.monaco-workbench.rb-workbench .rb-database-quick-start-button.rb-workbench-button:focus-visible {
+	background: var(--vscode-button-secondaryHoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-button.rb-workbench-button:disabled {
+	opacity: .72;
+}
+
+.monaco-workbench.rb-workbench .rb-database-quick-start-arrow {
+	margin-left: auto;
+}
+
 .monaco-workbench.rb-workbench .rb-tool-drop-overlay {
 	position: fixed;
 	inset: 0;
