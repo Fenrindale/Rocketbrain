@@ -299,6 +299,10 @@ function registerCloneRepository(context, vscode, options = {}) {
     if (query && (query.length < 2 || query.length > 200)) {
       return failed('invalid-query', 'Enter 2 to 200 characters to search repositories.');
     }
+    const page = input?.page === undefined ? 1 : input.page;
+    if (!Number.isInteger(page) || page < 1 || page > 10000 || (query && page !== 1)) {
+      return failed('invalid-page', 'Choose a valid repository list page.');
+    }
     const repositories = [];
     let truncated = false;
     try {
@@ -335,20 +339,20 @@ function registerCloneRepository(context, vscode, options = {}) {
         }
         return { status: 'listed', repositories, truncated, searched: true };
       }
-      for (let page = 1; page <= 20; page++) {
-        const route = account.provider === 'gitlab'
-          ? `/projects?membership=true&per_page=100&page=${page}`
-          : `/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=${page}`;
-        const items = await apiGet(account, token, route, fetchImpl);
-        if (!Array.isArray(items)) return failed('account-api-error', 'The account server returned an invalid repository list.');
-        for (const item of items) {
-          const repository = repositoryFromApi(item, account);
-          if (repository) repositories.push(repository);
-        }
-        if (items.length < 100) break;
-        if (page === 20) truncated = true;
+      // Fetch one page per request so the dialog can show results immediately
+      // and let the user continue browsing or search the server.
+      const route = account.provider === 'gitlab'
+        ? `/projects?membership=true&per_page=100&page=${page}`
+        : `/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=${page}`;
+      const items = await apiGet(account, token, route, fetchImpl);
+      if (!Array.isArray(items)) return failed('account-api-error', 'The account server returned an invalid repository list.');
+      for (const item of items) {
+        const repository = repositoryFromApi(item, account);
+        if (repository) repositories.push(repository);
       }
-      return { status: 'listed', repositories, truncated };
+      truncated = items.length === 100;
+      return { status: 'listed', repositories, truncated, page,
+        ...(truncated && page < 10000 && { nextPage: page + 1 }) };
     } catch (error) { return accountError(error, query ? 'repository-search' : 'repository-list'); }
   }
 

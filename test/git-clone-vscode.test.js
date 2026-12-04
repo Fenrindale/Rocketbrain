@@ -57,6 +57,9 @@ test('account authentication and repository listing use token only in headers an
     const listed = await app.execute('rocketbrain.cloneListRepositories',
       { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' });
     assert.equal(listed.status, 'listed');
+    assert.equal(listed.truncated, false);
+    assert.equal(listed.page, 1);
+    assert.equal(listed.nextPage, undefined);
     assert.deepEqual(listed.repositories, [{ name: 'team/project', url: 'https://ghe.example.invalid/team/project.git' }]);
     assert.equal(requests.length, 2);
     assert.equal(requests[0].init.headers.Authorization, 'Bearer test-secret');
@@ -75,7 +78,7 @@ test('Enterprise Cloud account uses its cloud API while Enterprise Server keeps 
     'https://ghe.example.invalid/api/v3');
 });
 
-test('Enterprise server search finds a repository beyond the capped account list without leaking credentials', async () => {
+test('Enterprise server search finds a repository beyond the first account page without leaking credentials', async () => {
   const requests = [];
   const accountRepository = { full_name: 'team/loaded', clone_url: 'https://ghe.example.invalid/team/loaded.git' };
   const targetRepository = { full_name: 'team/late-project', clone_url: 'https://ghe.example.invalid/team/late-project.git' };
@@ -96,7 +99,13 @@ test('Enterprise server search finds a repository beyond the capped account list
     const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
     const listed = await app.execute('rocketbrain.cloneListRepositories', account);
     assert.equal(listed.truncated, true);
-    assert.equal(listed.repositories.length, 2000);
+    assert.equal(listed.repositories.length, 100);
+    assert.equal(listed.nextPage, 2);
+    assert.equal(requests.filter(request => request.url.includes('/user/repos?')).length, 1);
+    const second = await app.execute('rocketbrain.cloneListRepositories', { ...account, page: listed.nextPage });
+    assert.equal(second.page, 2);
+    assert.equal(second.nextPage, 3);
+    assert.equal(requests.filter(request => request.url.includes('/user/repos?')).length, 2);
     const found = await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'late-project' });
     assert.deepEqual(found, { status: 'listed', searched: true, truncated: false,
       repositories: [{ name: 'team/late-project', url: targetRepository.clone_url }] });
@@ -106,8 +115,124 @@ test('Enterprise server search finds a repository beyond the capped account list
     assert.equal(JSON.stringify(found).includes('test-secret'), false);
     const count = requests.length;
     assert.equal((await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'x' })).code, 'invalid-query');
+    assert.equal((await app.execute('rocketbrain.cloneListRepositories', { ...account, page: 0 })).code, 'invalid-page');
+    assert.equal((await app.execute('rocketbrain.cloneListRepositories', { ...account, page: '2' })).code, 'invalid-page');
+    assert.equal((await app.execute('rocketbrain.cloneListRepositories',
+      { ...account, query: 'late-project', page: 2 })).code, 'invalid-page');
     assert.equal(requests.length, count);
   } finally { app.registration.dispose(); }
+});
+
+test('a full first account page returns before a slow later page and leaves server search available', async () => {
+  const routes = [];
+  const repository = { full_name: 'team/first', clone_url: 'https://ghe.example.invalid/team/first.git' };
+  const app = harness({ fetch: async url => {
+    routes.push(String(url));
+    if (String(url).endsWith('/user')) return { ok: true, status: 200,
+      json: async () => ({ login: 'tester' }) };
+    if (String(url).includes('/search/repositories?')) return { ok: true, status: 200,
+      json: async () => ({ total_count: 1, incomplete_results: false,
+        items: [{ full_name: 'team/later', clone_url: 'https://ghe.example.invalid/team/later.git' }] }) };
+    if (String(url).includes('page=2')) throw Error('A later page must only load on request.');
+    return { ok: true, status: 200, json: async () => Array(100).fill(repository) };
+  } });
+  try {
+    const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', { ...account, token: 'test-secret' })).status,
+      'connected');
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.equal(listed.status, 'listed');
+    assert.equal(listed.truncated, true);
+    assert.equal(listed.nextPage, 2);
+    assert.equal(listed.repositories.length, 100);
+    const found = await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'later' });
+    assert.deepEqual(found.repositories, [{ name: 'team/later', url: 'https://ghe.example.invalid/team/later.git' }]);
+    assert.equal(routes.some(route => route.includes('page=2')), false);
+  } finally { app.registration.dispose(); }
+});
+
+test('GitLab account list also returns one page and leaves later projects to server search', async () => {
+  const routes = [];
+  const account = { provider: 'gitlab', server: 'https://gitlab.example.invalid' };
+  const project = { path_with_namespace: 'team/first',
+    http_url_to_repo: 'https://gitlab.example.invalid/team/first.git' };
+  const app = harness({ fetch: async (url, init) => {
+    routes.push(String(url));
+    assert.equal(init.headers['PRIVATE-TOKEN'], 'test-secret');
+    if (String(url).endsWith('/user')) return { ok: true, status: 200,
+      json: async () => ({ username: 'tester' }) };
+    if (String(url).includes('search=')) return { ok: true, status: 200,
+      json: async () => [{ path_with_namespace: 'team/later',
+        http_url_to_repo: 'https://gitlab.example.invalid/team/later.git' }] };
+    if (String(url).includes('page=2')) return { ok: true, status: 200,
+      json: async () => [{ path_with_namespace: 'team/second',
+        http_url_to_repo: 'https://gitlab.example.invalid/team/second.git' }] };
+    return { ok: true, status: 200, json: async () => Array(100).fill(project) };
+  } });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', { ...account, token: 'test-secret' })).status,
+      'connected');
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.equal(listed.truncated, true);
+    assert.equal(listed.repositories.length, 100);
+    assert.equal(listed.nextPage, 2);
+    const second = await app.execute('rocketbrain.cloneListRepositories', { ...account, page: listed.nextPage });
+    assert.equal(second.page, 2);
+    assert.equal(second.truncated, false);
+    assert.equal(second.nextPage, undefined);
+    assert.deepEqual(second.repositories, [{ name: 'team/second',
+      url: 'https://gitlab.example.invalid/team/second.git' }]);
+    const found = await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'later' });
+    assert.deepEqual(found.repositories, [{ name: 'team/later', url: 'https://gitlab.example.invalid/team/later.git' }]);
+    assert.equal(routes.filter(route => route.includes('page=2')).length, 1);
+  } finally { app.registration.dispose(); }
+});
+
+test('Enterprise account search, clone, and Java open hand off one selected repository', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-enterprise-handoff-'));
+  const destination = path.join(root, 'project');
+  const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+  const repository = { full_name: 'team/project', clone_url: 'https://ghe.example.invalid/team/project.git' };
+  const cloneCalls = [];
+  const app = harness({
+    fetch: async url => String(url).endsWith('/user') ?
+      { ok: true, status: 200, json: async () => ({ login: 'tester' }) } :
+      String(url).includes('/search/repositories?') ?
+        { ok: true, status: 200, json: async () => ({ total_count: 1, items: [repository] }) } :
+        { ok: true, status: 200, json: async () => [repository] },
+    runClone: async (request, options) => {
+      cloneCalls.push({ request, options });
+      await fs.mkdir(path.join(request.destination, '.git'), { recursive: true });
+      return { status: 'cloned', destination: request.destination, opened: false };
+    },
+    commandResult: name => name === 'rocketbrain.java.openProject'
+      ? { status: 'opened', requiresContinuation: true } : undefined
+  });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate',
+      { ...account, token: 'test-secret', rememberToken: true })).status, 'connected');
+    const found = await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'project' });
+    assert.equal(found.status, 'listed');
+    assert.equal(found.repositories.length, 1);
+    const cloned = await app.execute('rocketbrain.cloneRepository', {
+      ...account, url: found.repositories[0].url, destination, credentialMode: 'account'
+    });
+    assert.equal(cloned.status, 'cloned');
+    assert.equal(cloneCalls.length, 1);
+    assert.equal(cloneCalls[0].request.url, repository.clone_url);
+    assert.equal(cloneCalls[0].options.env.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(cloneCalls[0].options.signal.aborted, false);
+    const opened = await app.execute('rocketbrain.openClonedProject', {
+      path: cloned.destination, productMode: 'intellij', openInNewWindow: true
+    });
+    assert.equal(opened.status, 'opening');
+    assert.equal(opened.requiresContinuation, true);
+    assert.equal(app.calls.at(-1)[0], 'rocketbrain.java.openProject');
+    assert.ok(!JSON.stringify({ found, cloned, opened }).includes('test-secret'));
+  } finally {
+    app.registration.dispose();
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
 
 test('Enterprise full-name lookup distinguishes inaccessible repositories from an empty search', async () => {
