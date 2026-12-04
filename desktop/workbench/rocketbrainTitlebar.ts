@@ -506,6 +506,7 @@ const settingsPages: SettingsPage[] = [
 	] },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
+	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [] },
 	{ id: 'data-editor-viewer', path: ['Database', 'Data Editor and Viewer'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
 			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
@@ -10278,7 +10279,8 @@ class RocketbrainWorkbench {
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
 		const pages = settingsPages.filter(page =>
 			(!page.mode || this.currentMode() === page.mode) && (
-			page.id === 'version-control' || page.id === 'plugins' || page.id === 'keymap' ||
+			page.id === 'version-control' || page.id === 'github-accounts' ||
+			page.id === 'plugins' || page.id === 'keymap' ||
 			page.note || page.fields.some(fieldAvailable)));
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
@@ -10314,6 +10316,9 @@ class RocketbrainWorkbench {
 		let databaseMappingDraft: DatabaseMappingDraft | undefined;
 		let databaseMappingSelection = -1;
 		let databaseMappingRenderGeneration = 0;
+		let githubAccountsRenderGeneration = 0;
+		let githubAccountSelection: string | undefined;
+		let closeGithubAccountDialog: (() => void) | undefined;
 		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
 		let toolbarIndex = -1;
 		let mainMenuDraft: MainMenuState | undefined;
@@ -10359,6 +10364,8 @@ class RocketbrainWorkbench {
 		};
 		const finish = () => {
 			if (closed || busy) return;
+			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
+			closeGithubAccountDialog?.();
 			closed = true; this.closeDialog = undefined;
 			keymapImportSequence++;
 			if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
@@ -11457,6 +11464,186 @@ class RocketbrainWorkbench {
 				table.append(failed);
 			}
 		};
+		const renderGithubAccountsPage = async (): Promise<void> => {
+			const generation = ++githubAccountsRenderGeneration;
+			type Account = { id: string; provider: 'github' | 'githubEnterprise'; server: string;
+				accountLabel: string; source: 'legacy' | 'saved' | 'session' | 'external'; defaultForProject: boolean };
+			let accounts: Account[] = [];
+			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'GitHub';
+			const statusLine = this.element('p', 'rb-settings-note'); statusLine.setAttribute('role', 'status');
+			statusLine.textContent = 'Loading accounts…';
+			const toolbar = this.element('div', 'rb-settings-plugin-toolbar rb-settings-github-toolbar');
+			const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add';
+			add.setAttribute('aria-haspopup', 'menu'); add.setAttribute('aria-expanded', 'false');
+			const setDefault = this.element('button', 'rb-clone-button'); setDefault.type = 'button';
+			setDefault.textContent = 'Set as Default';
+			const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
+			const menu = this.element('div', 'rb-settings-toolbar-popup rb-settings-github-add-menu'); menu.setAttribute('role', 'menu');
+			menu.setAttribute('aria-label', 'Add GitHub account'); menu.hidden = true;
+			const list = this.element('div', 'rb-settings-github-accounts'); list.setAttribute('role', 'listbox');
+			list.setAttribute('aria-label', 'GitHub accounts');
+			const selected = () => accounts.find(account => account.id === githubAccountSelection);
+			const updateActions = () => {
+				const account = selected();
+				setDefault.disabled = !account || account.defaultForProject ||
+					Number(this.context.getContextKeyValue('workspaceFolderCount')) === 0;
+				remove.disabled = !account || account.source === 'external';
+			};
+			const renderAccounts = () => {
+				list.replaceChildren();
+				if (!accounts.some(account => account.id === githubAccountSelection)) githubAccountSelection = accounts[0]?.id;
+				for (const account of accounts) {
+					const row = this.element('button', 'rb-settings-github-account'); row.type = 'button';
+					row.setAttribute('role', 'option');
+					row.setAttribute('aria-selected', String(account.id === githubAccountSelection));
+					row.setAttribute('aria-label', `${account.accountLabel} · ${account.server}`);
+					const label = this.element('strong', ''); label.textContent = account.accountLabel;
+					const server = this.element('span', ''); server.textContent = account.server;
+					const marker = this.element('span', ''); marker.textContent = account.defaultForProject ? 'Default' : '';
+					row.append(label, server, marker);
+					row.addEventListener('click', () => {
+						githubAccountSelection = account.id;
+						for (const item of list.children) item.setAttribute('aria-selected', String(item === row));
+						updateActions();
+					});
+					list.append(row);
+				}
+				if (!accounts.length) {
+					const empty = this.element('p', 'rb-settings-note'); empty.textContent = 'No GitHub accounts.';
+					list.append(empty);
+				}
+				updateActions();
+			};
+			const refreshAccounts = async () => {
+				try {
+					const result = await this.commands.executeCommand<{ status: string; accounts?: Account[]; message?: string }>(
+						'rocketbrain.cloneAccountsDetailed');
+					if (closed || selectedPage !== 'github-accounts' || generation !== githubAccountsRenderGeneration) return;
+					if (result?.status !== 'listed') { statusLine.textContent = result?.message || 'Accounts could not be listed.'; return; }
+					accounts = (result.accounts || []).filter(account => account.provider === 'github' || account.provider === 'githubEnterprise');
+					statusLine.textContent = '';
+					renderAccounts();
+				} catch { if (!closed && generation === githubAccountsRenderGeneration) statusLine.textContent = 'Accounts could not be listed.'; }
+			};
+			const closeMenu = () => { menu.hidden = true; add.setAttribute('aria-expanded', 'false'); };
+			const finishAccountDialog = () => {
+				if (!closeGithubAccountDialog) return;
+				void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
+				closeGithubAccountDialog();
+			};
+			const openTokenDialog = (provider: 'github' | 'githubEnterprise') => {
+				closeMenu();
+				const accountBackdrop = this.element('div', 'rb-clone-backdrop rb-settings-account-backdrop');
+				const accountDialog = this.element('div', 'rb-clone-dialog rb-settings-account-dialog');
+				accountDialog.setAttribute('role', 'dialog'); accountDialog.setAttribute('aria-modal', 'true');
+				accountDialog.setAttribute('aria-label', provider === 'github' ? 'Add GitHub Account' : 'Add GitHub Enterprise Account');
+				const title = this.element('h3', 'rb-settings-heading');
+				title.textContent = provider === 'github' ? 'Add GitHub Account' : 'Add GitHub Enterprise Account';
+				const server = this.element('input', 'rb-settings-input'); server.type = 'text';
+				server.value = provider === 'github' ? 'https://github.com' : '';
+				server.setAttribute('aria-label', 'Server'); server.autocomplete = 'off';
+				const token = this.element('input', 'rb-settings-input'); token.type = 'password';
+				token.setAttribute('aria-label', 'Token'); token.autocomplete = 'off';
+				const generate = this.element('button', 'rb-clone-button'); generate.type = 'button'; generate.textContent = 'Generate';
+				const dialogStatus = this.element('p', 'rb-settings-note'); dialogStatus.setAttribute('role', 'alert');
+				const actions = this.element('div', 'rb-clone-actions');
+				const save = this.element('button', 'rb-clone-button rb-clone-primary'); save.type = 'button'; save.textContent = 'Add Account';
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button'; dismiss.textContent = 'Cancel';
+				let accountBusy = false;
+				const close = () => {
+					accountBackdrop.remove();
+					if (closeGithubAccountDialog === close) closeGithubAccountDialog = undefined;
+					add.focus();
+				};
+				closeGithubAccountDialog = close;
+				const tokenTarget = () => {
+					try {
+						const raw = server.value.trim();
+						const origin = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+						if (origin.protocol !== 'https:' || !origin.hostname || origin.username || origin.password ||
+							origin.search || origin.hash || origin.pathname !== '/') return;
+						return new URL('/settings/tokens/new', origin);
+					} catch { return; }
+				};
+				const updateGenerate = () => { generate.disabled = !tokenTarget(); };
+				server.addEventListener('input', updateGenerate); updateGenerate();
+				generate.addEventListener('click', () => {
+					const target = tokenTarget();
+					if (!target) { dialogStatus.textContent = 'Enter an HTTPS server address.'; return; }
+					void this.commands.executeCommand('vscode.open', URI.parse(target.toString()))
+						.catch(() => { dialogStatus.textContent = 'Could not open the token page.'; });
+				});
+				dismiss.addEventListener('click', finishAccountDialog);
+				save.addEventListener('click', () => { void (async () => {
+					if (accountBusy) return;
+					if (!token.value.trim() || !tokenTarget()) { dialogStatus.textContent = 'Enter a server and token.'; return; }
+					accountBusy = true; save.disabled = true; dialogStatus.textContent = 'Adding account…';
+					try {
+						const result = await this.commands.executeCommand<{ status: string; message?: string }>(
+							'rocketbrain.cloneAuthenticate', { provider, server: server.value.trim(), token: token.value,
+								rememberToken: true });
+						if (closeGithubAccountDialog !== close || closed) return;
+						if (result?.status !== 'connected') { dialogStatus.textContent = result?.message || 'Account could not be added.'; return; }
+						close(); void renderPage();
+					} catch { if (closeGithubAccountDialog === close) dialogStatus.textContent = 'Account could not be added.'; }
+					finally { accountBusy = false; save.disabled = false; token.value = ''; }
+				})(); });
+				accountDialog.addEventListener('keydown', event => {
+					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishAccountDialog(); }
+					else if (event.key === 'Tab') {
+						const focusable = [...accountDialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')];
+						const first = focusable[0], last = focusable.at(-1);
+						if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+						else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+					}
+				});
+				accountDialog.append(title);
+				if (provider === 'githubEnterprise') accountDialog.append(server);
+				accountDialog.append(token, generate, dialogStatus, actions);
+				actions.append(dismiss, save); accountBackdrop.append(accountDialog); backdrop.append(accountBackdrop);
+				document.defaultView?.requestAnimationFrame(() => (provider === 'githubEnterprise' ? server : token).focus());
+			};
+			const addOption = (label: string, action: () => void) => {
+				const option = this.element('button', 'rb-clone-button'); option.type = 'button';
+				option.textContent = label; option.setAttribute('role', 'menuitem');
+				option.addEventListener('click', action); menu.append(option);
+			};
+			addOption('Log In via GitHub', () => { closeMenu(); statusLine.textContent = 'Connecting to GitHub…';
+				void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.cloneAuthenticate',
+					{ provider: 'github', server: 'https://github.com' })
+					.then(result => { if (closed || selectedPage !== 'github-accounts') return;
+						if (result?.status === 'connected') void renderPage();
+						else statusLine.textContent = result?.message || 'GitHub sign-in did not complete.'; })
+					.catch(() => { if (!closed) statusLine.textContent = 'GitHub sign-in did not complete.'; });
+			});
+			addOption('Log In with Token', () => openTokenDialog('github'));
+			addOption('Log In to GitHub Enterprise', () => openTokenDialog('githubEnterprise'));
+			add.addEventListener('click', () => { menu.hidden = !menu.hidden;
+				add.setAttribute('aria-expanded', String(!menu.hidden));
+				if (!menu.hidden) (menu.firstElementChild as HTMLElement | null)?.focus(); });
+			menu.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); closeMenu(); add.focus(); }
+			});
+			setDefault.addEventListener('click', () => { const account = selected(); if (!account) return;
+				void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.cloneSetDefaultAccount',
+					{ provider: account.provider, server: account.server, accountId: account.id })
+					.then(result => { if (closed || selectedPage !== 'github-accounts') return;
+						if (result?.status === 'selected') void renderPage();
+						else statusLine.textContent = result?.message || 'Default account was not changed.'; })
+					.catch(() => { if (!closed) statusLine.textContent = 'Default account was not changed.'; });
+			});
+			remove.addEventListener('click', () => { const account = selected(); if (!account) return;
+				void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.cloneRemoveAccount',
+					{ provider: account.provider, server: account.server, accountId: account.id })
+					.then(result => { if (closed || selectedPage !== 'github-accounts') return;
+						if (result?.status === 'removed') { githubAccountSelection = undefined; void renderPage(); }
+						else statusLine.textContent = result?.message || 'Account was not removed.'; })
+					.catch(() => { if (!closed) statusLine.textContent = 'Account was not removed.'; });
+			});
+			toolbar.append(add, setDefault, remove); content.append(heading, toolbar, menu, statusLine, list);
+			updateActions();
+			await refreshAccounts();
+		};
 		const renderPage = () => {
 			if (closed) return;
 			content.replaceChildren();
@@ -11465,6 +11652,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
+			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
 				if (this.currentMode() === 'java') void renderIdeaDirectoryMappingsPage();
 				else void renderDirectoryMappingsPage();

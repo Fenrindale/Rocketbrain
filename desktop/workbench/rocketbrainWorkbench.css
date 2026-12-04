@@ -2728,6 +2728,30 @@
 .monaco-workbench.rb-workbench .rb-workbench-toolbar-menu-item:hover { background: var(--vscode-menu-selectionBackground); }
 .monaco-workbench.rb-workbench .rb-settings-plugin-toolbar { display: flex; align-items: center; gap: 4px; margin: 12px 0; }
 .monaco-workbench.rb-workbench .rb-settings-plugin-toolbar > .rb-clone-button { margin-left: auto; }
+.monaco-workbench.rb-workbench .rb-settings-github-toolbar > .rb-clone-button { margin-left: 0; }
+.monaco-workbench.rb-workbench .rb-settings-github-add-menu { top: 76px; left: 22px; width: min(260px, calc(100% - 44px)); }
+.monaco-workbench.rb-workbench .rb-settings-github-add-menu .rb-clone-button {
+	display: block; width: 100%; margin: 0; text-align: left;
+}
+.monaco-workbench.rb-workbench .rb-settings-github-accounts {
+	min-height: 150px; border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-github-account {
+	display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+	align-items: center; gap: 12px; width: 100%; padding: 8px 10px;
+	border: 0; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+	background: transparent; color: var(--vscode-foreground); text-align: left; font: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-settings-github-account:hover { background: var(--vscode-list-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-settings-github-account[aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-github-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-settings-account-dialog {
+	width: min(440px, 100%); height: auto; min-height: 0; padding: 20px; gap: 12px; overflow: visible;
+}
+.monaco-workbench.rb-workbench .rb-settings-account-dialog .rb-settings-heading { margin: 0; }
+.monaco-workbench.rb-workbench .rb-settings-account-dialog .rb-clone-actions { justify-content: flex-end; }
 .monaco-workbench.rb-workbench .rb-settings-plugin-tab {
 	padding: 6px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent;
 	color: var(--vscode-foreground); font: inherit; cursor: pointer;
