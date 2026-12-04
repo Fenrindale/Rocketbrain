@@ -137,14 +137,16 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   const saved=existing(id);
   if(!saved)return null;
   return {profile:clone(saved.profile),revision:saved.revision,engine:legacyProvider(saved),created:false,dirty:false,
-   passwordPolicy:saved.hasSavedPassword?'forever':'never',hasSavedPassword:saved.hasSavedPassword,
+   passwordPolicy:saved.passwordPolicy||(saved.hasSavedPassword?'forever':'never'),hasSavedPassword:saved.hasSavedPassword,
+   hasAvailablePassword:saved.hasAvailablePassword===true,
    driverStatus:saved.driverStatus,test:null,problems:[]};
  }
  function current(){return selected?entry(selected):null;}
  function rows(){
   const known=savedRows().filter(row=>!removed.has(row.id)).map(row=>drafts.get(row.id)||{
    profile:row.profile,revision:row.revision,engine:legacyProvider(row),created:false,dirty:false,
-   hasSavedPassword:row.hasSavedPassword,passwordPolicy:row.hasSavedPassword?'forever':'never',
+   hasSavedPassword:row.hasSavedPassword,hasAvailablePassword:row.hasAvailablePassword===true,
+   passwordPolicy:row.passwordPolicy||(row.hasSavedPassword?'forever':'never'),
    driverStatus:row.driverStatus,test:null,problems:[]});
   return known.concat([...drafts.values()].filter(row=>row.created&&!removed.has(row.profile.id)));
  }
@@ -231,12 +233,15 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     revision:currentDriver().revision??null,created:currentDriver().created,
     test:currentDriver().test?clone(currentDriver().test):null}:null,
    passwordPolicies:[
-    {id:'never',enabled:true},{id:'forSession',enabled:false},
-    {id:'untilRestart',enabled:false},{id:'forever',enabled:true}
+    {id:'never',enabled:true},
+    {id:'forSession',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
+    {id:'untilRestart',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
+    {id:'forever',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth}
    ],
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
+    hasAvailablePassword:chosen.hasAvailablePassword===true,
     ...(chosen.driverStatus&&{driverStatus:chosen.driverStatus}),
     ...(chosen.rebindDriver&&{rebindDriver:true}),
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
@@ -458,6 +463,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
     throw dialogFail('No auth cannot retain a database password. Choose Never.');
+   if(row.profile.auth&&request.value!=='never')
+    throw dialogFail('This authentication mode does not retain a database password. Choose Never.');
    row.passwordPolicy=request.value;row.dirty=true;
    if(row.engine==='custom-jdbc')row.rebindProof=null;
    row.test=null;return snapshot();
@@ -525,8 +532,6 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of drafts){
      if(!row.dirty)continue;
-     if(row.engine==='postgresql'&&!['never','forever'].includes(row.passwordPolicy))
-      throw dialogFail('Choose Never or Forever for the PostgreSQL password.');
      if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
       throw dialogFail('SQLite snapshot profiles do not store passwords. Choose Never.');
      if(row.engine==='duckdb'&&row.passwordPolicy!=='never')
@@ -542,9 +547,6 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&
        (!row.test?.ok||typeof row.rebindProof!=='string'))
       throw dialogFail('Test the changed JDBC driver connection before applying this data source.');
-     if(!['postgresql','sqlite','duckdb','sqlserver','oracle','h2','custom-jdbc'].includes(row.engine)&&
-       !['never','forever'].includes(row.passwordPolicy))
-      throw dialogFail('The selected password lifetime is not implemented. Choose Never or Forever.');
      if(row.engine==='postgresql')jdbcAdapter.normalize(row.profile);
      else if(row.engine==='sqlite')sqliteAdapter.normalize(row.profile);
      else if(row.engine==='duckdb')duckDbAdapter.normalize(row.profile);
@@ -585,6 +587,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       password:credential.password,openBaoToken:credential.openBaoToken,
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,
+      passwordPolicy:row.passwordPolicy,
       rememberPassword:row.passwordPolicy==='forever',verify:row.passwordPolicy==='forever'});
      drafts.delete(id);selected=result.id;appliedChanges++;batchApplied++;
     }

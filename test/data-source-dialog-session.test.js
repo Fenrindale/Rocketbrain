@@ -21,13 +21,15 @@ function manager(initial=[]){
    return {database:request.profile.database,serverVersion:'8.4'};
   },
   async save(request){calls.push({type:'save',profile:structuredClone(request.profile),
-   rememberPassword:request.rememberPassword,verify:request.verify,password:request.password,
+   rememberPassword:request.rememberPassword,passwordPolicy:request.passwordPolicy,
+   verify:request.verify,password:request.password,
    expectedRevision:request.expectedRevision});
    if(request.profile.name===api.failOnSaveName)throw Object.assign(Error('Could not save this data source.'),{code:'ROCKETBRAIN_PROFILE'});
    const old=rows.get(request.profile.id);
    if(old&&old.revision!==request.expectedRevision)throw Object.assign(Error('The profile edit is stale.'),{code:'ROCKETBRAIN_PROFILE'});
    const row={id:request.profile.id,profile:structuredClone(request.profile),
-    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true};
+    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true,
+    passwordPolicy:request.passwordPolicy};
    rows.set(row.id,row);return structuredClone(row);
   },
   async remove(request){calls.push({type:'remove',...request});rows.delete(request.id);return {removed:true};}
@@ -295,22 +297,28 @@ test('removal is deferred until Apply and uses the observed revision',async()=>{
  assert.equal(profiles.list().length,0);
 });
 
-test('unimplemented password lifetimes are visible errors and cannot silently become Forever',async()=>{
+test('MySQL family forwards session and run lifetimes without silently selecting Forever',async()=>{
  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mariadb'});
  let state=dialog.snapshot();
  assert.equal(state.selected.engine,'mariadb');
  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
  await dialog.dispatch({action:'passwordPolicy',value:'forSession'});
- state=await dialog.dispatch({action:'apply'});
- assert.match(state.problem.message,/not implemented/);
- assert.equal(profiles.list().length,0);
- await dialog.dispatch({action:'passwordPolicy',value:'forever'});
  state=await dialog.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'saved-secret'}}});
  assert.equal(state.problem,null);
  assert.equal(profiles.list().length,1);
- assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,true);
- assert.equal(profiles.calls.find(call=>call.type==='save').verify,true);
+ assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,false);
+ assert.equal(profiles.calls.find(call=>call.type==='save').verify,false);
  assert.equal(JSON.stringify(state).includes('saved-secret'),false);
+ assert.equal(state.selected.passwordPolicy,'forSession');
+ assert.equal(profiles.calls.find(call=>call.type==='save').passwordPolicy,'forSession');
+ const next=createDataSourceDialogSession(profiles,{selectedId:state.selectedId});
+ await next.dispatch({action:'passwordPolicy',value:'untilRestart'});
+ const run=await next.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'run-secret'}}});
+ assert.equal(run.problem,null);
+ assert.equal(run.selected.passwordPolicy,'untilRestart');
+ assert.equal(profiles.calls.at(-1).passwordPolicy,'untilRestart');
+ assert.equal(profiles.calls.at(-1).rememberPassword,false);
+ assert.equal(JSON.stringify(run).includes('run-secret'),false);
 });
 
 test('provider selection never makes unsupported providers connectable',async()=>{

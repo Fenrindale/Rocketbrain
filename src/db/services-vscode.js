@@ -224,6 +224,8 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       if (approved) currentSource(activeNode(node));
       return approved;
     }) : await vscode.commands.executeCommand('rocketbrain.disconnect');
+    if (source.saved && (result?.state === 'disconnected' || result?.state === 'already-disconnected'))
+      await vscode.commands.executeCommand('rocketbrain.connections.expireSessionPassword', source.id);
     refresh();
     return result;
   }

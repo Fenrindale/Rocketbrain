@@ -221,7 +221,7 @@ async function promptProfileCredentials(vscode, record) {
   credentials.openBaoToken=await promptOpenBaoToken(vscode,profile);
   if(credentials.openBaoToken===undefined)return null;
  }
- if (!profile.auth && !record.hasSavedPassword) {
+ if (!profile.auth && !(record.hasAvailablePassword || record.hasSavedPassword)) {
   credentials.password = await vscode.window.showInputBox({title:profile.name,
    prompt:'Database password · not saved by Connect',password:true,ignoreFocusOut:true});
   if (credentials.password === undefined) return null;
@@ -251,7 +251,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  profileState=context.workspaceState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
+ const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
  const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
@@ -352,7 +352,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return (await vscode.window.showQuickPick(choices, { title: 'Database Profile Sessions' }))?.target;
  }
  const choose=async value=>{const id=(typeof value==='string'?value:value?.profileId)||(desktop?database.selectedDatabaseProfileId?.():undefined);if(id)return manager.list().find(r=>r.id===id);return(await vscode.window.showQuickPick(manager.list().map(r=>({label:r.profile.name,description:r.profile.database+' @ '+(transportLabel(r.profile.transport)||r.profile.host),value:r})),{title:'Database connection'}))?.value;};
- const pass=record=>promptProfileCredentials(vscode,record);
+ const pass=async record=>promptProfileCredentials(vscode,{...record,
+  hasAvailablePassword:await manager.availablePassword(record.id)});
  function trusted(){if(closed||!vscode.workspace.isTrusted)throw Error('Trust this open workspace before managing connections.');}
  async function chooseSchemaComparisonOrigin({includeStoredObjects=false}={}){
   trusted();
@@ -787,6 +788,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return result;
  });
  command('rocketbrain.connections.disconnect',()=>manager.disconnect());
+ command('rocketbrain.connections.expireSessionPassword',id=>manager.expireSessionPassword(id));
  command('rocketbrain.connections.selectSchema',async value=>{
   trusted();const r=await choose(value);if(!r)return;
   const credentials=await pass(r);if(!credentials)return;
@@ -964,7 +966,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     const label = 'Disconnect Data Source';
     return await vscode.window.showWarningMessage(`Disconnect ${selected.profile.name}?`,
      { modal: true, detail: impact.join(' ') }, label) === label;
-   });
+   }).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected')manager.expireSessionPassword(profileId);return result;});
   });
   command('rocketbrain.connections.editSelectedSource', value => {
    const profileId = value?.sourceId||(value?.kind==='h2-profile'?value.profileId:selectedDialogSource());
