@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "status": "official-documentation-candidates-no-installed-observation",
+  "items": [
+    {
+      "id": "IDEA-WF-PROJECT-ANALYSIS-001",
+      "product": "IntelliJ IDEA",
+      "title": "프로젝트 분석 단계와 스마트 기능 준비 상태",
+      "priority": "P1",
+      "relatedBaselineFeatureIds": ["IDEA-071"],
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/project-analysis.html.md"],
+      "acceptance": {
+        "entryPoint": "큰 프로젝트를 열거나 가져온 뒤 상태바의 분석 진행 항목과 Processes 창을 각각 연다.",
+        "enabledConditions": "파일 스캔과 프로젝트 분석 단계, 분석 대상 제외, 읽기 전용 위치, 분석 전후 스마트 기능 상태를 나눈다.",
+        "dialogOrPopup": "상태바 진행 표시와 Processes 창의 단계·일시 정지·재개·제외·상세 결과 위치를 원본에서 기록한다.",
+        "inputAndCancel": "허용되는 단계에서 일시 정지·재개와 제외 설정을 적용하고, 취소 또는 창 닫기 뒤 분석이 계속되는지 확인한다.",
+        "errorOutcome": "읽기 실패나 분석 실패 때 메시지·재시도 경로·코드 탐색 및 완성 기능의 상태를 기록한다.",
+        "successOutcome": "분석이 완료된 뒤 프로젝트 모델과 코드 탐색·완성의 준비 상태를 같은 파일에서 확인한다.",
+        "restartOrPersistence": "프로젝트와 앱을 다시 열어 제외 설정·분석 재사용·필요한 재분석 범위를 확인한다."
+      }
+    },
+    {
+      "id": "DG-WF-DRIVER-LIBRARIES-001",
+      "product": "DataGrip",
+      "title": "사용자 JDBC 드라이버 JAR·Class·버전·추가 라이브러리 관리",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": ["DG-004", "DG-005"],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
+      ],
+      "acceptance": {
+        "entryPoint": "File > Data Sources 또는 Database Explorer의 Data Source Properties에서 Drivers 탭을 열고 기존 소스의 Driver 링크 > Go to Driver도 확인한다.",
+        "enabledConditions": "기본·사용자 드라이버, 내려받은·누락된 JAR, 서로 다른 버전, 추가 라이브러리·Native Library Path·Class 유효성을 구분한다.",
+        "dialogOrPopup": "Driver Files의 버전 목록·Custom JARs 선택·Class·Native Library Path·Roll back Changes·Apply/OK/Cancel과 Test Connection 결과 위치를 기록한다.",
+        "inputAndCancel": "사용자 드라이버 생성, JAR 추가·제거, 버전·Class·추가 라이브러리를 바꾸고 Apply 전 Roll back Changes·Cancel·Escape와 재열기를 각각 시험한다.",
+        "errorOutcome": "손상·불일치 JAR, 잘못된 Class·Native Library Path, 드라이버 다운로드 및 연결 실패의 메시지와 기존 설정 보존을 확인한다.",
+        "successOutcome": "적용한 Driver Files·Class·버전을 데이터 소스에서 선택하고 Test Connection·Explorer·SQL 콘솔의 연결 결과와 대조한다.",
+        "restartOrPersistence": "앱과 프로젝트를 다시 열어 사용자 JAR·Class·버전·추가 라이브러리와 데이터 소스 연결이 유지되고 취소한 초안은 사라졌는지 확인한다."
+      }
+    }
+  ]
+}

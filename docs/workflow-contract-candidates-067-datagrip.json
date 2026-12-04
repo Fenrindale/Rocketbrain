@@ -89,19 +89,22 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
       ],
       "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
       "acceptance": {
-        "entryPoint": "SQL 편집기에서 코드 접기, 인레이 힌트, 다중 커서, 고정 줄을 조작하고 Settings > Editor의 해당 설정 페이지로 이동한다.",
-        "enabledConditions": "긴 SQL/중첩 블록, 화면 폭과 스크롤, 다중 선택, 파일 유형별 설정, 기능 켜짐·꺼짐 상태를 준비한다.",
+        "entryPoint": "SQL 편집기의 접기·힌트·다중 커서·고정 줄과 Settings > Editor > General > Smart Keys의 공통·HTML/CSS·JSON·Markdown 페이지를 각각 연다.",
+        "enabledConditions": "긴 SQL과 HTML/XML/CSS·JSON·Markdown 파일, Markdown 플러그인 활성/비활성, 기능 켜짐·꺼짐 및 입력 문맥을 나눈다.",
         "dialogOrPopup": "설정 트리·미리보기·편집기 장식과 컨텍스트 메뉴의 위치·선택 상태를 원본에서 관찰한다.",
         "inputAndCancel": "설정값을 바꾸고 Apply/Cancel/OK를 구분하며, 편집기의 커서·접기 범위와 입력 동작을 확인한다.",
         "errorOutcome": "지원하지 않는 언어 요소·잘못된 설정 조합·빈 선택에서 동작과 피드백을 기록한다.",
-        "successOutcome": "접힘 범위, 힌트 내용, 커서별 동시 편집, 고정 줄과 Smart Keys 결과를 동일 문서에서 비교한다.",
+        "successOutcome": "접힘·힌트·커서·고정 줄 외에 공통 괄호/따옴표, HTML/XML 태그·속성, JSON 쉼표·따옴표, Markdown 표·목록 입력 결과를 비교한다.",
         "restartOrPersistence": "프로젝트/앱을 다시 열어 설정 범위와 편집기 표시 상태의 유지 여부를 확인한다."
       },
       "workflowCases": [
@@ -131,9 +134,53 @@
         },
         {
           "workflowId": "DG-NEW-SMART-KEYS",
-          "entry": "Editor > General > Smart Keys에서 입력 옵션을 바꾸고 SQL 편집기에 입력한다.",
-          "distinguishingCondition": "괄호·따옴표·들여쓰기와 설정 켜짐·꺼짐을 나눈다.",
-          "successEvidence": "자동 삽입·삭제·커서 위치·Undo 결과를 확인한다."
+          "entry": "Settings > Editor > General > Smart Keys의 공통·HTML/CSS·JSON·Markdown 페이지를 열고 해당 파일에 입력한다.",
+          "distinguishingCondition": "SQL 일반 키, HTML/XML 태그·CSS 식별자, JSON 쉼표·따옴표, Markdown 표·목록과 플러그인 상태를 나눈다.",
+          "successEvidence": "각 파일 유형의 자동 삽입·편집·커서 이동·Undo와 Apply/Cancel·재시작 후 설정을 확인한다.",
+          "branches": [
+            {
+              "id": "DG-SMART-KEYS-HTML-CSS-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+              "acceptance": {
+                "entryPoint": "Settings > Editor > General > Smart Keys > HTML/CSS를 열고 HTML·XML·CSS 파일에 입력한다.",
+                "enabledConditions": "태그 자동 닫기·필수 속성·동시 태그 편집과 CSS 식별자 선택의 켜짐·꺼짐을 나눈다.",
+                "dialogOrPopup": "HTML/CSS 옵션의 위치와 체크 상태를 기록한다.",
+                "inputAndCancel": "Apply·Cancel 뒤 태그 입력·이름 변경·CSS 더블클릭을 시험한다.",
+                "errorOutcome": "지원하지 않는 문맥과 비활성 옵션의 피드백·원래 텍스트 보존을 확인한다.",
+                "successOutcome": "닫는 태그·속성·동시 수정·CSS 선택 범위가 옵션에 맞는지 확인한다.",
+                "restartOrPersistence": "재시작 뒤 옵션과 파일별 입력 동작의 유지 범위를 확인한다."
+              }
+            },
+            {
+              "id": "DG-SMART-KEYS-JSON-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+              "acceptance": {
+                "entryPoint": "Settings > Editor > General > Smart Keys > JSON을 열고 JSON 파일에 입력·붙여넣기한다.",
+                "enabledConditions": "쉼표·속성명 따옴표·콜론·문자열 붙여넣기 옵션 켜짐·꺼짐을 나눈다.",
+                "dialogOrPopup": "JSON 옵션의 위치와 체크 상태를 기록한다.",
+                "inputAndCancel": "Apply·Cancel 뒤 Enter·콜론 입력·JSON 조각 붙여넣기를 시험한다.",
+                "errorOutcome": "잘못된 JSON 문맥이나 비활성 옵션에서 피드백·원본 보존을 확인한다.",
+                "successOutcome": "자동 쉼표·따옴표·공백·이스케이프와 커서 위치·Undo를 확인한다.",
+                "restartOrPersistence": "재시작 뒤 옵션과 입력 결과가 유지되는지 확인한다."
+              }
+            },
+            {
+              "id": "DG-SMART-KEYS-MARKDOWN-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+              "acceptance": {
+                "entryPoint": "Markdown 플러그인 사용 시 Settings > Editor > General > Smart Keys > Markdown을 연다.",
+                "enabledConditions": "플러그인 설치·비활성, 표·목록·링크 입력 문맥을 나눈다.",
+                "dialogOrPopup": "Markdown 옵션 페이지 및 표·목록 설정 위치를 기록한다.",
+                "inputAndCancel": "Apply·Cancel 뒤 표 안 Enter·Shift+Enter·Tab과 목록 입력을 시험한다.",
+                "errorOutcome": "플러그인 부재·지원하지 않는 문맥에서 페이지·명령 상태를 확인한다.",
+                "successOutcome": "표 행·셀 이동과 목록 번호·들여쓰기 결과를 확인한다.",
+                "restartOrPersistence": "재시작 뒤 플러그인·옵션·입력 동작의 유지 범위를 확인한다."
+              }
+            }
+          ]
         }
       ]
     },
@@ -262,7 +309,8 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html"
       ],
       "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
@@ -270,11 +318,11 @@
       "pairedInstalledAcceptedGateCount": 0,
       "acceptance": {
         "entryPoint": "Settings > Editor > Inspections의 프로필/사용자 검사와 Edit > Find > Search Structurally/Replace Structurally 계열을 연다.",
-        "enabledConditions": "검사 위반·정상 SQL, 범위별 프로필, 유효·무효 구조 패턴과 여러 일치 항목을 준비한다.",
+        "enabledConditions": "검사 위반·정상 SQL, 범위별 프로필, SQL·HTML·XML 파일의 언어 선택, 유효·무효 구조 패턴과 여러 일치 항목을 준비한다.",
         "dialogOrPopup": "검사 정의/프로필 편집·가져오기/내보내기, 구조 검색/치환 팝업과 결과 창의 계층·필드를 관찰한다.",
         "inputAndCancel": "검사 규칙·범위·심각도, 검색/치환 템플릿을 변경하고 Apply/Cancel/Preview/Replace 결과를 구분한다.",
         "errorOutcome": "잘못된 패턴, 중복 검사, 잘못된 프로필 파일, 결과 없음에서 메시지와 문서 변경 여부를 기록한다.",
-        "successOutcome": "진단 위치·범위·수정 제안과 구조 일치/치환 결과가 동일한 입력에서 재현되는지 확인한다.",
+        "successOutcome": "진단 위치·범위·수정 제안과 SQL·HTML·XML 구조 일치/치환 결과가 동일한 입력에서 재현되는지 확인한다.",
         "restartOrPersistence": "프로필·사용자 검사·저장 템플릿의 재시작 후 유지와 내보내기/가져오기 결과를 확인한다."
       },
       "workflowCases": [
@@ -292,9 +340,25 @@
         },
         {
           "workflowId": "DG-NEW-STRUCTURAL-SEARCH",
-          "entry": "구조 검색/치환을 열어 SQL 구조 패턴으로 Preview·Replace를 실행한다.",
-          "distinguishingCondition": "유효/무효 템플릿, 여러 일치 항목, 선택 범위를 나눈다.",
-          "successEvidence": "일치 목록·미리보기·실제 치환 및 취소 시 무변경을 확인한다."
+          "entry": "구조 검색/치환에서 SQL·HTML·XML 언어를 각각 선택하고 Preview·Replace를 실행한다.",
+          "distinguishingCondition": "언어별 템플릿·변수/모디파이어·스크립트 제약, 여러 일치 항목과 선택 범위를 나눈다.",
+          "successEvidence": "언어별 일치 목록·미리보기·실제 치환 및 취소 시 무변경을 확인한다.",
+          "branches": [
+            {
+              "id": "DG-STRUCTURAL-HTML-XML-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
+              "acceptance": {
+                "entryPoint": "Edit > Find > Search Structurally·Replace Structurally에서 Language를 HTML과 XML로 각각 선택한다.",
+                "enabledConditions": "태그·속성 변수, 텍스트·정규식·스크립트 제약과 여러 일치를 나눈다.",
+                "dialogOrPopup": "Language·Search template·modifier 패널·Target·Replace template·Find 결과를 기록한다.",
+                "inputAndCancel": "패턴·modifier·대상·치환 템플릿을 바꾸고 Preview·Replace All·Cancel을 시험한다.",
+                "errorOutcome": "잘못된 템플릿·스크립트와 결과 없음의 피드백 및 원본 보존을 확인한다.",
+                "successOutcome": "HTML·XML 구조 일치 목록과 선택 치환 결과를 별도 fixture에서 확인한다.",
+                "restartOrPersistence": "저장 템플릿·문서 수정 결과가 재시작 뒤 유지되는지 확인한다."
+              }
+            }
+          ]
         }
       ]
     },
@@ -311,19 +375,22 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
       ],
       "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
       "acceptance": {
-        "entryPoint": "SQL 심볼에서 Quick Documentation/Documentation 도구창을 열고 View > Tool Windows > TODO를 연다.",
+        "entryPoint": "SQL 심볼의 Quick Documentation/Documentation 도구창, View > Tool Windows > TODO와 Settings > Editor > TODO의 Patterns·Filters에서 Add/Edit/Remove를 각각 연다.",
         "enabledConditions": "문서가 있는/없는 심볼, TODO·FIXME 주석, 여러 파일·범위·필터를 준비한다.",
-        "dialogOrPopup": "문서 팝업과 고정 도구창, TODO 목록·필터·그룹·탐색 제어의 실제 위치를 관찰한다.",
-        "inputAndCancel": "심볼과 TODO 항목 선택·탐색, 창 고정/닫기, 필터 변경·취소 동작을 기록한다.",
-        "errorOutcome": "문서 없는 심볼, 인덱싱 중, 필터 결과 없음에서 빈 상태와 오류 표시를 확인한다.",
-        "successOutcome": "선택 심볼 문서와 TODO 위치가 열리고 올바른 파일·행으로 이동하는지 비교한다.",
+        "dialogOrPopup": "문서 팝업·고정 도구창, TODO 목록과 Add/Edit Pattern의 정규식·아이콘·대소문자·표시, Add/Edit Filter의 이름·패턴 선택 필드를 따로 기록한다.",
+        "inputAndCancel": "TODO 패턴·필터를 추가/수정/삭제하고 각 대화창에서 확인·취소한다. 도구창 필터 변경과 창 닫기를 구분한다.",
+        "errorOutcome": "유효하지 않은 정규식, 중복 패턴·필터 이름, 결과 없음에서 메시지와 기존 설정·항목 보존을 확인한다.",
+        "successOutcome": "저장한 패턴의 TODO 항목 집계와 필터별 목록이 맞고 항목 클릭 시 파일·행으로 이동하는지 확인한다.",
         "restartOrPersistence": "도구창 배치·필터·TODO 패턴의 유지와 다시 연 뒤 검색 결과를 확인한다."
       },
       "workflowCases": [
@@ -335,9 +402,39 @@
         },
         {
           "workflowId": "DG-NEW-TODO",
-          "entry": "TODO/FIXME 주석이 든 프로젝트에서 TODO 도구창을 연다.",
-          "distinguishingCondition": "여러 파일·범위·패턴·필터와 결과 없음을 나눈다.",
-          "successEvidence": "항목 집계·정렬·필터·클릭 후 파일 이동을 확인한다."
+          "entry": "TODO 도구창과 Settings > Editor > TODO의 Pattern·Filter Add/Edit 대화창을 별도로 연다.",
+          "distinguishingCondition": "TODO/FIXME, 사용자 정규식·대소문자, 패턴별 필터, 여러 파일·범위, 결과 없음을 나눈다.",
+          "successEvidence": "패턴/필터 저장·취소와 항목 집계·필터·파일 이동 및 재시작 후 설정을 확인한다.",
+          "branches": [
+            {
+              "id": "DG-TODO-PATTERN-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+              "acceptance": {
+                "entryPoint": "Settings > Editor > TODO > Patterns에서 Alt+Insert·Enter·Alt+Delete를 각각 확인한다.",
+                "enabledConditions": "기본 TODO와 사용자 정규식·대소문자·주석 유형을 나눈다.",
+                "dialogOrPopup": "Add/Edit Pattern의 Pattern·Icon·Case sensitive·표시 옵션을 기록한다.",
+                "inputAndCancel": "정규식과 표시를 바꾸고 OK·Cancel·삭제 취소를 시험한다.",
+                "errorOutcome": "잘못된 정규식·중복 패턴의 표시와 기존 패턴 보존을 기록한다.",
+                "successOutcome": "새 패턴에 일치한 TODO만 목록에 나타나는지 확인한다.",
+                "restartOrPersistence": "재시작 뒤 패턴과 표시 옵션 유지 여부를 확인한다."
+              }
+            },
+            {
+              "id": "DG-TODO-FILTER-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+              "acceptance": {
+                "entryPoint": "Settings > Editor > TODO > Filters에서 Alt+Insert·Enter·Alt+Delete를 각각 확인한다.",
+                "enabledConditions": "패턴 하나/여러 개와 이름 중복·빈 선택을 나눈다.",
+                "dialogOrPopup": "Add/Edit Filter의 Name과 Patterns 체크 목록을 기록한다.",
+                "inputAndCancel": "이름·패턴 선택을 바꾸고 OK·Cancel·삭제 취소를 시험한다.",
+                "errorOutcome": "빈 이름·중복 이름·패턴 부재의 피드백과 원래 필터 보존을 기록한다.",
+                "successOutcome": "TODO 도구창에서 선택한 필터의 패턴 결과만 나타나는지 확인한다.",
+                "restartOrPersistence": "재시작 뒤 필터 이름과 패턴 선택이 유지되는지 확인한다."
+              }
+            }
+          ]
         }
       ]
     },
@@ -494,20 +591,29 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
       ],
       "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
       "acceptance": {
-        "entryPoint": "Help/Settings 메뉴에서 Repair IDE, Quick Lists, Updates, Plugins, Accessibility, Language and Region, Notifications, diagnostics를 각각 연다.",
-        "enabledConditions": "문제 없는/손상된 프로젝트 상태, 업데이트/플러그인 사용 가능성, 온라인/오프라인, 여러 로캘과 알림 종류를 준비한다.",
-        "dialogOrPopup": "각 설정 페이지·단계별 복구 안내·확인 팝업·알림 풍선/기록·진단 수집 창의 위치와 분기를 관찰한다.",
-        "inputAndCancel": "Quick List 편집/호출, 복구 단계 계속/중단, 업데이트/플러그인 설치 취소, 언어·알림 변경 후 Apply/Cancel을 구분한다.",
-        "errorOutcome": "네트워크 오류, 호환되지 않는 플러그인, 복구 실패, 지원하지 않는 언어/설정의 피드백과 기존 상태 보존을 확인한다.",
-        "successOutcome": "설정 선택에 따른 실제 액션 목록, 복구 진전, 업데이트/플러그인 상태, 접근성/언어/알림 표시 변화를 확인한다.",
-        "restartOrPersistence": "재시작 요구 여부와 이후 설정·설치·알림 기록·Quick List의 유지 여부를 확인한다."
+        "entryPoint": "Help/Settings에서 Repair IDE·Quick Lists·Updates·Plugins·Accessibility·Language and Region·Notifications를 열고, Help > Diagnostic Tools 및 Database 탐색기 소스 우클릭 > Diagnostics의 명령을 따로 연다. 플러그인 installPlugins는 터미널에서 별도 확인한다.",
+        "enabledConditions": "문제 없는/손상된 프로젝트, 온라인/오프라인, 플러그인 설치 상태, Performance Testing 플러그인 조건, DB 연결/인트로스펙션 상태, 권한·저장 공간, 여러 로캘을 준비한다.",
+        "dialogOrPopup": "각 설정 페이지와 CPU/메모리/인덱싱/시작 프로파일링의 팝업·파일 위치, JDBC Log Settings, 인트로스펙션 진단 알림을 각각 기록한다. installPlugins는 화면이 아닌 stdout/stderr/종료 코드 계약이다.",
+        "inputAndCancel": "진단 시작/중지·프로파일 저장·로그 설정 Apply/Cancel, 플러그인 설치 취소, 복구 단계 계속/중단 및 접근성·알림 설정 Apply/Cancel을 분리한다.",
+        "errorOutcome": "플러그인/네트워크 실패, 프로파일·로그 저장 실패, 잘못된 JDBC 로그 경로, DB 인트로스펙션 실패의 피드백과 기존 설정 보존을 확인한다.",
+        "successOutcome": "각 진단 명령의 스냅샷·로그·인트로스펙션 파일과 위치, 플러그인 설치 상태, 설정에 따른 접근성/언어/알림 변화를 별도 확인한다.",
+        "restartOrPersistence": "프로파일 재시작 분기, JDBC 로그 설정·플러그인·접근성 설정 유지와 임시 Diagnostic Mode의 종료 후 상태를 확인한다."
       },
       "workflowCases": [
         {
@@ -530,21 +636,151 @@
         },
         {
           "workflowId": "DG-NEW-PLUGIN-MANAGEMENT",
-          "entry": "Settings > Plugins에서 설치·업데이트·비활성화·저장소 추가를 시도한다.",
-          "distinguishingCondition": "호환/비호환 플러그인, 온라인/오프라인, 프로젝트 요구사항을 나눈다.",
-          "successEvidence": "상태·오류·재시작 요구·실제 기능 노출을 확인한다."
+          "entry": "Settings > Plugins의 설치·업데이트·저장소 추가와 터미널 installPlugins 명령을 분리한다.",
+          "distinguishingCondition": "UI/CLI 설치, 유효·무효 플러그인 ID, 사용자 저장소, 오프라인, 첫 실행/기존 프로필을 나눈다.",
+          "successEvidence": "설치·활성 상태와 CLI stdout/stderr·종료 코드, 재시작 후 실제 기능 노출을 각각 확인한다.",
+          "branches": [
+            {
+              "id": "DG-PLUGIN-CLI-INSTALL-068",
+              "kind": "non-screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html",
+              "acceptance": {
+                "entryPoint": "Windows 터미널에서 datagrip64.exe installPlugins에 플러그인 ID와 선택한 저장소 URL을 전달한다.",
+                "enabledConditions": "유효·무효 ID, 기본 Marketplace·사용자 저장소, 기존·첫 실행 프로필을 나눈다.",
+                "dialogOrPopup": "화면 없는 명령줄 계약으로 stdout·stderr·종료 코드와 플러그인 파일 결과를 기록한다.",
+                "inputAndCancel": "설치 중 중단과 인수 누락을 시험하고 부분 파일·설정 변화를 확인한다.",
+                "errorOutcome": "없는 플러그인·저장소·네트워크 실패의 메시지·종료 코드·부분 설치를 기록한다.",
+                "successOutcome": "설치된 플러그인 ID·파일과 IDE 시작 후 활성 상태를 확인한다.",
+                "restartOrPersistence": "재시작 후 플러그인 유지와 첫 실행 설정 가져오기 제안에 미치는 영향을 확인한다."
+              }
+            }
+          ]
         },
         {
           "workflowId": "DG-NEW-ACCESSIBILITY",
-          "entry": "Settings의 접근성 옵션을 바꾸고 키보드로 주요 창을 탐색한다.",
-          "distinguishingCondition": "키보드 전용, 화면 읽기 지원, 고대비/배율 조건을 나눈다.",
+          "entry": "첫 실행 화면 읽기 안내와 Settings > Appearance & Behavior > Accessibility를 각각 확인한다.",
+          "distinguishingCondition": "스크린리더 사용, IDE 배율·스크롤바 대비·색각 보정, 알림 읽기·소리 신호 설정을 나눈다.",
           "successEvidence": "초점 순서·읽기 이름·표시와 저장된 설정을 확인한다."
         },
         {
           "workflowId": "DG-CAND-HELP-DIAGNOSTICS",
-          "entry": "Help 메뉴의 진단·지원 자료 수집 명령을 연다.",
-          "distinguishingCondition": "로그 있음/없음, 권한 제한, 수집 취소를 나눈다.",
-          "successEvidence": "수집 범위·생성 파일/경로·민감정보 처리 안내를 확인한다."
+          "entry": "Help > Diagnostic Tools의 CPU·메모리·인덱싱·시작 프로파일링과 Database 탐색기 소스 우클릭 > Diagnostics의 JDBC·인트로스펙션 진단을 각각 연다.",
+          "distinguishingCondition": "Performance Testing 플러그인 유무, DB 연결/인트로스펙션 오류, 파일 권한·저장 공간, 중단/재시작을 나눈다.",
+          "successEvidence": "각 명령의 스냅샷·JDBC 로그·인트로스펙션 파일과 알림/파일 위치를 분리 확인한다.",
+          "branches": [
+            {
+              "id": "DG-DIAG-CPU-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+              "acceptance": {
+                "entryPoint": "Help > Diagnostic Tools > Start CPU Usage Profiling 뒤 Stop CPU Usage Profiling을 실행한다.",
+                "enabledConditions": "Performance Testing 플러그인과 재시작 요구·CPU 문제 재현 여부를 나눈다.",
+                "dialogOrPopup": "시작·중지 알림과 스냅샷 위치 링크를 기록한다.",
+                "inputAndCancel": "기록 중 중지·앱 종료를 나누고 스냅샷 상태를 확인한다.",
+                "errorOutcome": "플러그인 부재·스냅샷 저장 실패의 피드백을 확인한다.",
+                "successOutcome": "CPU 스냅샷과 알림의 위치 링크가 생성되는지 확인한다.",
+                "restartOrPersistence": "재시작 요구가 있으면 다시 시작한 뒤 프로파일링을 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-MEMORY-SETTINGS-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+              "acceptance": {
+                "entryPoint": "Help > Change Memory Settings와 저메모리 경고의 Adjust memory options를 각각 연다.",
+                "enabledConditions": "기존 힙 설정·저메모리 경고·유효/범위 밖 값을 나눈다.",
+                "dialogOrPopup": "값 입력·Save and Restart 위치와 경고 팝업을 기록한다.",
+                "inputAndCancel": "값 저장·취소와 재시작 전 종료를 구분한다.",
+                "errorOutcome": "범위 밖 값·설정 저장 실패의 피드백과 기존 값 보존을 확인한다.",
+                "successOutcome": "선택한 힙 값의 재시작 후 적용을 확인한다.",
+                "restartOrPersistence": "앱 재시작 뒤 설정 값과 경고 상태를 다시 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-MEMORY-SNAPSHOT-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+              "acceptance": {
+                "entryPoint": "Help > Diagnostic Tools > Capture Memory Snapshot과 Find Action의 같은 명령을 비교한다.",
+                "enabledConditions": "정상·메모리 부족 상태와 저장 권한·공간을 나눈다.",
+                "dialogOrPopup": "진행 표시와 완료 알림의 HPROF 위치 링크를 기록한다.",
+                "inputAndCancel": "수집 중 중단과 완료 후 파일 열기를 확인한다.",
+                "errorOutcome": "공간·권한 부족의 오류와 부분 파일 처리를 기록한다.",
+                "successOutcome": "HPROF 생성과 알림에서 위치 열기를 확인한다.",
+                "restartOrPersistence": "재시작 뒤 파일 보존과 반복 캡처 파일명 처리를 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-INDEXING-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+              "acceptance": {
+                "entryPoint": "Help > Diagnostic Tools > Profile Indexing을 연다.",
+                "enabledConditions": "Performance Testing 플러그인 설치·비활성 및 분석 상태를 나눈다.",
+                "dialogOrPopup": "Invalidate and Restart 확인과 재시작 후 스냅샷 버튼을 기록한다.",
+                "inputAndCancel": "확인 취소·재시작 중단을 나누고 프로젝트 상태를 확인한다.",
+                "errorOutcome": "플러그인·재시작·스냅샷 실패의 피드백을 기록한다.",
+                "successOutcome": "인덱싱 스냅샷과 파일 브라우저 위치 열기를 확인한다.",
+                "restartOrPersistence": "재시작 뒤 분석·프로파일 결과와 스냅샷 보존을 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-STARTUP-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+              "acceptance": {
+                "entryPoint": "Help > Diagnostic Tools > Profile Slow Startup을 연다.",
+                "enabledConditions": "Performance Testing 플러그인 설치·비활성과 프로젝트 상태를 나눈다.",
+                "dialogOrPopup": "다음 시작 프로파일 확인·진행 창의 버튼과 알림을 기록한다.",
+                "inputAndCancel": "Restart 수락·취소와 프로파일 중 앱 종료를 구분한다.",
+                "errorOutcome": "플러그인 부재·스냅샷 생성 실패의 피드백을 기록한다.",
+                "successOutcome": "Show Profile Location과 종료 후 SNAPSHOT 생성을 확인한다.",
+                "restartOrPersistence": "다음 시작에만 적용되는지와 스냅샷 지속 여부를 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-INTROSPECTOR-FILES-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+              "acceptance": {
+                "entryPoint": "Database 탐색기 소스 우클릭 > Diagnostics > Generate Introspector Diagnostic Files를 실행한다.",
+                "enabledConditions": "연결 가능·불가, 잘못된 객체 목록, 쓰기 권한을 나눈다.",
+                "dialogOrPopup": "수집 완료 알림과 파일 위치 링크를 기록한다.",
+                "inputAndCancel": "생성 중 취소·데이터 소스 전환 시 결과를 확인한다.",
+                "errorOutcome": "수집 실패의 메시지와 부분 파일 처리를 기록한다.",
+                "successOutcome": "dataSource.txt·introspector.txt·model.xml과 위치 링크를 확인한다.",
+                "restartOrPersistence": "재시작 뒤 파일 보존과 반복 생성 시 처리를 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-INTROSPECTION-MODE-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+              "acceptance": {
+                "entryPoint": "Database 탐색기 소스 우클릭 > Diagnostics > Diagnostic Mode를 켜고 introspection을 재실행한다.",
+                "enabledConditions": "느린·정상 introspection, 연결 가능·불가, Mode 켜짐·꺼짐을 나눈다.",
+                "dialogOrPopup": "Mode 표시와 Diagnostic log stopped 알림·파일 위치 링크를 기록한다.",
+                "inputAndCancel": "진단 중 Mode 해제와 재로드 취소를 구분한다.",
+                "errorOutcome": "연결·로그 쓰기 실패의 피드백과 부분 로그를 확인한다.",
+                "successOutcome": "상세 dataSource 로그와 알림에서 위치 열기를 확인한다.",
+                "restartOrPersistence": "Mode 해제·재시작 후 상태와 로그 보존을 확인한다."
+              }
+            },
+            {
+              "id": "DG-DIAG-JDBC-LOG-068",
+              "kind": "screen",
+              "sourceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+              "acceptance": {
+                "entryPoint": "Database 탐색기 소스 우클릭 > Diagnostics > Show JDBC Log Settings를 연다.",
+                "enabledConditions": "드라이버별 로깅 방식, Enabled, 경로·권한을 나눈다.",
+                "dialogOrPopup": "Enabled·Driver log Level·Driver log extra path·Custom configuration·OK 위치를 기록한다.",
+                "inputAndCancel": "설정 변경 뒤 OK·Cancel하고 연결 시도를 실행한다.",
+                "errorOutcome": "잘못된 경로·설정·로그 쓰기 실패와 이전 설정 보존을 확인한다.",
+                "successOutcome": "선택한 드라이버의 JDBC 로그 위치·수준을 확인한다.",
+                "restartOrPersistence": "재시작 뒤 설정·로그 유지와 비활성화 결과를 확인한다."
+              }
+            }
+          ]
         },
         {
           "workflowId": "DG-CAND-LANGUAGE-REGION",
@@ -591,9 +827,9 @@
       "workflowCases": [
         {
           "workflowId": "DG-NEW-GENERATE-DB-ENTITY-CODE",
-        "entry": "SQL 편집기의 Code > Generate와 탐색기 우클릭의 Generate POJOs.groovy를 별개로 연다.",
-        "distinguishingCondition": "DB 개체 코드/POJO 산출물을 나누고 단일·복수 테이블, PK/FK, 특수 타입, 파일 충돌을 비교한다.",
-        "successEvidence": "생성 SQL과 POJO 파일의 위치·필드·타입을 별도 확인하고 취소 시 무변경을 검사한다."
+          "entry": "SQL 편집기의 Code > Generate와 탐색기 우클릭의 Generate POJOs.groovy를 별개로 연다.",
+          "distinguishingCondition": "DB 개체 코드/POJO 산출물을 나누고 단일·복수 테이블, PK/FK, 특수 타입, 파일 충돌을 비교한다.",
+          "successEvidence": "생성 SQL과 POJO 파일의 위치·필드·타입을 별도 확인하고 취소 시 무변경을 검사한다."
         }
       ]
     }

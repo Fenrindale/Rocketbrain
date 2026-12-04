@@ -13,7 +13,7 @@ const selected = read('requirements-coverage-ledger-20261202-p0ScreenContracts-0
 const idea = read('workflow-family-census-053-idea.json');
 const datagrip = read('workflow-family-census-053-datagrip.json');
 
-test('all 159 unresolved workflows have exactly one candidate or family assignment', () => {
+test('previous 159 unresolved workflows and the new analysis flow have candidate assignments', () => {
   const unresolved = trace.rows.filter(row => row.classification === 'missing-or-uncertain')
     .map(row => row.id).sort();
   const firstCandidates = [
@@ -25,7 +25,7 @@ test('all 159 unresolved workflows have exactly one candidate or family assignme
   assert.equal(firstCandidates.length, 18);
   assert.equal(laterCandidates.length, 141);
   assert.equal(new Set([...firstCandidates, ...laterCandidates]).size, 159);
-  assert.deepEqual([...firstCandidates, ...laterCandidates].sort(), unresolved);
+  assert.deepEqual([...firstCandidates, ...laterCandidates, 'IDEA-WF-PROJECT-ANALYSIS-001'].sort(), unresolved);
   assert.equal(idea.families.length, 53);
   assert.equal(datagrip.families.length, 10);
   assert.equal(laterCandidates.filter(id => id.startsWith('IDEA-')).length, 105);
@@ -49,7 +49,7 @@ test('family grouping does not confer screen coverage or installed acceptance', 
       for (const id of family.relatedScreenIds) assert.ok(knownScreens.has(id), `${family.id}: ${id}`);
     }
   }
-  assert.equal(trace.counts.screenCovered, 20);
+  assert.equal(trace.counts.screenCovered, 21);
   assert.equal(trace.counts.sourceOnly, 2);
-  assert.equal(trace.counts.missingOrUncertain, 159);
+  assert.equal(trace.counts.missingOrUncertain, 160);
 });

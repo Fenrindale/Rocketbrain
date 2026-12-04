@@ -11,6 +11,7 @@ const shardSections = ['baselineFeatures', 'workflowGroups', 'mergedAliases',
 const shardTargetBytes = 512 * 1024;
 const publicationFileLimit = 1024 * 1024;
 const observationFile = 'docs/requirements-observations-20261202.json';
+const discoveryFile = 'docs/workflow-discoveries-068.json';
 const importReplacementIds = [
   'IDEA-WF-LOCAL-OPEN-001',
   'IDEA-WF-MODEL-IMPORT-001',
@@ -99,7 +100,7 @@ const screenBaselineLinks = [
   ['IDEA-001', 'IDEA-042', 'IDEA-051', 'IDEA-069', 'IDEA-070'],
   ['IDEA-118'],
   ['IDEA-001', 'IDEA-090', 'IDEA-118'],
-  ['DG-001', 'DG-002', 'DG-007', 'DG-012', 'DG-015'],
+  ['DG-001', 'DG-002', 'DG-004', 'DG-005', 'DG-007', 'DG-012', 'DG-015'],
   ['IDEA-001', 'IDEA-112'],
   ['DG-094', 'DG-095'],
   ['DG-094', 'DG-095'],
@@ -127,7 +128,8 @@ const screenWorkflowLinks = {
   28: ['IDEA-WF-LOCAL-OPEN-001', 'IDEA-WF-MODEL-IMPORT-001',
     'IDEA-WF-SOURCE-IMPORT-001', 'IDEA-WF-VCS-CLONE-001'],
   29: ['IDEA-WF-VCS-CLONE-001'],
-  30: ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001'],
+  30: ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001',
+    'DG-WF-DRIVER-LIBRARIES-001'],
   31: ['BOTH-WF-FIRST-RUN-001'],
   32: ['BOTH-WF-FIRST-RUN-001'],
   33: ['DG-WF-PROJECT-001'],
@@ -503,6 +505,11 @@ export function buildRequirementsLedger() {
   const dgInventory = readJson(dgInventoryFile);
   const ideaCandidates = readJson(ideaCandidateFile);
   const dgCandidates = readJson(dgCandidateFile);
+  const discoverySource = readJson(discoveryFile);
+  if (discoverySource.schemaVersion !== 1 || !Array.isArray(discoverySource.items)
+    || discoverySource.items.length !== 2) {
+    throw new Error(`${discoveryFile}: expected two audited workflow candidates`);
+  }
   const supersession = baseline.supersededRequirements?.[0];
   if (baseline.supersededRequirements?.length !== 1
     || supersession.id !== 'IDEA-WF-IMPORT-001' || supersession.counted !== false
@@ -601,7 +608,7 @@ export function buildRequirementsLedger() {
       canonicalWorkflowId: 'IDEA-WF-LOCAL-OPEN-001',
       relation: 'acceptance-gate-of-existing-workflow',
       grouping: 'import-acceptance-gate',
-      appliesToWorkflowIds: importReplacementIds,
+      appliesToWorkflowIds: [...importReplacementIds, 'IDEA-WF-PROJECT-ANALYSIS-001'],
       provenance: [ideaCandidateFile, acceptanceById.get(id)?.sourceFile],
     });
   }
@@ -643,6 +650,38 @@ export function buildRequirementsLedger() {
     sourceRecordedVerification: candidate.acceptanceEvidence ?? null,
     currentVerification: currentVerification(),
   }));
+  const discoveries = discoverySource.items.map((row) => {
+    if (!row.id || !['IntelliJ IDEA', 'DataGrip'].includes(row.product)
+      || !['P0', 'P1', 'P2'].includes(row.priority)
+      || !Array.isArray(row.officialUrls) || !row.officialUrls.length
+      || !row.officialUrls.every((url) => url.startsWith('https://www.jetbrains.com/help/'))
+      || !row.acceptance || gateKeys.some((key) =>
+        typeof row.acceptance[key] !== 'string' || !row.acceptance[key].trim())) {
+      throw new Error(`${discoveryFile}: invalid workflow ${row.id}`);
+    }
+    return {
+      id: row.id,
+      unit: 'new-workflow-group',
+      product: row.product,
+      title: row.title,
+      priority: row.priority,
+      relatedBaselineFeatureIds: row.relatedBaselineFeatureIds,
+      acceptance: row.acceptance,
+      provenance: { sourceFile: discoveryFile, officialUrls: row.officialUrls },
+      sourceRecordedVerification: {
+        kind: 'official-documentation-question-only',
+        originalUI: 'not-observed',
+        rocketbrainInstalledParity: 'not-verified',
+      },
+      currentVerification: currentVerification(),
+    };
+  });
+  const discoveryIds = new Set(discoveries.map((row) => row.id));
+  if (discoveryIds.size !== discoveries.length
+    || discoveries.some((row) => [...supplemental, ...independentIdea, ...independentDg]
+      .some((existing) => existing.id === row.id))) {
+    throw new Error(`${discoveryFile}: duplicate workflow ID`);
+  }
 
   const screens = screenContracts();
   const primaryProviders = new Set(['MySQL', 'MariaDB']);
@@ -725,8 +764,8 @@ export function buildRequirementsLedger() {
   const appliedProviderConnectionObservationRecords = applyObservationOverlay(
     connectionContracts, providerConnectionObservations);
   const allRequirementUnits = [...baselineFeatures, ...supplemental, ...independentIdea,
-    ...independentDg, ...screens];
-  const p0Workflows = [...supplemental, ...independentIdea, ...independentDg]
+    ...independentDg, ...discoveries, ...screens];
+  const p0Workflows = [...supplemental, ...independentIdea, ...independentDg, ...discoveries]
     .filter((row) => row.priority === 'P0');
   const workflowsLinkedToSelectedScreens = new Set(screens
     .flatMap((screen) => screen.relatedWorkflowGroupIds));
@@ -745,15 +784,18 @@ export function buildRequirementsLedger() {
     observationRule: 'Current installed/reference workflow gates default to not-observed. Historical source and partial UI observations are retained separately and cannot satisfy paired same-condition verification.',
     supersededWorkflowIds: baseline.supersededRequirements,
     sourceFiles: [originalMatrixFile, baselineFile, ideaInventoryFile, dgInventoryFile, ideaCandidateFile,
-      ...ideaAcceptanceFiles, dgCandidateFile, ...screenFiles, ...detailedContracts.files,
+      ...ideaAcceptanceFiles, dgCandidateFile, discoveryFile, ...screenFiles, ...detailedContracts.files,
       providerStageEvidenceFile, providerArticleScanFile, providerConnectionSourceFile,
       'docs/datagrip-provider-specific-census-proposal-20261203.md', observationFile],
     counts: {
       baselineFeatureRows: baselineFeatures.length,
       existingSupplementalWorkflowGroups: supplemental.length,
-      independentIdeaNewWorkflowGroups: independentIdea.length,
-      independentDataGripNewWorkflowGroups: independentDg.length,
-      totalDistinctWorkflowGroups: supplemental.length + independentIdea.length + independentDg.length,
+      independentIdeaNewWorkflowGroups: independentIdea.length
+        + discoveries.filter((row) => row.product === 'IntelliJ IDEA').length,
+      independentDataGripNewWorkflowGroups: independentDg.length
+        + discoveries.filter((row) => row.product === 'DataGrip').length,
+      totalDistinctWorkflowGroups: supplemental.length + independentIdea.length
+        + independentDg.length + discoveries.length,
       mergedIdeaCandidateAliasRecords: aliases.length,
       p0ScreenAcceptanceOverlays: screens.length,
       p0ScreenGateContracts: screens.length * gateKeys.length,
@@ -790,7 +832,7 @@ export function buildRequirementsLedger() {
           row.currentVerification.pairedSameConditions[key] === 'observed').length, 0),
     },
     baselineFeatures,
-    workflowGroups: [...supplemental, ...independentIdea, ...independentDg],
+    workflowGroups: [...supplemental, ...independentIdea, ...independentDg, ...discoveries],
     mergedAliases: aliases,
     p0ScreenContracts: screens,
     providerConnectionContracts: connectionContracts,

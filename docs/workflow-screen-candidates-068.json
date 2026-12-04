@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "status": "candidate-only-no-installed-acceptance",
+  "proposals": [
+    {
+      "id": "P1-SCREEN-CAND-IDEA-PROJECT-ANALYSIS-068",
+      "workflowId": "IDEA-WF-PROJECT-ANALYSIS-001",
+      "product": "IntelliJ IDEA",
+      "title": "프로젝트 분석 진행 표시와 Processes 창",
+      "priority": "P1",
+      "officialUrls": ["https://www.jetbrains.com/help/idea/2026.3/project-analysis.html.md"],
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedSameConditions": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "큰 프로젝트를 열어 상태바의 프로젝트 분석 표시와 Processes 진입점을 찾고 각 경로의 창 위치를 기록한다.",
+        "enabledConditions": "파일 스캔/프로젝트 분석, 준비된 프로젝트, 제외된 파일, 분석 일시 정지가 가능한 단계에서 버튼 상태를 나눈다.",
+        "dialogOrPopup": "상태바 진행 항목과 Processes 창의 단계별 제목·진행량·일시 정지/재개·제외·닫기 배치를 기록한다.",
+        "inputAndCancel": "일시 정지·재개, 제외 설정, 창 닫기와 프로젝트 닫기를 순서대로 입력하고 분석과 초안 상태를 확인한다.",
+        "errorOutcome": "스캔 불가 파일이나 분석 실패에서 표시되는 경고·재시도·코드 탐색 제한과 복구 결과를 기록한다.",
+        "successOutcome": "분석 완료 표시와 실제 Java 선언 이동·완성·프로젝트 모델 준비 상태를 같은 파일에서 확인한다.",
+        "restartOrPersistence": "프로젝트와 앱을 다시 열어 제외 설정과 재분석 여부, 완료 상태의 복원 범위를 확인한다."
+      }
+    }
+  ]
+}

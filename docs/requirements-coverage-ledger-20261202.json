@@ -41,6 +41,7 @@
       "docs/idea-p2-acceptance-a-20261202.json",
       "docs/idea-p2-acceptance-b-20261202.json",
       "docs/datagrip-p0-topic-triage-20261202.json",
+      "docs/workflow-discoveries-068.json",
       "docs/p0-screen-contracts-provider-audit-20261202.md",
       "docs/p0-screen-contracts-round2-20261202.md",
       "docs/p0-screen-contracts-round3-20261202.md",
@@ -62,15 +63,15 @@
     "counts": {
       "baselineFeatureRows": 216,
       "existingSupplementalWorkflowGroups": 15,
-      "independentIdeaNewWorkflowGroups": 124,
-      "independentDataGripNewWorkflowGroups": 42,
-      "totalDistinctWorkflowGroups": 181,
+      "independentIdeaNewWorkflowGroups": 125,
+      "independentDataGripNewWorkflowGroups": 43,
+      "totalDistinctWorkflowGroups": 183,
       "mergedIdeaCandidateAliasRecords": 10,
       "p0ScreenAcceptanceOverlays": 45,
       "p0ScreenGateContracts": 315,
-      "p0WorkflowGroupsWithSelectedScreenContract": 19,
+      "p0WorkflowGroupsWithSelectedScreenContract": 20,
       "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
-      "heterogeneousRequirementUnits": 442,
+      "heterogeneousRequirementUnits": 444,
       "baselineDetailedContractsDocumented": 216,
       "baselineDetailedContractsPending": 0,
       "supplementalDetailedContractsDocumented": 15,
@@ -116,14 +117,14 @@
     },
     "workflowGroups": {
       "kind": "array",
-      "count": 181,
+      "count": 183,
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json",
           "start": 0,
-          "count": 181,
-          "bytes": 403162,
-          "sha256": "cc718dc013d9938b29827d1fbac8663cba8036f89f1230f37c5bbd1fd4eff3b7"
+          "count": 183,
+          "bytes": 413802,
+          "sha256": "acb8b5c0b7bcc278980fdefb3354aaa31b5f1fe7aa9d7fa3780b1dd06445d205"
         }
       ]
     },
@@ -135,8 +136,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-mergedAliases-0001.json",
           "start": 0,
           "count": 10,
-          "bytes": 3720,
-          "sha256": "b57958b1d1d4a2d7f9511505439ca6c01ae699a22ac7a835b53ea2e7f60951c5"
+          "bytes": 3760,
+          "sha256": "ba2e2549b43ecc01118dad4b685de78dfda8fbea484d85c3e117766c1d14ea9e"
         }
       ]
     },
@@ -148,8 +149,8 @@
           "path": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
           "start": 0,
           "count": 45,
-          "bytes": 98661,
-          "sha256": "507f024ddb9872f369a500d1d0072f949ed5fc5bd887caf664b3ea368599e8c4"
+          "bytes": 99414,
+          "sha256": "0a90097eeaf2b00c786491e8303e843004fb2b7335bbbb78c4cd74a21618df2c"
         }
       ]
     },

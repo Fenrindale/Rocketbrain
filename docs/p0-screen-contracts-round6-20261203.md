@@ -60,17 +60,17 @@
 
 ## 5. DataGrip Data Sources and Drivers 중앙 창
 
-`D`: [중앙 창](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html)은 Explorer Add·Properties와 File > Data Sources에서 열린다. 왼쪽 Data Sources/Drivers 목록·도구막대, 오른쪽 General·Options·SSH/SSL·Schemas·Advanced와 공급자별 General 입력, Test Connection·Apply·OK·Cancel, 비밀번호 보관 선택을 구분한다. `S`: `src/db/data-source-dialog-session.js`, `src/db/database-explorer-tree.js`, `desktop/workbench/rocketbrainTitlebar.ts`에 공통 창과 제한적 어댑터가 있다. `O`: [PostgreSQL 창·공급자 메뉴 제한 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)은 첫 진입과 닫기만 기록한다. 다른 공급자의 화면과 Test/Apply는 원본에서 아직 확인하지 않았다.
+`D`: [중앙 창](https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html)은 Explorer Add·Properties와 File > Data Sources에서 열린다. 왼쪽 Data Sources/Drivers 목록·도구막대, 오른쪽 General·Options·SSH/SSL·Schemas·Advanced와 공급자별 General 입력, Test Connection·Apply·OK·Cancel, 비밀번호 보관 선택을 구분한다. [JDBC 드라이버](https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html)는 Drivers 탭의 버전 선택, Custom JARs, Class, Roll back Changes와 Apply를 설명한다. [기본 지원 DB](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html)는 사용자 드라이버 생성·Native Library Path와 데이터 소스 생성 분기를 설명한다. `S`: `src/db/data-source-dialog-session.js`, `src/db/database-explorer-tree.js`, `desktop/workbench/rocketbrainTitlebar.ts`에 공통 창과 제한적 어댑터가 있다. `O`: [PostgreSQL 창·공급자 메뉴 제한 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)은 첫 진입과 닫기만 기록한다. 다른 공급자의 화면과 Test/Apply는 원본에서 아직 확인하지 않았다.
 
 | 관문 | 같은 조건에서 기록할 결과 |
 | --- | --- |
-| 진입 | 빈 Home 빠른 공급자·All Data Sources, Explorer Add/Properties, File > Data Sources에서 같은 중앙 창과 선택 대상을 확인한다. |
-| 활성 조건 | 새/기존·프로젝트/전역 소스, 공급자·드라이버 설치/미설치·연결 상태와 읽기 전용·신뢰 상태를 구분한다. |
-| 팝업/배치 | 왼쪽 아이콘 레일·Data Sources/Drivers·Project Data Sources·Problems, 오른쪽 Name/Color/Comment·탭·General 공급자 입력·Save as Template와 하단 Test/OK/Cancel/Apply 위치를 기록한다. |
-| 입력·취소 | 공급자·드라이버·연결 방식·Host/Port/URL·인증·비밀번호 보관·SSH/TLS·스키마를 바꾸고 Test, Apply, OK, Cancel, Escape와 재열기를 시험한다. |
-| 오류 | 드라이버 부재·URL/인증/TLS 오류·서버 거부·연결 끊김의 문제 표시와 실패 뒤 원래 저장 설정·미적용 초안 보존 상태를 확인한다. |
-| 성공 | Test 결과와 Apply/OK 저장 범위를 분리하고 Explorer 노드·콘솔·세션·선택 스키마가 같은 연결을 가리키는지 확인한다. |
-| 재시작 | 프로젝트/전역 소스·드라이버·비밀번호 정책·선택 스키마·Explorer 표시 및 Cancel한 초안의 잔존 여부를 확인한다. |
+| 진입 | 빈 Home 빠른 공급자·All Data Sources, Explorer Add/Properties, File > Data Sources와 Ctrl+Alt+Shift+S에서 중앙 창을 열고 Data Sources·Drivers 탭을 각각 확인한다. 기존 소스의 Driver 링크에서 Go to Driver도 연다. |
+| 활성 조건 | 새/기존·프로젝트/전역 소스, 기본/사용자 드라이버, 내려받은/누락된 JAR, 유효/잘못된 Class·버전·Native Library Path, 연결 상태와 신뢰를 구분한다. |
+| 팝업/배치 | 왼쪽 Data Sources/Drivers·Project Data Sources·Problems, 오른쪽 General·Advanced·Driver Files·Class·버전 목록, Custom JARs·Native Library Path 파일 선택, Roll back Changes 및 하단 Test/OK/Cancel/Apply 위치를 기록한다. |
+| 입력·취소 | 공급자·드라이버·연결 방식·Host/Port/URL·인증·비밀번호·SSH/TLS·스키마 외에 사용자 드라이버 생성, JAR 추가/제거, 추가 라이브러리·Class·버전 변경을 시험한다. 적용 전 Roll back Changes·Cancel·Escape와 적용 후 재열기를 구분한다. |
+| 오류 | 드라이버 부재·손상/불일치 JAR·잘못된 Class·Native Library Path·URL/인증/TLS·서버 거부에서 Driver Files/Problems의 피드백과 실패 뒤 기존 드라이버·소스 설정 및 미적용 초안 보존을 확인한다. |
+| 성공 | 사용자 드라이버의 JAR·추가 라이브러리·Class·버전과 Apply/OK 저장 범위를 확인한 뒤 Test Connection·Explorer·콘솔이 선택한 드라이버/소스를 사용하는지 확인한다. |
+| 재시작 | 프로젝트/전역 소스, 사용자 드라이버의 JAR·Class·버전·Native Library Path, 비밀번호 정책·선택 스키마·Explorer 표시가 앱 재열기 뒤 유지되고 취소한 초안은 남지 않는지 확인한다. |
 
 ## 집계와 남은 범위
 

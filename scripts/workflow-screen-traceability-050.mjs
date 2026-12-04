@@ -12,6 +12,7 @@ const sourcePaths = {
   baselineA: 'docs/requirements-coverage-ledger-20261202-baselineFeatures-0001.json',
   baselineB: 'docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json',
   proposals: 'docs/workflow-screen-proposals-050.json',
+  discoveredProposals: 'docs/workflow-screen-candidates-068.json',
 };
 const destination = join(root, 'docs/workflow-screen-traceability-050.json');
 const read = pathname => readFileSync(join(root, pathname));
@@ -19,7 +20,7 @@ const data = Object.fromEntries(Object.entries(sourcePaths).map(([key, pathname]
 const workflows = data.workflows.items;
 const screens = data.screens.items;
 const baselines = [...data.baselineA.items, ...data.baselineB.items];
-const proposals = data.proposals.proposals;
+const proposals = [...data.proposals.proposals, ...data.discoveredProposals.proposals];
 const gateKeys = ['entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
   'errorOutcome', 'successOutcome', 'restartOrPersistence'];
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -34,10 +35,10 @@ const assertGates = (row, label) => {
     row.acceptance[gate].trim(), label + ' empty ' + gate);
 };
 
-assert.equal(workflows.length, 181);
+assert.equal(workflows.length, 183);
 assert.equal(screens.length, 45);
 assert.equal(baselines.length, 216);
-assert.equal(proposals.length, 3);
+assert.equal(proposals.length, 4);
 assertUniqueIds(workflows, 'workflow');
 assertUniqueIds(screens, 'screen');
 assertUniqueIds(baselines, 'baseline');
@@ -112,7 +113,7 @@ const rows = workflows.map(workflow => {
 const count = kind => rows.filter(row => row.classification === kind).length;
 const result = {
   schemaVersion: 1,
-  asOf: '2026-12-03',
+  asOf: '2026-12-04',
   meaning: 'Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.',
   sourceSha256: Object.fromEntries(Object.entries(sourcePaths).map(([key, pathname]) =>
     [pathname, sha256(read(pathname))])),
@@ -130,7 +131,7 @@ const result = {
   },
   rows,
 };
-assert.equal(result.counts.p0ScreenCovered, 19);
+assert.equal(result.counts.p0ScreenCovered, 20);
 assert.equal(result.counts.screenCovered + result.counts.sourceOnly +
   result.counts.missingOrUncertain, rows.length);
 const encoded = JSON.stringify(result, null, 2) + '\n';

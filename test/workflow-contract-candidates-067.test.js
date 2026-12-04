@@ -77,7 +77,7 @@ test('all 63 families and 141 workflows have one seven-gate candidate contract',
     .map(row => row.id).sort();
   assert.equal(earlierIds.length, 18);
   assert.equal(new Set([...earlierIds, ...workflowIds]).size, 159);
-  assert.deepEqual([...earlierIds, ...workflowIds].sort(), unresolvedIds);
+  assert.deepEqual([...earlierIds, ...workflowIds, 'IDEA-WF-PROJECT-ANALYSIS-001'].sort(), unresolvedIds);
 });
 
 test('candidate detail does not change the installed screen baseline', () => {
@@ -91,9 +91,30 @@ test('candidate detail does not change the installed screen baseline', () => {
     assert.equal(ledger.status, 'candidate-only-no-installed-acceptance');
     assert.ok(['IntelliJ IDEA', 'DataGrip'].includes(ledger.product));
   }
-  assert.equal(trace.counts.screenCovered, 20);
+  assert.equal(trace.counts.screenCovered, 21);
   assert.equal(trace.counts.sourceOnly, 2);
-  assert.equal(trace.counts.missingOrUncertain, 159);
+  assert.equal(trace.counts.missingOrUncertain, 160);
   assert.equal(trace.counts.pairedInstalledAcceptedWorkflowGates, 0);
   assert.equal(trace.counts.pairedInstalledAcceptedSelectedScreenGates, 0);
+});
+
+test('DataGrip topic crosswalk preserves distinct screen and CLI branches', () => {
+  const datagrip = read('workflow-contract-candidates-067-datagrip.json');
+  const branches = datagrip.contracts.flatMap(contract => contract.workflowCases
+    .flatMap(workflowCase => (workflowCase.branches ?? [])
+      .map(branch => ({ contract, branch }))));
+  assert.equal(branches.length, 15);
+  assert.equal(new Set(branches.map(row => row.branch.id)).size, 15);
+  for (const { contract, branch } of branches) {
+    assert.ok(['screen', 'non-screen'].includes(branch.kind), branch.id);
+    assert.ok(contract.officialUrls.includes(branch.sourceUrl), branch.id);
+    assert.deepEqual(Object.keys(branch.acceptance).sort(), [...gateKeys].sort(), branch.id);
+    for (const gate of gateKeys) {
+      assert.ok(typeof branch.acceptance[gate] === 'string' && branch.acceptance[gate].trim(),
+        `${branch.id}: empty ${gate}`);
+    }
+  }
+  assert.equal(branches.filter(row => row.branch.kind === 'non-screen').length, 1);
+  assert.equal(branches.find(row => row.branch.kind === 'non-screen').branch.id,
+    'DG-PLUGIN-CLI-INSTALL-068');
 });
