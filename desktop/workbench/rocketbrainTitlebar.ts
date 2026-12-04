@@ -63,6 +63,7 @@ type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
 type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
+const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
 	{ id: 'dock-pinned', label: 'Dock Pinned' },
@@ -545,8 +546,12 @@ const settingsPages: SettingsPage[] = [
 				{ value: 'lower', label: 'Lowercase' }] },
 	] },
 	{ id: 'keymap', path: ['Keymap'], fields: [] },
-	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: [],
-		note: 'Advanced Settings is not available yet. Supported Java, Database, and editor settings appear in their own categories.' },
+	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: [
+		{ key: hideToolWindowsOnEditorTabDoubleClickStorageKey,
+			label: "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab",
+			kind: 'checkbox', source: 'layout',
+			description: 'Editor Tabs: double-click a file tab to hide or restore the visible tool windows.' },
+	], note: 'Other advanced options are not available yet.' },
 	{ id: 'plugins', path: ['Plugins'], fields: [] },
 ];
 
@@ -1163,6 +1168,7 @@ class RocketbrainWorkbench {
 	private toolbarHidden = false;
 	private statusBarHidden: boolean | undefined;
 	private compactMode = false;
+	private hideToolWindowsOnEditorTabDoubleClick = false;
 	private activeViewMode: 'distraction' | 'presentation' | undefined;
 	private focusViewSnapshot: FocusViewSnapshot | undefined;
 	private zenModeActive = false;
@@ -1261,6 +1267,8 @@ class RocketbrainWorkbench {
 				this.mainMenuPlacement = savedMenuPlacement;
 			}
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
+			this.hideToolWindowsOnEditorTabDoubleClick =
+				layoutStorage.getItem(hideToolWindowsOnEditorTabDoubleClickStorageKey) === 'true';
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
 			if (savedStatusBar === 'true' || savedStatusBar === 'false') this.statusBarHidden = savedStatusBar === 'true';
 			this.singleToolWindowBar = layoutStorage.getItem('rocketbrain.workbench.singleToolWindowBar') !== 'false';
@@ -1785,9 +1793,12 @@ class RocketbrainWorkbench {
 		};
 		this.root.addEventListener('pointerdown', hideProjectOnEditorPointer);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('pointerdown', hideProjectOnEditorPointer) });
-		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => this.openDatabaseTableOnDoubleClick(event);
-		this.root.addEventListener('dblclick', openDatabaseTableOnDoubleClick, true);
-		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', openDatabaseTableOnDoubleClick, true) });
+		const handleWorkbenchDoubleClick = (event: MouseEvent) => {
+			this.openDatabaseTableOnDoubleClick(event);
+			this.onEditorTabDoubleClick(event);
+		};
+		this.root.addEventListener('dblclick', handleWorkbenchDoubleClick, true);
+		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', handleWorkbenchDoubleClick, true) });
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => {
 			this.updateToolButtons();
 			this.updateDatabaseQuickStart();
@@ -8159,6 +8170,28 @@ class RocketbrainWorkbench {
 		return this.pending;
 	}
 
+	private onEditorTabDoubleClick(event: MouseEvent): void {
+		if (!this.hideToolWindowsOnEditorTabDoubleClick || event.button !== 0 || this.closeDialog) return;
+		const hasClass = (element: HTMLElement, name: string) =>
+			typeof element.className === 'string' && element.className.split(/\s+/).includes(name);
+		let tab: HTMLElement | undefined;
+		for (let node = event.target as HTMLElement | null; node && node !== this.root; node = node.parentElement) {
+			if (node.tagName === 'BUTTON' || hasClass(node, 'tab-actions') || hasClass(node, 'action-label')) return;
+			if (hasClass(node, 'tab')) { tab = node; break; }
+		}
+		if (!tab) return;
+		let tabs = false, editorGroup = false, editorPart = false;
+		for (let node = tab.parentElement; node && node !== this.root; node = node.parentElement) {
+			if (hasClass(node, 'tabs-container')) tabs = true;
+			if (hasClass(node, 'editor-group-container')) editorGroup = true;
+			if (hasClass(node, 'part') && hasClass(node, 'editor')) editorPart = true;
+		}
+		if (!tabs || !editorGroup || !editorPart) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		void this.toggleToolWindows();
+	}
+
 	private restoreToolWindows(restoreMaximized: boolean): void {
 		const previous = this.hiddenToolWindows;
 		if (!previous) {
@@ -10926,12 +10959,16 @@ class RocketbrainWorkbench {
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
+			if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) return this.hideToolWindowsOnEditorTabDoubleClick;
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 			throw new Error(`Unknown layout setting: ${key}`);
 		};
 		const applyLayoutValue = (key: string, value: boolean): void => {
 			if (key === 'rocketbrain.workbench.compactMode') {
 				if (this.compactMode !== value) this.toggleCompactMode();
+			} else if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) {
+				this.layoutStorage?.setItem(key, String(value));
+				this.hideToolWindowsOnEditorTabDoubleClick = value;
 			} else if (key === 'rocketbrain.workbench.toolWindowBarsVisible') {
 				if (this.layout.isVisible(Parts.ACTIVITYBAR_PART) !== value) this.toggleToolWindowBars();
 			} else throw new Error(`Unknown layout setting: ${key}`);

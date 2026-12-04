@@ -761,7 +761,7 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
 });
 
-test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced reports its limit', async () => {
+test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced lists its remaining limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
@@ -779,8 +779,81 @@ test('Keymap exposes active bindings and Menus stages real toolbar edits while A
   assert.ok(button('View'));
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Registered Main Menu actions')));
   button('Advanced Settings').click();
-  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Advanced Settings is not available')));
+  assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('Other advanced options are not available')));
+  assert.ok(find(element => element.attributes.get('aria-label') ===
+    "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab"));
   assert.equal(button('Apply').disabled, true);
+});
+
+test('Advanced Settings editor tab double click stages, applies, restores, and avoids tab actions', async () => {
+  const key = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
+  const label = "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab";
+  const profileStorage = new Map();
+  const workbench = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = text => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === text);
+  const field = () => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const buildEditorTab = (host, partClass = 'part editor') => {
+    const document = host.root.ownerDocument;
+    const part = document.createElement('div'); part.className = partClass;
+    const group = document.createElement('div'); group.className = 'editor-group-container';
+    const title = document.createElement('div'); title.className = 'title';
+    const tabs = document.createElement('div'); tabs.className = 'tabs-container';
+    const tab = document.createElement('div'); tab.className = 'tab active';
+    const text = document.createElement('span'); text.className = 'tab-label';
+    const actions = document.createElement('div'); actions.className = 'tab-actions';
+    const close = document.createElement('button'); close.tagName = 'BUTTON';
+    actions.append(close); tab.append(text, actions); tabs.append(tab);
+    title.append(tabs); group.append(title); part.append(group); host.root.append(part);
+    return { text, close, tab };
+  };
+  const fire = (host, target) => {
+    const result = { prevented: false, stopped: false };
+    host.root.listeners.get('dblclick')({ button: 0, target,
+      preventDefault() { result.prevented = true; },
+      stopImmediatePropagation() { result.stopped = true; } });
+    return result;
+  };
+  const tab = buildEditorTab(workbench);
+  await flush();
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.deepEqual(fire(workbench, tab.text), { prevented: false, stopped: false });
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'advanced-settings' });
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  assert.equal(button('Apply').disabled, false);
+  button('Cancel').click();
+  assert.equal(profileStorage.has(key), false);
+  assert.deepEqual(fire(workbench, tab.text), { prevented: false, stopped: false });
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'advanced-settings' });
+  field().checked = true; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.equal(profileStorage.get(key), 'true');
+  assert.equal(field().checked, true);
+  button('Cancel').click();
+  assert.deepEqual(fire(workbench, tab.close), { prevented: false, stopped: false });
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  const panelTab = buildEditorTab(workbench, 'part panel');
+  assert.deepEqual(fire(workbench, panelTab.text), { prevented: false, stopped: false });
+  assert.deepEqual(fire(workbench, tab.text), { prevented: true, stopped: true });
+  await flush();
+  assert.equal(workbench.visible.size, 0);
+  assert.deepEqual(fire(workbench, tab.text), { prevented: true, stopped: true });
+  await flush();
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+
+  const restored = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']], { profileStorage });
+  await flush();
+  const restoredTab = buildEditorTab(restored);
+  assert.deepEqual(fire(restored, restoredTab.text), { prevented: true, stopped: true });
+  await flush();
+  assert.equal(restored.visible.size, 0, 'the setting survives a new window');
 });
 
 test('Menus and Toolbars edits change the real header only after Apply and survive a new window', async () => {
