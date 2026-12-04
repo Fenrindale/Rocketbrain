@@ -396,10 +396,13 @@ test('a saved DuckDB source replaces empty Explorer quick actions', () => {
     commands: { async executeCommand(...args) { contexts.push(args); } } };
   const tree = new SchemaTree({ desktop: true, mysql: false, sampleData: false }, vscode);
   assert.equal(tree.getChildren()[0].kind, 'quickSourceHeading');
-  const source = { kind: 'duckdb-profile', label: 'Local analytics' };
+  const source = { id: 'duckdb-profile:local', kind: 'duckdb-profile', label: 'Local analytics' };
   tree.attachDuckDbSource({ getChildren: () => [source] });
   assert.deepEqual(tree.getChildren(), [source]);
   assert.deepEqual(contexts.at(-1), ['setContext', 'rocketbrain.databaseQuickStart', false]);
+  tree.attachConnectionTree({ onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: () => [{ ...source }] });
+  assert.deepEqual(tree.getChildren(), [source], 'a source also listed by the profile tree appears only once');
   tree.dispose();
 });
 

@@ -363,6 +363,8 @@ class SchemaTree {
       const jdbc = this.jdbcSource?.getChildren() || [];
       const sqlite = this.sqliteSource?.getChildren() || [];
       const duckDb = this.duckDbSource?.getChildren() || [];
+      const sourceIds = new Set(sources.map(item => item.id).filter(Boolean));
+      const separateDuckDb = duckDb.filter(item => !item.id || !sourceIds.has(item.id));
       const sqlServer = this.sqlServerSource?.getChildren() || [];
       const oracle = this.oracleSource?.getChildren() || [];
       const h2 = this.h2Source?.getChildren() || [];
@@ -373,7 +375,7 @@ class SchemaTree {
       if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...duckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -381,7 +383,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...sources, ...jdbc, ...sqlite, ...duckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
+      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
