@@ -1,5 +1,5 @@
 {
-  "version": "0.247.1",
+  "version": "0.248.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,31 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop097SourceRound": {
+    "date": "2026-12-05",
+    "status": "local-source-tested-isolated-package-verified-public-ci-pending",
+    "desktopVersion": "0.97.0",
+    "extensionVersion": "0.248.0",
+    "javaImplementOverride": "Code, Generate and Ctrl+I/Ctrl+O route to JDT-backed method selection and reviewed edits, including dirty buffers; installed input remains unverified",
+    "datagripQuickLists": "Settings creation/editing, Apply/Cancel, Keymap command and numbered popup are source-tested; installed placement and key dispatch remain unverified",
+    "ideaGitTags": "Git menu and Log create/view/nonforced push/local delete are source-tested against disposable repositories; installed UI remains unverified",
+    "workflowSourceTriage": { "p1Rows": 50, "p1Bounded": 6, "p1Partial": 18, "p1NoDedicatedRoute": 18, "p1HostUnknown": 8, "p2p3Rows": 88, "p2p3Bounded": 0, "p2p3Partial": 27, "p2p3NoDedicatedRoute": 41, "p2p3HostUnknown": 20 },
+    "offlineTests": { "total": 3735, "passed": 3420, "skipped": 315, "failed": 0 },
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/java-implement-override-097.md",
+      "docs/datagrip-quick-lists-source-097.md",
+      "docs/idea-official-gap-087-git-tags-097.md",
+      "docs/p1-workflow-source-triage-096.md",
+      "docs/p2-p3-workflow-source-triage-097.md",
+      "docs/p1-packaged-host-static-audit-098.md",
+      "docs/desktop-0970-source-status-20261205.md",
+      "docs/desktop-0970-package-candidate-20261205.md"
+    ]
   },
   "desktop0961SourceRound": {
     "date": "2026-12-05",
@@ -779,9 +804,10 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.95.0",
-    "extensionVersion": "0.246.0",
-    "scope": "source-tested-mysql-mariadb-services-live-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.97.0",
+    "extensionVersion": "0.248.0",
+    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "historicalCarryForwardFieldsNotRecheckedIn097": true,
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
     "datagripAllNamespacesSourceTested": true,
