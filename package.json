@@ -3194,6 +3194,13 @@
           "scope": "application",
           "description": "DataGrip | Appearance & Behavior | System Settings: where to open a second or subsequent project. Attach remains an explicit choice."
         },
+        "rocketbrain.java.openProjectIn": {
+          "type": "string",
+          "enum": ["ask", "newWindow", "thisWindow"],
+          "default": "ask",
+          "scope": "application",
+          "description": "Java | Appearance & Behavior | System Settings: where to open a second or subsequent project."
+        },
         "rocketbrain.database.openResultsInNewTab": {
           "type": "boolean",
           "default": false,

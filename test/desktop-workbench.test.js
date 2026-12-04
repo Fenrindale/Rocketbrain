@@ -562,6 +562,31 @@ test('DataGrip System Settings exposes the project window policy in its expected
   assert.deepEqual(writes, [[key, 'newWindow', 2]]);
 });
 
+test('Java System Settings saves the project window policy from its expected tree location', async () => {
+  const key = 'rocketbrain.java.openProjectIn', writes = [];
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    inspect: selected => ({ defaultValue: selected === key ? 'ask' : undefined,
+      userValue: undefined, workspaceValue: undefined }),
+    async updateValue(selected, value, target) { writes.push([selected, value, target]); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog',
+    { page: 'system-settings-java' });
+  const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  assert.ok(dialog);
+  const all = descendants(dialog);
+  assert.ok(all.some(item => item.textContent === 'System Settings'));
+  const policy = all.find(item => item.attributes.get('aria-label') === 'Open project in');
+  assert.ok(policy);
+  assert.equal(policy.value, 'ask');
+  policy.value = 'thisWindow'; policy.listeners.get('change')();
+  all.find(item => item.tag === 'button' && item.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes, [[key, 'thisWindow', 2]]);
+});
+
 test('Appearance settings stage View changes, Apply persists them, and View keeps the page in sync', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });

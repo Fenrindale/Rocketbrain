@@ -724,6 +724,21 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return root;
   }
 
+  async function projectWindowChoice(root, argument, placeHolder) {
+    if (typeof argument?.openInNewWindow === 'boolean') {
+      return { newWindow: argument.openInNewWindow };
+    }
+    const roots = workspaceRoots();
+    if (!roots.length || roots.some(current => same(current, root))) return { newWindow: false };
+    const policy = vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('openProjectIn', 'ask');
+    if (policy === 'newWindow') return { newWindow: true };
+    if (policy === 'thisWindow') return { newWindow: false };
+    return window.showQuickPick([
+      { label: 'Open in Current Window', newWindow: false },
+      { label: 'Open in New Window', newWindow: true }
+    ], { title: 'Open ' + path.basename(root), placeHolder });
+  }
+
   async function importProject(argument, pending, { silentUntrusted = false, reviewedModel, origin,
     onBeforeConfiguration, silentResult = false } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
@@ -789,12 +804,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         if (roots.some(root => inside(root, openRoot))) {
           return { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
         }
-        const explicitWindow = typeof argument?.openInNewWindow === 'boolean';
-        const choice = explicitWindow ? { newWindow: argument.openInNewWindow } : !roots.length
-          ? { newWindow: false } : await window.showQuickPick([
-            { label: 'Open in Current Window', newWindow: false },
-            { label: 'Open in New Window', newWindow: true }
-          ], { title: 'Open ' + path.basename(openRoot), placeHolder: 'Choose where to preview this project' });
+        const choice = await projectWindowChoice(openRoot, argument, 'Choose where to preview this project');
         if (!choice) return { status: 'cancelled', step: 'window', root: openRoot };
         const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(openRoot),
           { forceNewWindow: choice.newWindow });
@@ -843,12 +853,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 
     const roots = workspaceRoots();
     if (!roots.some(root => inside(root, openRoot))) {
-      const explicitWindow = typeof argument?.openInNewWindow === 'boolean';
-      const windowChoice = explicitWindow ? { newWindow: argument.openInNewWindow } :
-        await window.showQuickPick([
-          { label: 'Open in Current Window', newWindow: false },
-          { label: 'Open in New Window', newWindow: true }
-        ], { title: 'Open ' + path.basename(openRoot), placeHolder: 'Import resumes after the folder opens' });
+      const windowChoice = await projectWindowChoice(openRoot, argument,
+        'Import resumes after the folder opens');
       if (!windowChoice) return { status: 'cancelled', step: 'window' };
       verifyReviewedProject(review, pending, selectedModel);
       projectWorkspaceRoot(argument, review.root);
@@ -1223,14 +1229,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         return { status: 'opened', root: plan.root, safeMode: true,
           requiresContinuation: false };
       }
-      const roots = workspaceRoots();
-      const explicit = typeof argument?.openInNewWindow === 'boolean';
-      const choice = explicit ? { newWindow: argument.openInNewWindow } : !roots.length
-        ? { newWindow: false } : await window.showQuickPick([
-          { label: 'Open in Current Window', newWindow: false },
-          { label: 'Open in New Window', newWindow: true }
-        ], { title: 'Open ' + path.basename(plan.root),
-          placeHolder: 'Preview this Eclipse workspace without Java import' });
+      const choice = await projectWindowChoice(plan.root, argument,
+        'Preview this Eclipse workspace without Java import');
       if (!choice) return { status: 'cancelled', step: 'window', root: plan.root };
       const opened = await vscode.commands.executeCommand('vscode.openFolder',
         vscode.Uri.file(plan.root), { forceNewWindow: choice.newWindow });
@@ -1246,14 +1246,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       createdAt: now(), state: 'open-requested' };
     await pendingState.update(eclipsePendingKey(plan.root), record);
     if (!workspaceRoots().some(root => same(root, plan.root))) {
-      const roots = workspaceRoots();
-      const explicit = typeof argument?.openInNewWindow === 'boolean';
-      const choice = explicit ? { newWindow: argument.openInNewWindow } : !roots.length
-        ? { newWindow: false } : await window.showQuickPick([
-          { label: 'Open in Current Window', newWindow: false },
-          { label: 'Open in New Window', newWindow: true }
-        ], { title: 'Open ' + path.basename(plan.root),
-          placeHolder: 'Eclipse import resumes after the workspace opens' });
+      const choice = await projectWindowChoice(plan.root, argument,
+        'Eclipse import resumes after the workspace opens');
       if (!choice) {
         await pendingState.update(eclipsePendingKey(plan.root), undefined);
         return { status: 'cancelled', step: 'window', root: plan.root };
@@ -1285,6 +1279,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       canSelectFiles: true, canSelectFolders: true, canSelectMany: false
     }))?.[0];
     if (!picked) return { status: 'cancelled', step: 'selection' };
+    if (typeof picked !== 'string' && (picked.scheme !== 'file' || !picked.fsPath)) {
+      throw Error('Choose a local file or project directory.');
+    }
     const candidate = typeof picked === 'string' ? picked : picked.fsPath;
     if (typeof candidate !== 'string' || !candidate) {
       throw Error('Choose a local project directory or Maven, Gradle or Eclipse project file.');
@@ -1294,9 +1291,17 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (stat.isSymbolicLink() || !stat.isDirectory() && !stat.isFile()) {
       throw Error('Choose a physical project directory or build file.');
     }
-    if (stat.isFile()) return importProject({ uri: vscode.Uri.file(selectedPath),
-      ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
-    undefined, { origin: argument?.origin });
+    if (stat.isFile()) {
+      if (!['pom.xml', 'build.gradle', 'build.gradle.kts', '.project']
+        .includes(path.basename(selectedPath))) {
+        const opened = await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(selectedPath));
+        return opened === false ? { status: 'cancelled', step: 'open-file', path: selectedPath } :
+          { status: 'opened-file', path: selectedPath };
+      }
+      return importProject({ uri: vscode.Uri.file(selectedPath),
+        ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
+      undefined, { origin: argument?.origin });
+    }
 
     let review;
     try { review = reviewProjectSelection(selectedPath); }
@@ -1347,13 +1352,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     }
     const trust = await projectTrustChoice(selectedPath);
     if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: selectedPath };
-    const roots = workspaceRoots();
-    const explicitWindow = typeof argument?.openInNewWindow === 'boolean';
-    const choice = explicitWindow ? { newWindow: argument.openInNewWindow } : !roots.length
-      ? { newWindow: false } : await window.showQuickPick([
-        { label: 'Open in Current Window', newWindow: false },
-        { label: 'Open in New Window', newWindow: true }
-      ], { title: 'Open ' + path.basename(selectedPath), placeHolder: 'Choose where to open this project' });
+    const choice = await projectWindowChoice(selectedPath, argument,
+      'Choose where to open this project');
     if (!choice) return { status: 'cancelled', step: 'window' };
     const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(selectedPath),
       { forceNewWindow: choice.newWindow });

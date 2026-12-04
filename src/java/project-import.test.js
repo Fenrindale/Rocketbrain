@@ -48,6 +48,10 @@ function fakeVscode(root, options = {}) {
     Uri: { file: file => ({ fsPath: file, scheme: 'file' }) },
     ProgressLocation: { Notification: 15 },
     workspace: { isTrusted: options.trusted !== false,
+      getConfiguration(section) { return { get(key, fallback) {
+        return section === 'rocketbrain.java' && key === 'openProjectIn'
+          ? options.openProjectIn || fallback : fallback;
+      } }; },
       async openTextDocument(uri) { calls.push(['openTextDocument', uri.fsPath]); return { uri }; },
       onDidGrantWorkspaceTrust(listener) { trustListeners.add(listener); return { dispose() { trustListeners.delete(listener); } }; },
       onDidChangeWorkspaceFolders(listener) { folderListeners.add(listener); return { dispose() { folderListeners.delete(listener); } }; } },
@@ -55,7 +59,7 @@ function fakeVscode(root, options = {}) {
       async executeCommand(...args) { calls.push(args); return args[0] === EXISTING_SOURCES_CONFIGURATION_COMMAND
         ? options.configure?.(...args) : options.executeCommand?.(...args); } },
     window: {
-      async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [{ fsPath: root }]; },
+      async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [vscode.Uri.file(root)]; },
       async showQuickPick(items, config) { return options.quickPick === undefined ? items[0] : options.quickPick(items, config); },
       async showWarningMessage(_text, _opts, ...actions) {
         calls.push(['warning', _text]);
@@ -823,6 +827,36 @@ test('Open Project routes a selected Maven descriptor through the reviewed Java 
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
 });
 
+test('Home Open opens an ordinary file as a file without starting Java import', async t => {
+  const root = fixture(t, [], { conventionalSources: false });
+  const file = path.join(root, 'notes.txt');
+  fs.writeFileSync(file, 'A standalone note');
+  const { vscode, calls } = fakeVscode(root, { openDialog: () => [vscode.Uri.file(file)] });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('A standalone file must not start Java import.'); }
+  });
+  t.after(() => controller.dispose());
+  assert.deepEqual(await controller.openProject(), { status: 'opened-file', path: file });
+  assert.deepEqual(calls.filter(call => call[0] === 'vscode.open').map(call => call[1].fsPath), [file]);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'warning'), false);
+});
+
+test('Home Open rejects a nonlocal file URI before opening an editor or project', async t => {
+  const root = fixture(t, [], { conventionalSources: false });
+  const { vscode, calls } = fakeVscode(root, {
+    openDialog: () => [{ scheme: 'remote', fsPath: path.join(root, 'notes.txt') }]
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => []
+  });
+  t.after(() => controller.dispose());
+  await assert.rejects(controller.openProject(), /local file or project directory/);
+  assert.equal(calls.some(call => call[0] === 'vscode.open' || call[0] === 'vscode.openFolder'), false);
+});
+
 test('Open Project opens an ordinary folder in the chosen window without Java import', async t => {
   const root = fixture(t, []);
   const other = path.dirname(root);
@@ -838,6 +872,28 @@ test('Open Project opens an ordinary folder in the chosen window without Java im
   assert.deepEqual(result, { status: 'opened', root, model: 'folder' });
   assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
   assert.equal(calls.find(call => call[0] === 'vscode.openFolder')[2].forceNewWindow, true);
+});
+
+test('Java Open project in setting applies to plain folders and reviewed Maven imports', async t => {
+  const other = fixture(t, [], { conventionalSources: false });
+  for (const [openProjectIn, newWindow] of [['newWindow', true], ['thisWindow', false]]) {
+    for (const files of [[], ['pom.xml']]) {
+      const root = fixture(t, files, { conventionalSources: false });
+      const { vscode, calls } = fakeVscode(root, {
+        openProjectIn, quickPick: () => { throw Error('The saved window policy must avoid prompting.'); }
+      });
+      const controller = registerProjectImport(vscode, {
+        java: { getState: () => ({ state: 'stopped' }) },
+        workspaceRoots: () => [other], configuredJdks: () => [],
+        pendingState: pendingState(), autoResume: false
+      });
+      t.after(() => controller.dispose());
+      const result = await controller.openProject({ uri: root });
+      assert.equal(result.status, 'opened');
+      const open = calls.find(call => call[0] === 'vscode.openFolder');
+      assert.equal(open[2].forceNewWindow, newWindow);
+    }
+  }
 });
 
 test('Open Project reviews a nested Maven module and resumes its import under the repository root', async t => {

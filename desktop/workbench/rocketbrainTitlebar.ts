@@ -468,6 +468,12 @@ const settingsPages: SettingsPage[] = [
 			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
 				{ value: 'thisWindow', label: 'Current window' }] },
 	], note: 'Reopen projects on startup and the default project directory are not available yet.' },
+	{ id: 'system-settings-java', path: ['Appearance & Behavior', 'System Settings'], mode: 'java', fields: [
+		{ key: 'rocketbrain.java.openProjectIn', label: 'Open project in', kind: 'select',
+			description: 'Choose how to open a second or subsequent Java project.',
+			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
+				{ value: 'thisWindow', label: 'Current window' }] },
+	], note: 'Reopen projects on startup and the default project directory are not available yet.' },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
