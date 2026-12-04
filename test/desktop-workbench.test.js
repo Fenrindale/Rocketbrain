@@ -1732,9 +1732,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
   const viewContainers = new Map([['outline', restoredOutline ? 'outline' : 'workbench.view.explorer'],
-    ['rocketbrain.project', 'workbench.view.extension.rocketbrain']]);
+    ['rocketbrain.project', 'workbench.view.extension.rocketbrain'],
+    ['rocketbrain.databases', 'workbench.view.extension.rocketbrain-database'],
+    ['rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run']]);
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
-    ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered]]);
+    ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
+    ['rocketbrain.databases', !settings.databaseTreeInitiallyUnrendered]]);
   const staleVisibleContainers = new Map();
   const profileStorage = settings.profileStorage ?? new Map();
   if (settings.firstRun !== true && !profileStorage.has('rocketbrain.workbench.firstRunComplete.v1')) {
@@ -1965,6 +1968,24 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     layout(height, width) { events.push(['tree-layout', height, width]); },
     focus() { events.push(['tree-focus']); },
   };
+  const nativeDatabaseTreeContainer = document.createElement('div');
+  parts.get('workbench.parts.sidebar').append(nativeDatabaseTreeContainer);
+  const databaseTreeNode = document.createElement('div');
+  nativeDatabaseTreeContainer.append(databaseTreeNode);
+  const databaseTree = {
+    container: settings.databaseTreeInitiallyUnrendered ? undefined : nativeDatabaseTreeContainer,
+    visible: true, node: databaseTreeNode,
+    show(container) {
+      const previous = databaseTreeNode.parentElement;
+      if (previous) previous.children.splice(previous.children.indexOf(databaseTreeNode), 1);
+      container.append(databaseTreeNode);
+      this.container = container;
+      events.push(['database-tree-host', container.className]);
+    },
+    setVisibility(visible) { this.visible = visible; events.push(['database-tree-visible', visible]); },
+    layout(height, width) { events.push(['database-tree-layout', height, width]); },
+    focus() { events.push(['database-tree-focus']); },
+  };
   const auxiliaryWindows = [];
   const auxiliaryWindowService = settings.auxiliaryWindowService ?? {
     async open(options) {
@@ -2068,7 +2089,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       dispose() {}
     },
     tt: decorate, he: { as(key) {
-      if (key === 'workbench.registry.view') return { getView: id => id === 'rocketbrain.project' ? { treeView: projectTree } : null };
+      if (key === 'workbench.registry.view') return { getView: id =>
+        id === 'rocketbrain.project' ? { treeView: projectTree } :
+          id === 'rocketbrain.databases' ? { treeView: databaseTree } : null };
       assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess;
     } },
     lm: { Quickaccess: 'workbench.contributions.quickaccess' }, Ke: commandRegistry,
@@ -2261,6 +2284,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         if (id === 'outline' && settings.outlineDirectOpenFails && !openingOutlineViaFocus) return undefined;
         if (viewExpanded.has(id)) viewExpanded.set(id, true);
         if (id === 'rocketbrain.project') projectTree.container = nativeProjectTreeContainer;
+        if (id === 'rocketbrain.databases') databaseTree.container = nativeDatabaseTreeContainer;
         showTool(id);
         viewListener({ id, visible: true });
         return viewExpanded.has(id) ? {
@@ -2332,7 +2356,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     .find(element => element.attributes.get('aria-label') === label);
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
-    projectTree, nativeProjectTreeContainer, auxiliaryWindows,
+    projectTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,
     javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems,
     homeSidebar: parts.get('workbench.parts.sidebar').querySelector('.rb-home-sidebar'),
     homeEditor: parts.get('workbench.parts.editor').querySelector('.rb-home-editor'),
@@ -3010,6 +3034,200 @@ test('Project Options shows the observed View Mode order and restores dock modes
   assert.equal(restoredPopup.children[0].children[1].children[0].attributes.get('aria-checked'), 'true');
   await restarted.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
+});
+
+test('Database Explorer keeps one live tree through five view modes and restores its own bounds', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const choices = () => popup().children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children;
+  const choose = async index => { options.click(); choices()[index].click(); await flush(); };
+  options.click();
+  assert.deepEqual(choices().map(item => item.textContent),
+    ['Dock Pinned', 'Dock Unpinned', 'Undock', 'Float', 'Window']);
+  assert.deepEqual(choices().map(item => item.attributes.get('aria-checked')),
+    ['true', 'false', 'false', 'false', 'false']);
+  choices()[1].click();
+  await flush();
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'dock-unpinned');
+  workbench.focus('workbench.parts.editor');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.visible.has(0), false);
+  workbench.button('Database Explorer').click();
+  await flush();
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  await choose(2);
+  const overlay = workbench.root.children.find(child => child.className.includes('rb-database-detached'));
+  assert.ok(overlay);
+  assert.equal(workbench.databaseTree.node.parentElement, overlay.children[1]);
+  assert.equal(workbench.databaseTree.visible, true);
+  assert.equal(workbench.visible.has(0), false);
+  workbench.focus('workbench.parts.editor');
+  await flush();
+  assert.equal(workbench.databaseTree.node.parentElement, workbench.nativeDatabaseTreeContainer);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseDetachedOpen.v1'), 'false');
+  workbench.button('Database Explorer').click();
+  await flush();
+  assert.ok(workbench.root.children.some(child => child.className.includes('rb-database-detached')));
+  workbench.root.children.find(child => child.className.includes('rb-database-detached'))
+    .children[0].children[2].click();
+  choices()[3].click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 1);
+  assert.equal(workbench.auxiliaryWindows[0].options.alwaysOnTop, true);
+  assert.equal(workbench.databaseTree.node.parentElement,
+    workbench.auxiliaryWindows[0].container.children[0].children[1]);
+  workbench.auxiliaryWindows[0].container.children[0].children[0].children[2].click();
+  choices()[4].click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 2);
+  assert.equal(workbench.auxiliaryWindows[1].options.nativeTitlebar, true);
+  assert.deepEqual(JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.databaseDetachedBounds.v1')),
+    { x: 100, y: 100, width: 440, height: 800 });
+  const restarted = createWorkbench('datagrip', false, 1, [], {
+    profileStorage: new Map(workbench.profileStorage),
+  });
+  await flush();
+  assert.equal(restarted.auxiliaryWindows.length, 1);
+  assert.equal(restarted.databaseTree.node.parentElement.className, 'rb-project-detached-body');
+  assert.equal(restarted.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'window');
+  workbench.auxiliaryWindows[1].container.children[0].children[0].children[2].click();
+  choices()[0].click();
+  await flush();
+  assert.equal(workbench.databaseTree.node.parentElement, workbench.nativeDatabaseTreeContainer);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'dock-pinned');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'dock-pinned');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseDetachedOpen.v1'), 'false');
+});
+
+test('Database Explorer detached host failure restores its prior live tree and selected mode', async () => {
+  const failures = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    failAuxiliaryOpen: options => options.alwaysOnTop === false,
+    onNotificationError: error => failures.push(error),
+  });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const choices = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+    .children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children;
+  options.click(); choices()[3].click(); await flush();
+  workbench.auxiliaryWindows[0].container.children[0].children[0].children[2].click();
+  choices()[4].click(); await flush();
+  assert.equal(failures.length, 1);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'float');
+  assert.equal(workbench.databaseTree.node.parentElement,
+    workbench.auxiliaryWindows[1].container.children[0].children[1]);
+  assert.equal(workbench.nativeDatabaseTreeContainer.children.length, 0);
+});
+
+test('Database Explorer in an auxiliary window retains its table double-click action', async () => {
+  const opened = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    externalCommands: { 'rocketbrain.openSelectedTable': () => opened.push('table') },
+  });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+    .children[0].children[1].children[3].click();
+  await flush();
+  workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
+  workbench.updateContext('rocketbrain.databaseObjectDataSelected', true);
+  const table = { getAttribute: key => key === 'aria-selected' ? 'true' : null,
+    querySelector: selector => selector.includes('.codicon-table') ? {} : null };
+  const target = { closest: selector => selector === '.monaco-list-row' ? table : null };
+  workbench.auxiliaryWindows[0].container.listeners.get('dblclick')({ button: 0, target });
+  await flush();
+  assert.deepEqual(opened, ['table']);
+  workbench.auxiliaryWindows[0].closeByUser();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows[0].container.listeners.has('dblclick'), false);
+});
+
+test('Run View Mode preserves its webview in Dock modes and marks detached modes unavailable', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  workbench.button('Run').click();
+  await flush();
+  const options = workbench.toolHeader('panel').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const choices = () => popup().children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children;
+  options.click();
+  assert.deepEqual(choices().map(item => item.disabled),
+    [undefined, undefined, true, true, true]);
+  assert.match(choices()[3].title, /cannot reparent/);
+  choices()[3].click();
+  assert.equal(workbench.auxiliaryWindows.length, 0);
+  choices()[1].click();
+  await flush();
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runToolWindowViewMode.v1'), 'dock-unpinned');
+  assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.java.runTool'));
+  workbench.focus('workbench.parts.editor');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.visible.has(1), false);
+  workbench.button('Run').click();
+  await flush();
+  options.click(); choices()[0].click(); await flush();
+  workbench.focus('workbench.parts.editor');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(workbench.visible.get(1), 'workbench.view.extension.rocketbrain-java-run');
+  await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runToolWindowViewMode.v1'), 'dock-pinned');
+});
+
+test('Window Active Tool Window View Mode reaches the Database Explorer host', async () => {
+  const workbench = createWorkbench('datagrip', false, 1, [], { pick: 'Float' });
+  await flush();
+  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainActiveToolWindowMenu' &&
+    row.item.command?.id === 'rocketbrain.desktop.activeToolViewMode'));
+  await workbench.commands.executeCommand('rocketbrain.desktop.activeToolViewMode');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'float');
+  assert.equal(workbench.auxiliaryWindows.length, 1);
+  assert.ok(workbench.events.some(event => event[0] === 'pick' &&
+    event[1] === 'Database Explorer View Mode' && event[2].length === 5));
+});
+
+test('Window View Mode targets a focused Run view without offering its unsupported window modes', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { pick: 'Dock Unpinned' });
+  await flush();
+  workbench.button('Run').click();
+  await flush();
+  workbench.focus('workbench.parts.panel', 'rocketbrain.java.runTool');
+  await workbench.commands.executeCommand('rocketbrain.desktop.activeToolViewMode');
+  assert.ok(workbench.events.some(event => event[0] === 'pick' &&
+    event[1].startsWith('Run View Mode') &&
+    JSON.stringify(event[2]) === JSON.stringify(['Dock Pinned', 'Dock Unpinned'])));
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.runToolWindowViewMode.v1'), 'dock-unpinned');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), undefined);
+});
+
+test('Database Explorer detached mode is independent of Java while switching workspace modes', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
+    .children[0].children[1].children[3].click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 1);
+  workbench.button('Java Mode').click();
+  await flush();
+  assert.equal(workbench.databaseTree.node.parentElement, workbench.nativeDatabaseTreeContainer);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseDetachedOpen.v1'), 'true');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), undefined);
+  workbench.button('Database Mode').click();
+  await flush();
+  assert.equal(workbench.auxiliaryWindows.length, 2);
+  assert.equal(workbench.databaseTree.node.parentElement,
+    workbench.auxiliaryWindows[1].container.children[0].children[1]);
 });
 
 test('Project Undock moves one tree into an editor overlay and returns it on focus loss', async () => {

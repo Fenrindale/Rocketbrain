@@ -74,6 +74,10 @@ const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; labe
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 const projectDetachedOpenStorageKey = 'rocketbrain.workbench.projectDetachedOpen.v1';
 const projectDetachedBoundsStorageKey = 'rocketbrain.workbench.projectDetachedBounds.v1';
+const databaseToolWindowViewModeStorageKey = 'rocketbrain.workbench.databaseToolWindowViewMode.v1';
+const databaseDetachedOpenStorageKey = 'rocketbrain.workbench.databaseDetachedOpen.v1';
+const databaseDetachedBoundsStorageKey = 'rocketbrain.workbench.databaseDetachedBounds.v1';
+const runToolWindowViewModeStorageKey = 'rocketbrain.workbench.runToolWindowViewMode.v1';
 type DetachedProjectMode = 'undock' | 'float' | 'window';
 interface ProjectDetachedHost {
 	mode: DetachedProjectMode;
@@ -918,6 +922,7 @@ MenuRegistry.appendMenuItems([
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 0, command: { id: 'rocketbrain.desktop.hideActiveToolWindow', title: 'Hide Active Tool Window' } } },
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.toggleToolWindows', title: 'Hide All Windows / Restore Windows' } } },
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 2, command: { id: 'rocketbrain.desktop.focusLastTool', title: 'Jump to Last Tool Window' } } },
+	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 3, command: { id: 'rocketbrain.desktop.activeToolViewMode', title: 'View Mode...' } } },
 	{ id: layoutsMenu, item: { group: 'save', order: 0, command: { id: 'rocketbrain.desktop.saveNewLayout', title: 'Save Current Layout as New' } } },
 ]);
 
@@ -965,6 +970,14 @@ class RocketbrainWorkbench {
 	private projectDetachedBounds: { x: number; y: number; width: number; height: number } | undefined;
 	private projectDetachedTransition: Promise<void> = Promise.resolve();
 	private projectDetachedOpening: Promise<void> | undefined;
+	private databaseToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
+	private databaseDetachedHost: ProjectDetachedHost | undefined;
+	private databaseDetachedOpen = false;
+	private databaseDetachedBounds: { x: number; y: number; width: number; height: number } | undefined;
+	private databaseDetachedTransition: Promise<void> = Promise.resolve();
+	private databaseDetachedOpening: Promise<void> | undefined;
+	private runToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
+	private additionalUnpinnedFocusCheck: number | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
@@ -1079,6 +1092,15 @@ class RocketbrainWorkbench {
 				this.projectToolWindowViewMode = savedProjectViewMode as ProjectToolWindowViewMode;
 			}
 			this.projectDetachedOpen = layoutStorage.getItem(projectDetachedOpenStorageKey) === 'true';
+			const savedDatabaseViewMode = layoutStorage.getItem(databaseToolWindowViewModeStorageKey);
+			if (projectToolWindowViewModes.some(option => option.id === savedDatabaseViewMode)) {
+				this.databaseToolWindowViewMode = savedDatabaseViewMode as ProjectToolWindowViewMode;
+			}
+			this.databaseDetachedOpen = layoutStorage.getItem(databaseDetachedOpenStorageKey) === 'true';
+			const savedRunViewMode = layoutStorage.getItem(runToolWindowViewModeStorageKey);
+			if (savedRunViewMode === 'dock-pinned' || savedRunViewMode === 'dock-unpinned') {
+				this.runToolWindowViewMode = savedRunViewMode;
+			}
 			try {
 				const bounds = JSON.parse(layoutStorage.getItem(projectDetachedBoundsStorageKey) || 'null');
 				if (Number.isFinite(bounds?.x) && Number.isFinite(bounds?.y) &&
@@ -1087,6 +1109,14 @@ class RocketbrainWorkbench {
 					this.projectDetachedBounds = bounds;
 				}
 			} catch { /* Use the default detached window bounds. */ }
+			try {
+				const bounds = JSON.parse(layoutStorage.getItem(databaseDetachedBoundsStorageKey) || 'null');
+				if (Number.isFinite(bounds?.x) && Number.isFinite(bounds?.y) &&
+					Number.isFinite(bounds?.width) && Number.isFinite(bounds?.height) &&
+					bounds.width >= 200 && bounds.height >= 200 && bounds.width <= 10000 && bounds.height <= 10000) {
+					this.databaseDetachedBounds = bounds;
+				}
+			} catch { /* Use the default Database Explorer window bounds. */ }
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
 			this.firstRunComplete = firstRunCompleted(layoutStorage, this.currentMode());
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
@@ -1472,6 +1502,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.activeToolViewMode', () => this.chooseActiveToolViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
@@ -1529,19 +1560,33 @@ class RocketbrainWorkbench {
 		const recordToolFocus = (event?: FocusEvent) => {
 			this.recordToolFocus();
 			this.scheduleProjectUnpinnedVisibility();
+			this.scheduleAdditionalUnpinnedVisibility();
 			const detached = this.projectDetachedHost;
+			const databaseDetached = this.databaseDetachedHost;
 			const target = event?.target as HTMLElement | undefined;
 			if (detached?.mode === 'undock' && target?.closest?.('.monaco-editor') &&
 				!detached.root.contains(target) && !this.projectDetachedOpening && !this.closeToolWindowMenu) {
 				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
+			}
+			if (databaseDetached?.mode === 'undock' && target?.closest?.('.monaco-editor') &&
+				!databaseDetached.root.contains(target) && !this.databaseDetachedOpening && !this.closeToolWindowMenu) {
+				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
 			}
 		};
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
 		const hideProjectOnEditorPointer = (event: PointerEvent) => {
 			const detached = this.projectDetachedHost;
+			const databaseDetached = this.databaseDetachedHost;
 			const target = event.target as HTMLElement | null;
 			if (!target?.closest?.('.monaco-editor') || this.closeToolWindowMenu) return;
+			if (this.currentMode() === 'database' && this.databaseToolWindowViewMode === 'dock-unpinned') {
+				this.hideUnpinnedToolWindow(databaseContainer);
+				return;
+			}
+			if (this.currentMode() === 'java' && this.runToolWindowViewMode === 'dock-unpinned') {
+				this.hideUnpinnedToolWindow(javaRunContainer);
+			}
 			if (this.projectToolWindowViewMode === 'dock-unpinned' && this.currentMode() === 'java') {
 				const part = this.projectToolPart();
 				if (part && this.layout.isVisible(part) && this.views.isViewContainerVisible(projectContainer)) {
@@ -1553,22 +1598,13 @@ class RocketbrainWorkbench {
 			if (detached?.mode === 'undock' && !detached.root.contains(target) && !this.projectDetachedOpening) {
 				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
 			}
+			if (databaseDetached?.mode === 'undock' && !databaseDetached.root.contains(target) && !this.databaseDetachedOpening) {
+				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
+			}
 		};
 		this.root.addEventListener('pointerdown', hideProjectOnEditorPointer);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('pointerdown', hideProjectOnEditorPointer) });
-		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => {
-			if (event.button !== 0 || this.currentMode() !== 'database' ||
-				this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
-				this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
-				this.context.getContextKeyValue('rocketbrain.databaseObjectDataSelected') !== true) return;
-			const target = event.target as HTMLElement | null;
-			const row = target?.closest?.('.monaco-list-row');
-			if (!row || row.getAttribute('aria-selected') !== 'true' ||
-				!row.querySelector('.custom-view-tree-node-item-icon.codicon-table, .custom-view-tree-node-item-icon.codicon-eye') ||
-				target.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
-			void this.commands.executeCommand('rocketbrain.openSelectedTable')
-				.catch(error => this.notifications.error(error));
-		};
+		const openDatabaseTableOnDoubleClick = (event: MouseEvent) => this.openDatabaseTableOnDoubleClick(event);
 		this.root.addEventListener('dblclick', openDatabaseTableOnDoubleClick, true);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('dblclick', openDatabaseTableOnDoubleClick, true) });
 		this.disposables.add(this.views.onDidChangeViewVisibility(() => this.updateToolButtons()));
@@ -1576,6 +1612,9 @@ class RocketbrainWorkbench {
 			this.updateToolButtons();
 			if (event.id === projectContainer && event.visible && this.projectDetachedHost) {
 				window.setTimeout(() => this.rehostProjectTree(), 0);
+			}
+			if (event.id === databaseContainer && event.visible && this.databaseDetachedHost) {
+				window.setTimeout(() => this.rehostDatabaseTree(), 0);
 			}
 			if (event.id === resultsContainer && event.visible) this.ensureInitialDatabasePanelHeight();
 			if (event.id === nativeFilesContainer && event.visible) {
@@ -1612,10 +1651,13 @@ class RocketbrainWorkbench {
 			this.closeToolWindowMenu?.();
 			this.closeToolWindowDrag?.();
 			if (this.projectUnpinnedFocusCheck !== undefined) window.clearTimeout(this.projectUnpinnedFocusCheck);
+			if (this.additionalUnpinnedFocusCheck !== undefined) window.clearTimeout(this.additionalUnpinnedFocusCheck);
 			void this.disposeProjectDetachedHost(true, false).catch(error => this.notifications.error(error));
+			void this.disposeDatabaseDetachedHost(true, false).catch(error => this.notifications.error(error));
 		} });
 		const captureBeforeClose = () => {
 			this.persistProjectDetachedBounds();
+			this.persistDatabaseDetachedBounds();
 			if (!this.disposed && this.appliedMode === this.currentMode()) this.captureVisibleLayoutIfChanged();
 		};
 		window.addEventListener('beforeunload', captureBeforeClose);
@@ -6704,6 +6746,7 @@ class RocketbrainWorkbench {
 			await this.exitFocusViewMode();
 			this.restoreToolWindows(false);
 			if (mode === 'database' && this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
+			if (mode === 'java' && this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
 			await this.arrange(mode);
 			if (mode === 'database' && this.views.isViewContainerVisible(filesContainer)) {
 				await openDatabaseFiles(this.views);
@@ -6713,7 +6756,11 @@ class RocketbrainWorkbench {
 			if (mode === 'java' && this.isProjectDetachedMode() && this.projectDetachedOpen) {
 				await this.openProjectDetachedHost();
 			}
+			if (mode === 'database' && this.isDatabaseDetachedMode() && this.databaseDetachedOpen) {
+				await this.openDatabaseDetachedHost();
+			}
 			this.scheduleProjectUnpinnedVisibility();
+			this.scheduleAdditionalUnpinnedVisibility();
 			this.updateToolWindowMenu(mode);
 		}).catch(error => this.notifications.error(error));
 	}
@@ -7169,10 +7216,18 @@ class RocketbrainWorkbench {
 			await this.disposeProjectDetachedHost(true, false);
 			this.projectToolWindowViewMode = 'dock-pinned';
 			this.projectDetachedOpen = false;
+			this.runToolWindowViewMode = 'dock-pinned';
 			try { this.layoutStorage?.setItem(projectToolWindowViewModeStorageKey, 'dock-pinned'); }
 			catch { /* Keep the default for this window. */ }
 			try { this.layoutStorage?.setItem(projectDetachedOpenStorageKey, 'false'); }
 			catch { /* Keep the default for this window. */ }
+			try { this.layoutStorage?.setItem(runToolWindowViewModeStorageKey, 'dock-pinned'); }
+			catch { /* Keep the default for this window. */ }
+		} else {
+			await this.disposeDatabaseDetachedHost(true, false);
+			this.databaseToolWindowViewMode = 'dock-pinned';
+			this.databaseDetachedOpen = false;
+			this.persistDatabaseDetachedState();
 		}
 		this.toolWindowBarsHidden = mode === 'database';
 		this.sideToolWindowBarsHidden.set(mode, this.toolWindowBarsHidden);
@@ -7872,6 +7927,40 @@ class RocketbrainWorkbench {
 		}, 0);
 	}
 
+	private toolPartForContainer(id: string): ToolWindowPart | undefined {
+		const descriptor = this.descriptors.getViewContainerById(id);
+		const location = descriptor && this.descriptors.getViewContainerLocation(descriptor);
+		return location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
+			: location === ViewContainerLocation.AuxiliaryBar ? Parts.AUXILIARYBAR_PART
+				: location === ViewContainerLocation.Panel ? Parts.PANEL_PART : undefined;
+	}
+
+	private hideUnpinnedToolWindow(id: string): void {
+		const part = this.toolPartForContainer(id);
+		if (part && this.layout.isVisible(part) && this.views.isViewContainerVisible(id) &&
+			(this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id) === id) {
+			this.layout.setPartHidden(true, part);
+			this.updateToolButtons();
+		}
+	}
+
+	private scheduleAdditionalUnpinnedVisibility(): void {
+		const id = this.currentMode() === 'database' && this.databaseToolWindowViewMode === 'dock-unpinned'
+			? databaseContainer : this.currentMode() === 'java' && this.runToolWindowViewMode === 'dock-unpinned'
+				? javaRunContainer : undefined;
+		if (!id) return;
+		const window = this.root.ownerDocument.defaultView!;
+		if (this.additionalUnpinnedFocusCheck !== undefined) window.clearTimeout(this.additionalUnpinnedFocusCheck);
+		this.additionalUnpinnedFocusCheck = window.setTimeout(() => {
+			this.additionalUnpinnedFocusCheck = undefined;
+			if (this.disposed || this.closeToolWindowMenu ||
+				(id === databaseContainer && (this.currentMode() !== 'database' || this.databaseToolWindowViewMode !== 'dock-unpinned')) ||
+				(id === javaRunContainer && (this.currentMode() !== 'java' || this.runToolWindowViewMode !== 'dock-unpinned'))) return;
+			const part = this.toolPartForContainer(id);
+			if (part && !this.layout.hasFocus(part)) this.hideUnpinnedToolWindow(id);
+		}, 0);
+	}
+
 	private setProjectToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
 		const next = this.projectDetachedTransition.then(() => this.applyProjectToolWindowViewMode(mode));
 		this.projectDetachedTransition = next.catch(() => undefined);
@@ -8156,11 +8245,349 @@ class RocketbrainWorkbench {
 		else await this.commands.executeCommand('rocketbrain.project.focus');
 	}
 
+	private databaseTreeView(): ITreeView | undefined {
+		const views = Registry.as<IViewsRegistry>('workbench.registry.view');
+		return (views.getView('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView;
+	}
+
+	private openDatabaseTableOnDoubleClick(event: MouseEvent): void {
+		if (event.button !== 0 || this.currentMode() !== 'database' ||
+			this.views.getFocusedView()?.id !== 'rocketbrain.databases' ||
+			this.context.getContextKeyValue('isWorkspaceTrusted') !== true ||
+			this.context.getContextKeyValue('rocketbrain.databaseObjectDataSelected') !== true) return;
+		const target = event.target as HTMLElement | null;
+		const row = target?.closest?.('.monaco-list-row');
+		if (!row || row.getAttribute('aria-selected') !== 'true' ||
+			!row.querySelector('.custom-view-tree-node-item-icon.codicon-table, .custom-view-tree-node-item-icon.codicon-eye') ||
+			target.closest('.monaco-tl-twistie, .actions, [role="button"]')) return;
+		void this.commands.executeCommand('rocketbrain.openSelectedTable')
+			.catch(error => this.notifications.error(error));
+	}
+
+	private databaseToolPart(): ToolWindowPart | undefined {
+		const descriptor = this.descriptors.getViewContainerById(databaseContainer);
+		const location = descriptor && this.descriptors.getViewContainerLocation(descriptor);
+		return location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
+			: location === ViewContainerLocation.AuxiliaryBar ? Parts.AUXILIARYBAR_PART
+				: location === ViewContainerLocation.Panel ? Parts.PANEL_PART : undefined;
+	}
+
+	private isDatabaseDetachedMode(): boolean {
+		return this.databaseToolWindowViewMode === 'undock' ||
+			this.databaseToolWindowViewMode === 'float' || this.databaseToolWindowViewMode === 'window';
+	}
+
+	private persistDatabaseDetachedState(): void {
+		try {
+			this.layoutStorage?.setItem(databaseToolWindowViewModeStorageKey, this.databaseToolWindowViewMode);
+			this.layoutStorage?.setItem(databaseDetachedOpenStorageKey, String(this.databaseDetachedOpen));
+		} catch { /* Keep this window's selected mode. */ }
+	}
+
+	private persistDatabaseDetachedBounds(): void {
+		const bounds = this.databaseDetachedHost?.auxiliary?.createState().bounds;
+		if (!bounds || !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y) ||
+			!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height)) return;
+		this.databaseDetachedBounds = { x: bounds.x!, y: bounds.y!, width: bounds.width!, height: bounds.height! };
+		try { this.layoutStorage?.setItem(databaseDetachedBoundsStorageKey, JSON.stringify(this.databaseDetachedBounds)); }
+		catch { /* Keep this window's detached bounds. */ }
+	}
+
+	private layoutDatabaseDetachedHost(host: ProjectDetachedHost): void {
+		const rect = host.body.getBoundingClientRect();
+		host.treeView.layout(Math.max(0, rect.height), Math.max(0, rect.width));
+	}
+
+	private positionUndockDatabaseHost(shell: HTMLElement): void {
+		const dockPart = this.databaseToolPart();
+		if (!dockPart) return;
+		const sideBarRight = this.layout.getSideBarPosition() === Position.RIGHT;
+		const right = dockPart === Parts.SIDEBAR_PART ? sideBarRight
+			: dockPart === Parts.AUXILIARYBAR_PART ? !sideBarRight : false;
+		shell.classList.toggle('rb-project-detached-right', right);
+		shell.classList.toggle('rb-project-detached-bottom', dockPart === Parts.PANEL_PART);
+		const size = this.layout.getSize(dockPart);
+		shell.style.width = dockPart === Parts.PANEL_PART ? '' : `${Math.max(220, size.width)}px`;
+		shell.style.height = dockPart === Parts.PANEL_PART ? `${Math.max(200, size.height)}px` : '';
+	}
+
+	private rehostDatabaseTree(): void {
+		const host = this.databaseDetachedHost;
+		if (!host || this.currentMode() !== 'database') return;
+		if (host.mode === 'undock') this.positionUndockDatabaseHost(host.root);
+		host.treeView.show(host.body);
+		host.treeView.setVisibility(true);
+		const part = this.databaseToolPart();
+		if (part && this.views.isViewContainerVisible(databaseContainer)) this.layout.setPartHidden(true, part);
+		this.layoutDatabaseDetachedHost(host);
+	}
+
+	private setDatabaseToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
+		const next = this.databaseDetachedTransition.then(() => this.applyDatabaseToolWindowViewMode(mode));
+		this.databaseDetachedTransition = next.catch(() => undefined);
+		return next;
+	}
+
+	private async applyDatabaseToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
+		if (this.databaseDetachedOpening) await this.databaseDetachedOpening;
+		const previousMode = this.databaseToolWindowViewMode;
+		const previousOpen = this.databaseDetachedOpen;
+		if (this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
+		this.databaseToolWindowViewMode = mode;
+		this.databaseDetachedOpen = this.isDatabaseDetachedMode();
+		try {
+			if (this.databaseDetachedOpen) await this.openDatabaseDetachedHost();
+			else {
+				await this.views.openViewContainer(databaseContainer, true);
+				this.databaseTreeView()?.setVisibility(true);
+			}
+		} catch (error) {
+			this.databaseToolWindowViewMode = previousMode;
+			this.databaseDetachedOpen = previousOpen;
+			try {
+				if (previousOpen && this.isDatabaseDetachedMode()) await this.openDatabaseDetachedHost();
+				else {
+					await this.views.openViewContainer(databaseContainer, true);
+					this.databaseTreeView()?.setVisibility(true);
+				}
+			} catch {
+				this.databaseToolWindowViewMode = 'dock-pinned';
+				this.databaseDetachedOpen = false;
+				await this.views.openViewContainer(databaseContainer, true);
+				this.databaseTreeView()?.setVisibility(true);
+			}
+			this.persistDatabaseDetachedState();
+			this.captureModeLayout('database');
+			throw error;
+		}
+		this.persistDatabaseDetachedState();
+		this.rememberLayout('custom', 'database');
+		this.captureModeLayout('database');
+		this.updateToolButtons();
+	}
+
+	private async openDatabaseDetachedHost(): Promise<void> {
+		if (this.databaseDetachedOpening) return this.databaseDetachedOpening;
+		const opening = this.createDatabaseDetachedHost();
+		this.databaseDetachedOpening = opening;
+		try { await opening; }
+		finally { if (this.databaseDetachedOpening === opening) this.databaseDetachedOpening = undefined; }
+	}
+
+	private async createDatabaseDetachedHost(): Promise<void> {
+		const mode = this.databaseToolWindowViewMode;
+		if (mode !== 'undock' && mode !== 'float' && mode !== 'window') return;
+		if (this.databaseDetachedHost?.mode === mode) {
+			this.databaseDetachedHost.treeView.focus();
+			this.databaseDetachedHost.auxiliary?.window.focus();
+			return;
+		}
+		if (this.currentMode() !== 'database') return;
+		await this.views.openViewContainer(databaseContainer, true);
+		await this.views.openView('rocketbrain.databases');
+		if (this.currentMode() !== 'database' || this.databaseToolWindowViewMode !== mode) return;
+		const treeView = this.databaseTreeView();
+		const nativeContainer = treeView?.container as HTMLElement | undefined;
+		if (!treeView || !nativeContainer) throw new Error('Database Explorer is not ready for a separate view mode.');
+		const shell = this.element('section', `rb-project-detached rb-project-${mode} rb-database-detached`);
+		shell.setAttribute('aria-label', 'Database Explorer tool window');
+		const header = this.element('header', 'rb-project-detached-header');
+		const title = this.element('span', 'rb-project-detached-title');
+		title.textContent = 'Database Explorer';
+		const options = this.element('button', 'rb-project-detached-options codicon codicon-ellipsis');
+		options.type = 'button';
+		options.setAttribute('aria-label', 'Options for Database Explorer');
+		options.setAttribute('aria-haspopup', 'menu');
+		options.addEventListener('click', () => this.showToolWindowContextMenu(options, 'Database Explorer', databaseContainer, 'container'));
+		const hide = this.element('button', 'rb-project-detached-hide codicon codicon-close');
+		hide.type = 'button';
+		hide.setAttribute('aria-label', 'Hide Database Explorer tool window');
+		hide.addEventListener('click', () => void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error)));
+		header.append(title, hide, options);
+		const body = this.element('div', 'rb-project-detached-body');
+		shell.append(header, body);
+		const dockPart = this.databaseToolPart();
+		if (mode === 'undock') this.positionUndockDatabaseHost(shell);
+		const listeners = new DisposableStore();
+		let auxiliary: IAuxiliaryWindow | undefined;
+		try {
+			if (mode === 'undock') {
+				this.root.append(shell);
+				listeners.add({ dispose: () => shell.remove() });
+				const resize = () => { if (this.databaseDetachedHost?.root === shell) this.layoutDatabaseDetachedHost(this.databaseDetachedHost); };
+				this.root.ownerDocument.defaultView!.addEventListener('resize', resize);
+				listeners.add({ dispose: () => this.root.ownerDocument.defaultView!.removeEventListener('resize', resize) });
+			} else {
+				const ownerWindow = this.root.ownerDocument.defaultView!;
+				const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
+				const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
+				auxiliary = await this.auxiliaryWindows.open({
+					bounds: this.databaseDetachedBounds ?? {
+						width: Math.max(300, Math.min(440, availableWidth - 100)),
+						height: Math.max(500, Math.min(919, availableHeight - 100)),
+					},
+					compact: true,
+					alwaysOnTop: mode === 'float',
+					frameless: mode === 'float',
+					nativeTitlebar: mode === 'window',
+				});
+				const auxiliaryWindow = auxiliary;
+				const closeThisWindow = (event: KeyboardEvent) => {
+					if (event.key !== 'F4' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					auxiliaryWindow.dispose();
+				};
+				auxiliaryWindow.window.addEventListener('keydown', closeThisWindow, true);
+				listeners.add({ dispose: () => auxiliaryWindow.window.removeEventListener('keydown', closeThisWindow, true) });
+				auxiliary.container.classList.add('rb-workbench');
+				auxiliary.container.append(shell);
+				const doubleClick = (event: MouseEvent) => this.openDatabaseTableOnDoubleClick(event);
+				auxiliary.container.addEventListener('dblclick', doubleClick, true);
+				listeners.add({ dispose: () => auxiliaryWindow.container.removeEventListener('dblclick', doubleClick, true) });
+				const auxiliaryStyle = this.element('style', 'rb-workbench-style');
+				auxiliaryStyle.textContent = shellStyles;
+				auxiliary.container.append(auxiliaryStyle);
+				await auxiliary.whenStylesHaveLoaded;
+			}
+			const originalShow = treeView.show.bind(treeView);
+			const originalLayout = treeView.layout.bind(treeView);
+			const originalVisibility = treeView.setVisibility.bind(treeView);
+			const host: ProjectDetachedHost = {
+				mode, treeView, nativeContainer, root: shell, body, auxiliary, listeners,
+				restoreTreeMethods: () => {
+					treeView.show = originalShow;
+					treeView.layout = originalLayout;
+					treeView.setVisibility = originalVisibility;
+				},
+			};
+			this.databaseDetachedHost = host;
+			treeView.show = container => {
+				if (container !== body) host.nativeContainer = container as HTMLElement;
+				originalShow(this.databaseDetachedHost === host ? body : container);
+			};
+			treeView.layout = (height, width) => {
+				if (this.databaseDetachedHost !== host) return originalLayout(height, width);
+				const rect = body.getBoundingClientRect();
+				originalLayout(Math.max(0, rect.height), Math.max(0, rect.width));
+			};
+			treeView.setVisibility = visible => originalVisibility(this.databaseDetachedHost === host ? true : visible);
+			originalShow(body);
+			if (dockPart && this.layout.isVisible(dockPart) && this.views.isViewContainerVisible(databaseContainer)) {
+				this.layout.setPartHidden(true, dockPart);
+			}
+			originalVisibility(true);
+			this.layoutDatabaseDetachedHost(host);
+			if (auxiliary) {
+				const closeDetachedWindow = () => {
+					if (this.databaseDetachedHost !== host) return;
+					this.databaseDetachedOpen = false;
+					this.persistDatabaseDetachedState();
+					void this.disposeDatabaseDetachedHost(false, false).catch(error => this.notifications.error(error));
+				};
+				listeners.add(auxiliary.onBeforeUnload(closeDetachedWindow));
+				listeners.add(auxiliary.onDidLayout(() => this.layoutDatabaseDetachedHost(host)));
+				listeners.add(auxiliary.onUnload(closeDetachedWindow));
+			}
+			this.databaseDetachedOpen = true;
+			this.persistDatabaseDetachedState();
+			this.updateToolButtons();
+			treeView.focus();
+			auxiliary?.window.focus();
+		} catch (error) {
+			if (this.databaseDetachedHost?.root === shell) await this.disposeDatabaseDetachedHost(true, true);
+			else {
+				listeners.dispose();
+				auxiliary?.dispose();
+				shell.remove();
+			}
+			throw error;
+		}
+	}
+
+	private async disposeDatabaseDetachedHost(closeWindow: boolean, reopenDock: boolean): Promise<void> {
+		const host = this.databaseDetachedHost;
+		if (!host) return;
+		this.persistDatabaseDetachedBounds();
+		this.databaseDetachedHost = undefined;
+		this.closeToolWindowMenu?.();
+		host.listeners.dispose();
+		host.restoreTreeMethods();
+		host.treeView.show(host.nativeContainer);
+		host.treeView.setVisibility(false);
+		host.root.remove();
+		if (closeWindow) host.auxiliary?.dispose();
+		if (reopenDock) {
+			await this.views.openViewContainer(databaseContainer, true);
+			host.treeView.setVisibility(true);
+		}
+		this.updateToolButtons();
+	}
+
+	private hideDatabaseDetachedHost(): Promise<void> {
+		const next = this.databaseDetachedTransition.then(() => this.applyHideDatabaseDetachedHost());
+		this.databaseDetachedTransition = next.catch(() => undefined);
+		return next;
+	}
+
+	private async applyHideDatabaseDetachedHost(): Promise<void> {
+		if (this.databaseDetachedOpening) await this.databaseDetachedOpening;
+		if (!this.databaseDetachedHost) return;
+		this.databaseDetachedOpen = false;
+		this.persistDatabaseDetachedState();
+		await this.disposeDatabaseDetachedHost(true, false);
+		this.rememberLayout('custom', 'database');
+		this.captureModeLayout('database');
+	}
+
+	private async setRunToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
+		if (mode !== 'dock-pinned' && mode !== 'dock-unpinned') {
+			throw new Error('The Run webview cannot be detached without losing its live output and controls.');
+		}
+		const previous = this.runToolWindowViewMode;
+		this.runToolWindowViewMode = mode;
+		try {
+			await this.views.openViewContainer(javaRunContainer, true);
+			await this.views.openView('rocketbrain.java.runTool');
+		} catch (error) {
+			this.runToolWindowViewMode = previous;
+			throw error;
+		}
+		try { this.layoutStorage?.setItem(runToolWindowViewModeStorageKey, mode); }
+		catch { /* Keep this window's selected Run mode. */ }
+		this.rememberLayout('custom', 'java');
+		this.captureModeLayout('java');
+		this.updateToolButtons();
+	}
+
 	private async focusLastTool(): Promise<void> {
 		const previous = this.lastTools.get(this.currentMode());
 		if (previous && this.descriptors.getViewContainerById(previous)) {
 			await this.views.openViewContainer(previous, true);
 		}
+	}
+
+	private async chooseActiveToolViewMode(): Promise<void> {
+		const focused = this.focusedToolPart();
+		const active = focused && this.activeToolWindowAt(focused);
+		const focusedView = this.views.getFocusedView()?.id;
+		const candidate = active?.id ?? (focusedView === 'rocketbrain.java.runTool' ? javaRunContainer
+			: focusedView === 'rocketbrain.databases' ? databaseContainer
+				: focusedView === 'rocketbrain.project' ? projectContainer : this.lastTools.get(this.currentMode()));
+		const available = this.currentMode() === 'java' ? [projectContainer, javaRunContainer] : [databaseContainer];
+		const id = candidate && available.includes(candidate) ? candidate
+			: this.currentMode() === 'database' ? databaseContainer : projectContainer;
+		const label = id === projectContainer ? 'Project' : id === databaseContainer ? 'Database Explorer' : 'Run';
+		const selected = await this.quickInput.pick(projectToolWindowViewModes
+			.filter(option => id !== javaRunContainer || option.id === 'dock-pinned' || option.id === 'dock-unpinned')
+			.map(option => ({ label: option.label, id: option.id })), {
+			placeHolder: `${label} View Mode${id === javaRunContainer ? ' (detached modes unavailable for Run webviews)' : ''}`,
+			ignoreFocusLost: true,
+		});
+		if (!selected) return;
+		if (id === projectContainer) await this.setProjectToolWindowViewMode(selected.id);
+		else if (id === databaseContainer) await this.setDatabaseToolWindowViewMode(selected.id);
+		else await this.setRunToolWindowViewMode(selected.id);
 	}
 
 	private stretchTool(direction: StretchDirection): void {
@@ -10446,7 +10873,7 @@ class RocketbrainWorkbench {
 		const document = button.ownerDocument;
 		const window = document.defaultView!;
 		const menuHost = document === this.root.ownerDocument ? this.root
-			: this.projectDetachedHost?.auxiliary?.container ?? document.body;
+			: this.projectDetachedHost?.auxiliary?.container ?? this.databaseDetachedHost?.auxiliary?.container ?? document.body;
 		const menu = this.element('div', 'rb-tool-window-context-menu');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', `${label} tool window`);
@@ -10507,7 +10934,9 @@ class RocketbrainWorkbench {
 		move.addEventListener('click', () => openSubmenu('move'));
 		move.addEventListener('mouseenter', () => openSubmenu('move'));
 		moveRow.append(move, submenu);
-		if (id === projectContainer && kind === 'container' && this.currentMode() === 'java') {
+		if (kind === 'container' && ((id === projectContainer && this.currentMode() === 'java') ||
+			(id === javaRunContainer && this.currentMode() === 'java') ||
+			(id === databaseContainer && this.currentMode() === 'database'))) {
 			const row = this.element('div', 'rb-tool-window-context-parent');
 			viewMode = this.element('button', 'rb-tool-window-context-item');
 			viewMode.type = 'button';
@@ -10526,10 +10955,20 @@ class RocketbrainWorkbench {
 				item.type = 'button';
 				item.textContent = option.label;
 				item.setAttribute('role', 'menuitemradio');
-				item.setAttribute('aria-checked', String(this.projectToolWindowViewMode === option.id));
+				item.setAttribute('aria-checked', String((id === projectContainer ? this.projectToolWindowViewMode
+					: id === databaseContainer ? this.databaseToolWindowViewMode : this.runToolWindowViewMode) === option.id));
+				if (id === javaRunContainer && option.id !== 'dock-pinned' && option.id !== 'dock-unpinned') {
+					item.disabled = true;
+					item.title = 'Run uses a Webview. Code OSS cannot reparent its iframe into another window.';
+					item.setAttribute('aria-disabled', 'true');
+				}
 				item.addEventListener('click', () => {
+					if (item.disabled) return;
 					close();
-					void this.setProjectToolWindowViewMode(option.id).catch(error => this.notifications.error(error));
+					const change = id === projectContainer ? this.setProjectToolWindowViewMode(option.id)
+						: id === databaseContainer ? this.setDatabaseToolWindowViewMode(option.id)
+							: this.setRunToolWindowViewMode(option.id);
+					void change.catch(error => this.notifications.error(error));
 				});
 				viewModeSubmenu.append(item);
 			}
@@ -10555,11 +10994,16 @@ class RocketbrainWorkbench {
 		hide.setAttribute('role', 'menuitem');
 		hide.setAttribute('aria-label', 'Hide');
 		hide.disabled = !(id === projectContainer && this.projectDetachedHost) &&
+			!(id === databaseContainer && this.databaseDetachedHost) &&
 			!(kind === 'container' ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
 		hide.addEventListener('click', () => {
 			close();
 			if (id === projectContainer && this.projectDetachedHost) {
 				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
+				return;
+			}
+			if (id === databaseContainer && this.databaseDetachedHost) {
+				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
 				return;
 			}
 			if (kind === 'container') this.views.closeViewContainer(id);
@@ -10619,6 +11063,10 @@ class RocketbrainWorkbench {
 			this.positionUndockProjectHost(this.projectDetachedHost.root);
 			this.rehostProjectTree();
 		}
+		if (id === databaseContainer && this.databaseDetachedHost?.mode === 'undock') {
+			this.positionUndockDatabaseHost(this.databaseDetachedHost.root);
+			this.rehostDatabaseTree();
+		}
 		if (this.currentMode() === mode) {
 			this.rememberLayout('custom', mode);
 			this.captureModeLayout(mode);
@@ -10642,10 +11090,15 @@ class RocketbrainWorkbench {
 			}
 		};
 		const pressed = () => (id === projectContainer && !!this.projectDetachedHost) ||
+			(id === databaseContainer && !!this.databaseDetachedHost) ||
 			(this.layout.isVisible(part()) && (container ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id)));
 		const open = async () => {
 			if (id === projectContainer && this.isProjectDetachedMode()) {
 				await this.openProjectDetachedHost();
+				return;
+			}
+			if (id === databaseContainer && this.isDatabaseDetachedMode()) {
+				await this.openDatabaseDetachedHost();
 				return;
 			}
 			if (part() === Parts.PANEL_PART && this.layoutPreferences.get(this.currentMode()) !== 'custom') {
@@ -10669,6 +11122,10 @@ class RocketbrainWorkbench {
 				if (pressed()) {
 					if (id === projectContainer && this.projectDetachedHost) {
 						await this.hideProjectDetachedHost();
+						return;
+					}
+					if (id === databaseContainer && this.databaseDetachedHost) {
+						await this.hideDatabaseDetachedHost();
 						return;
 					}
 					this.layout.setPartHidden(true, part());
