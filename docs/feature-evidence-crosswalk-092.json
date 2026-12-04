@@ -5,8 +5,8 @@
   "summary": {
     "rows": 216,
     "declaredImplemented": 182,
-    "declaredPartial": 15,
-    "declaredNotImplemented": 7,
+    "declaredPartial": 16,
+    "declaredNotImplemented": 6,
     "declaredHostProvided": 12,
     "implementedWithDeliveryNone": 0,
     "noDirectSourceFileCited": 0,
@@ -4175,19 +4175,24 @@
     },
     {
       "id": "DG-058",
-      "declaredStatus": "not-implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
           "src/db/sql-notebook.js",
           "src/db/sql-notebook-vscode.js",
-          "src/database-workbench.js"
+          "src/database-workbench.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/results.js",
+          "src/ui/results.js"
         ],
         "pathPresenceOnly": true
       },
       "tests": {
         "citedFiles": [
-          "test/sql-notebook-host.js"
+          "test/sql-notebook-host.js",
+          "test/desktop-workbench.test.js",
+          "test/results.test.js"
         ],
         "pathPresenceOnly": true
       },

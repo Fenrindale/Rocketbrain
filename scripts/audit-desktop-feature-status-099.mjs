@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = path.join(root, 'docs/feature-status.json');
 let raw = fs.readFileSync(file, 'utf8');
-const excluded = ['IDEA-115', 'IDEA-116', 'IDEA-117', 'DG-058', 'DG-089', 'DG-090', 'DG-091'];
-const partial = ['IDEA-042', 'IDEA-071', 'IDEA-113', 'IDEA-118', 'DG-017', 'DG-072', 'DG-096'];
+const excluded = ['IDEA-115', 'IDEA-116', 'IDEA-117', 'DG-089', 'DG-090', 'DG-091'];
+const partial = ['IDEA-042', 'IDEA-071', 'IDEA-113', 'IDEA-118', 'DG-017', 'DG-058', 'DG-072', 'DG-096'];
 const desktopExclusion = '현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다.';
 
 if (process.argv.includes('--fix')) {
