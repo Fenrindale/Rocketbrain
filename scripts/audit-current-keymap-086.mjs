@@ -56,6 +56,11 @@ const directionalCommands = Object.freeze({
   I101: ['rocketbrain.java.moveStatementUp'], I102: ['rocketbrain.java.moveStatementDown'],
   I103: ['rocketbrain.java.moveElementLeft'], I104: ['rocketbrain.java.moveElementRight']
 });
+// These rows share one command ID. The argument chooses the documented action;
+// a matching key and command without it would be a false positive.
+const commandArgumentContracts = Object.freeze({
+  I136: { tab: 'files' }, I138: { tab: 'symbols' }, D132: { tab: 'files' }
+});
 
 function keyParts(value) {
   if (value === 'Double Ctrl + Up') return ['ctrl+up'];
@@ -88,7 +93,8 @@ function effectiveDefaults(incoming) {
   });
 }
 const desktop = effectiveDefaults([]).map(item => ({
-  key: item.keybinding.label, command: item.command, when: item.when?.serialize() || '', source: 'desktop'
+  key: item.keybinding.label, command: item.command, when: item.when?.serialize() || '',
+  ...(item.commandArgs !== undefined && { commandArgs: item.commandArgs }), source: 'desktop'
 }));
 const extensionIncoming = (manifest.contributes.keybindings || []).map(item => ({
   keybinding: keybinding(item.key), command: item.command,
@@ -109,7 +115,9 @@ function contextCompatible(item, product) {
 function actionRoute(row) {
   const keys = keyParts(row.key), expected = commands(row);
   const available = [...desktop, ...extensions].filter(item => keys.includes(item.key) && contextCompatible(item, row.product));
-  const found = expected.flatMap(command => available.filter(item => item.command === command));
+  const argumentContract = commandArgumentContracts[row.id];
+  const found = expected.flatMap(command => available.filter(item => item.command === command &&
+    (!argumentContract || JSON.stringify(item.commandArgs) === JSON.stringify(argumentContract))));
   return { keys, expected, available, found,
     missing: expected.filter(command => !found.some(item => item.command === command)) };
 }
@@ -151,7 +159,8 @@ const resultRows = rows.map(row => {
     ledgerCommand: row.command, expectedCurrentCommands: route.expected,
     ...(commandDrift[row.id] && { commandDrift: true }),
     state,
-    matchedRoutes: route.found.map(item => ({ source: item.source, key: item.key, command: item.command, when: item.when })),
+    matchedRoutes: route.found.map(item => ({ source: item.source, key: item.key, command: item.command,
+      ...(item.commandArgs !== undefined && { commandArgs: item.commandArgs }), when: item.when })),
     ...(route.missing.length && { missingCommands: route.missing }),
     ...(route.available.length && { sameKeyRoutes: route.available.length }),
     currentInstalledInputAndOutcome: 'not-replayed', nativePairedOutcome: 'not-observed'

@@ -85,6 +85,16 @@ function evaluateProfile(compiled) {
   ]);
 }
 
+test('File and Symbol shortcuts preserve their action tabs in source and compiled profiles', () => {
+  for (const compiled of [false, true]) {
+    const routes = evaluateProfile(compiled).filter(row =>
+      row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
+    assert.deepEqual(routes.map(row => [row[0], JSON.parse(row[3]).tab]),
+      [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols']]);
+    assert.match(routes[1][2], /rocketbrain.workspaceMode == intellij/);
+  }
+});
+
 test('IDEA Find tool keys target its results view without stealing DataGrip F4 and refresh', () => {
   const bindings = evaluateProfile(false);
   const binding = (key, command) => bindings.find(row => row[0] === key && row[1] === command);
