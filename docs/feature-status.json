@@ -1,20 +1,23 @@
 {
-  "version": "0.214.0",
+  "version": "0.218.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.63.0",
-    "extensionVersion": "0.214.0",
-    "scope": "source-and-package-candidate",
+    "desktopVersion": "0.67.0",
+    "extensionVersion": "0.218.0",
+    "scope": "source-candidate",
+    "enterpriseCloneFailureStagesSourceTested": true,
+    "javaReadyDefinitionSourceTested": true,
+    "enterpriseJavaFixturePreflight": "4072-tracked-626-main-java-34-lexical-candidates-known-call",
     "cloneImportContinuationSourceTested": true,
     "initializedSubmoduleVcsRootsSourceTested": true,
     "datagripProjectTrustSourceTested": true,
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": true,
-    "ciTenOfTenPassedSourceHead": "3e1365294e1caed6703c14524ab43af54f4e96c0",
+    "isolatedQaPackageHashVerified": false,
+    "historicalCiTenOfTenPassedSourceHead": "3e1365294e1caed6703c14524ab43af54f4e96c0",
     "existingSourcesInterModuleDefinitionLiveJdtTested": true,
     "duckDbSavedExplorerLiveCliSourceTested": true,
     "userProfileCtrlClickFailureCause": "unconfirmed",
@@ -33,7 +36,8 @@
       "docs/existing-sources-module-dependencies-063-source.md",
       "docs/datagrip-duckdb-central-explorer-063-source.md",
       "docs/desktop-0630-package-candidate-20261204.md",
-      "docs/java-ctrl-click-profile-forensics-20261203.md"
+      "docs/java-ctrl-click-profile-forensics-20261203.md",
+      "docs/enterprise-clone-diagnostics-069-source.md"
     ]
   },
   "sourceAudit056RepairIde": {
@@ -467,8 +471,8 @@
     }
   },
   "summary": {
-    "implemented": 199,
-    "partial": 5,
+    "implemented": 198,
+    "partial": 6,
     "not-implemented": 0,
     "host-provided": 12,
     "unverified": 0,
@@ -482,6 +486,7 @@
   },
   "changedFeatures": [
     "IDEA-001",
+    "IDEA-015",
     "DG-095"
   ],
   "expandedFeatures": [
@@ -970,11 +975,11 @@
       "category": "탐색·구조 분석",
       "feature": "선언·타입·구현·상위 메서드 이동",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "owned-client-and-jdt",
       "scope": "JDT의 선언·타입·구현·가장 가까운 상위 메서드를 소스에서 연다. 여러 대상은 이름·위치로 선택하고 JDK 소스를 정확한 범위로 표시한다. Kotlin은 컴파일러가 확인한 타입별 확장 함수 선언을 연다. Java Projects에서 엔진 설치와 시작 상태를 확인한다. Java·Kotlin 소스 우클릭 Navigate에서 정의와 관련 탐색을 연다. Desktop 0.28.1 격리 설치본에서 17모듈 Gradle 8.4 프로젝트의 시작 중 첫 Ctrl+클릭 한 번으로 준비 뒤 선언을 열고, 준비 후 링크·팝업·Ctrl+클릭·Ctrl+B·뒤로 가기·JDK 정의 열기를 확인했다. Database 모드의 Spring Maven 프로젝트에서도 Java Ctrl+호버·클릭으로 선언을 열었다. Gradle 가져오기 JVM은 래퍼 호환성에 따라 별도로 고른다.",
-      "remaining": ["실제 사용자 프로젝트의 모든 메서드·오버로드·다중 후보·다른 언어에서 동일한 Ctrl+클릭 흐름을 확인한다. 원본 제품 팝업의 전체 동등성은 별도 대조가 필요하다."],
+      "remaining": ["등록 0.59 설치본에서 사용자가 보고한 모든 Ctrl+클릭 실패를 같은 프로필·프로젝트로 재현하고 원인을 수정한다. 최신 후보와 원본 IntelliJ의 같은 입력·대상·팝업을 비교한다. 오버로드·다중 후보·다른 언어의 전체 흐름도 확인한다."],
       "verification": {
         "state": "desktop-0.41.0-installed-bounded-navigation",
         "testedScope": "0.28.1의 17모듈 Gradle·Spring Maven 제한 검증을 보존한다. Desktop 0.41.0 최종3 격리 설치본에서는 비공개 Enterprise 5,015개 Java 파일의 실제 메서드 토큰 세 곳을 눌러 같은 모듈·같은 파일·외부 정의 이동과 Ctrl+Alt+Left 복귀 3/3을 확인했다. JDT 정의 후보 169건 중 141건의 응답은 전체 정확도 측정이 아니다. Java Projects는 초기 0/0에서 두 번의 메타데이터 시간 초과와 자동 재시도 뒤 16개 프로젝트·44개 소스 루트가 됐다. 전체 사용자 프로젝트 호출·다중 후보·원본 IntelliJ 동일 조건 팝업 동등성은 미검증이다.",
