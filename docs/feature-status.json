@@ -284,13 +284,21 @@
   "currentDesktopSourceCandidate": {
     "desktopVersion": "0.78.0",
     "extensionVersion": "0.229.0",
-    "scope": "source-tested-awaiting-isolated-package-and-installed-input-comparison",
+    "scope": "isolated-package-hash-verified-awaiting-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
     "gradleSourceOnlyNavigationSyntheticJdtTested": true,
     "gradleSourceOnlyEnterpriseSameModuleDefinitionTested": true,
     "gradleSourceOnlyEnterpriseCrossModuleDefinitionTested": false,
+    "regularTestSuite": {
+      "files": 653,
+      "passed": 3286,
+      "skipped": 315,
+      "failed": 1,
+      "failedCaseStandaloneRerunPassed": true,
+      "failureCause": "unconfirmed"
+    },
     "ideaGithubSettingsAndMultipleAccountsSourceTested": true,
     "ideaGithubCloneAccountSelectionSourceTested": true,
     "datagripLocalTemplateSourceTested": true,
@@ -321,7 +329,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": false,
+    "isolatedQaPackageHashVerified": true,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,
@@ -386,7 +394,13 @@
       "docs/desktop-0770-source-status-20261204.md",
       "docs/datagrip-data-source-templates-077-source.md",
       "docs/datagrip-grid-sql-expression-077-source.md",
-      "docs/java-ctrl-click-qa-isolation-077.md"
+      "docs/java-ctrl-click-qa-isolation-077.md",
+      "docs/desktop-0780-source-status-20261204.md",
+      "docs/desktop-0780-package-candidate-20261204.md",
+      "docs/datagrip-all-namespaces-078-source.md",
+      "docs/datagrip-schemas-tab-078-source.md",
+      "docs/gradle-source-index-078-source.md",
+      "docs/idea-datagrip-settings-import-gap-078.md"
     ]
   },
   "sourceAudit056RepairIde": {
