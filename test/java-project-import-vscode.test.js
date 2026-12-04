@@ -188,6 +188,88 @@ test('Maven reactor sources in child modules keep clone import pending until JDT
   } finally { importer.dispose(); }
 });
 
+for (const model of ['maven', 'gradle']) {
+  test(`${model} clone import waits for every reviewed module reported by JDT`, async t => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `rb-${model}-modules-`)));
+    t.after(() => {
+      assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+      assert.match(path.basename(root), new RegExp(`^rb-${model}-modules-`));
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    const members = ['app', 'library'].map(name => path.join(root, name));
+    if (model === 'maven') {
+      fs.writeFileSync(path.join(root, 'pom.xml'),
+        '<project><modelVersion>4.0.0</modelVersion><groupId>fixture</groupId>' +
+        '<artifactId>parent</artifactId><version>1.0.0</version><packaging>pom</packaging>' +
+        '<modules><module>app</module><module>library</module></modules></project>');
+    } else {
+      fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "base" }\n');
+      fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app', ':library'\n");
+    }
+    for (const member of members) {
+      const javaRoot = path.join(member, 'src/main/java');
+      fs.mkdirSync(javaRoot, { recursive: true });
+      fs.writeFileSync(path.join(member, model === 'maven' ? 'pom.xml' : 'build.gradle'),
+        model === 'maven' ? '<project><modelVersion>4.0.0</modelVersion>' +
+          '<parent><groupId>fixture</groupId><artifactId>parent</artifactId>' +
+          '<version>1.0.0</version></parent>' +
+          `<artifactId>${path.basename(member)}</artifactId></project>` :
+          'plugins { id "java" }\n');
+      fs.writeFileSync(path.join(javaRoot, 'App.java'), 'class App {}\n');
+    }
+    assert.deepEqual(reviewProjectSelection(root).available[0].moduleGraph.members, members);
+    const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+      .update(path.resolve(root).toLowerCase()).digest('hex');
+    const pending = new Map(), notices = [];
+    const pendingState = { get: name => pending.get(name), async update(name, value) {
+      if (value === undefined) pending.delete(name);
+      else pending.set(name, value);
+    } };
+    const project = member => ({ root: member, uri: pathToFileURL(member).href,
+      natures: [model === 'maven' ? 'org.eclipse.m2e.core.maven2Nature' :
+        'org.eclipse.buildship.core.gradleprojectnature'],
+      sourceRoots: [{ path: path.join(member, 'src/main/java'), scope: 'main', unavailable: false }] });
+    let allObserved = false, resyncs = 0;
+    const vscode = { Uri: { file: fsPath => ({ fsPath }) },
+      workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
+      window: { async showWarningMessage(title) {
+        notices.push(title);
+        return title === 'Review Java project import' ? 'Continue' : undefined;
+      }, async showInformationMessage(title) { notices.push(title); },
+      async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+      commands: { registerCommand() { return { dispose() {} }; },
+        async executeCommand(name) {
+          if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+          throw Error('Unexpected command ' + name);
+        } }
+    };
+    const importer = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+      workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+      async resyncProject() { resyncs++; return { projects: [project(members[0])] }; },
+      async refresh() { return { projects: members.slice(0, allObserved ? 2 : 1).map(project) }; }
+    });
+    try {
+      const first = await importer.importProject({ uri: vscode.Uri.file(root) }, undefined,
+        { origin: 'clone' });
+      assert.equal(first.status, 'review-required');
+      assert.equal(first.reason, 'modules-unobserved');
+      assert.equal(first.unobservedReviewedModules, 1);
+      assert.equal(pending.get(key).reason, 'indeterminate');
+      assert.equal(pending.get(key).origin, 'clone');
+      assert.equal(resyncs, 1);
+      assert.equal((await importer.resumePendingImport({ manual: true })).status, 'review-required');
+      allObserved = true;
+      const completed = await importer.resumePendingImport({ manual: true });
+      assert.equal(completed.status, 'observed-after-timeout');
+      assert.equal(completed.components, 2);
+      assert.equal(pending.size, 0);
+      assert.equal(resyncs, 1, 'status checks must not reexecute the build');
+      assert.ok(notices.some(title => /module/i.test(title)));
+    } finally { importer.dispose(); }
+  });
+}
+
 test('Gradle build-only root with no reviewed Java source remains a valid model import', async t => {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-build-only-')));
   t.after(() => {

@@ -45,6 +45,11 @@ function partialGradleCounts(review, components) {
     unresolvedDeclarations: review.missing.length };
 }
 
+function requiredReviewedMembers(model) {
+  return (model?.moduleGraph?.members || []).filter(member =>
+    model.model !== 'maven' || !mavenBuildOnlyPackaging(member));
+}
+
 function reviewedJavaSourceCount(review, model) {
   if (model?.model !== 'gradle' && model?.model !== 'maven') return 0;
   const sources = model.model === 'maven' && mavenBuildOnlyPackaging(review.root)
@@ -222,8 +227,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
             ? Array.isArray(project.natures) && project.natures.includes('org.eclipse.jdt.core.javanature') &&
               !hasBuildNature(project.natures)
             : projectToolFromNatures(project.natures) === record.model.model);
-          const requiredMembers = selectedModel?.moduleGraph?.members.filter(member =>
-            record.model.model !== 'maven' || !mavenBuildOnlyPackaging(member)) || [];
+          const requiredMembers = requiredReviewedMembers(selectedModel);
           const members = requiredMembers.map(member => projects.find(project =>
             same(project.root, member) && matchesModel(project))).filter(Boolean);
           const direct = projects.find(project => same(project.root, projectRoot) && matchesModel(project));
@@ -973,6 +977,23 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       .filter(item => !partialReview || projectToolFromNatures(item.natures) === 'gradle');
     if (!imported && !components.length) {
       throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');
+    }
+    const requiredMembers = requiredReviewedMembers(selectedModel);
+    const observedMembers = requiredMembers.filter(member =>
+      components.some(project => same(project.root, member)));
+    if (observedMembers.length < requiredMembers.length) {
+      if (!pending && !onBeforeConfiguration && pendingState) {
+        await persistPending(indeterminateRecord(), 'indeterminate', 'review-required');
+      }
+      const missing = requiredMembers.length - observedMembers.length;
+      void window.showWarningMessage(`${review.name}: JDT reports ${observedMembers.length} of ` +
+        `${requiredMembers.length} reviewed Java modules. ${missing} module${missing === 1 ? '' : 's'} ` +
+        'have not appeared yet. Java navigation across the project is not confirmed. ' +
+        'Check Java output and project status before retrying.')
+        .catch(error => output?.appendLine('Project import review: ' + error.message));
+      return { status: 'review-required', root: review.root, tool: selectedModel.model,
+        reason: 'modules-unobserved', reviewedModules: requiredMembers.length,
+        observedModules: observedMembers.length, unobservedReviewedModules: missing };
     }
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const existingObservation = Boolean(partialReview && result.importObservation &&
