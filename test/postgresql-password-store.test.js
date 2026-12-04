@@ -49,3 +49,12 @@ test('PostgreSQL missing OS secret clears stale marker and unavailable storage r
   await assert.rejects(unavailable.withChange(id, 'secret', async () => {}), /unavailable/);
   assert.equal(JSON.stringify([...f.values]).includes('secret'), false);
 });
+
+test('legacy generic JDBC profile removal is not blocked by PostgreSQL secret keys', async () => {
+  const f = fixture(), store = createPostgreSqlPasswordStore(f.state, f.secrets);
+  const legacyId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  let removed = false;
+  await store.remove(legacyId, async () => { removed = true; });
+  assert.equal(removed, true);
+  assert.equal(f.secretValues.size, 0);
+});

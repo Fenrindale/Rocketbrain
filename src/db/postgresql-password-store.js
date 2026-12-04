@@ -63,7 +63,12 @@ function createPostgreSqlPasswordStore(state, secrets) {
         throw error;
       }
     },
-    async remove(id, action) { return this.withChange(id, undefined, action); }
+    async remove(id, action) {
+      // Older generic JDBC profiles can have IDs accepted by jdbc-profiles
+      // that predate this SecretStorage key format. They have no saved secret.
+      if (!uuid(id)) return action();
+      return this.withChange(id, undefined, action);
+    }
   };
 }
 
