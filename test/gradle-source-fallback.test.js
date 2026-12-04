@@ -65,6 +65,21 @@ test('source index rejects an altered review and storage inside the original pro
     /changed/);
 });
 
+test('Windows path alias selects the same reviewed Gradle file without widening cache storage',
+  { skip: process.platform !== 'win32' }, t => {
+    const { root, storage, descriptor } = fixture(t);
+    const alias = path.toNamespacedPath(descriptor);
+    assert.notEqual(alias, descriptor);
+    const plan = reviewGradleSourceFallback(alias);
+    assert.equal(fs.realpathSync.native(plan.descriptor), fs.realpathSync.native(descriptor));
+    const record = createGradleSourceShadow(plan, storage);
+    assert.ok(validGradleSourceShadow(record, storage, [path.toNamespacedPath(root)]));
+    assert.throws(() => createGradleSourceShadow(plan,
+      path.join(path.toNamespacedPath(root), 'cache-inside-project')), /separate|resolves into/);
+    assert.equal(fs.existsSync(path.join(root, 'cache-inside-project')), false);
+    removeGradleSourceShadow(record, storage, [path.toNamespacedPath(root)]);
+  });
+
 test('source index rejects a cache junction into the original before creating storage', t => {
   const { root, descriptor } = fixture(t);
   const link = path.join(path.dirname(root), 'redirected-cache');

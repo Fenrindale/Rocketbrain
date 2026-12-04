@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 const { createGradleSourceFallbackClient } = require('../src/java/gradle-source-fallback-client');
 
 function fixture(t) {
@@ -73,9 +73,10 @@ test('source client initializes JDT only with the cache shadow and manually sync
   const service = createGradleSourceFallbackClient(f.options);
   assert.equal((await service.start()).status, 'ready');
   const client = f.clients[0];
-  assert.equal(client.options.workspaceFolder.uri.fsPath, f.shadowRoot);
-  assert.deepEqual(client.options.initializationOptions.workspaceFolders,
-    [pathToFileURL(f.shadowRoot).href]);
+  assert.equal(fs.realpathSync.native(client.options.workspaceFolder.uri.fsPath),
+    fs.realpathSync.native(f.shadowRoot));
+  assert.deepEqual(client.options.initializationOptions.workspaceFolders.map(value =>
+    fs.realpathSync.native(fileURLToPath(value))), [fs.realpathSync.native(f.shadowRoot)]);
   assert.deepEqual(client.options.documentSelector, []);
   assert.equal(client.options.initializationOptions.settings.java.import.gradle.enabled, false);
   assert.equal(client.options.initializationOptions.settings.java.import.maven.enabled, false);

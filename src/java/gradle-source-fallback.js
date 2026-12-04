@@ -18,11 +18,35 @@ const inside = (root, child) => {
   return relative && relative !== '..' && !relative.startsWith('..' + path.sep) &&
     !path.isAbsolute(relative);
 };
+const sameReviewedDescriptor = (left, right) => {
+  if (same(left, right)) return true;
+  try {
+    const a = fs.lstatSync(left), b = fs.lstatSync(right);
+    if (!a.isFile() || !b.isFile() || a.isSymbolicLink() || b.isSymbolicLink()) return false;
+    if (same(fs.realpathSync.native(left), fs.realpathSync.native(right))) return true;
+    const first = fs.statSync(left, { bigint: true });
+    const second = fs.statSync(right, { bigint: true });
+    return first.ino !== 0n && first.dev === second.dev && first.ino === second.ino;
+  } catch { return false; }
+};
+const physicalWorkspaceRoot = value => {
+  if (!path.isAbsolute(value)) return null;
+  try {
+    const absolute = path.resolve(value), root = path.parse(absolute).root;
+    let cursor = root;
+    for (const segment of absolute.slice(root.length).split(path.sep).filter(Boolean)) {
+      cursor = path.join(cursor, segment);
+      const stat = fs.lstatSync(cursor);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
+    }
+    return fs.realpathSync.native(absolute);
+  } catch { return null; }
+};
 
 function reviewGradleSourceFallback(descriptor) {
   const review = reviewProjectSelection(descriptor);
   const selected = review.available.find(item => item.model === 'gradle' &&
-    same(item.path, path.resolve(descriptor)));
+    sameReviewedDescriptor(item.path, path.resolve(descriptor)));
   if (!selected) throw Error('Select the reviewed Gradle build file for source indexing.');
   const candidates = [...review.sourceRoots, ...(selected.moduleReview?.members || [])
     .flatMap(member => member.sourceRoots)];
@@ -56,7 +80,7 @@ function reviewGradleSourceFallback(descriptor) {
 function verifyPlan(plan) {
   const current = verifyProjectReview(plan.review);
   const selected = current.available.find(item => item.model === 'gradle' &&
-    same(item.path, plan.descriptor) && item.digest === plan.descriptorDigest);
+    sameReviewedDescriptor(item.path, plan.descriptor) && item.digest === plan.descriptorDigest);
   if (!selected) throw Error('The reviewed Gradle descriptor changed. Review source indexing again.');
   const fresh = reviewGradleSourceFallback(plan.descriptor);
   if (JSON.stringify(fresh.sourceRoots) !== JSON.stringify(plan.sourceRoots)) {
@@ -127,7 +151,10 @@ function validGradleSourceShadow(record, storageRoot, workspaceRoots) {
       !record.sourceRoots.length || !record.root || !record.shadowRoot || !record.projectRoot ||
       !path.isAbsolute(storageRoot) || !path.isAbsolute(record.root) ||
       !path.isAbsolute(record.shadowRoot) || !path.isAbsolute(record.projectRoot)) return false;
-  if (!workspaceRoots.some(root => same(root, record.root) || inside(root, record.root))) return false;
+  if (!workspaceRoots.some(root => {
+    const physical = physicalWorkspaceRoot(root);
+    return physical && (same(physical, record.root) || inside(physical, record.root));
+  })) return false;
   try {
     const physicalStorage = fs.realpathSync.native(storageRoot);
     const base = path.join(physicalStorage, STORAGE_NAME);
