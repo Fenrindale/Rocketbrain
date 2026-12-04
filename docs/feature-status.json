@@ -3,6 +3,18 @@
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "p0SourceReaudit076": {
+    "date": "2026-12-04",
+    "status": "source-review-no-status-promotion",
+    "affectedScreenIds": ["P0-SCREEN-002", "P0-SCREEN-006", "P0-SCREEN-013", "P0-SCREEN-029", "P0-SCREEN-030", "P0-SCREEN-034"],
+    "selectedP0Screens": 46,
+    "sourcePresentBounded": 13,
+    "sourcePartial": 33,
+    "sourceUnassessed": 0,
+    "installedPairedScreenGates": 0,
+    "installedPairedProviderConnectionGates": 0,
+    "evidence": "docs/p0-source-reaudit-076.md"
+  },
   "enterpriseSsoImport075": {
     "date": "2026-12-04",
     "status": "source-tested-awaiting-enterprise-and-installed-comparison",
