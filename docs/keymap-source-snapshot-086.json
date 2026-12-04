@@ -1174,6 +1174,9 @@
           "source": "desktop",
           "key": "ctrl+pageup",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortTop"
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -1196,6 +1199,9 @@
           "source": "desktop",
           "key": "ctrl+pagedown",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortBottom"
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -1483,6 +1489,10 @@
           "source": "desktop",
           "key": "ctrl+shift+pageup",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortTop",
+            "select": true
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -1505,6 +1515,10 @@
           "source": "desktop",
           "key": "ctrl+shift+pagedown",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortBottom",
+            "select": true
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -3040,6 +3054,9 @@
           "source": "desktop",
           "key": "ctrl+shift+n",
           "command": "rocketbrain.desktop.searchEverywhereDialog",
+          "commandArgs": {
+            "tab": "files"
+          },
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)"
         }
       ],
@@ -3085,6 +3102,9 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+n",
           "command": "rocketbrain.desktop.searchEverywhereDialog",
+          "commandArgs": {
+            "tab": "symbols"
+          },
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0"
         }
       ],
@@ -4506,6 +4526,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+left",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "left",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -4528,6 +4549,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+right",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "right",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -4550,6 +4572,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+up",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "up",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -4572,6 +4595,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+down",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "down",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -4793,18 +4817,21 @@
           "source": "desktop",
           "key": "alt+insert",
           "command": "rocketbrain.database.generate",
+          "commandArgs": "editor",
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && !codeActionMenuVisible && isWorkspaceTrusted && editorLangId == sql && rocketbrain.workspaceMode == datagrip && !editorReadonly"
         },
         {
           "source": "desktop",
           "key": "alt+insert",
           "command": "rocketbrain.database.generate",
+          "commandArgs": "catalog",
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && !inQuickInput && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && listFocus && !editorTextFocus && webviewId != rocketbrain.results && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected"
         },
         {
           "source": "desktop",
           "key": "alt+insert",
           "command": "rocketbrain.database.generate",
+          "commandArgs": "connections",
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && !inQuickInput && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted && listFocus && !editorTextFocus && webviewId != rocketbrain.results && focusedView == rocketbrain.connections"
         }
       ],
@@ -5680,6 +5707,9 @@
           "source": "desktop",
           "key": "ctrl+pageup",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortTop"
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -5702,6 +5732,9 @@
           "source": "desktop",
           "key": "ctrl+pagedown",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortBottom"
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -5989,6 +6022,10 @@
           "source": "desktop",
           "key": "ctrl+shift+pageup",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortTop",
+            "select": true
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -6011,6 +6048,10 @@
           "source": "desktop",
           "key": "ctrl+shift+pagedown",
           "command": "cursorMove",
+          "commandArgs": {
+            "to": "viewPortBottom",
+            "select": true
+          },
           "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible"
         }
       ],
@@ -7522,6 +7563,9 @@
           "source": "desktop",
           "key": "ctrl+shift+n",
           "command": "rocketbrain.desktop.searchEverywhereDialog",
+          "commandArgs": {
+            "tab": "files"
+          },
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)"
         }
       ],
@@ -8811,6 +8855,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+left",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "left",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -8833,6 +8878,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+right",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "right",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -8855,6 +8901,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+up",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "up",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
@@ -8877,6 +8924,7 @@
           "source": "desktop",
           "key": "ctrl+alt+shift+down",
           "command": "rocketbrain.desktop.stretchTool",
+          "commandArgs": "down",
           "when": "(sideBarFocus || auxiliaryBarFocus || panelFocus) && !inQuickInput && !isAuxiliaryWindowFocused"
         }
       ],
