@@ -110,7 +110,7 @@ test('Enterprise server search finds a repository beyond the capped account list
   } finally { app.registration.dispose(); }
 });
 
-test('Enterprise full-name lookup uses an exact repository API path and treats inaccessible repositories as absent', async () => {
+test('Enterprise full-name lookup distinguishes inaccessible repositories from an empty search', async () => {
   const paths = [];
   const app = harness({ fetch: async url => {
     const value = String(url);
@@ -125,9 +125,89 @@ test('Enterprise full-name lookup uses an exact repository API path and treats i
     assert.equal((await app.execute('rocketbrain.cloneAuthenticate', { ...account, token: 'test-secret' })).status, 'connected');
     assert.deepEqual((await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'team/exact-project' })).repositories,
       [{ name: 'team/exact-project', url: 'https://ghe.example.invalid/team/exact-project.git' }]);
-    assert.deepEqual((await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'team/missing' })).repositories, []);
+    assert.deepEqual(await app.execute('rocketbrain.cloneListRepositories', { ...account, query: 'team/missing' }), {
+      status: 'failed', code: 'repository-not-found-or-inaccessible',
+      message: 'The repository was not found or this account cannot access it.',
+      diagnostic: { phase: 'repository-search', category: 'repository-access', httpStatus: 404 }
+    });
     assert.ok(paths.some(value => value.endsWith('/api/v3/repos/team/exact-project')));
     assert.ok(paths.some(value => value.endsWith('/api/v3/repos/team/missing')));
+  } finally { app.registration.dispose(); }
+});
+
+test('Enterprise identity and repository API failures retain safe, distinct stages', async () => {
+  const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+  for (const [httpStatus, code, category] of [
+    [401, 'authentication-failed', 'authentication'],
+    [403, 'account-access-denied', 'authorization-or-rate-limit']
+  ]) {
+    const app = harness({ fetch: async () => ({ ok: false, status: httpStatus }) });
+    try {
+      const result = await app.execute('rocketbrain.cloneAuthenticate', {
+        ...account, token: 'private-test-token'
+      });
+      assert.equal(result.code, code);
+      assert.deepEqual(result.diagnostic, { phase: 'account-identity', category, httpStatus });
+      assert.ok(!JSON.stringify(result).includes('private-test-token'));
+      assert.ok(!JSON.stringify(result).includes(account.server));
+      assert.equal(app.secrets.size, 0);
+    } finally { app.registration.dispose(); }
+  }
+  const app = harness({ fetch: async url => String(url).endsWith('/user') ?
+    { ok: true, status: 200, json: async () => ({ login: 'tester' }) } :
+    { ok: false, status: 403 } });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+      ...account, token: 'private-test-token'
+    })).status, 'connected');
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.equal(listed.code, 'account-access-denied');
+    assert.deepEqual(listed.diagnostic, {
+      phase: 'repository-list', category: 'authorization-or-rate-limit', httpStatus: 403
+    });
+    assert.ok(!JSON.stringify(listed).includes('private-test-token'));
+    assert.ok(!JSON.stringify(listed).includes(account.server));
+  } finally { app.registration.dispose(); }
+});
+
+test('saved credential failures identify their stage without returning secret values', async () => {
+  const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+  const privateError = Error('private-test-token https://ghe.example.invalid/team/private.git');
+  const secrets = { get() { throw privateError; } };
+  const app = harness({ secrets, globalValues: new Map([['rocketbrain.clone.accounts.v1', [
+    { ...account, accountLabel: 'tester' }
+  ]]]) });
+  try {
+    const signIn = await app.execute('rocketbrain.cloneAuthenticate', account);
+    assert.equal(signIn.code, 'credential-unavailable');
+    assert.deepEqual(signIn.diagnostic, { phase: 'account-credential', category: 'credential-store' });
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.equal(listed.code, 'credential-unavailable');
+    assert.deepEqual(listed.diagnostic, { phase: 'repository-credential', category: 'credential-store' });
+    const known = await app.execute('rocketbrain.cloneKnownAccounts');
+    assert.equal(known.code, 'account-list-unavailable');
+    assert.deepEqual(known.diagnostic, { phase: 'account-list', category: 'credential-store' });
+    for (const result of [signIn, listed, known]) {
+      assert.ok(!JSON.stringify(result).includes('private-test-token'));
+      assert.ok(!JSON.stringify(result).includes(account.server));
+    }
+  } finally { app.registration.dispose(); }
+});
+
+test('account failure mapping discards arbitrary server error text even with a recognized code', async () => {
+  const privateText = 'private-test-token https://ghe.example.invalid/team/private.git';
+  const app = harness({ fetch: async () => ({ get status() {
+    throw Object.assign(Error(privateText), { code: 'authentication-failed', httpStatus: 401 });
+  } }) });
+  try {
+    const result = await app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid', token: 'private-test-token'
+    });
+    assert.deepEqual(result, { status: 'failed', code: 'authentication-failed',
+      message: 'Account authentication failed. Reconnect the account or check its token.',
+      diagnostic: { phase: 'account-identity', category: 'authentication', httpStatus: 401 } });
+    assert.ok(!JSON.stringify(result).includes(privateText));
+    assert.ok(!JSON.stringify(result).includes('private-test-token'));
   } finally { app.registration.dispose(); }
 });
 
@@ -392,6 +472,53 @@ test('clone failure exposes only classified diagnostic fields to the status comm
   } finally { app.registration.dispose(); }
 });
 
+test('unexpected credential and Git clone exceptions preserve safe failure stages', async () => {
+  const request = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid',
+    url: 'https://ghe.example.invalid/team/private.git',
+    destination: path.join(os.tmpdir(), 'rocketbrain-stage-diagnostic-probe'), credentialMode: 'account' };
+  const credentialFailure = harness({ secrets: { get() {
+    throw Error('private-test-token https://ghe.example.invalid/team/private.git');
+  } } });
+  try {
+    const result = await credentialFailure.execute('rocketbrain.cloneRepository', request);
+    assert.equal(result.code, 'credential-unavailable');
+    assert.deepEqual(result.diagnostic, { phase: 'credential-preparation', category: 'unexpected' });
+    assert.deepEqual(await credentialFailure.execute('rocketbrain.cloneStatus'), {
+      phase: 'failed', code: 'credential-unavailable', diagnostic: result.diagnostic
+    });
+    assert.ok(!JSON.stringify(result).includes('private-test-token'));
+    assert.ok(!JSON.stringify(result).includes(request.url));
+  } finally { credentialFailure.registration.dispose(); }
+
+  const cloneFailure = harness({ runClone: async () => {
+    throw Error('private-test-token https://ghe.example.invalid/team/private.git');
+  } });
+  try {
+    const result = await cloneFailure.execute('rocketbrain.cloneRepository', {
+      ...request, credentialMode: 'git'
+    });
+    assert.equal(result.code, 'clone-failed');
+    assert.deepEqual(result.diagnostic, { phase: 'git-clone', category: 'unexpected' });
+    assert.ok(!JSON.stringify(result).includes('private-test-token'));
+    assert.ok(!JSON.stringify(result).includes(request.url));
+  } finally { cloneFailure.registration.dispose(); }
+});
+
+test('cancelled clone remains cancelled when its Git operation rejects', async () => {
+  const app = harness({ runClone: async (_request, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(Error('late private error')), { once: true });
+  }) });
+  try {
+    const pending = app.execute('rocketbrain.cloneRepository', {
+      provider: 'url', url: 'https://example.invalid/team/project.git',
+      destination: path.join(os.tmpdir(), 'rocketbrain-cancel-reject-probe')
+    });
+    assert.deepEqual(await app.execute('rocketbrain.cancelClone'), { status: 'cancel-requested' });
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.deepEqual(await app.execute('rocketbrain.cloneStatus'), { phase: 'cancelled' });
+  } finally { app.registration.dispose(); }
+});
+
 test('open handoff uses Java Open for trusted projects and plain folder for Safe Mode or unsupported Java', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-open-test-'));
   try {
@@ -445,14 +572,39 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       response = { status: 'not-discovered' };
       assert.equal((await app.execute('rocketbrain.openClonedProject', { path: root })).status,
         'not-discovered');
-      response = { status: 'error', message: 'The reviewed build model changed.' };
-      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }), {
-        status: 'failed', code: 'import-failed', message: 'The reviewed build model changed.'
+      response = { status: 'error', message: `private-test-token ${root}` };
+      const importFailure = await app.execute('rocketbrain.openClonedProject', { path: root });
+      assert.deepEqual(importFailure, {
+        status: 'failed', code: 'import-failed',
+        message: 'The Java project import did not complete. Review Java Projects for details.',
+        diagnostic: { phase: 'java-project-import', category: 'import-error' }
       });
+      assert.ok(!JSON.stringify(importFailure).includes('private-test-token'));
+      assert.ok(!JSON.stringify(importFailure).includes(root));
       app.calls.length = 0;
       const rejected = await app.execute('rocketbrain.openClonedProject', { path: root, trust: 'trust' });
       assert.equal(rejected.code, 'trust-managed-by-desktop');
       assert.equal(app.calls.length, 0);
+    } finally { app.registration.dispose(); }
+  } finally {
+    assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+    assert.match(path.basename(root), /^rocketbrain-clone-open-test-/);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('unexpected project handoff failure reports a safe stage', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-open-test-'));
+  try {
+    await fs.mkdir(path.join(root, '.git'));
+    const app = harness({ commandResult: () => { throw Error(`private-test-token ${root}`); } });
+    try {
+      const result = await app.execute('rocketbrain.openClonedProject', { path: root });
+      assert.deepEqual(result, { status: 'failed', code: 'open-failed',
+        message: 'The cloned project could not be opened.',
+        diagnostic: { phase: 'project-open', category: 'unexpected' } });
+      assert.ok(!JSON.stringify(result).includes('private-test-token'));
+      assert.ok(!JSON.stringify(result).includes(root));
     } finally { app.registration.dispose(); }
   } finally {
     assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
@@ -481,6 +633,16 @@ test('DataGrip clone open handoff invokes its project route and never the Java i
         path: root, productMode: 'datagrip'
       }), response);
       assert.equal(app.calls.length, 1);
+      app.calls.length = 0;
+      response = { status: 'failed', message: `private-test-token ${root}` };
+      const failedOpen = await app.execute('rocketbrain.openClonedProject', {
+        path: root, productMode: 'datagrip'
+      });
+      assert.deepEqual(failedOpen, { status: 'failed', code: 'open-failed',
+        message: 'The cloned directory could not be opened as a DataGrip project.',
+        diagnostic: { phase: 'datagrip-open', category: 'unexpected-result' } });
+      assert.ok(!JSON.stringify(failedOpen).includes('private-test-token'));
+      assert.ok(!JSON.stringify(failedOpen).includes(root));
       app.calls.length = 0;
       assert.equal((await app.execute('rocketbrain.openClonedProject', {
         path: root, productMode: 'unrecognized'

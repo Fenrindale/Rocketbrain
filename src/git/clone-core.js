@@ -6,6 +6,25 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const providers = new Set(['url', 'github', 'githubEnterprise', 'gitlab']);
+const validationMessages = new Set([
+  'Choose a repository source.',
+  'Enter a valid repository URL.',
+  'Use a supported repository URL without embedded credentials.',
+  'Use an HTTPS, SSH, or local repository path.',
+  'Choose an absolute destination folder.',
+  'Choose a project folder below a drive root.',
+  'Shallow history must be 1 to 1000000 commits.',
+  'Choose whether to clone submodules.',
+  'Enter the GitHub Enterprise server.',
+  'Use GitHub Enterprise for a custom GitHub server.',
+  'Use an HTTPS or SSH repository URL on the selected account server.',
+  'A token can only be used with HTTPS on its selected account server.',
+  'Use an HTTPS server address without credentials or a path.'
+]);
+
+function validationFailureMessage(error) {
+  return validationMessages.has(error?.message) ? error.message : 'Enter a valid repository URL and destination.';
+}
 
 function fail(code, message) { return { status: 'failed', code, message }; }
 
@@ -137,7 +156,7 @@ async function publishClone(io, staging, destination, options) {
 async function runGitClone(request, options = {}) {
   let input;
   try { input = validateCloneRequest(request); }
-  catch (error) { return fail('invalid-request', error.message); }
+  catch (error) { return fail('invalid-request', validationFailureMessage(error)); }
   const io = options.fs || fs;
   const launch = options.spawn || spawn;
   const parent = path.dirname(input.destination);
@@ -226,4 +245,5 @@ async function runGitClone(request, options = {}) {
   return result;
 }
 
-module.exports = { normalizedServer, validateCloneRequest, progressFromLine, runGitClone, safeTemporaryTarget };
+module.exports = { normalizedServer, validateCloneRequest, validationFailureMessage, progressFromLine,
+  runGitClone, safeTemporaryTarget };

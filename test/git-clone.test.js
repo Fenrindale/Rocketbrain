@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
-const { validateCloneRequest, runGitClone, progressFromLine } = require('../src/git/clone-core');
+const { validateCloneRequest, validationFailureMessage, runGitClone, progressFromLine } = require('../src/git/clone-core');
 const { tokenGitEnvironment } = require('../src/git/clone-auth');
 
 function git(args, cwd, env = process.env) {
@@ -16,6 +16,13 @@ function git(args, cwd, env = process.env) {
   assert.equal(result.status, 0, `Git test setup failed: ${args[0]} (${result.status})`);
   return result.stdout.trim();
 }
+
+test('clone validation never forwards unrecognized exception messages', () => {
+  assert.equal(validationFailureMessage(Error('private-test-token https://ghe.example.invalid/private.git')),
+    'Enter a valid repository URL and destination.');
+  assert.equal(validationFailureMessage(Error('Choose an absolute destination folder.')),
+    'Choose an absolute destination folder.');
+});
 
 async function sandbox() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-test-'));

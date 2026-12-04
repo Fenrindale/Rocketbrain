@@ -3,13 +3,15 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { normalizedServer, validateCloneRequest, runGitClone } = require('./clone-core');
+const { normalizedServer, validateCloneRequest, validationFailureMessage, runGitClone } = require('./clone-core');
 const { accountScope, tokenGitEnvironment } = require('./clone-auth');
 
 const ACCOUNT_PROVIDERS = new Set(['github', 'githubEnterprise', 'gitlab']);
 const ACCOUNT_INDEX_KEY = 'rocketbrain.clone.accounts.v1';
 
-function failed(code, message) { return { status: 'failed', code, message }; }
+function failed(code, message, diagnostic) {
+  return { status: 'failed', code, message, ...(diagnostic && { diagnostic }) };
+}
 
 function accountFrom(input) {
   const provider = String(input?.provider || '');
@@ -69,8 +71,13 @@ async function apiGet(account, token, route, fetchImpl, cancellationSignal) {
     throw Object.assign(Error('The account server could not be reached.'), { code: 'account-network-error' });
   }
   if (cancellationSignal?.aborted) throw accountCancelled();
-  if (response.status === 401 || response.status === 403) {
-    throw Object.assign(Error('Account authentication failed.'), { code: 'authentication-failed' });
+  if (response.status === 401) {
+    throw Object.assign(Error('Account authentication failed. Reconnect the account or check its token.'),
+      { code: 'authentication-failed', httpStatus: 401 });
+  }
+  if (response.status === 403) {
+    throw Object.assign(Error('The account server denied this request. Check repository access and API rate limits.'),
+      { code: 'account-access-denied', httpStatus: 403 });
   }
   if (!response.ok) {
     throw Object.assign(Error('The account server did not complete the request.'),
@@ -93,12 +100,24 @@ async function gitHubSession(vscode, createIfNone) {
   } catch { return undefined; }
 }
 
-function accountError(error) {
+function accountError(error, phase = 'account-validation') {
   if (error?.code === 'account-cancelled') return { status: 'cancelled' };
-  if (error?.code === 'authentication-failed' || error?.code === 'account-network-error' || error?.code === 'account-api-error') {
-    return failed(error.code, error.message);
+  const failures = {
+    'authentication-failed': ['authentication', 'Account authentication failed. Reconnect the account or check its token.'],
+    'account-access-denied': ['authorization-or-rate-limit',
+      'The account server denied this request. Check repository access and API rate limits.'],
+    'account-network-error': ['transport', 'The account server could not be reached.'],
+    'account-api-error': ['server', 'The account server did not complete the request.']
+  };
+  if (Object.hasOwn(failures, error?.code)) {
+    const [category, message] = failures[error.code];
+    const diagnostic = { phase, category,
+      ...(Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599
+        ? { httpStatus: error.httpStatus } : {}) };
+    return failed(error.code, message, diagnostic);
   }
-  return failed('invalid-account', 'The account details could not be used. Check the server and token.');
+  return failed('invalid-account', 'The account details could not be used. Check the server and token.',
+    { phase, category: phase === 'account-validation' ? 'invalid-input' : 'unexpected' });
 }
 
 function registerCloneRepository(context, vscode, options = {}) {
@@ -171,8 +190,10 @@ function registerCloneRepository(context, vscode, options = {}) {
     const cancelled = () => controller.signal.aborted;
     const cancelledResult = () => ({ status: 'cancelled' });
     let account;
+    let operationPhase = 'account-validation';
     try {
       account = accountFrom(input);
+      operationPhase = 'account-credential';
       let token = await tokenFor(account, input?.token);
       if (cancelled()) return cancelledResult();
       if (!token && account.provider === 'github') {
@@ -192,10 +213,13 @@ function registerCloneRepository(context, vscode, options = {}) {
       if (!token) return failed(account.provider === 'github' ? 'browser-auth-unavailable' : 'token-required',
         account.provider === 'github' ? 'Browser sign-in is unavailable. Use a personal access token.' :
           'Enter an access token for this account server.');
+      operationPhase = 'account-identity';
       const identity = await apiGet(account, token, '/user', fetchImpl, controller.signal);
       if (cancelled()) return cancelledResult();
       const accountLabel = String(identity.login || identity.username || identity.name || '').trim();
-      if (!accountLabel) return failed('account-api-error', 'The account server did not return an account name.');
+      if (!accountLabel) return failed('account-api-error', 'The account server did not return an account name.',
+        { phase: 'account-identity', category: 'invalid-response' });
+      operationPhase = 'account-persistence';
       const previousSecret = await context.secrets.get(account.scope);
       if (cancelled()) return cancelledResult();
       const previousTransient = transientTokens.get(account.scope);
@@ -247,7 +271,18 @@ function registerCloneRepository(context, vscode, options = {}) {
         throw error;
       }
       return { status: 'connected', accountLabel };
-    } catch (error) { return cancelled() ? cancelledResult() : accountError(error); }
+    } catch (error) {
+      if (cancelled()) return cancelledResult();
+      if (operationPhase === 'account-credential') {
+        return failed('credential-unavailable', 'Saved account credentials could not be read.',
+          { phase: operationPhase, category: 'credential-store' });
+      }
+      if (operationPhase === 'account-persistence') {
+        return failed('account-save-failed', 'Account details could not be read or saved.',
+          { phase: operationPhase, category: 'account-state' });
+      }
+      return accountError(error, operationPhase);
+    }
     finally { if (activeAuthentication === controller) activeAuthentication = undefined; }
   }
 
@@ -255,7 +290,10 @@ function registerCloneRepository(context, vscode, options = {}) {
     let account;
     try { account = accountFrom(input); }
     catch (error) { return accountError(error); }
-    const token = await tokenFor(account, undefined, false);
+    let token;
+    try { token = await tokenFor(account, undefined); }
+    catch { return failed('credential-unavailable', 'Saved account credentials could not be read.',
+      { phase: 'repository-credential', category: 'credential-store' }); }
     if (!token) return failed('authentication-required', 'Connect this account before listing repositories.');
     const query = input?.query === undefined ? '' : String(input.query).trim();
     if (query && (query.length < 2 || query.length > 200)) {
@@ -278,7 +316,9 @@ function registerCloneRepository(context, vscode, options = {}) {
               items = [await apiGet(account, token,
                 `/repos/${encodeURIComponent(exact[1])}/${encodeURIComponent(exact[2])}`, fetchImpl)];
             } catch (error) {
-              if (error?.httpStatus === 404) items = [];
+              if (error?.httpStatus === 404) return failed('repository-not-found-or-inaccessible',
+                'The repository was not found or this account cannot access it.',
+                { phase: 'repository-search', category: 'repository-access', httpStatus: 404 });
               else throw error;
             }
           } else {
@@ -309,14 +349,14 @@ function registerCloneRepository(context, vscode, options = {}) {
         if (page === 20) truncated = true;
       }
       return { status: 'listed', repositories, truncated };
-    } catch (error) { return accountError(error); }
+    } catch (error) { return accountError(error, query ? 'repository-search' : 'repository-list'); }
   }
 
   async function cloneRepository(input) {
     if (active) return failed('clone-in-progress', 'A repository clone is already running.');
     let request;
     try { request = validateCloneRequest(input); }
-    catch (error) { return failed('invalid-request', error.message); }
+    catch (error) { return failed('invalid-request', validationFailureMessage(error)); }
     if (input?.credentialMode !== undefined && !['git', 'account'].includes(input.credentialMode)) {
       return failed('invalid-request', 'Choose a supported Git credential method.');
     }
@@ -329,6 +369,7 @@ function registerCloneRepository(context, vscode, options = {}) {
     const controller = new AbortController();
     active = controller;
     state = { phase: 'starting' };
+    let operationPhase = 'credential-preparation';
     try {
       let gitOptions = { signal: controller.signal, onProgress: progress => {
         if (!controller.signal.aborted) state = progress;
@@ -345,6 +386,7 @@ function registerCloneRepository(context, vscode, options = {}) {
           provider: request.provider, server: account.server, token
         }) };
       }
+      operationPhase = 'git-clone';
       const result = await cloneImpl(request, gitOptions);
       state = { phase: result.status, ...(result.status === 'failed' ? {
         code: result.code, ...(result.diagnostic && { diagnostic: result.diagnostic })
@@ -355,8 +397,17 @@ function registerCloneRepository(context, vscode, options = {}) {
       }
       return result;
     } catch {
-      state = { phase: 'failed', code: 'clone-failed' };
-      return failed('clone-failed', 'The repository could not be cloned.');
+      if (controller.signal.aborted) {
+        state = { phase: 'cancelled' };
+        return { status: 'cancelled' };
+      }
+      const code = operationPhase === 'credential-preparation' ? 'credential-unavailable' : 'clone-failed';
+      const message = code === 'credential-unavailable'
+        ? 'Account credentials could not be prepared. Reconnect the account or choose Git credentials.'
+        : 'The repository could not be cloned.';
+      const diagnostic = { phase: operationPhase, category: 'unexpected' };
+      state = { phase: 'failed', code, diagnostic };
+      return failed(code, message, diagnostic);
     } finally { active = undefined; }
   }
 
@@ -376,7 +427,8 @@ function registerCloneRepository(context, vscode, options = {}) {
       const opened = await vscode.commands.executeCommand('rocketbrain.db.project.openClonedDirectory',
         { path: target, openInNewWindow: newWindow, safeMode: input?.safeMode === true });
       if (opened?.status === 'opening' || opened?.status === 'cancelled') return opened;
-      return failed('open-failed', 'The cloned directory could not be opened as a DataGrip project.');
+      return failed('open-failed', 'The cloned directory could not be opened as a DataGrip project.',
+        { phase: 'datagrip-open', category: 'unexpected-result' });
     }
     if (input?.productMode && input.productMode !== 'intellij') {
       return failed('invalid-mode', 'Choose a supported project mode.');
@@ -407,9 +459,11 @@ function registerCloneRepository(context, vscode, options = {}) {
       return { status: importResult.status, path: target };
     }
     if (importResult?.status === 'error') {
-      return failed('import-failed', String(importResult.message || 'The Java project import failed.'));
+      return failed('import-failed', 'The Java project import did not complete. Review Java Projects for details.',
+        { phase: 'java-project-import', category: 'import-error' });
     }
-    return failed('import-failed', 'The cloned project could not be opened by the Java importer.');
+    return failed('import-failed', 'The cloned project could not be opened by the Java importer.',
+      { phase: 'java-project-import', category: 'unexpected-result' });
   }
 
   register('rocketbrain.cloneRepository', cloneRepository);
@@ -426,7 +480,9 @@ function registerCloneRepository(context, vscode, options = {}) {
     activeAuthentication.abort();
     return { status: 'cancel-requested' };
   });
-  register('rocketbrain.cloneKnownAccounts', cloneKnownAccounts);
+  register('rocketbrain.cloneKnownAccounts', () => cloneKnownAccounts().catch(() =>
+    failed('account-list-unavailable', 'Saved accounts could not be listed.',
+      { phase: 'account-list', category: 'credential-store' })));
   register('rocketbrain.cloneListRepositories', cloneListRepositories);
   register('rocketbrain.cloneDefaultParent', () => path.join(os.homedir(), 'IdeaProjects'));
   register('rocketbrain.pickCloneDestination', async () => {
@@ -435,7 +491,8 @@ function registerCloneRepository(context, vscode, options = {}) {
     return selection?.[0]?.fsPath;
   });
   register('rocketbrain.openClonedProject', input => openClonedProject(input).catch(() =>
-    failed('open-failed', 'The cloned project could not be opened.')));
+    failed('open-failed', 'The cloned project could not be opened.',
+      { phase: 'project-open', category: 'unexpected' })));
   return { dispose() { disposed = true; active?.abort(); activeAuthentication?.abort(); transientTokens.clear();
     for (const item of disposables) item.dispose(); } };
 }
