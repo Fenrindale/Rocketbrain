@@ -324,12 +324,14 @@ test('Run Anything routes explicit ?, open, and terminal input while Escape runs
 
  ready = picker.next(); result = show(); popup = await ready;
  popup.type('echo rocketbrain-run-anything-fixture');
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.root, 'src', 'Main.java') } } };
+ s.vscode.workspace.getWorkspaceFolder = () => ({ uri: { fsPath: path.join(f.root, 'src') } });
  popup.choose('echo rocketbrain-run-anything-fixture');
  await result;
  assert.equal(picker.terminals.length, 1);
  assert.equal(picker.terminals[0].shown, true);
  assert.equal(picker.terminals[0].text, 'echo rocketbrain-run-anything-fixture');
- assert.equal(picker.terminals[0].options.cwd, f.root);
+ assert.equal(picker.terminals[0].options.cwd, path.join(f.root, 'src'));
 
  ready = picker.next(); result = show(); popup = await ready;
  popup.type('echo blocked-after-trust-change');

@@ -95,7 +95,9 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     if (item.route === 'recent') return vscode.commands.executeCommand('workbench.action.openRecent');
     if (item.route === 'terminal') {
       if (!vscode.workspace?.isTrusted) throw Error('Trust the workspace before running a command.');
-      const cwd = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
+      const file = vscode.window.activeTextEditor?.document?.uri;
+      const cwd = (file && vscode.workspace.getWorkspaceFolder?.(file) ||
+        vscode.workspace.workspaceFolders?.[0])?.uri?.fsPath;
       const terminal = vscode.window.createTerminal({ name: 'Run Anything', ...(cwd && { cwd }) });
       terminal.show();
       terminal.sendText(item.commandLine);
