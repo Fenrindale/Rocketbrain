@@ -156,7 +156,7 @@ function availableCopyName(profile, used) {
 }
 function sanitized(error){const safe=error?.code?.startsWith('ROCKETBRAIN_')?error:fail('The database connection could not be verified. Check the address, credentials, certificates and server availability.');const persisted=savedFailures.get(error);if(persisted)savedFailures.set(safe,persisted);return safe;}
 
-function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile,isTrusted,createService,createTunnel=openTunnel,
+function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isTrusted,createService,createTunnel=openTunnel,
  openProfileConsole,hasProfileConsole=()=>false,getJavaHome=()=>undefined,sessionId}={}){
  const events=new EventEmitter(),records=new Map(),operations=new Set(),controllers=new Set(),tlsReviews=new Map();let disposed=false,busy=false,revision=0;const secretScope=state.get(SCOPE)||crypto.randomUUID();
  // These credentials belong to the extension host process. They never enter workspace state.

@@ -10,6 +10,26 @@ const mysql = () => ({ name: 'Lifetime source', group: '', color: 'none', host: 
   port: 3306, user: 'dev', database: 'app', tls: { mode: 'disabled' } });
 const pgId = '00000000-0000-4000-a000-000000000173';
 
+test('a headless saved source connects without an active-profile callback', async () => {
+  const values = new Map(), secrets = new Map();
+  let connected = false;
+  const manager = createConnectionProfiles({
+    state: { get: (key, fallback) => values.get(key) ?? fallback,
+      async update(key, value) { values.set(key, structuredClone(value)); } },
+    secrets: { async get(key) { return secrets.get(key); },
+      async store(key, value) { secrets.set(key, value); },
+      async delete(key) { secrets.delete(key); } },
+    isTrusted: () => true,
+    connect: async () => { connected = true; }
+  });
+  try {
+    const saved = await manager.save({ profile: mysql(), password: 'temporary',
+      passwordPolicy: 'forSession', rememberPassword: false, verify: false });
+    await manager.connect({ id: saved.id });
+    assert.equal(connected, true);
+  } finally { await manager.dispose(); }
+});
+
 function fixture({ openProfileConsole } = {}) {
   const stateValues = new Map(), secretValues = new Map();
   const state = { get: (key, fallback) => stateValues.get(key) ?? fallback,

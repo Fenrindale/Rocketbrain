@@ -1,5 +1,5 @@
 {
-  "version": "0.225.0",
+  "version": "0.225.1",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
@@ -196,9 +196,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.74.0",
-    "extensionVersion": "0.225.0",
-    "scope": "source-and-isolated-package-candidate",
+    "desktopVersion": "0.74.1",
+    "extensionVersion": "0.225.1",
+    "scope": "source-candidate-awaiting-package-verification",
     "projectGroupTabsSourceTested": true,
     "databasePasswordFourPeriodsThreeProvidersSourceTested": true,
     "javaIncompleteEngineAutostartRetrySourceTested": true,
@@ -222,7 +222,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": true,
+    "isolatedQaPackageHashVerified": false,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,
