@@ -1486,6 +1486,8 @@ class RocketbrainWorkbench {
 			{ label: 'Move Class', icon: 'go-to-file', category: 'Refactor', command: 'rocketbrain.java.move', enabled: javaEditor },
 			{ label: 'Safe Delete', icon: 'discard', category: 'Refactor', command: 'rocketbrain.java.safeDelete', enabled: javaEditor },
 			{ label: 'Generate Members', icon: 'wand', category: 'Code', command: 'rocketbrain.java.generateMembers', enabled: javaEditor },
+			{ label: 'Implement Methods', icon: 'symbol-method', category: 'Code', command: 'rocketbrain.java.implementMethods', enabled: javaEditor },
+			{ label: 'Override Methods', icon: 'symbol-method', category: 'Code', command: 'rocketbrain.java.overrideMethods', enabled: javaEditor },
 			{ label: 'Evaluate Expression', icon: 'debug-alt', category: 'Debug', command: 'rocketbrain.java.evaluateExpression', enabled: stoppedJavaDebug },
 			{ label: 'Force Step Into', icon: 'debug-step-into', category: 'Debug', command: 'rocketbrain.java.forceStepInto', enabled: stoppedJavaDebug },
 			{ label: 'Force Step Over', icon: 'debug-step-over', category: 'Debug', command: 'rocketbrain.java.forceStepOver', enabled: stoppedJavaDebug },
@@ -8364,7 +8366,9 @@ class RocketbrainWorkbench {
 			action(codeMenu, '1_format', 0, 'editor.action.formatDocument', 'Reformat Code');
 			action(codeMenu, '1_format', 1, 'editor.action.organizeImports', 'Optimize Imports');
 			action(codeMenu, '2_generate', 0, 'rocketbrain.java.generateMembers', 'Generate…');
-			action(codeMenu, '2_generate', 1, 'rocketbrain.java.previewFormatting', 'Preview Formatting…');
+			action(codeMenu, '2_generate', 1, 'rocketbrain.java.implementMethods', 'Implement Methods…');
+			action(codeMenu, '2_generate', 2, 'rocketbrain.java.overrideMethods', 'Override Methods…');
+			action(codeMenu, '2_generate', 3, 'rocketbrain.java.previewFormatting', 'Preview Formatting…');
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.java.refactor', 'Refactor This…');
 			action(refactorMenu, '1_refactor', 1, 'editor.action.rename', 'Rename…');
 			action(refactorMenu, '1_refactor', 2, 'rocketbrain.java.changeSignature', 'Change Signature…');

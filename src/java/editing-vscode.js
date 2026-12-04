@@ -212,9 +212,18 @@ function registerJavaEditing(context, vscode, { java }) {
     const { document } = editor, position = editor.selection.active;
     const original = snapshot(document);
     const model = inspectClass(original.text, document.offsetAt(position));
-    const choice = await vscode.window.showQuickPick(Object.entries(LABELS).map(([kind, label]) => ({ kind, label })),
+    const choice = await vscode.window.showQuickPick([
+      ...Object.entries(LABELS).map(([kind, label]) => ({ kind, label })),
+      { kind: 'implement', label: 'Implement Methods' },
+      { kind: 'override', label: 'Override Methods' }
+    ],
       { title: 'Generate Java Members · ' + model.name });
     if (!choice) return;
+    if (choice.kind === 'implement' || choice.kind === 'override') {
+      original.verify();
+      return vscode.commands.executeCommand(choice.kind === 'implement' ?
+        'rocketbrain.java.implementMethods' : 'rocketbrain.java.overrideMethods');
+    }
     const eligible = model.fields.filter(field => choice.kind !== 'constructor' || !field.final || !field.initialized);
     if (!eligible.length) throw Error('The selected Java class has no eligible instance fields.');
     const choices = eligible.map(field => ({

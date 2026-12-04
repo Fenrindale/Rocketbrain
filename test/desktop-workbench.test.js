@@ -1293,6 +1293,8 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.equal(roots().includes('MenubarTerminalMenu'), false);
   assert.ok(ids(code).includes('editor.action.formatDocument'));
   assert.ok(ids(code).includes('rocketbrain.java.generateMembers'));
+  assert.ok(ids(code).includes('rocketbrain.java.implementMethods'));
+  assert.ok(ids(code).includes('rocketbrain.java.overrideMethods'));
   assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));
   assert.ok(menu(refactor).some(item => item.submenu?.id === extract));
   assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
@@ -1308,6 +1310,8 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.equal(roots().includes('MenubarTerminalMenu'), false);
   assert.ok(ids(code).includes('rocketbrain.sql.format'));
   assert.equal(ids(code).includes('rocketbrain.java.generateMembers'), false);
+  assert.equal(ids(code).includes('rocketbrain.java.implementMethods'), false);
+  assert.equal(ids(code).includes('rocketbrain.java.overrideMethods'), false);
   assert.ok(ids(refactor).includes('rocketbrain.sql.refactorThis'));
   assert.ok(ids(tools).includes('rocketbrain.desktop.dataSourcesDialog'));
   const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');

@@ -251,6 +251,8 @@ const newBindings = [
   ['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy],
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],
+  ['ctrl+i', 'rocketbrain.java.implementMethods', javaRefactoring],
+  ['ctrl+o', 'rocketbrain.java.overrideMethods', javaRefactoring],
   ['alt+insert', 'rocketbrain.database.generate', databaseSqlEditor + ' && !editorReadonly', 'editor'],
   ['alt+insert', 'rocketbrain.db.explorer.newObject', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['alt+insert', 'rocketbrain.database.generate', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected', 'catalog'],

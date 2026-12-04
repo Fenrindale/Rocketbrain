@@ -216,6 +216,8 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./java/create-test-vscode').registerCreateTest(vscode, java));
   const javaEditing = require('./java/editing-vscode').registerJavaEditing(context,vscode,{java});
   context.subscriptions.push(javaEditing);
+  const javaImplementOverride = require('./java/implement-override-vscode').registerJavaImplementOverride(context,vscode,{java});
+  context.subscriptions.push(javaImplementOverride);
   const javaUtilities = require('./java/utilities-vscode').registerJavaUtilities(context, vscode, { java });
   activeJavaUtilities = javaUtilities;
   context.subscriptions.push(javaUtilities);

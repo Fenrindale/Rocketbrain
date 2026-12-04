@@ -86,6 +86,19 @@ function evaluateProfile(compiled) {
   ]);
 }
 
+test('Java Implement and Override use the IntelliJ Windows keys only in a writable Java editor', () => {
+  for (const compiled of [false, true]) {
+    const rules = evaluateProfile(compiled);
+    for (const [key, command] of [['ctrl+i', 'rocketbrain.java.implementMethods'],
+      ['ctrl+o', 'rocketbrain.java.overrideMethods']]) {
+      const rows = rules.filter(row => row[0] === key && row[1] === command);
+      assert.equal(rows.length, 1);
+      assert.match(rows[0][2], /rocketbrain.workspaceMode == intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
+      assert.match(rows[0][2], /workspaceFolderCount > 0/);
+    }
+  }
+});
+
 test('File and Symbol shortcuts preserve their action tabs in source and compiled profiles', () => {
   for (const compiled of [false, true]) {
     const routes = evaluateProfile(compiled).filter(row =>

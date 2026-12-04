@@ -582,6 +582,8 @@
       { "command": "rocketbrain.java.evaluateExpression", "title": "Evaluate Java Expression", "category": "Rocketbrain", "enablement": "debugState == stopped && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.insertLiveTemplate", "title": "Insert Java Live Template", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.generateMembers", "title": "Generate Java Members", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.implementMethods", "title": "Implement Methods", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && !editorReadonly && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.overrideMethods", "title": "Override Methods", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && !editorReadonly && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.recordJvmProfile", "title": "Record JVM Profile", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.inspectJvmRecording", "title": "Inspect JVM Flight Recording", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.captureJvmThreads", "title": "Capture JVM Threads", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
@@ -2316,6 +2318,8 @@
       "rocketbrain.java.refactorMenu": [
         { "command": "rocketbrain.java.refactor", "group": "navigation@1" },
         { "command": "rocketbrain.java.generateMembers", "group": "edit@1" },
+        { "command": "rocketbrain.java.implementMethods", "when": "!editorReadonly", "group": "edit@1.1" },
+        { "command": "rocketbrain.java.overrideMethods", "when": "!editorReadonly", "group": "edit@1.2" },
         { "command": "rocketbrain.java.cleanUpFile", "group": "edit@2" },
         { "command": "rocketbrain.java.reviewTypeRename", "when": "!editorReadonly", "group": "signature@1" },
         { "command": "rocketbrain.java.renamePackage", "when": "!editorReadonly", "group": "signature@2" },

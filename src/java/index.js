@@ -560,6 +560,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return client.sendRequest('workspace/executeCommand', { command, arguments: args });
     },
     requestWorkspaceCommand: async(command,args,cancellation)=>{await api.start();if(!client||state.state!=='running')throw new Error(state.message);return client.sendRequest('workspace/executeCommand',{command,arguments:args},...(cancellation?[cancellation]:[]));},
+    requestOverrideMethods: async (method, params, cancellation) => {
+      if (method !== 'java/listOverridableMethods' && method !== 'java/addOverridableMethods') {
+        throw Error('Unsupported Java method generation request.');
+      }
+      await api.start();
+      if (!client || state.state !== 'running') throw new Error(state.message);
+      return client.sendRequest(method, params, ...(cancellation ? [cancellation] : []));
+    },
     buildWorkspace: async (cancellation,{refreshTestSources=false}={}) => {
       await api.start();if(!client||state.state!=='running')throw new Error(state.message);
       if(refreshTestSources){
