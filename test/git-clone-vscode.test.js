@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { registerCloneRepository, apiBase } = require('../src/git/clone-vscode');
+const { githubCliToken } = require('../src/git/clone-auth');
 
 function harness(options = {}) {
   const commands = new Map();
@@ -361,6 +362,113 @@ test('account failure mapping discards arbitrary server error text even with a r
     assert.ok(!JSON.stringify(result).includes(privateText));
     assert.ok(!JSON.stringify(result).includes('private-test-token'));
   } finally { app.registration.dispose(); }
+});
+
+test('GitHub CLI token command is bounded, hidden and tied to the selected Enterprise host', async () => {
+  const invocations = [];
+  const execFile = (file, args, options, callback) => {
+    invocations.push({ file, args, options });
+    callback(null, 'fixture-cli-token\n', '');
+  };
+  assert.equal(await githubCliToken('https://team.ghe.com', { execFile }), 'fixture-cli-token');
+  assert.deepEqual(invocations[0].args, ['auth', 'token', '--hostname', 'team.ghe.com']);
+  assert.equal(invocations[0].file, 'gh');
+  assert.equal(invocations[0].options.shell, false);
+  assert.equal(invocations[0].options.windowsHide, true);
+  assert.equal(invocations[0].options.timeout, 10000);
+  assert.equal(invocations[0].options.maxBuffer, 8192);
+  assert.equal(await githubCliToken('https://team.ghe.com/other', { execFile }), undefined);
+  assert.equal(invocations.length, 1);
+  assert.equal(await githubCliToken('https://team.ghe.com', {
+    execFile: (_file, _args, _options, callback) => callback(null, 'bad\nvalue', '')
+  }), undefined);
+  const controller = new AbortController();
+  const pending = githubCliToken('https://team.ghe.com', { signal: controller.signal,
+    execFile: (_file, _args, options, callback) => {
+      assert.equal(options.signal, controller.signal);
+      options.signal.addEventListener('abort', () => callback(null, 'fixture-cli-token', ''), { once: true });
+    }
+  });
+  controller.abort();
+  assert.equal(await pending, undefined);
+});
+
+test('Enterprise GitHub CLI sign-in lists and clones without persisting its token', async () => {
+  const requests = [], clones = [];
+  const app = harness({
+    githubCliToken: async () => 'fixture-cli-token',
+    fetch: async (url, init) => {
+      requests.push({ url, init });
+      return { ok: true, status: 200, json: async () => String(url).endsWith('/user') ?
+        { login: 'cli-user' } : [{ full_name: 'team/project',
+          clone_url: 'https://team.ghe.com/team/project.git' }] };
+    },
+    runClone: async (request, options) => {
+      clones.push({ request, options });
+      return { status: 'cloned', destination: request.destination, opened: false };
+    }
+  });
+  try {
+    const account = { provider: 'githubEnterprise', server: 'https://team.ghe.com' };
+    assert.deepEqual(await app.execute('rocketbrain.cloneAuthenticate', {
+      ...account, authSource: 'cli', rememberToken: true
+    }), { status: 'connected', accountLabel: 'cli-user' });
+    assert.equal(app.secrets.size, 0);
+    assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts, []);
+    assert.equal((await app.execute('rocketbrain.cloneListRepositories', account)).repositories.length, 1);
+    const destination = path.join(os.tmpdir(), 'rocketbrain-cli-clone-fixture');
+    const result = await app.execute('rocketbrain.cloneRepository', {
+      ...account, url: 'https://team.ghe.com/team/project.git', destination
+    });
+    assert.equal(result.status, 'cloned');
+    assert.equal(clones.length, 1);
+    assert.ok(Object.entries(clones[0].options.env).some(([key, value]) =>
+      /^GIT_CONFIG_VALUE_\d+$/.test(key) && value.startsWith('AUTHORIZATION: Basic ')));
+    assert.equal(JSON.stringify(clones[0].request).includes('fixture-cli-token'), false);
+    assert.equal(JSON.stringify(result).includes('fixture-cli-token'), false);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(request => request.init.headers.Authorization === 'Bearer fixture-cli-token'));
+    assert.equal(app.secrets.size, 0);
+  } finally { app.registration.dispose(); }
+});
+
+test('unavailable or cancelled GitHub CLI sign-in does not change saved credentials', async () => {
+  const requests = [];
+  const unavailable = harness({ githubCliToken: async () => undefined,
+    fetch: async (url, init) => {
+      requests.push(init);
+      return { ok: true, status: 200, json: async () => String(url).endsWith('/user') ?
+        { login: 'pat-user' } : [{ full_name: 'team/project',
+          clone_url: 'https://team.ghe.com/team/project.git' }] };
+    } });
+  try {
+    assert.equal((await unavailable.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://team.ghe.com',
+      token: 'fixture-pat', rememberToken: true
+    })).status, 'connected');
+    const priorSecret = [...unavailable.secrets.values()][0];
+    const result = await unavailable.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://team.ghe.com', authSource: 'cli'
+    });
+    assert.equal(result.code, 'cli-auth-unavailable');
+    assert.equal([...unavailable.secrets.values()][0], priorSecret);
+    assert.equal((await unavailable.execute('rocketbrain.cloneListRepositories', {
+      provider: 'githubEnterprise', server: 'https://team.ghe.com'
+    })).status, 'listed');
+    assert.equal(requests.at(-1).headers.Authorization, 'Bearer fixture-pat');
+  } finally { unavailable.registration.dispose(); }
+  const cancelled = harness({ githubCliToken: async (_server, { signal }) => {
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    return undefined;
+  } });
+  try {
+    const pending = cancelled.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://team.ghe.com', authSource: 'cli'
+    });
+    assert.equal((await cancelled.execute('rocketbrain.cancelCloneAuthentication')).status, 'cancel-requested');
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.equal(cancelled.secrets.size, 0);
+  } finally { cancelled.registration.dispose(); }
 });
 
 test('direct Enterprise clone can use Git Credential Manager even when an older account token is stored', async () => {

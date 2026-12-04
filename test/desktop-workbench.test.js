@@ -4697,7 +4697,7 @@ test('Enterprise account login stays separate from URL cloning and preserves the
     'The Enterprise account form must not offer a direct clone that ignores the typed token');
   assert.equal(action('Clone').disabled, true, 'An Enterprise account must be connected before cloning its repository');
   assert.ok(action('Use Repository URL…'));
-  assert.ok(descendants(dialog).some(element => element.textContent === 'Remember token in this app'));
+  assert.ok(descendants(dialog).some(element => element.textContent === 'Remember entered token in this app'));
   action('Use Repository URL…').click();
   assert.equal(tab('Repository URL').attributes.get('aria-selected'), 'true');
   assert.equal(field('URL').value, 'https://git.example.invalid/group/repo.git');
@@ -4733,6 +4733,79 @@ test('Clone dialog keeps automatic submodules out of the primary form', async ()
   await flush(); await flush();
   assert.equal(requests.length, 1);
   assert.equal(requests[0].recurseSubmodules, undefined);
+});
+
+test('Enterprise GitHub CLI login enables repository clone without an entered token', async () => {
+  const logins = [], listings = [], clones = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => {
+      logins.push(request); return { status: 'connected', accountLabel: 'CLI Account' };
+    },
+    'rocketbrain.cloneListRepositories': request => {
+      listings.push(request); return { status: 'listed', repositories: [
+        { name: 'team/project', url: 'https://team.ghe.com/team/project.git' }
+      ] };
+    },
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ status: 'progress', phase: 'connecting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://team.ghe.com'; field('Server').listeners.get('input')();
+  action('Use GitHub CLI').click();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(logins)), [{
+    provider: 'githubEnterprise', server: 'https://team.ghe.com',
+    rememberToken: false, authSource: 'cli'
+  }]);
+  assert.equal(logins[0].token, undefined);
+  assert.equal(listings.length, 1);
+  action('team/project').click();
+  field('Clone into').value = 'C:\\Projects\\cli-project'; field('Clone into').listeners.get('input')();
+  assert.equal(action('Clone').disabled, false);
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(clones.length, 1);
+  assert.equal(clones[0].provider, 'githubEnterprise');
+  assert.equal(clones[0].token, undefined);
+});
+
+test('failed Enterprise GitHub CLI login keeps a typed PAT available', async () => {
+  const logins = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => {
+      logins.push(request); return { status: 'failed', code: 'cli-auth-unavailable', message: 'Sign in failed.' };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://team.ghe.com'; field('Server').listeners.get('input')();
+  field('Token').value = 'fixture-pat'; field('Token').listeners.get('input')();
+  action('Use GitHub CLI').click();
+  await flush(); await flush();
+  assert.equal(field('Token').value, 'fixture-pat');
+  action('Log In').click();
+  await flush(); await flush();
+  assert.equal(logins[0].authSource, 'cli');
+  assert.equal(logins[0].token, undefined);
+  assert.equal(logins[1].token, 'fixture-pat');
+  assert.equal(logins[1].authSource, undefined);
 });
 
 test('Enterprise login makes token persistence explicit and warns when repository search is incomplete', async () => {

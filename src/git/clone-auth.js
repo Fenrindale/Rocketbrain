@@ -1,9 +1,29 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { execFile } = require('node:child_process');
 
 function accountScope(provider, server) {
   return `rocketbrain.clone.account.${crypto.createHash('sha256').update(`${provider}|${server}`).digest('hex')}`;
+}
+
+function githubCliToken(server, options = {}) {
+  let parsed;
+  try { parsed = new URL(server); } catch { return Promise.resolve(undefined); }
+  if (parsed.protocol !== 'https:' || parsed.origin !== server || !parsed.hostname ||
+      parsed.username || parsed.password || parsed.search || parsed.hash ||
+      (parsed.pathname !== '/' && parsed.pathname !== '')) return Promise.resolve(undefined);
+  if (options.signal?.aborted) return Promise.resolve(undefined);
+  return new Promise(resolve => {
+    (options.execFile || execFile)('gh', ['auth', 'token', '--hostname', parsed.hostname], {
+      shell: false, windowsHide: true, timeout: 10000, maxBuffer: 8192,
+      encoding: 'utf8', signal: options.signal
+    }, (error, stdout) => {
+      const token = typeof stdout === 'string' ? stdout.trim() : '';
+      resolve(!error && !options.signal?.aborted && token && token.length <= 4096 &&
+        !/[\r\n\0]/.test(token) ? token : undefined);
+    });
+  });
 }
 
 function tokenGitEnvironment({ provider, server, token }, base = process.env) {
@@ -35,4 +55,4 @@ function tokenGitEnvironment({ provider, server, token }, base = process.env) {
   };
 }
 
-module.exports = { accountScope, tokenGitEnvironment };
+module.exports = { accountScope, githubCliToken, tokenGitEnvironment };

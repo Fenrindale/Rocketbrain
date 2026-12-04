@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { normalizedServer, validateCloneRequest, validationFailureMessage, runGitClone } = require('./clone-core');
-const { accountScope, tokenGitEnvironment } = require('./clone-auth');
+const { accountScope, githubCliToken, tokenGitEnvironment } = require('./clone-auth');
 
 const ACCOUNT_PROVIDERS = new Set(['github', 'githubEnterprise', 'gitlab']);
 const ACCOUNT_INDEX_KEY = 'rocketbrain.clone.accounts.v1';
@@ -132,6 +132,7 @@ function accountError(error, phase = 'account-validation') {
 function registerCloneRepository(context, vscode, options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   const cloneImpl = options.runClone || runGitClone;
+  const cliTokenImpl = options.githubCliToken || githubCliToken;
   const transientTokens = new Map();
   const disposables = [];
   let active;
@@ -203,7 +204,22 @@ function registerCloneRepository(context, vscode, options = {}) {
     try {
       account = accountFrom(input);
       operationPhase = 'account-credential';
-      let token = await tokenFor(account, input?.token);
+      if (input?.authSource !== undefined && input.authSource !== 'cli') {
+        return failed('invalid-account', 'Choose a supported account sign-in method.');
+      }
+      const useCli = input?.authSource === 'cli';
+      if (useCli && (account.provider !== 'githubEnterprise' || input?.token)) {
+        return failed('invalid-account', 'GitHub CLI sign-in requires a GitHub Enterprise server and no entered token.');
+      }
+      let token;
+      if (useCli) {
+        try { token = await cliTokenImpl(account.server, { signal: controller.signal }); }
+        catch { /* Treat unavailable CLI credentials like a missing sign-in. */ }
+        if (cancelled()) return cancelledResult();
+        if (typeof token !== 'string' || !token || token.length > 4096 || /[\r\n\0]/.test(token)) {
+          return failed('cli-auth-unavailable', 'GitHub CLI is unavailable or not signed in to this server. Sign in with gh auth login or enter a token.');
+        }
+      } else token = await tokenFor(account, input?.token);
       if (cancelled()) return cancelledResult();
       if (!token && account.provider === 'github') {
         if (typeof vscode.authentication?.getSession !== 'function') {
@@ -235,7 +251,10 @@ function registerCloneRepository(context, vscode, options = {}) {
       const previousAccounts = context.globalState?.get(ACCOUNT_INDEX_KEY, []);
       let touchedSecret = false, touchedTransient = false, touchedAccounts = false;
       try {
-        if (input?.token) {
+        if (useCli) {
+          touchedTransient = true;
+          transientTokens.set(account.scope, token);
+        } else if (input?.token) {
           if (input.rememberToken === true) {
             touchedSecret = true;
             await context.secrets.store(account.scope, token);

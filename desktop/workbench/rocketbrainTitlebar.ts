@@ -4537,14 +4537,14 @@ class RocketbrainWorkbench {
 			if (provider !== 'url' && known && !connectedAccount(provider))
 				void reloadRepositories(provider);
 		};
-		const authenticate = async () => {
+		const authenticate = async (source: 'token' | 'cli' = 'token') => {
 			if (state.busy) return;
 			if (state.provider !== 'github' && !state.server.trim()) {
 				setError('Enter a server address.');
 				return;
 			}
-			const token = state.token;
-			state.token = '';
+			const token = source === 'token' ? state.token : '';
+			if (source === 'token') state.token = '';
 			const provider = state.provider;
 			const server = accountServer(provider);
 			const generation = ++accountRequestGeneration;
@@ -4555,7 +4555,8 @@ class RocketbrainWorkbench {
 			render();
 			const result = await command('rocketbrain.cloneAuthenticate', {
 				provider, server: server || undefined,
-				token: token || undefined, rememberToken: state.rememberToken
+				token: token || undefined, rememberToken: source === 'token' && state.rememberToken,
+				...(source === 'cli' ? { authSource: 'cli' } : {})
 			});
 			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
 				accountServer(provider) !== server) return;
@@ -4853,6 +4854,12 @@ class RocketbrainWorkbench {
 					const login = makeButton('Log In', () => { void authenticate(); }, false, state.busy);
 					login.classList.add('rb-clone-login');
 					content.append(login);
+					if (state.provider === 'githubEnterprise') {
+						const cliLogin = makeButton('Use GitHub CLI', () => { void authenticate('cli'); }, false,
+							state.busy || !state.server.trim());
+						cliLogin.classList.add('rb-clone-cli-login');
+						content.append(cliLogin);
+					}
 					if (state.provider === 'github' && state.authMode === 'browser') {
 						const tokenOption = makeButton('Use a token', () => { state.authMode = 'token'; state.token = ''; state.error = ''; render(); });
 						tokenOption.classList.add('rb-clone-link');
@@ -4863,7 +4870,7 @@ class RocketbrainWorkbench {
 						const checkbox = this.element('input', ''); checkbox.type = 'checkbox';
 						checkbox.checked = state.rememberToken;
 						checkbox.addEventListener('change', () => { state.rememberToken = checkbox.checked; });
-						const caption = this.element('span', ''); caption.textContent = 'Remember token in this app';
+						const caption = this.element('span', ''); caption.textContent = 'Remember entered token in this app';
 						remember.append(checkbox, caption); content.append(remember);
 						const policy = this.element('p', 'rb-clone-hint');
 						policy.textContent = 'Clear this option to use the token for this session only.';
