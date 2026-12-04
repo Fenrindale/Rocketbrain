@@ -1,0 +1,601 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "status": "candidate-only-no-installed-acceptance",
+  "product": "DataGrip",
+  "contracts": [
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-CLI-053-067",
+      "familyId": "DG-FAMILY-CLI-053",
+      "title": "명령줄 런처와 데이터 소스·검사·파일 도구 프로토콜",
+      "workflowIds": [
+        "DG-NEW-GENERAL-CLI",
+        "DG-NEW-CLI-DATA-SOURCE",
+        "DG-NEW-CLI-INSPECTION",
+        "DG-NEW-CLI-FILE-TOOLS"
+      ],
+      "contractRoute": "non-screen-contract",
+      "relatedScreenIds": [
+        "P0-SCREEN-030"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/working-with-the-ide-features-from-command-line.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-for-data-sources.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-list.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/cli-commands-manage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-code-inspector.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-differences-viewer.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Windows 터미널에서 설치된 DataGrip 런처에 파일·프로젝트 경로와 dataSources, inspect, diff, format, merge 하위 명령을 각각 전달한다.",
+        "enabledConditions": "런처 경로/PATH, 프로젝트 경로, 데이터 소스 정의, 읽기·쓰기 권한, 인수 개수와 표준입력 유무를 조합한다.",
+        "dialogOrPopup": "화면 계약이 아닌 CLI 계약이다. 표준출력·표준오류·종료 코드·필요 시 실행된 앱의 결과를 기록한다.",
+        "inputAndCancel": "유효·누락·잘못된 인수와 표준입력을 비교하고, 실행 도중 중단한 경우 파일·데이터 소스 변경 여부를 확인한다.",
+        "errorOutcome": "알 수 없는 명령, 잘못된 경로·프로젝트, 권한 오류, 형식 오류에서 오류 메시지와 종료 코드, 부분 변경 여부를 기록한다.",
+        "successOutcome": "명령별 출력과 파일/데이터 소스/검사 결과를 확인한다. 원본과 Rocketbrain을 같은 인수·초기 데이터로 실행한다.",
+        "restartOrPersistence": "앱·터미널 재시작 후 변경된 데이터 소스와 파일 내용이 유지되는지, 읽기 전용 명령은 부작용이 없는지 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-GENERAL-CLI",
+          "entry": "터미널에서 런처에 파일 또는 프로젝트 경로를 전달한다.",
+          "distinguishingCondition": "경로가 파일/디렉터리/없음일 때와 기존 앱 실행 상태를 나눈다.",
+          "successEvidence": "열린 파일·프로젝트와 출력·종료 코드를 비교한다."
+        },
+        {
+          "workflowId": "DG-NEW-CLI-DATA-SOURCE",
+          "entry": "런처에 dataSources list/manage와 프로젝트 옵션을 전달한다.",
+          "distinguishingCondition": "목록 조회와 생성·변경·삭제, stdin 사용과 잘못된 입력을 나눈다.",
+          "successEvidence": "표준출력 및 프로젝트 데이터 소스 목록의 변경을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-CLI-INSPECTION",
+          "entry": "터미널에서 검사 런처에 프로젝트·검사 프로필·결과 경로를 전달한다.",
+          "distinguishingCondition": "정상 프로젝트와 검사 위반·무효 프로필을 나눈다.",
+          "successEvidence": "검사 보고서·진단·종료 코드를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-CLI-FILE-TOOLS",
+          "entry": "런처의 diff/format/merge 명령을 샘플 파일에 실행한다.",
+          "distinguishingCondition": "차이 없음/있음, 포맷 대상, 병합 충돌을 각각 나눈다.",
+          "successEvidence": "차이 화면 또는 산출 파일·콘솔 결과와 원본 파일 보존을 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-EDITOR-DISPLAY-053-067",
+      "familyId": "DG-FAMILY-EDITOR-DISPLAY-053",
+      "title": "편집기 접기·힌트·다중 커서·고정 줄·Smart Keys",
+      "workflowIds": [
+        "DG-NEW-CODE-FOLDING",
+        "DG-NEW-INLAY-HINTS",
+        "DG-NEW-MULTICURSOR",
+        "DG-NEW-STICKY-LINES",
+        "DG-NEW-SMART-KEYS"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-020"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/multicursor.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "SQL 편집기에서 코드 접기, 인레이 힌트, 다중 커서, 고정 줄을 조작하고 Settings > Editor의 해당 설정 페이지로 이동한다.",
+        "enabledConditions": "긴 SQL/중첩 블록, 화면 폭과 스크롤, 다중 선택, 파일 유형별 설정, 기능 켜짐·꺼짐 상태를 준비한다.",
+        "dialogOrPopup": "설정 트리·미리보기·편집기 장식과 컨텍스트 메뉴의 위치·선택 상태를 원본에서 관찰한다.",
+        "inputAndCancel": "설정값을 바꾸고 Apply/Cancel/OK를 구분하며, 편집기의 커서·접기 범위와 입력 동작을 확인한다.",
+        "errorOutcome": "지원하지 않는 언어 요소·잘못된 설정 조합·빈 선택에서 동작과 피드백을 기록한다.",
+        "successOutcome": "접힘 범위, 힌트 내용, 커서별 동시 편집, 고정 줄과 Smart Keys 결과를 동일 문서에서 비교한다.",
+        "restartOrPersistence": "프로젝트/앱을 다시 열어 설정 범위와 편집기 표시 상태의 유지 여부를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-CODE-FOLDING",
+          "entry": "SQL 편집기의 접기 제어와 Editor > General > Code Folding 설정을 연다.",
+          "distinguishingCondition": "중첩 문장/주석/영역, 기본 접힘 켜짐·꺼짐을 나눈다.",
+          "successEvidence": "접힌 구간과 다시 펼친 텍스트·저장 후 상태를 비교한다."
+        },
+        {
+          "workflowId": "DG-NEW-INLAY-HINTS",
+          "entry": "SQL 편집기의 힌트 제어와 Editor > Inlay Hints 설정을 연다.",
+          "distinguishingCondition": "지원 구문·비지원 구문과 힌트 종류 켜짐·꺼짐을 나눈다.",
+          "successEvidence": "힌트 위치·내용 및 설정 적용 직후 갱신을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-MULTICURSOR",
+          "entry": "SQL 문서에서 다중 커서/다중 선택 명령을 실행한다.",
+          "distinguishingCondition": "동일 토큰 여러 개와 서로 다른 줄·선택 범위를 나눈다.",
+          "successEvidence": "커서 개수와 편집·Undo 후 문서 내용을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-STICKY-LINES",
+          "entry": "긴 중첩 SQL을 스크롤하고 Sticky Lines 설정을 조정한다.",
+          "distinguishingCondition": "중첩 깊이와 켜짐·꺼짐, 좁은 편집기 폭을 나눈다.",
+          "successEvidence": "상단 고정 줄·클릭 이동과 스크롤 위치를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-SMART-KEYS",
+          "entry": "Editor > General > Smart Keys에서 입력 옵션을 바꾸고 SQL 편집기에 입력한다.",
+          "distinguishingCondition": "괄호·따옴표·들여쓰기와 설정 켜짐·꺼짐을 나눈다.",
+          "successEvidence": "자동 삽입·삭제·커서 위치·Undo 결과를 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-EDITOR-LANGUAGES-053-067",
+      "familyId": "DG-FAMILY-EDITOR-LANGUAGES-053",
+      "title": "철자·Emmet·정규식·YAML 파일 유형별 편집 보조",
+      "workflowIds": [
+        "DG-CAND-SPELLCHECKING",
+        "DG-CAND-EMMET",
+        "DG-CAND-REGEX-EDITOR-TOOLS",
+        "DG-CAND-YAML-EDITOR"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-020"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/spellchecking.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-zen-coding-support.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "지원 파일을 열고 철자 검사, Emmet, 정규식 편집 보조, YAML 스키마/구조 편집을 각 편집기 메뉴와 설정에서 호출한다.",
+        "enabledConditions": "사전 단어와 오타, Emmet 지원·비지원 파일, 유효·무효 정규식, 스키마 연결·누락 YAML을 준비한다.",
+        "dialogOrPopup": "제안·설명·빠른 수정 팝업, 사전/스키마 설정과 선택 목록의 실제 위치·항목을 관찰한다.",
+        "inputAndCancel": "제안 적용/취소, 사전 단어 추가·제거, Emmet 확장·되돌리기, 정규식/YAML 수정 전후를 기록한다.",
+        "errorOutcome": "지원하지 않는 파일, 잘못된 정규식, 해석 불가 스키마에서 오류 표시와 문서 보존 여부를 확인한다.",
+        "successOutcome": "각 언어 보조 기능의 실제 편집 결과, 탐색 대상과 진단 범위를 같은 샘플 파일에서 비교한다.",
+        "restartOrPersistence": "사전·스키마·설정 저장 후 다시 열어 범위와 재적용 여부를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-CAND-SPELLCHECKING",
+          "entry": "오타가 든 SQL 주석·문자열을 열고 철자 검사 제안과 사전 설정을 연다.",
+          "distinguishingCondition": "사전 단어·미등록 단어·검사 제외 범위를 나눈다.",
+          "successEvidence": "강조 표시·제안·사용자 사전 반영을 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-EMMET",
+          "entry": "지원 마크업 파일에서 Emmet 약어를 입력하고 확장을 호출한다.",
+          "distinguishingCondition": "지원/비지원 파일 유형과 유효/무효 약어를 나눈다.",
+          "successEvidence": "확장된 요소·커서 위치와 되돌리기 결과를 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-REGEX-EDITOR-TOOLS",
+          "entry": "정규식이 든 파일에서 정규식 검사·설명·편집 동작을 호출한다.",
+          "distinguishingCondition": "유효/무효 패턴, 이스케이프, 선택된 조각을 나눈다.",
+          "successEvidence": "진단·설명·편집 결과와 원본 문서 위치를 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-YAML-EDITOR",
+          "entry": "스키마와 연결된 YAML에서 키 탐색·완성·구조 편집을 호출한다.",
+          "distinguishingCondition": "유효/누락 스키마, 올바른/잘못된 키·들여쓰기를 나눈다.",
+          "successEvidence": "스키마 대상 이동·완성·진단·문서 변경을 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-MACROS-CODE-STYLE-053-067",
+      "familyId": "DG-FAMILY-MACROS-CODE-STYLE-053",
+      "title": "편집기 매크로와 코드 스타일 구성",
+      "workflowIds": [
+        "DG-NEW-EDITOR-MACROS",
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-020"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Find Action에서 Start/Stop/Play/Edit Macro를 호출하고 Settings > Editor > Code Style 및 Keymap의 Macros 항목을 연다.",
+        "enabledConditions": "편집기 문서, 이름 있는/임시 매크로, 단축키 충돌, SQL 및 다른 파일 유형의 코드 스타일을 준비한다.",
+        "dialogOrPopup": "매크로 이름 입력·목록·편집 창, 키 배정/충돌 확인 창, 코드 스타일 설정·미리보기 위치를 관찰한다.",
+        "inputAndCancel": "기록 시작/중지, 이름 지정/취소, 편집 동작 재생, 스타일 수정 후 Apply/Cancel/OK를 구분한다.",
+        "errorOutcome": "중복 이름·지원 범위 밖 동작·충돌 키와 잘못된 스타일 설정의 피드백 및 원상 복구를 기록한다.",
+        "successOutcome": "기록된 편집 동작이 재생되고 선택한 코드 스타일이 포맷 결과에 반영되는지 확인한다.",
+        "restartOrPersistence": "매크로·키 배정·스타일 설정을 재시작 후 재확인하고 설정 내보내기/가져오기 범위를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-EDITOR-MACROS",
+          "entry": "Find Action에서 매크로 기록 시작·중지, 이름 지정, 재생·편집을 호출한다.",
+          "distinguishingCondition": "임시/이름 있는 매크로와 편집 동작·지원 범위 밖 동작을 나눈다.",
+          "successEvidence": "저장된 액션 순서와 재생 후 문서/키맵 결과를 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-CODE-STYLE-SCHEMES",
+          "entry": "Editor > Code Style에서 SQL 및 다른 파일 유형의 스킴을 바꾼다.",
+          "distinguishingCondition": "기본/복제 스킴, 파일 유형, 포맷 대상 구문을 나눈다.",
+          "successEvidence": "미리보기와 실제 Reformat 결과 및 스킴 선택을 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-INSPECTIONS-SEARCH-053-067",
+      "familyId": "DG-FAMILY-INSPECTIONS-SEARCH-053",
+      "title": "사용자 검사·검사 프로필·구조 검색",
+      "workflowIds": [
+        "DG-NEW-CUSTOM-INSPECTIONS",
+        "DG-NEW-INSPECTION-PROFILES",
+        "DG-NEW-STRUCTURAL-SEARCH"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-020",
+        "P0-SCREEN-037"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Settings > Editor > Inspections의 프로필/사용자 검사와 Edit > Find > Search Structurally/Replace Structurally 계열을 연다.",
+        "enabledConditions": "검사 위반·정상 SQL, 범위별 프로필, 유효·무효 구조 패턴과 여러 일치 항목을 준비한다.",
+        "dialogOrPopup": "검사 정의/프로필 편집·가져오기/내보내기, 구조 검색/치환 팝업과 결과 창의 계층·필드를 관찰한다.",
+        "inputAndCancel": "검사 규칙·범위·심각도, 검색/치환 템플릿을 변경하고 Apply/Cancel/Preview/Replace 결과를 구분한다.",
+        "errorOutcome": "잘못된 패턴, 중복 검사, 잘못된 프로필 파일, 결과 없음에서 메시지와 문서 변경 여부를 기록한다.",
+        "successOutcome": "진단 위치·범위·수정 제안과 구조 일치/치환 결과가 동일한 입력에서 재현되는지 확인한다.",
+        "restartOrPersistence": "프로필·사용자 검사·저장 템플릿의 재시작 후 유지와 내보내기/가져오기 결과를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-CUSTOM-INSPECTIONS",
+          "entry": "Inspections에서 사용자 검사를 만들고 SQL 샘플에 적용한다.",
+          "distinguishingCondition": "일치/불일치 코드와 규칙 편집·비활성화를 나눈다.",
+          "successEvidence": "진단 범위·심각도·빠른 수정 가능 여부를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-INSPECTION-PROFILES",
+          "entry": "Inspections 프로필을 복제·범위 지정·내보내기/가져오기한다.",
+          "distinguishingCondition": "프로젝트/IDE 프로필, 범위 중첩, 잘못된 가져오기 파일을 나눈다.",
+          "successEvidence": "활성 프로필·진단 차이·내보내기 파일을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-STRUCTURAL-SEARCH",
+          "entry": "구조 검색/치환을 열어 SQL 구조 패턴으로 Preview·Replace를 실행한다.",
+          "distinguishingCondition": "유효/무효 템플릿, 여러 일치 항목, 선택 범위를 나눈다.",
+          "successEvidence": "일치 목록·미리보기·실제 치환 및 취소 시 무변경을 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-DOC-TODO-053-067",
+      "familyId": "DG-FAMILY-DOC-TODO-053",
+      "title": "Documentation과 TODO 도구창",
+      "workflowIds": [
+        "DG-NEW-DOCUMENTATION-WINDOW",
+        "DG-NEW-TODO"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "SQL 심볼에서 Quick Documentation/Documentation 도구창을 열고 View > Tool Windows > TODO를 연다.",
+        "enabledConditions": "문서가 있는/없는 심볼, TODO·FIXME 주석, 여러 파일·범위·필터를 준비한다.",
+        "dialogOrPopup": "문서 팝업과 고정 도구창, TODO 목록·필터·그룹·탐색 제어의 실제 위치를 관찰한다.",
+        "inputAndCancel": "심볼과 TODO 항목 선택·탐색, 창 고정/닫기, 필터 변경·취소 동작을 기록한다.",
+        "errorOutcome": "문서 없는 심볼, 인덱싱 중, 필터 결과 없음에서 빈 상태와 오류 표시를 확인한다.",
+        "successOutcome": "선택 심볼 문서와 TODO 위치가 열리고 올바른 파일·행으로 이동하는지 비교한다.",
+        "restartOrPersistence": "도구창 배치·필터·TODO 패턴의 유지와 다시 연 뒤 검색 결과를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-DOCUMENTATION-WINDOW",
+          "entry": "SQL 심볼에서 Documentation을 열고 도구창에 고정한다.",
+          "distinguishingCondition": "문서 존재/없음, 여러 심볼과 창 고정 상태를 나눈다.",
+          "successEvidence": "문서 대상·내용·선택 추적·도구창 위치를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-TODO",
+          "entry": "TODO/FIXME 주석이 든 프로젝트에서 TODO 도구창을 연다.",
+          "distinguishingCondition": "여러 파일·범위·패턴·필터와 결과 없음을 나눈다.",
+          "successEvidence": "항목 집계·정렬·필터·클릭 후 파일 이동을 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-FILE-LIFECYCLE-053-067",
+      "familyId": "DG-FAMILY-FILE-LIFECYCLE-053",
+      "title": "LightEdit·인쇄·저장·폴더 비교·파일 범위",
+      "workflowIds": [
+        "DG-NEW-LIGHTEDIT",
+        "DG-NEW-PRINT-FILES",
+        "DG-NEW-FILE-SAVE-ACTIONS",
+        "DG-NEW-FOLDER-DIFF-SYNC",
+        "DG-NEW-FILE-SCOPES-COLORS"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-033",
+        "P0-SCREEN-039",
+        "P1-SCREEN-CAND-IDEA-SAVE-REVERT-052"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/print.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reformat-and-rearrange-code.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/saving-and-reverting-changes.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "단일 파일로 LightEdit를 열고 File > Print/Save, 폴더 비교, Settings > Appearance & Behavior > Scopes/File Colors 및 Actions on Save를 연다.",
+        "enabledConditions": "프로젝트 있음/없음, 수정·미수정 파일, 서로 다른 폴더 트리, 겹치는 범위 규칙, 인쇄 장치 유무를 준비한다.",
+        "dialogOrPopup": "LightEdit 상태, 인쇄·폴더 비교·동기화 창, 범위 편집기와 색상/저장 작업 설정의 위치를 관찰한다.",
+        "inputAndCancel": "수정 후 저장/되돌리기, 인쇄 미리보기/취소, 차이 선택·동기화 취소, 범위 변경 후 Apply/Cancel을 비교한다.",
+        "errorOutcome": "읽기 전용 파일, 충돌/삭제 대상, 잘못된 범위 패턴, 인쇄 장치 오류에서 진단과 파일 보존 여부를 확인한다.",
+        "successOutcome": "저장·자동 작업·차이 동기화·파일 범위/색상 적용과 LightEdit에서 프로젝트 전환 결과를 확인한다.",
+        "restartOrPersistence": "변경 파일과 설정의 재시작 후 상태, LightEdit·프로젝트 범위 차이를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-LIGHTEDIT",
+          "entry": "프로젝트 없이 파일 하나를 런처/파일 메뉴로 연다.",
+          "distinguishingCondition": "미저장 변경과 프로젝트로 전환할 때를 나눈다.",
+          "successEvidence": "LightEdit 표시·저장·프로젝트 전환 뒤 파일 보존을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-PRINT-FILES",
+          "entry": "편집 중 파일에서 File > Print를 실행한다.",
+          "distinguishingCondition": "선택 영역/전체 파일, 인쇄 장치 있음/없음을 나눈다.",
+          "successEvidence": "미리보기·페이지 내용과 취소 시 출력 없음·인쇄 결과를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-FILE-SAVE-ACTIONS",
+          "entry": "Actions on Save를 설정한 뒤 SQL을 편집·저장·되돌린다.",
+          "distinguishingCondition": "자동 저장/수동 저장, 포맷 켜짐·꺼짐, 읽기 전용 파일을 나눈다.",
+          "successEvidence": "디스크 내용·포맷·되돌리기와 미저장 표시를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-FOLDER-DIFF-SYNC",
+          "entry": "서로 다른 두 폴더를 비교하고 차이 항목을 동기화한다.",
+          "distinguishingCondition": "추가/수정/삭제·충돌·읽기 전용 대상을 나눈다.",
+          "successEvidence": "차이 목록·선택한 방향의 실제 파일 변경과 취소 결과를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-FILE-SCOPES-COLORS",
+          "entry": "Settings의 Scopes와 File Colors에서 사용자 범위·색을 만든다.",
+          "distinguishingCondition": "겹치는 패턴과 프로젝트/IDE 범위, 표시 켜짐·꺼짐을 나눈다.",
+          "successEvidence": "파일별 적용 범위·탭/탐색기 색과 우선순위를 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-RUN-CONFIG-053-067",
+      "familyId": "DG-FAMILY-RUN-CONFIG-053",
+      "title": "복합 실행과 XSLT 실행 구성",
+      "workflowIds": [
+        "DG-NEW-COMPOUND-RUN",
+        "DG-CAND-XSLT-RUN"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-005"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Run > Edit Configurations에서 Compound 및 XSLT 설정 유형을 만들고 실행 버튼/Run 메뉴에서 호출한다.",
+        "enabledConditions": "두 개 이상 유효한 구성과 실패 구성, XSL/XML 파일·파라미터·출력 대상 조합을 준비한다.",
+        "dialogOrPopup": "구성 유형 선택·편집·순서/파라미터/출력 필드 및 실행 결과 도구창의 배치를 관찰한다.",
+        "inputAndCancel": "구성 추가·삭제·재정렬, XSLT 입력/출력 선택, Apply/Cancel/실행 중 중단을 구분한다.",
+        "errorOutcome": "누락된 하위 구성, 잘못된 XSLT/XML, 덮어쓰기·출력 권한 문제에서 진단과 부분 결과를 기록한다.",
+        "successOutcome": "복합 실행의 하위 실행 순서/상태, XSLT 변환 산출물과 출력 라우팅을 비교한다.",
+        "restartOrPersistence": "프로젝트를 다시 열어 구성 저장·공유 범위와 이전 실행 선택 상태를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-COMPOUND-RUN",
+          "entry": "Run > Edit Configurations에서 복합 구성을 만들고 실행한다.",
+          "distinguishingCondition": "두 정상 구성·하나 실패 구성·중단을 나눈다.",
+          "successEvidence": "하위 실행 상태·출력 창·종료와 저장된 구성을 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-XSLT-RUN",
+          "entry": "XSLT 실행 구성을 만들고 XML 입력을 변환한다.",
+          "distinguishingCondition": "정상/오류 XSLT, 파라미터·출력 대상·덮어쓰기를 나눈다.",
+          "successEvidence": "변환 산출물·출력 라우팅·실패 진단을 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-SETTINGS-SHELL-053-067",
+      "familyId": "DG-FAMILY-SETTINGS-SHELL-053",
+      "title": "복구·Quick Lists·업데이트·플러그인·접근성·도움말·지역·알림",
+      "workflowIds": [
+        "DG-NEW-REPAIR-IDE",
+        "DG-NEW-QUICK-LISTS",
+        "DG-NEW-UPDATE-UX",
+        "DG-NEW-PLUGIN-MANAGEMENT",
+        "DG-NEW-ACCESSIBILITY",
+        "DG-CAND-HELP-DIAGNOSTICS",
+        "DG-CAND-LANGUAGE-REGION",
+        "DG-CAND-NOTIFICATIONS"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-006",
+        "P0-SCREEN-020",
+        "P0-SCREEN-040",
+        "P0-SCREEN-042"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/invalidate-caches.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/repair-ide.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/update.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Help/Settings 메뉴에서 Repair IDE, Quick Lists, Updates, Plugins, Accessibility, Language and Region, Notifications, diagnostics를 각각 연다.",
+        "enabledConditions": "문제 없는/손상된 프로젝트 상태, 업데이트/플러그인 사용 가능성, 온라인/오프라인, 여러 로캘과 알림 종류를 준비한다.",
+        "dialogOrPopup": "각 설정 페이지·단계별 복구 안내·확인 팝업·알림 풍선/기록·진단 수집 창의 위치와 분기를 관찰한다.",
+        "inputAndCancel": "Quick List 편집/호출, 복구 단계 계속/중단, 업데이트/플러그인 설치 취소, 언어·알림 변경 후 Apply/Cancel을 구분한다.",
+        "errorOutcome": "네트워크 오류, 호환되지 않는 플러그인, 복구 실패, 지원하지 않는 언어/설정의 피드백과 기존 상태 보존을 확인한다.",
+        "successOutcome": "설정 선택에 따른 실제 액션 목록, 복구 진전, 업데이트/플러그인 상태, 접근성/언어/알림 표시 변화를 확인한다.",
+        "restartOrPersistence": "재시작 요구 여부와 이후 설정·설치·알림 기록·Quick List의 유지 여부를 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-REPAIR-IDE",
+          "entry": "Help의 Repair IDE를 열고 단계별 복구를 진행한다.",
+          "distinguishingCondition": "탐색/인덱스 이상 재현 상태와 단계별 중단·계속을 나눈다.",
+          "successEvidence": "각 단계 메시지·복구 범위·다시 탐색 결과를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-QUICK-LISTS",
+          "entry": "Settings > Quick Lists에서 목록을 만들고 액션을 추가한 뒤 호출한다.",
+          "distinguishingCondition": "중복 이름·누락 액션·키맵 지정과 충돌을 나눈다.",
+          "successEvidence": "팝업 액션 순서와 선택 실행·재시작 후 목록을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-UPDATE-UX",
+          "entry": "Settings > Updates와 업데이트 알림에서 확인·설치 흐름을 연다.",
+          "distinguishingCondition": "업데이트 있음/없음, 오프라인, 채널·자동 검사 설정을 나눈다.",
+          "successEvidence": "버전 표기·알림·진행·재시작과 취소 결과를 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-PLUGIN-MANAGEMENT",
+          "entry": "Settings > Plugins에서 설치·업데이트·비활성화·저장소 추가를 시도한다.",
+          "distinguishingCondition": "호환/비호환 플러그인, 온라인/오프라인, 프로젝트 요구사항을 나눈다.",
+          "successEvidence": "상태·오류·재시작 요구·실제 기능 노출을 확인한다."
+        },
+        {
+          "workflowId": "DG-NEW-ACCESSIBILITY",
+          "entry": "Settings의 접근성 옵션을 바꾸고 키보드로 주요 창을 탐색한다.",
+          "distinguishingCondition": "키보드 전용, 화면 읽기 지원, 고대비/배율 조건을 나눈다.",
+          "successEvidence": "초점 순서·읽기 이름·표시와 저장된 설정을 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-HELP-DIAGNOSTICS",
+          "entry": "Help 메뉴의 진단·지원 자료 수집 명령을 연다.",
+          "distinguishingCondition": "로그 있음/없음, 권한 제한, 수집 취소를 나눈다.",
+          "successEvidence": "수집 범위·생성 파일/경로·민감정보 처리 안내를 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-LANGUAGE-REGION",
+          "entry": "Settings에서 언어·지역을 변경한다.",
+          "distinguishingCondition": "설치된/미설치 언어, 여러 지역, 재시작 전후를 나눈다.",
+          "successEvidence": "메뉴·서식·검색 결과 및 설정 유지 여부를 확인한다."
+        },
+        {
+          "workflowId": "DG-CAND-NOTIFICATIONS",
+          "entry": "Settings의 Notifications를 조정하고 알림을 유발한다.",
+          "distinguishingCondition": "정보/오류, 그룹별 표시 켜짐·꺼짐과 기록을 나눈다.",
+          "successEvidence": "풍선·도구창·기록의 위치, 동작, 재시작 후 상태를 확인한다."
+        }
+      ]
+    },
+    {
+      "id": "WF-CONTRACT-CAND-DG-FAMILY-DB-ENTITY-GENERATION-053-067",
+      "familyId": "DG-FAMILY-DB-ENTITY-GENERATION-053",
+      "title": "데이터베이스 개체와 Java POJO 코드 생성",
+      "workflowIds": [
+        "DG-NEW-GENERATE-DB-ENTITY-CODE"
+      ],
+      "contractRoute": "new-screen-candidate",
+      "relatedScreenIds": [
+        "P0-SCREEN-014",
+        "P0-SCREEN-019"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html"
+      ],
+      "evidenceBasis": "official-documentation-and-existing-census",
+      "referenceInstalled": "not-observed",
+      "rocketbrainInstalled": "not-observed",
+      "pairedInstalledAcceptedGateCount": 0,
+      "acceptance": {
+        "entryPoint": "Database 탐색기에서 테이블·뷰를 선택한 뒤 코드 생성/Java POJO 생성 메뉴와 관련 템플릿 설정을 연다.",
+        "enabledConditions": "단일·복수 테이블, PK/FK, nullable·특수 타입, 이름 충돌, 출력 디렉터리 유무를 준비한다.",
+        "dialogOrPopup": "생성 유형·대상·템플릿 선택, 파일 덮어쓰기 확인과 결과 미리보기의 실제 위치를 관찰한다.",
+        "inputAndCancel": "테이블·출력 위치·생성 옵션을 바꿔 미리보기/생성/취소를 구분하고 원본 파일 보존을 확인한다.",
+        "errorOutcome": "매핑 불가 타입, 누락된 키, 잘못된 출력 경로, 파일 충돌에서 메시지와 부분 생성 파일을 기록한다.",
+        "successOutcome": "생성된 클래스·필드·관계·타입과 대상 경로를 실제 스키마에서 비교한다.",
+        "restartOrPersistence": "템플릿·출력 옵션의 유지 범위와 스키마 수정 후 재생성/덮어쓰기 동작을 확인한다."
+      },
+      "workflowCases": [
+        {
+          "workflowId": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+          "entry": "Database 탐색기에서 테이블을 선택해 코드 생성/POJO 생성 명령을 연다.",
+          "distinguishingCondition": "단일/복수 테이블, PK/FK, 특수 타입, 기존 파일 충돌을 나눈다.",
+          "successEvidence": "생성 파일 위치·클래스/필드/타입·참조와 취소 시 무변경을 확인한다."
+        }
+      ]
+    }
+  ]
+}
