@@ -8,4 +8,4 @@
 
 0.71 후보에는 Enterprise 저장소 페이지 조회·Clone 창의 Load more, View > Appearance > Main Menu의 두 배치 선택, MySQL/MariaDB 테이블·뷰의 Confirm Drop 중앙 창과 실행 보호를 포함한다. `node scripts/test-offline.js`에서 **3,147 통과, 실패 0, 조건 미충족 314 건너뜀**이었고, 데스크톱 화면 테스트 **183/183**도 통과했다.
 
-Windows 잠금 해제 통보 전이라 원본 IntelliJ·DataGrip이나 이 격리 설치본을 실행해 입력하지 않았다. 같은 조건의 화면 수락 **0/315**, 공급자 연결 수락 **0/357**, 실제 Enterprise 계정과 MySQL/MariaDB의 이번 변경 실검증은 남아 있다. 등록된 사용자 설치본 0.59.0의 Ctrl+클릭 실패 원인은 이 후보의 해시·소스 시험으로 확정할 수 없다.
+Windows 잠금 해제 통보 전이라 원본 IntelliJ·DataGrip이나 이 격리 설치본을 실행해 입력하지 않았다. Confirm Drop 서버 경로는 [일회용 MySQL 8.4.13·MariaDB 11.4.8](confirm-drop-071-live.md)에서 각각 통과했다. 같은 조건의 화면 수락 **0/315**, 공급자 연결 수락 **0/357**이며 실제 Enterprise 계정 검증은 남아 있다. 등록된 사용자 설치본 0.59.0의 Ctrl+클릭 실패 원인은 이 후보의 해시·소스 시험으로 확정할 수 없다.

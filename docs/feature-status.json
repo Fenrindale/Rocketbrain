@@ -9,6 +9,7 @@
     "enterpriseRepositoryPagingAndDialogSourceTested": true,
     "viewAppearanceMainMenuPlacementSourceTested": true,
     "mysqlMariaDbTableViewConfirmDropSourceTested": true,
+    "mysqlMariaDbTableViewConfirmDropLiveTested": true,
     "registeredUserDesktopVersion": "0.59.0",
     "isolatedCandidateDesktopVersion": "0.68.0",
     "registeredUserCtrlClickFailureCause": "unconfirmed",
@@ -19,6 +20,7 @@
       "docs/java-ctrl-click-source-audit-20261204.md",
       "docs/enterprise-repository-pagination-071-source.md",
       "docs/confirm-drop-071-source.md",
+      "docs/confirm-drop-071-live.md",
       "docs/p0-viewmode-toolbar-contract-071.md",
       "docs/desktop-0690-package-candidate-20261204.md"
     ]
