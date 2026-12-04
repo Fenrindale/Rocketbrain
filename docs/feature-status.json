@@ -41,11 +41,12 @@
   },
   "desktop0961SourceRound": {
     "date": "2026-12-05",
-    "status": "local-source-tested-isolated-package-verified-windows-ci-pending",
+    "status": "local-source-tested-isolated-package-verified-public-ci-8-of-8-passed",
     "desktopVersion": "0.96.1",
     "extensionVersion": "0.247.1",
     "change": "canonicalize Windows 8.3 short-path segments for DataGrip project-analysis exclusions and compare actual temporary-directory parents in cleanup tests",
     "localDataGripAnalysisTestsPassed": 14,
+    "publicCi": { "sourceCommit": "0d893c55fd1200c33bea241988e2fa1d841ed89c", "workflowsPassed": 8, "workflowsTotal": 8 },
     "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
