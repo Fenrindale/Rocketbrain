@@ -41,7 +41,7 @@
   },
   "desktop097SourceRound": {
     "date": "2026-12-05",
-    "status": "local-source-tested-isolated-package-verified-public-ci-pending",
+    "status": "local-source-tested-isolated-package-verified-public-ci-8-of-8-passed",
     "desktopVersion": "0.97.0",
     "extensionVersion": "0.248.0",
     "javaImplementOverride": "Code, Generate and Ctrl+I/Ctrl+O route to JDT-backed method selection and reviewed edits, including dirty buffers; installed input remains unverified",
@@ -49,6 +49,7 @@
     "ideaGitTags": "Git menu and Log create/view/nonforced push/local delete are source-tested against disposable repositories; installed UI remains unverified",
     "workflowSourceTriage": { "p1Rows": 50, "p1Bounded": 6, "p1Partial": 18, "p1NoDedicatedRoute": 18, "p1HostUnknown": 8, "p2p3Rows": 88, "p2p3Bounded": 0, "p2p3Partial": 27, "p2p3NoDedicatedRoute": 41, "p2p3HostUnknown": 20 },
     "offlineTests": { "total": 3735, "passed": 3420, "skipped": 315, "failed": 0 },
+    "publicCi": { "sourceCommit": "0ad493aa6217e9e8d51a10ab85574aa98cbb6a74", "workflowsPassed": 8, "workflowsTotal": 8 },
     "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
