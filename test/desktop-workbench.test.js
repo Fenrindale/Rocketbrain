@@ -4076,6 +4076,85 @@ test('Clone destination buttons render in a TrustedHTML-restricted workbench', a
   assert.ok(find(dialogOf(connected), 'Search repositories'));
 });
 
+test('Enterprise Clone shows safe account, list, search, and Git failure stages in its dialog', async () => {
+  const secret = 'secret-token https://private.example.invalid/secret';
+  let logins = 0, lists = 0, clones = 0;
+  const repository = { name: 'team/sample', url: 'https://git.example.invalid/team/sample.git' };
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': () => ++logins === 1 ?
+      { status: 'failed', code: 'authentication-failed', message: secret,
+        diagnostic: { phase: 'account-identity', category: 'authentication', httpStatus: 401 } } :
+      { status: 'connected', accountLabel: 'Team' },
+    'rocketbrain.cloneListRepositories': request => request.query ?
+      { status: 'failed', code: 'repository-not-found-or-inaccessible', message: secret,
+        diagnostic: { phase: 'repository-search', category: 'repository-access', httpStatus: 404 } } :
+      ++lists === 1 ? { status: 'failed', code: 'account-access-denied', message: secret,
+        diagnostic: { phase: 'repository-list', category: 'authorization-or-rate-limit', httpStatus: 403 } } :
+        { status: 'listed', repositories: [repository] },
+    'rocketbrain.cloneRepository': () => {
+      if (++clones > 1) throw Error(secret);
+      return { status: 'failed', code: 'authentication-failed', message: secret,
+        diagnostic: { phase: 'git-clone', category: 'authentication', exitCode: 128 } };
+    },
+    'rocketbrain.cloneStatus': () => ({ status: 'running', phase: secret })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const status = () => descendants(dialog).find(element => element.className === 'rb-clone-status');
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush();
+  assert.match(status().textContent, /^Account sign-in: Authentication failed/);
+  assert.doesNotMatch(status().textContent, /secret-token|private\.example/);
+  action('Log In').click(); await flush(); await flush(); await flush();
+  assert.match(status().textContent, /^Repository list: Access was denied or an API limit was reached/);
+  action('Retry').click(); await flush(); await flush();
+  field('Search repositories').value = 'missing'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 380)); await flush();
+  assert.ok(descendants(dialog).some(element => element.className.includes('rb-clone-repository-search-info') &&
+    /^Repository search: The repository was not found/.test(element.textContent)));
+  field('Search repositories').value = ''; field('Search repositories').listeners.get('input')();
+  action('team/sample').click();
+  field('Clone into').value = 'C:\\Projects\\sample'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.match(status().textContent, /^Git clone: Authentication failed/);
+  assert.doesNotMatch(descendants(dialog).map(element => String(element.textContent || '')).join(' '),
+    /secret-token|private\.example/);
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(status().textContent, 'The repository could not be cloned.');
+  assert.doesNotMatch(status().textContent, /secret-token|private\.example/);
+});
+
+test('Clone shows Java import stage without rendering a raw importer error', async () => {
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    externalCommands: {
+      'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+      'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample' }),
+      'rocketbrain.openClonedProject': () => ({ status: 'failed', code: 'import-failed',
+        message: 'secret-token https://private.example.invalid/repository',
+        diagnostic: { phase: 'java-project-import', category: 'import-error' } }),
+    },
+    trustService: {
+      async setUrisTrust() {},
+      async getUriTrustInfo(uri) { return { uri, trusted: true }; },
+    },
+  });
+  const { action, dialog, descendants } = await completeSyntheticClone(workbench);
+  action('Trust Project').click(); await flush(); await flush();
+  const status = descendants(dialog).find(element => element.className === 'rb-clone-status');
+  assert.match(status.textContent, /^Import Java project: The Java project import did not complete/);
+  assert.doesNotMatch(status.textContent, /secret-token|private\.example/);
+  assert.ok(action('Trust Project'), 'the user can retry after reviewing the import result');
+});
+
 test('View modes hide and restore workbench parts while Compact persists independently', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1,

@@ -154,7 +154,80 @@ type CloneCommandResult = { status: string; code?: string; message?: string; des
 	repositories?: { name: string; url: string }[];
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
 	phase?: string; percent?: number; truncated?: boolean; searched?: boolean; requiresContinuation?: boolean;
-	model?: string; safeMode?: boolean };
+	model?: string; safeMode?: boolean;
+	diagnostic?: { phase?: string; category?: string; httpStatus?: number; exitCode?: number; code?: string } };
+
+const cloneFailureStages: Record<string, string> = {
+	'account-validation': 'Account setup',
+	'account-credential': 'Account credentials',
+	'account-identity': 'Account sign-in',
+	'account-persistence': 'Save account',
+	'account-list': 'Saved accounts',
+	'repository-credential': 'Repository credentials',
+	'repository-list': 'Repository list',
+	'repository-search': 'Repository search',
+	'credential-preparation': 'Clone credentials',
+	'git-clone': 'Git clone',
+	'publish': 'Place cloned folder',
+	'datagrip-open': 'Open DataGrip project',
+	'project-open': 'Open project',
+	'java-project-import': 'Import Java project'
+};
+
+const cloneFailureReasons: Record<string, string> = {
+	'authentication': 'Authentication failed. Reconnect the account or check its token.',
+	'authorization-or-rate-limit': 'Access was denied or an API limit was reached. Check permissions and rate limits.',
+	'transport': 'The server could not be reached. Check network and proxy settings.',
+	'server': 'The server did not complete the request.',
+	'credential-store': 'Saved credentials could not be read.',
+	'account-state': 'Account details could not be saved.',
+	'invalid-input': 'Check the account server and token.',
+	'invalid-response': 'The server did not return usable account details.',
+	'repository-access': 'The repository was not found or this account cannot access it.',
+	'certificate': 'The Git server certificate could not be verified.',
+	'submodule': 'A required submodule could not be cloned.',
+	'filesystem': 'The cloned folder could not be placed at its destination.',
+	'import-error': 'The Java project import did not complete. Review Java Projects.',
+	'unexpected-result': 'The next step did not return a usable result.',
+	'unexpected': 'This step could not be completed.',
+	'unknown': 'This step could not be completed.'
+};
+
+const cloneSafeValidationMessages = new Set([
+	'Choose a repository source.',
+	'Enter a valid repository URL.',
+	'Use a supported repository URL without embedded credentials.',
+	'Use an HTTPS, SSH, or local repository path.',
+	'Choose an absolute destination folder.',
+	'Choose a project folder below a drive root.',
+	'Shallow history must be 1 to 1000000 commits.',
+	'Choose whether to clone submodules.',
+	'Enter the GitHub Enterprise server.',
+	'Use GitHub Enterprise for a custom GitHub server.',
+	'Use an HTTPS or SSH repository URL on the selected account server.',
+	'A token can only be used with HTTPS on its selected account server.',
+	'Use an HTTPS server address without credentials or a path.',
+	'Account tokens require an HTTPS repository URL.'
+]);
+
+function cloneFailureText(result: CloneCommandResult, fallback: string): string {
+	const phase = result.diagnostic?.phase;
+	if (phase && Object.hasOwn(cloneFailureStages, phase)) {
+		const category = result.diagnostic?.category;
+		const reason = category && Object.hasOwn(cloneFailureReasons, category) ?
+			cloneFailureReasons[category] : 'This step could not be completed.';
+		return `${cloneFailureStages[phase]}: ${reason}`;
+	}
+	if (result.message && cloneSafeValidationMessages.has(result.message)) return result.message;
+	const simpleFailures: Record<string, string> = {
+		'authentication-required': 'Connect the account before browsing or cloning its repositories.',
+		'token-required': 'Enter an access token for this account server.',
+		'browser-auth-unavailable': 'Browser sign-in is unavailable. Use a personal access token.',
+		'destination-exists': 'The destination already exists. Choose another folder.',
+		'invalid-request': 'Check the repository URL, account server, and destination.'
+	};
+	return result.code && Object.hasOwn(simpleFailures, result.code) ? simpleFailures[result.code] : fallback;
+}
 
 interface DataSourceDialogState {
 	sessionId?: string;
@@ -3668,9 +3741,9 @@ class RocketbrainWorkbench {
 		const command = async (name: string, payload?: unknown): Promise<CloneCommandResult> => {
 			try {
 				return await this.commands.executeCommand<CloneCommandResult>(name, payload) ??
-					{ status: 'failed', message: `${name} returned no result.` };
-			} catch (error) {
-				return { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+					{ status: 'failed', code: 'command-error' };
+			} catch {
+				return { status: 'failed', code: 'command-error' };
 			}
 		};
 		const setError = (message: string) => {
@@ -3731,8 +3804,13 @@ class RocketbrainWorkbench {
 			if (closed || state.stage !== 'cloning') return;
 			const result = await command('rocketbrain.cloneStatus');
 			if (closed || state.stage !== 'cloning') return;
-			if (result.status !== 'failed' && result.phase) {
-				state.progress = result.percent === undefined ? result.phase : `${result.phase} · ${result.percent}%`;
+			const progressPhases: Record<string, string> = { starting: 'Starting', connecting: 'Connecting',
+				receiving: 'Receiving objects', resolving: 'Resolving deltas', checkout: 'Checking out files',
+				submodules: 'Fetching submodules' };
+			if (result.status !== 'failed' && result.phase && Object.hasOwn(progressPhases, result.phase)) {
+				const percentage = Number.isInteger(result.percent) && result.percent! >= 0 && result.percent! <= 100 ?
+					` · ${result.percent}%` : '';
+				state.progress = `${progressPhases[result.phase]}${percentage}`;
 				renderStatus();
 			}
 			pollTimer = win?.setTimeout(() => { void pollStatus(); }, 700);
@@ -3741,7 +3819,7 @@ class RocketbrainWorkbench {
 			state.info = 'Cancelling clone…';
 			renderStatus();
 			const result = await command('rocketbrain.cancelClone');
-			if (result.status === 'failed') setError(result.message || 'Could not cancel the clone.');
+		if (result.status === 'failed') setError(cloneFailureText(result, 'Could not cancel the clone.'));
 		};
 		const startClone = async () => {
 			if (state.busy || !validClone()) return;
@@ -3773,7 +3851,8 @@ class RocketbrainWorkbench {
 			} else {
 				state.stage = 'form';
 				state.info = result.status === 'cancelled' ? 'Clone cancelled.' : '';
-				state.error = result.status === 'cancelled' ? '' : result.message || 'The repository could not be cloned.';
+				state.error = result.status === 'cancelled' ? '' :
+					cloneFailureText(result, 'The repository could not be cloned.');
 			}
 			render();
 		};
@@ -3804,7 +3883,7 @@ class RocketbrainWorkbench {
 			}
 			else if (listed.status === 'cancelled') state.info = 'Repository listing cancelled.';
 			else {
-				state.error = listed.message || 'Repository list could not be loaded.';
+				state.error = cloneFailureText(listed, 'Repository list could not be loaded.');
 				if (listed.code === 'authentication-required' || listed.code === 'authentication-failed') {
 					state.accountLabels[provider] = undefined;
 					state.accountServers[provider] = undefined;
@@ -3822,7 +3901,8 @@ class RocketbrainWorkbench {
 				state.repositorySearchTruncated[provider] = result.truncated === true;
 				state.repositorySearchError[provider] = '';
 			} else {
-				state.repositorySearchError[provider] = result.message || 'Server repository search failed.';
+				state.repositorySearchError[provider] = result.status === 'cancelled' ? '' :
+					cloneFailureText(result, 'Server repository search failed.');
 			}
 			const activeSearch = document.activeElement?.classList.contains('rb-clone-repository-search');
 			render();
@@ -3884,7 +3964,7 @@ class RocketbrainWorkbench {
 				return;
 			} else {
 				if (result.status === 'cancelled') state.info = 'Account sign-in cancelled.';
-				else state.error = result.message || 'Account connection failed.';
+				else state.error = cloneFailureText(result, 'Account connection failed.');
 				if (result.code === 'browser-auth-unavailable') state.authMode = 'token';
 			}
 			render();
@@ -3914,7 +3994,11 @@ class RocketbrainWorkbench {
 			} catch (error) {
 				if (closed) return;
 				state.stage = 'trust';
-				setError(error instanceof Error ? error.message : String(error));
+					const message = error instanceof Error ? error.message : '';
+					setError(['The cloned location differs from the selected destination.',
+						'Project trust could not be confirmed.',
+						'Safe Mode is unavailable because this folder is already trusted through a parent location.']
+						.includes(message) ? message : 'Project trust could not be confirmed.');
 				render();
 				return;
 			}
@@ -3950,7 +4034,7 @@ class RocketbrainWorkbench {
 					'model-ambiguous': 'Choose a project model in the import review, then try again.',
 					'descriptor-ambiguous': 'The project descriptor needs review before it can be opened.'
 				};
-				setError(result.message || nextStep[result.status] || 'The project could not be opened.');
+				setError(nextStep[result.status] || cloneFailureText(result, 'The project could not be opened.'));
 				render();
 			}
 		};
@@ -4064,7 +4148,7 @@ class RocketbrainWorkbench {
 					const browse = makeButton('Browse', () => { void (async () => {
 						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
 						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
-					})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
+					})().catch(() => setError('Could not choose a destination folder.')); });
 					browse.classList.add('rb-clone-browse');
 					setBrowseIcon(browse);
 					browse.setAttribute('aria-label', 'Choose parent folder');
@@ -4141,8 +4225,9 @@ class RocketbrainWorkbench {
 								const target = new URL(state.server.trim());
 								if (target.protocol !== 'https:') throw new Error('Use an HTTPS server address.');
 								const path = state.provider === 'githubEnterprise' ? '/settings/tokens/new' : '/-/user_settings/personal_access_tokens';
-								void this.commands.executeCommand('vscode.open', URI.parse(new URL(path, target).toString())).catch(error => setError(String(error)));
-							} catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+								void this.commands.executeCommand('vscode.open', URI.parse(new URL(path, target).toString())).catch(() =>
+									setError('Could not open the token settings page.'));
+							} catch { setError('Use an HTTPS server address.'); }
 						}, false, !/^https:\/\//i.test(state.server.trim()));
 						generate.classList.add('rb-clone-generate');
 						tokenRow.append(tokenInput, generate);
@@ -4289,7 +4374,7 @@ class RocketbrainWorkbench {
 					const browse = makeButton('Browse', () => { void (async () => {
 						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
 						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
-					})().catch(error => setError(error instanceof Error ? error.message : String(error))); });
+					})().catch(() => setError('Could not choose a destination folder.')); });
 					browse.classList.add('rb-clone-browse');
 					setBrowseIcon(browse);
 					browse.setAttribute('aria-label', 'Choose parent folder');
