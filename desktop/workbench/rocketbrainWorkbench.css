@@ -3120,3 +3120,32 @@
 .monaco-workbench.rb-workbench .rb-java-usages-note {
 	border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
 }
+
+/* The active DataGrip source's schema count is a separate hit target beside its name. */
+.customview-tree .rb-schema-count-row > .monaco-icon-label-container {
+	flex: 0 1 auto;
+}
+.customview-tree .rb-schema-count-action {
+	align-self: center;
+	flex: 0 0 auto;
+	margin-left: 4px;
+	padding: 0 4px;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	font: inherit;
+	line-height: 18px;
+	cursor: pointer;
+}
+.customview-tree .rb-schema-count-action[hidden] {
+	display: none;
+}
+.customview-tree .rb-schema-count-action:hover,
+.customview-tree .rb-schema-count-action:focus-visible {
+	background: var(--vscode-list-hoverBackground);
+	color: var(--vscode-foreground);
+}
+.customview-tree .rb-schema-count-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}

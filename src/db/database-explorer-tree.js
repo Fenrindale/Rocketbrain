@@ -316,9 +316,9 @@ class SchemaTree {
       if (atRoot) item.parent = undefined;
       if (state.mysql && item.profileId === state.profile?.id) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
-        // The connected source row selects or expands the tree. Schema selection
-        // has its own inline action, so neither Connect nor the schema picker may
-        // be bound to a click anywhere on this row.
+        // The connected source row selects or expands the tree. The workbench
+        // renders this count as its own schema-picker button, so neither Connect
+        // nor the picker may be bound to a click anywhere on this row.
         item.command = undefined;
         if (state.desktop && this.schemaCatalog && !state.offlineMetadata) {
           this.ensureCatalogCount();
