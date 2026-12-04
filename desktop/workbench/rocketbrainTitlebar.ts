@@ -5941,25 +5941,27 @@ class RocketbrainWorkbench {
 		if (!sidebar || !editor) return;
 		this.homeSidebar = this.element('section', 'rb-home-sidebar');
 		this.homeSidebar.setAttribute('aria-label', 'Projects and Files');
+		const projectHeader = this.element('div', 'rb-home-project-header');
 		const projectTitle = this.element('h2', 'rb-home-project-title');
 		projectTitle.textContent = 'Projects and Files';
+		projectHeader.append(projectTitle, this.button({ label: 'All Recent', icon: 'ellipsis', compact: true,
+			command: 'workbench.action.openRecent' }));
 		const projectActions = this.group('Project actions', 'rb-home-project-actions');
 		projectActions.append(
 			this.button({ label: 'Open', icon: 'folder-opened', command: 'rocketbrain.java.openProject' }),
 			this.button({ label: 'New', icon: 'add', run: () => this.openHomeNew() }),
 			this.button({ label: 'Clone Repository', icon: 'repo-clone', run: () => this.openCloneRepository() }),
 		);
-		const recentHeader = this.element('div', 'rb-home-recent-header');
-		const recentTitle = this.element('h3', 'rb-home-recent-title');
-		recentTitle.textContent = 'Recent Projects';
-		recentHeader.append(recentTitle, this.button({ label: 'All Recent', icon: 'ellipsis', compact: true,
-			command: 'workbench.action.openRecent' }));
+		const searchRow = this.element('div', 'rb-home-search-row');
+		const searchIcon = this.element('span', 'codicon codicon-search');
+		searchIcon.setAttribute('aria-hidden', 'true');
 		this.homeSearch = this.element('input', 'rb-home-search');
 		this.homeSearch.type = 'search';
 		this.homeSearch.value = '';
-		this.homeSearch.placeholder = 'Search Recent Projects';
-		this.homeSearch.setAttribute('aria-label', 'Search Recent Projects');
+		this.homeSearch.placeholder = 'Search projects';
+		this.homeSearch.setAttribute('aria-label', 'Search projects');
 		this.homeSearch.addEventListener('input', () => this.renderHomeRecents());
+		searchRow.append(searchIcon, this.homeSearch);
 		this.homeRecentList = this.element('div', 'rb-home-recent-list');
 		const homeSettings = this.group('Home settings', 'rb-home-settings-footer');
 		homeSettings.append(
@@ -5967,7 +5969,7 @@ class RocketbrainWorkbench {
 				run: () => this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' }) }),
 			this.button({ label: 'Theme', icon: 'color-mode', command: 'workbench.action.selectTheme' }),
 		);
-		this.homeSidebar.append(projectTitle, projectActions, recentHeader, this.homeSearch, this.homeRecentList, homeSettings);
+		this.homeSidebar.append(projectHeader, projectActions, searchRow, this.homeRecentList);
 		sidebar.append(this.homeSidebar);
 
 		this.homeEditor = this.element('section', 'rb-home-editor');
@@ -5981,7 +5983,7 @@ class RocketbrainWorkbench {
 			this.button({ label: 'Open Terminal', icon: 'terminal', command: 'workbench.action.terminal.new' }),
 		);
 		content.append(quickActions);
-		this.homeEditor.append(content);
+		this.homeEditor.append(content, homeSettings);
 		editor.append(this.homeEditor);
 		this.databaseHomeEditor = this.element('section', 'rb-database-home-editor');
 		this.databaseHomeEditor.setAttribute('aria-label', 'Welcome to DataGrip');

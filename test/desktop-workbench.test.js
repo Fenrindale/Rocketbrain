@@ -5831,12 +5831,23 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   const quickActions = descendants(homeEditor).find(element => element.className === 'rb-home-quick-actions');
   assert.deepEqual(quickActions.children.map(button => button.attributes.get('aria-label')),
     ['New Markdown File', 'Open File', 'Open Terminal']);
-  const homeSettings = homeSidebar.querySelector('.rb-home-settings-footer');
-  assert.equal(homeSidebar.children.at(-1), homeSettings);
+  const homeSettings = homeEditor.querySelector('.rb-home-settings-footer');
+  assert.ok(!homeSidebar.querySelector('.rb-home-settings-footer'),
+    'Plugins and Theme belong below the central Home actions, not in the project pane');
+  assert.equal(homeEditor.children.at(-1), homeSettings);
   assert.deepEqual(homeSettings.children.map(button => button.attributes.get('aria-label')),
     ['Plugins', 'Theme']);
+  assert.deepEqual(homeSidebar.children.map(element => element.className),
+    ['rb-home-project-header', 'rb-home-project-actions', 'rb-home-search-row', 'rb-home-recent-list']);
+  assert.equal(descendants(homeSidebar).find(element => element.className === 'rb-home-search').placeholder,
+    'Search projects');
+  assert.equal(homeSidebar.querySelector('.rb-home-search-row').children[0].className, 'codicon codicon-search');
   assert.ok(descendants(homeSidebar).some(element => element.textContent === 'Orders'));
   assert.equal(events.some(event => event[1] === 'rocketbrain.java.setup'), false);
+
+  action('All Recent').click();
+  await flush();
+  assert.ok(events.some(event => event[0] === 'command' && event[1] === 'workbench.action.openRecent'));
 
   for (const [label, command] of [
     ['Open', 'rocketbrain.java.openProject'], ['New', 'rocketbrain.spring.createProject']
