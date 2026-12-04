@@ -182,6 +182,7 @@ async function activate(context) {
   if (javaDebugTool) context.subscriptions.push(javaDebugTool);
   if (desktop) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));
+    database.setProjectImportedProjects(() => java.workbench.getSnapshot().projects);
     context.subscriptions.push(java.workbench.onDidChange(() => database.refreshProjectTree()));
   }
   const temporaryJavaRuns = desktop && require('./java/temporary-run-configurations').createTemporaryRunConfigurations();

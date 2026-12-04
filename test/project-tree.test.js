@@ -14,7 +14,8 @@ const hidden = uri(path.join(root.fsPath, 'target', 'Same.java'));
 
 function fixture() {
   const rows = new Map([
-    [root.fsPath, [['source', 2], ['alternate', 2], ['target', 2]]],
+    [root.fsPath, [['source', 2], ['alternate', 2], ['target', 2], ['.idea', 2]]],
+    [path.join(root.fsPath, '.idea'), [['workspace.xml', 1]]],
     [path.dirname(file.fsPath), [['Same.java', 1]]],
     [path.dirname(another.fsPath), [['Same.java', 1]]],
     [path.dirname(hidden.fsPath), [['Same.java', 1]]]
@@ -25,8 +26,8 @@ function fixture() {
     FileType: { File: 1, Directory: 2 },
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } },
-    EventEmitter: class { dispose() {} },
-    Uri: { joinPath: (owner, name) => uri(path.join(owner.fsPath, name)) },
+    EventEmitter: class { fire() {} dispose() {} },
+    Uri: { file: uri, joinPath: (owner, name) => uri(path.join(owner.fsPath, name)) },
     window: { activeTextEditor: { document: { uri: file } }, showInformationMessage: message => messages.push(message) },
     workspace: {
       workspaceFolders: [folder],
@@ -57,6 +58,37 @@ test('Project view keeps remote workspace roots visible while local-only actions
   vscode.workspace.workspaceFolders.push({ uri: remote, name: 'Remote' });
   assert.deepEqual((await tree.getChildren()).map(item => item.label), ['Fixture', 'Remote']);
   assert.equal(await tree.findFile(remote), undefined);
+});
+
+test('Project view exposes observed project settings and imported external libraries', async () => {
+  const { tree } = fixture();
+  const settings = (await tree.getChildren((await tree.getChildren())[0]))
+    .find(item => item.label === '.idea');
+  assert.ok(settings, 'the Project view includes the .idea directory shown in the IDEA project capture');
+  assert.deepEqual((await tree.getChildren(settings)).map(item => item.label), ['workspace.xml']);
+
+  const first = path.join(root.fsPath, 'lib', 'example.jar');
+  const second = path.join(root.fsPath, 'lib', 'module.jar');
+  let imported = [{ libraries: [
+    { path: first, kind: 'classpath' }, { path: second, kind: 'modulepath' },
+    { path: first, kind: 'classpath' }, { path: 'unresolved', unavailable: true }
+  ] }];
+  tree.setImportedProjects(() => imported);
+  const roots = await tree.getChildren();
+  assert.deepEqual(roots.map(item => item.label), ['Fixture', 'External Libraries']);
+  const libraries = await tree.getChildren(roots[1]);
+  assert.deepEqual(libraries.map(item => item.label), ['example.jar', 'module.jar']);
+  assert.deepEqual(libraries.map(item => item.description), ['Class path', 'Module path']);
+  assert.equal(tree.getParent(libraries[0]), roots[1]);
+  assert.equal(libraries[0].resourceUri.fsPath, first);
+  assert.equal(libraries[0].command, undefined, 'selection must not try to open a binary JAR in the text editor');
+  tree.setViewMode('projectFiles');
+  assert.deepEqual((await tree.getChildren()).map(item => item.label), ['Fixture']);
+  tree.setViewMode('project');
+  imported = [];
+  tree.refresh();
+  assert.deepEqual((await tree.getChildren()).map(item => item.label), ['Fixture'],
+    'the External Libraries node disappears after the Java project model is cleared');
 });
 
 test('Select In reveals and focuses the current Project file and ignores stale picker choices', async () => {

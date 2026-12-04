@@ -2014,6 +2014,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
     dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
     setProjectSourceRoots(provider) { project.setSourceRoots(provider); },
+    setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
     refreshProjectTree() { project.refresh(); },
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },

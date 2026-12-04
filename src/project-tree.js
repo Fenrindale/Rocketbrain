@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { normalizeScopes, scopeVisible } = require('./project-scopes');
 
-const HIDDEN = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
+const HIDDEN = new Set(['.git', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
 const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'openFiles']);
 const DEFAULT_OPTIONS = Object.freeze({
@@ -26,7 +26,7 @@ const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query &
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 
 class ProjectTree {
-  constructor(vscode, { sourceRoots = () => [] } = {}) {
+  constructor(vscode, { sourceRoots = () => [], importedProjects = () => [] } = {}) {
     this.vscode = vscode;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
@@ -34,6 +34,7 @@ class ProjectTree {
     this.scopes = [];
     this.options = { ...DEFAULT_OPTIONS };
     this.sourceRoots = sourceRoots;
+    this.importedProjects = importedProjects;
     this.activateCommand = 'vscode.open';
   }
 
@@ -105,6 +106,28 @@ class ProjectTree {
     if (typeof provider !== 'function') throw Error('Provide a current Java source root provider.');
     this.sourceRoots = provider;
     this.refresh();
+  }
+  setImportedProjects(provider) {
+    if (typeof provider !== 'function') throw Error('Provide a current imported Java project provider.');
+    this.importedProjects = provider;
+    this.refresh();
+  }
+  externalLibraries() {
+    let projects;
+    try { projects = this.importedProjects(); }
+    catch { return []; }
+    if (!Array.isArray(projects)) return [];
+    const seen = new Set(), libraries = [];
+    for (const project of projects) {
+      for (const library of Array.isArray(project?.libraries) ? project.libraries : []) {
+        if (library?.unavailable || typeof library?.path !== 'string' || !path.isAbsolute(library.path)) continue;
+        const key = path.normalize(library.path).toLocaleLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        libraries.push(library);
+      }
+    }
+    return libraries.sort((a, b) => path.basename(a.path).localeCompare(path.basename(b.path)));
   }
   setActivateCommand(command) {
     if (typeof command !== 'string' || !command) throw Error('Choose a Project activation command.');
@@ -259,13 +282,32 @@ class ProjectTree {
       }
       const folders = this.currentScope() ? this.workspaceFolders().filter(folder => this.inScope(folder.uri, true))
         : (this.vscode.workspace.workspaceFolders || []);
-      return folders.map(folder => {
+      const roots = folders.map(folder => {
         const item = this.item(folder.uri, true, folder.name);
         item.collapsibleState = TreeItemCollapsibleState.Expanded;
         return item;
       });
+      if (this.viewMode === 'project' && roots.length && this.externalLibraries().length) {
+        const libraries = new this.vscode.TreeItem('External Libraries', TreeItemCollapsibleState.Collapsed);
+        libraries.id = 'rocketbrain.project.externalLibraries';
+        libraries.nodeKind = 'externalLibraries';
+        libraries.contextValue = 'rocketbrain.project.externalLibraries';
+        roots.push(libraries);
+      }
+      return roots;
     }
     try {
+      if (parent.nodeKind === 'externalLibraries') return this.externalLibraries().map(library => {
+        const row = new this.vscode.TreeItem(path.basename(library.path), TreeItemCollapsibleState.None);
+        row.id = `rocketbrain.project.library:${path.normalize(library.path)}`;
+        row.nodeKind = 'library';
+        row.contextValue = 'rocketbrain.project.library';
+        row.resourceUri = Uri.file(library.path);
+        row.description = library.kind === 'modulepath' ? 'Module path' : 'Class path';
+        row.tooltip = library.path;
+        row.parent = parent;
+        return row;
+      });
       if (this.viewMode === 'packages') {
         if (parent.nodeKind === 'module') return (await this.availableSourceRoots())
           .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
