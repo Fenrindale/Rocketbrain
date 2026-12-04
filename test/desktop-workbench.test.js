@@ -2017,6 +2017,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         },
         prepend(...elements) { for (const element of elements) { element.parentElement = this; this.children.unshift(element); } },
         setAttribute(name, value) { this.attributes.set(name, value); },
+        getAttribute(name) { return this.attributes.get(name) ?? null; },
         removeAttribute(name) { this.attributes.delete(name); },
         querySelector(selector) {
           const classes = selector.replace(/^:scope\s*>\s*/, '').split('.').filter(Boolean);
@@ -5884,6 +5885,152 @@ test('IntelliJ ignored Git roots can be restored from Settings before or after A
   action('Unignore').click(); await flush();
   action('Apply').click(); await flush(); await flush();
   assert.deepEqual(Array.from(applied[1].ignoredRoots), []);
+});
+
+test('IntelliJ GitHub Settings exposes all three account routes and validates Enterprise token generation', async () => {
+  const authenticate = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.cloneAccountsDetailed': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => {
+      authenticate.push(request);
+      return { status: 'cancelled', message: 'Sign-in cancelled.' };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'Settings');
+  const find = (host, predicate) => descendants(host).find(predicate);
+  const button = (host, label) => find(host, item => item.tag === 'button' && item.textContent === label);
+  const field = (host, label) => find(host, item => item.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'github-accounts' });
+  await flush();
+  assert.ok(find(dialog(), item => item.attributes.get('aria-label') === 'Version Control > GitHub'));
+  assert.ok(find(dialog(), item => item.attributes.get('aria-label') === 'GitHub accounts'));
+  button(dialog(), 'Add').click();
+  const choices = ['Log In via GitHub', 'Log In with Token', 'Log In to GitHub Enterprise'];
+  for (const choice of choices) assert.equal(button(dialog(), choice).attributes.get('role'), 'menuitem');
+  button(dialog(), 'Log In to GitHub Enterprise').click();
+  let accountDialog = field(workbench.root, 'Add GitHub Enterprise Account');
+  assert.equal(accountDialog.attributes.get('aria-modal'), 'true');
+  const server = field(accountDialog, 'Server');
+  const token = field(accountDialog, 'Token');
+  assert.equal(token.type, 'password');
+  assert.equal(button(accountDialog, 'Generate').disabled, true);
+  server.value = 'ghe.example.com'; server.listeners.get('input')();
+  assert.equal(button(accountDialog, 'Generate').disabled, false);
+  button(accountDialog, 'Generate').click(); await flush();
+  const opened = workbench.events.find(event => event[1] === 'vscode.open');
+  assert.equal(opened[2].toString(), 'https://ghe.example.com/settings/tokens/new');
+  server.value = 'http://ghe.example.com'; server.listeners.get('input')();
+  assert.equal(button(accountDialog, 'Generate').disabled, true);
+  button(accountDialog, 'Cancel').click(); await flush();
+  assert.equal(field(workbench.root, 'Add GitHub Enterprise Account'), undefined);
+  assert.deepEqual(authenticate, [], 'cancel before saving must not authenticate');
+
+  button(dialog(), 'Add').click(); button(dialog(), 'Log In with Token').click();
+  accountDialog = field(workbench.root, 'Add GitHub Account');
+  assert.ok(accountDialog);
+  assert.equal(field(accountDialog, 'Server'), undefined, 'public GitHub uses its fixed host');
+  assert.equal(field(accountDialog, 'Token').type, 'password');
+  button(accountDialog, 'Generate').click(); await flush();
+  assert.equal(workbench.events.filter(event => event[1] === 'vscode.open').at(-1)[2].toString(),
+    'https://github.com/settings/tokens/new');
+  button(accountDialog, 'Cancel').click(); await flush();
+
+  button(dialog(), 'Add').click(); button(dialog(), 'Log In via GitHub').click(); await flush();
+  assert.equal(authenticate.length, 1);
+  assert.equal(authenticate[0].provider, 'github');
+  assert.equal(authenticate[0].server, 'https://github.com');
+  assert.equal(authenticate[0].token, undefined);
+  assert.ok(find(dialog(), item => item.textContent === 'Sign-in cancelled.'));
+  button(dialog(), 'Cancel').click();
+});
+
+test('IntelliJ GitHub Settings stores a selected account, switches project default, and removes only the selected account', async () => {
+  let accounts = [{ id: 'github:alice', provider: 'github', server: 'https://github.com',
+    accountLabel: 'alice', source: 'saved', defaultForProject: true },
+  { id: 'enterprise:bob', provider: 'githubEnterprise', server: 'https://ghe.example.com',
+    accountLabel: 'bob', source: 'external', defaultForProject: false }];
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.cloneAccountsDetailed': () => ({ status: 'listed', accounts }),
+    'rocketbrain.cloneAuthenticate': request => {
+      calls.push(['authenticate', request]);
+      accounts = [...accounts, { id: 'github:carol', provider: 'github', server: 'https://github.com',
+        accountLabel: 'carol', source: 'saved', defaultForProject: false }];
+      return { status: 'connected', accountId: 'github:carol' };
+    },
+    'rocketbrain.cloneSetDefaultAccount': request => {
+      calls.push(['default', request]);
+      accounts = accounts.map(account => ({ ...account, defaultForProject: account.id === request.accountId }));
+      return { status: 'selected', accountId: request.accountId };
+    },
+    'rocketbrain.cloneRemoveAccount': request => {
+      calls.push(['remove', request]);
+      accounts = accounts.filter(account => account.id !== request.accountId);
+      return { status: 'removed', accountId: request.accountId };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'Settings');
+  const find = (host, predicate) => descendants(host).find(predicate);
+  const button = (host, label) => find(host, item => item.tag === 'button' && item.textContent === label);
+  const field = (host, label) => find(host, item => item.attributes.get('aria-label') === label);
+  const row = accountLabel => find(dialog(), item => item.tag === 'button' &&
+    item.attributes.get('aria-label')?.startsWith(`${accountLabel} · `));
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'github-accounts' });
+  await flush();
+  assert.ok(row('alice')); assert.ok(row('bob'));
+  row('bob').click();
+  assert.equal(button(dialog(), 'Remove').disabled, true, 'external credentials cannot be deleted locally');
+  button(dialog(), 'Add').click(); button(dialog(), 'Log In with Token').click();
+  const accountDialog = field(workbench.root, 'Add GitHub Account');
+  field(accountDialog, 'Token').value = 'test-secret-do-not-render';
+  button(accountDialog, 'Add Account').click(); await flush(); await flush();
+  assert.equal(calls[0][0], 'authenticate');
+  assert.equal(calls[0][1].token, 'test-secret-do-not-render');
+  assert.equal(calls[0][1].rememberToken, true);
+  assert.ok(row('carol'));
+  assert.equal(field(workbench.root, 'Add GitHub Account'), undefined);
+  assert.equal(descendants(dialog()).some(item => String(item.textContent || '').includes('test-secret-do-not-render') ||
+    String(item.value || '').includes('test-secret-do-not-render')), false, 'token must not appear in account list');
+  row('carol').click();
+  button(dialog(), 'Set as Default').click(); await flush(); await flush();
+  assert.equal(calls[1][0], 'default');
+  assert.equal(calls[1][1].accountId, 'github:carol');
+  assert.equal(accounts.find(account => account.id === 'github:carol').defaultForProject, true);
+  row('carol').click();
+  button(dialog(), 'Remove').click(); await flush(); await flush();
+  assert.equal(calls[2][0], 'remove');
+  assert.equal(calls[2][1].accountId, 'github:carol');
+  assert.equal(row('carol'), undefined);
+  assert.ok(row('alice'));
+  assert.ok(row('bob'));
+  button(dialog(), 'Cancel').click();
+});
+
+test('IntelliJ GitHub Settings keeps failed authentication out of the account list', async () => {
+  let saved = 0;
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.cloneAccountsDetailed': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': () => { saved++; return { status: 'error', message: 'Invalid token.' }; },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'Settings');
+  const find = (host, predicate) => descendants(host).find(predicate);
+  const button = (host, label) => find(host, item => item.tag === 'button' && item.textContent === label);
+  const field = (host, label) => find(host, item => item.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'github-accounts' });
+  await flush();
+  button(dialog(), 'Add').click(); button(dialog(), 'Log In with Token').click();
+  const accountDialog = field(workbench.root, 'Add GitHub Account');
+  field(accountDialog, 'Token').value = 'invalid-test-secret';
+  button(accountDialog, 'Add Account').click(); await flush();
+  assert.equal(saved, 1);
+  assert.ok(find(accountDialog, item => item.textContent === 'Invalid token.'));
+  assert.equal(field(accountDialog, 'Token').value, '');
+  assert.ok(find(dialog(), item => item.textContent === 'No GitHub accounts.'));
+  button(accountDialog, 'Cancel').click();
+  button(dialog(), 'Cancel').click();
 });
 
 test('a late VCS mapping response cannot open an IntelliJ dialog after switching to DataGrip', async () => {
