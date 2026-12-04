@@ -60,6 +60,7 @@ interface IntentionActionItem {
 let toggleIntentionPreview: (() => boolean) | undefined;
 
 type WorkspaceMode = 'java' | 'database';
+type ViewingMode = 'fullscreen' | 'distraction' | 'presentation' | 'zen' | 'compact';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
@@ -659,6 +660,7 @@ const stateKeys = new Set([
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
+const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
 // Desktop exposes project, editor and database tools. Keep Code OSS engines available
 // to their callers while dropping product-specific commands from native user routes.
@@ -1036,9 +1038,6 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.showMainMenuAbove', title: 'Show above Main Toolbar',
 			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'above') } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 5, command: { id: 'breadcrumbs.toggle', title: 'Navigation Bar' } } },
-	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 0, command: { id: 'rocketbrain.desktop.toggleDistractionFreeMode', title: 'Distraction Free Mode' } } },
-	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 1, command: { id: 'rocketbrain.desktop.togglePresentationMode', title: 'Presentation Mode' } } },
-	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 2, command: { id: 'rocketbrain.desktop.toggleCompactMode', title: 'Compact Mode' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '3_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.appearanceSettings', title: 'Appearance Settings…' } } },
 	{ id: quickSwitchSchemeMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.quickSwitchViewMode', title: 'View Mode' } } },
@@ -1182,6 +1181,7 @@ class RocketbrainWorkbench {
 	private readonly namedLayouts: NamedLayout[] = [];
 	private readonly activeNamedLayouts = new Map<WorkspaceMode, string>();
 	private readonly namedLayoutMenuItems: { dispose(): void }[] = [];
+	private readonly viewingModeMenuItems: { dispose(): void }[] = [];
 	private readonly sideToolWindowBarsHidden = new Map<WorkspaceMode, boolean>();
 	private readonly sideToolWindowBarsExplicit = new Map<WorkspaceMode, boolean>();
 	private toolbarHidden = false;
@@ -1239,6 +1239,7 @@ class RocketbrainWorkbench {
 		@IWebviewService private readonly webviews: IWebviewService,
 	) {
 		this.root = layout.mainContainer;
+		this.zenModeActive = this.context.getContextKeyValue('inZenMode') === true;
 		const window = this.root.ownerDocument.defaultView!;
 		let layoutStorage: Storage | undefined;
 		try {
@@ -1658,6 +1659,8 @@ class RocketbrainWorkbench {
 		} });
 		this.updateNamedLayoutMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearNamedLayoutMenu() });
+		this.updateViewingModeMenu();
+		this.disposables.add({ dispose: () => this.clearViewingModeMenu() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
 			(_, location: unknown) => this.placeQueryResults(location)));
@@ -1710,6 +1713,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleDistractionFreeMode', () => this.toggleFocusViewMode('distraction')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.togglePresentationMode', () => this.toggleFocusViewMode('presentation')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleCompactMode', () => this.toggleCompactMode()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleFullScreen', () => this.toggleBuiltInViewingMode('fullscreen')));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleZenMode', () => this.toggleBuiltInViewingMode('zen')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.appearanceSettings', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideActiveToolWindow', () => this.hideActiveToolWindow()));
@@ -1887,9 +1892,13 @@ class RocketbrainWorkbench {
 			}
 			this.updateToolButtons();
 		}));
-		const zenChange = this.layout.onDidChangeZenMode?.(active => { this.zenModeActive = active; });
+		const zenChange = this.layout.onDidChangeZenMode?.(active => {
+			this.zenModeActive = active;
+			this.updateViewingModeMenu();
+		});
 		if (zenChange) this.disposables.add(zenChange);
 		this.disposables.add(this.context.onDidChangeContext(event => {
+			if (event.affectsSome(viewingModeStateKeys)) this.updateViewingModeMenu();
 			if (event.affectsSome(stateKeys)) {
 				if (event.affectsSome(modeStateKeys)) this.syncFirstRunMode();
 				this.updateActions();
@@ -7964,6 +7973,38 @@ class RocketbrainWorkbench {
 		for (const item of this.namedLayoutMenuItems.splice(0)) item.dispose();
 	}
 
+	private clearViewingModeMenu(): void {
+		for (const item of this.viewingModeMenuItems.splice(0)) item.dispose();
+	}
+
+	private viewingModeLabel(mode: ViewingMode): string {
+		const name = {
+			fullscreen: 'Full Screen', distraction: 'Distraction Free Mode',
+			presentation: 'Presentation Mode', zen: 'Zen Mode', compact: 'Compact Mode'
+		}[mode];
+		const active = mode === 'fullscreen' ? this.root.classList.contains('fullscreen')
+			: mode === 'zen' ? this.zenModeActive
+				: mode === 'compact' ? this.compactMode : this.activeViewMode === mode;
+		return `${active ? 'Exit' : 'Enter'} ${name}`;
+	}
+
+	private updateViewingModeMenu(): void {
+		this.clearViewingModeMenu();
+		const actions: { mode: ViewingMode; command: string }[] = [
+			{ mode: 'fullscreen', command: 'rocketbrain.desktop.toggleFullScreen' },
+			{ mode: 'distraction', command: 'rocketbrain.desktop.toggleDistractionFreeMode' },
+			{ mode: 'presentation', command: 'rocketbrain.desktop.togglePresentationMode' },
+			{ mode: 'zen', command: 'rocketbrain.desktop.toggleZenMode' },
+			{ mode: 'compact', command: 'rocketbrain.desktop.toggleCompactMode' }
+		];
+		for (const [order, action] of actions.entries()) {
+			this.viewingModeMenuItems.push(MenuRegistry.appendMenuItem(MenuId.MenubarAppearanceMenu, {
+				group: '2_view_mode', order,
+				command: { id: action.command, title: this.viewingModeLabel(action.mode) }
+			}));
+		}
+	}
+
 	private updateNamedLayoutMenu(mode: WorkspaceMode): void {
 		this.clearNamedLayoutMenu();
 		const selected = this.activeNamedLayouts.get(mode);
@@ -8134,11 +8175,11 @@ class RocketbrainWorkbench {
 
 	private async quickSwitchViewMode(): Promise<void> {
 		const selected = await this.quickInput.pick([
-			{ label: this.root.classList.contains('fullscreen') ? 'Exit Full Screen' : 'Enter Full Screen', id: 'fullscreen' },
-			{ label: this.activeViewMode === 'distraction' ? 'Exit Distraction Free Mode' : 'Enter Distraction Free Mode', id: 'distraction' },
-			{ label: this.activeViewMode === 'presentation' ? 'Exit Presentation Mode' : 'Enter Presentation Mode', id: 'presentation' },
-			{ label: this.zenModeActive ? 'Exit Zen Mode' : 'Enter Zen Mode', id: 'zen' },
-			{ label: this.compactMode ? 'Exit Compact Mode' : 'Enter Compact Mode', id: 'compact' },
+			{ label: this.viewingModeLabel('fullscreen'), id: 'fullscreen' },
+			{ label: this.viewingModeLabel('distraction'), id: 'distraction' },
+			{ label: this.viewingModeLabel('presentation'), id: 'presentation' },
+			{ label: this.viewingModeLabel('zen'), id: 'zen' },
+			{ label: this.viewingModeLabel('compact'), id: 'compact' },
 		], { placeHolder: 'View Mode', ignoreFocusLost: true });
 		if (!selected || this.disposed) return;
 		if (selected.id === 'distraction' || selected.id === 'presentation') {
@@ -8146,10 +8187,15 @@ class RocketbrainWorkbench {
 		} else if (selected.id === 'compact') {
 			this.toggleCompactMode();
 		} else {
-			await this.exitFocusViewMode();
-			await this.commands.executeCommand(selected.id === 'zen'
-				? 'workbench.action.toggleZenMode' : 'workbench.action.toggleFullScreen');
+			await this.toggleBuiltInViewingMode(selected.id === 'zen' ? 'zen' : 'fullscreen');
 		}
+	}
+
+	private async toggleBuiltInViewingMode(mode: 'fullscreen' | 'zen'): Promise<void> {
+		await this.exitFocusViewMode();
+		await this.commands.executeCommand(mode === 'zen'
+			? 'workbench.action.toggleZenMode' : 'workbench.action.toggleFullScreen');
+		this.updateViewingModeMenu();
 	}
 
 	private toggleCompactMode(): void {
@@ -8157,6 +8203,7 @@ class RocketbrainWorkbench {
 		this.root.classList.toggle('rb-compact-mode', this.compactMode);
 		try { this.layoutStorage?.setItem('rocketbrain.workbench.compactMode', String(this.compactMode)); }
 		catch { /* Keep the setting in this window. */ }
+		this.updateViewingModeMenu();
 	}
 
 	private async toggleFocusViewMode(mode: 'distraction' | 'presentation'): Promise<void> {
@@ -8186,6 +8233,7 @@ class RocketbrainWorkbench {
 			await this.exitFocusViewMode();
 			throw error;
 		}
+		this.updateViewingModeMenu();
 	}
 
 	private async exitFocusViewMode(): Promise<void> {
@@ -8210,6 +8258,7 @@ class RocketbrainWorkbench {
 			this.layout.centerMainEditorLayout(snapshot.centered);
 			this.root.classList.remove('rb-distraction-free');
 			this.root.classList.remove('rb-presentation-mode');
+			this.updateViewingModeMenu();
 		}
 	}
 

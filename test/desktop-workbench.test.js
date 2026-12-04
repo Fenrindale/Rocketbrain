@@ -2312,6 +2312,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   };
   let contextListener;
   let partListener;
+  let zenListener;
+  let zenModeActive = false;
   let viewListener;
   let containerListener;
   let Workbench;
@@ -2624,6 +2626,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     if (id === 'workbench.action.moveSideBarLeft') sidebarPosition = 0;
     if (id === 'workbench.action.moveSideBarRight') sidebarPosition = 1;
     if (id === 'workbench.action.toggleFullScreen') root.classList.toggle('fullscreen', !root.classList.contains('fullscreen'));
+    if (id === 'workbench.action.toggleZenMode') {
+      zenModeActive = !zenModeActive;
+      root.classList.toggle('fullscreen', zenModeActive);
+      zenListener?.(zenModeActive);
+    }
     if (id === 'rocketbrain.desktop.listRecentWorkingTreeChanges') return settings.externalChanges;
     if (settings.externalCommands?.[id]) return settings.externalCommands[id](...args);
     if (id.startsWith('rocketbrain.mode.')) {
@@ -2690,6 +2697,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       isVisible: part => part === 'workbench.parts.activitybar' ? activityBarVisible
         : part === 'workbench.parts.statusbar' ? statusBarVisible : visible.has(locations.get(part)),
       onDidChangePartVisibility(fn) { partListener = fn; },
+      onDidChangeZenMode(fn) { zenListener = fn; return { dispose() { zenListener = undefined; } }; },
       setPartHidden(hidden, part) {
         const location = locations.get(part);
         events.push(['hidden', hidden, part]);
@@ -6127,8 +6135,9 @@ test('View modes hide and restore workbench parts while Compact persists indepen
     [[0, 'workbench.view.extension.rocketbrain'], [1, 'workbench.panel.output']], { profileStorage });
   await flush();
   const appearance = workbench.menus.filter(row => row.id === 'appearance').map(row => row.item.command?.id);
-  for (const command of ['rocketbrain.desktop.toggleDistractionFreeMode',
-    'rocketbrain.desktop.togglePresentationMode', 'rocketbrain.desktop.toggleCompactMode']) {
+  for (const command of ['rocketbrain.desktop.toggleFullScreen',
+    'rocketbrain.desktop.toggleDistractionFreeMode', 'rocketbrain.desktop.togglePresentationMode',
+    'rocketbrain.desktop.toggleZenMode', 'rocketbrain.desktop.toggleCompactMode']) {
     assert.ok(appearance.includes(command));
   }
   await workbench.commands.executeCommand('rocketbrain.desktop.toggleDistractionFreeMode');
@@ -6158,6 +6167,35 @@ test('View modes hide and restore workbench parts while Compact persists indepen
   assert.equal(profileStorage.get('rocketbrain.workbench.compactMode'), 'true');
   const restored = createWorkbench('intellij', false, 1, [], { profileStorage });
   assert.equal(restored.root.classList.contains('rb-compact-mode'), true);
+});
+
+test('View Appearance and Quick Switch share live Enter/Exit labels for Full Screen and Zen', async () => {
+  const settings = { pick: 'Exit Full Screen' };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const labels = () => workbench.menuRegistry.getMenuItems('appearance')
+    .filter(item => item.group === '2_view_mode').map(item => item.command.title);
+  assert.deepEqual(labels(), ['Enter Full Screen', 'Enter Distraction Free Mode',
+    'Enter Presentation Mode', 'Enter Zen Mode', 'Enter Compact Mode']);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleFullScreen');
+  assert.equal(workbench.root.classList.contains('fullscreen'), true);
+  assert.equal(labels()[0], 'Exit Full Screen');
+  await workbench.commands.executeCommand('rocketbrain.desktop.quickSwitchViewMode');
+  assert.equal(workbench.root.classList.contains('fullscreen'), false);
+  assert.equal(labels()[0], 'Enter Full Screen');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleZenMode');
+  assert.equal(labels()[3], 'Exit Zen Mode');
+  settings.pick = 'Exit Zen Mode';
+  await workbench.commands.executeCommand('rocketbrain.desktop.quickSwitchViewMode');
+  assert.equal(labels()[3], 'Enter Zen Mode');
+
+  workbench.root.classList.add('fullscreen');
+  workbench.updateContext('isFullscreen', true);
+  assert.equal(labels()[0], 'Exit Full Screen', 'native full-screen actions refresh the menu through the context');
+  workbench.root.classList.remove('fullscreen');
+  workbench.updateContext('isFullscreen', false);
+  assert.equal(labels()[0], 'Enter Full Screen');
 });
 
 test('Quick Switch uses active viewing mode labels and a mode switch restores presentation layout', async () => {
