@@ -15,9 +15,10 @@ const { safeJdbcError } = require('./jdbc-safe-error');
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
 const dialogError = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
-function registerJdbc(vscode, context, database, { profileState = context.workspaceState } = {}) {
+function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
+  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
-    getJavaHome: () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') });
+    getJavaHome });
   const sourceAdapter = createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
     changed: () => database?.refreshDatabaseExplorer() });

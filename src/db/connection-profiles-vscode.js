@@ -249,8 +249,9 @@ async function promptProfileCredentials(vscode, record) {
 }
 function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,sqlite,duckdb,getMode=()=>undefined,
  profileState=context.workspaceState,
+ getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome')}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
+ const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
  const events=new vscode.EventEmitter();
  const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
@@ -266,7 +267,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   }});
  const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
-  getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
+  getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();},
   approve:async plan=>await vscode.window.showWarningMessage(
    'Allow this Microsoft JDBC driver JAR to execute under your account?',
@@ -275,7 +276,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Approve Exact JAR')==='Approve Exact JAR'});
  const oracleAdapter=createOracleDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
-  getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
+  getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
    'Allow this local Oracle JDBC driver JAR to execute under your account?',
@@ -285,7 +286,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Approve Exact JAR')==='Approve Exact JAR'});
  const h2Adapter=createH2DialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
-  getJavaHome:()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
+  getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
    'Allow this local H2 JDBC driver JAR to execute under your account?',

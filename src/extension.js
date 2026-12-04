@@ -68,14 +68,15 @@ async function activate(context) {
   const profileState = desktop && localProject ? await require('./db/datagrip-project-profile-state')
     .createDataGripProjectProfileState({ storageDirectory: applicationStorage,
       workspaceState: context.workspaceState, projectRoot: firstFolder?.fsPath }) : context.workspaceState;
-  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState });
+  const getJavaHome = require('./db/java-home').createDatabaseJavaHome(context, vscode);
+  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState, getJavaHome });
   oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
     { jdbc, getMode: () => workspaceMode });
   if (oracleDebugger) context.subscriptions.push(oracleDebugger);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
-    {database,desktop,jdbc,sqlite,duckdb,profileState,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
+    {database,desktop,jdbc,sqlite,duckdb,profileState,getJavaHome,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
     { database, dbConnections, getMode: () => workspaceMode });
