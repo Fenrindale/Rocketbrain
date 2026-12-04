@@ -73,6 +73,7 @@ function publicPath(name) {
       name === 'scripts/provider-source-matrix-057.mjs' ||
       name === 'scripts/provider-source-matrix-062.mjs' ||
       name === 'scripts/provider-source-matrix-063.mjs' ||
+      name === 'scripts/provider-source-matrix-082.mjs' ||
       name === 'scripts/reviewed-gradle-fixture-artifacts.mjs' ||
       name === 'scripts/generate-provider-connection-source.mjs' ||
       name === 'scripts/scan-datagrip-provider-stages.mjs' ||
