@@ -3219,6 +3219,19 @@
           "scope": "resource",
           "description": "Database | Query Execution | Output and Results: choose where query result tabs appear. Editor places one selected grid below its statement in the active SQL file."
         },
+        "rocketbrain.database.resultToolWindowViewMode": {
+          "type": "string",
+          "default": "dock-pinned",
+          "enum": ["dock-pinned", "window"],
+          "scope": "window",
+          "description": "Database Output or Services result tool window View Mode: keep query results docked or show them in an auxiliary window."
+        },
+        "rocketbrain.database.moveFocusToToolWindowInWindowMode": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Query Execution | Output and Results: focus the result window after running a statement when its View Mode is Window."
+        },
         "rocketbrain.database.showTimestampForQueryOutput": {
           "type": "boolean",
           "default": false,

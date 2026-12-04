@@ -1192,9 +1192,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       inlineQuery = Boolean(queryAnchor && results.resultsLocation(document.uri.toString()) === 'editor');
       if (!inlineQuery && outputOpenOption === 'allOutput') {
-        await results.show(queryAnchor);
+        await results.show(queryAnchor, undefined, { automatic: true });
         if (!inlineQuery && editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
-          await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
+          if (!results.windowMode() || !results.moveFocusToWindowAfterQuery()) {
+            await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
+          }
         }
       }
       if (saved && (!vscode.workspace.isTrusted || document.isClosed || document.getText() !== sql)) throw new Error('The saved SQL changed or the workspace is unavailable.');
@@ -1238,7 +1240,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       results.finish(id, result);
       finished = true;
       if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) {
-        await results.show(queryAnchor);
+        await results.show(queryAnchor, undefined, { automatic: true });
       }
       if (historyTarget?.key && vscode.workspace.isTrusted && binding.epoch===state.epoch && db===state.db) {
         completedUserSql.fire({ sql, target:historyTarget });
@@ -1247,7 +1249,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (id && !finished) {
         results.finish(id, undefined, error instanceof Error ? error.message : String(error), error.state);
         if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) {
-          await results.show(queryAnchor);
+          await results.show(queryAnchor, undefined, { automatic: true });
         }
       } else throw error;
     } finally { state.running.delete(binding.id); updateStatus(); }
@@ -1303,6 +1305,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   });
   command('rocketbrain.openSharedConsole', resource => openSharedConsole(sqlEditorForAction(vscode, resource)?.document));
   command('rocketbrain.focusQueryResults', () => results.focus());
+  command('rocketbrain.results.openWindow', () => results.openResultsWindow({ focus: true }));
+  command('rocketbrain.results.closeWindow', () => results.closeResultsWindow());
+  command('rocketbrain.results.canOpenWindow', () => results.canOpenResultsWindow());
   command('rocketbrain.showDatabaseOutput', target => results.focusDatabaseOutput(target));
   command('rocketbrain.focusQueryEditor', () => results.returnToQuery());
   command('rocketbrain.showQueryResults', () => results.show());

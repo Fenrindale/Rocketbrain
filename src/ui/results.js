@@ -16,6 +16,7 @@
   let columnPicker, rowPicker, resultFind;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
+  const recoverableDrafts = new Map();
   const localFilters = new Map();
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
@@ -425,7 +426,7 @@
   function draft(record) {
     const key = record.result?.edit?.modelId;
     let item = drafts.get(record.id);
-    const saved = centralTable && record.localDraft;
+    const saved = record.localDraft;
     if (!item || item.modelId !== key || item.lastApplied !== record.lastAppliedReviewId) {
       item = saved && saved.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
         Array.isArray(saved.updates) && Array.isArray(saved.deletes) && Array.isArray(saved.inserts)
@@ -442,6 +443,8 @@
       item.pendingRequestId = undefined;
       item.pendingScrollMode = undefined;
     }
+    if ((!recoverableDrafts.has(record.id) || recoverableDrafts.get(record.id).modelId !== key) &&
+        recoverableDraft(item)) recoverableDrafts.set(record.id, structuredClone(localDraftSnapshot(item)));
     return item;
   }
   function persist() {
@@ -479,11 +482,22 @@
   }
   function changed(record, returnFocus) {
     const item = draft(record); item.revision++; record.review = undefined;
-    const snapshot = centralTable ? localDraftSnapshot(item) : undefined;
+    const snapshot = localDraftSnapshot(item);
     const retained = snapshot && recoverableDraft(item);
+    if (!retained) {
+      const previous = recoverableDrafts.get(record.id);
+      if (previous?.modelId === item.modelId) {
+        const restored = structuredClone(previous);
+        drafts.set(record.id, { ...restored, updates: new Map(restored.updates),
+          deletes: new Set(restored.deletes) });
+      }
+      record.editError = 'This draft exceeds the recovery limit. Split the changes into smaller batches.';
+      persist(); render(returnFocus);
+      return;
+    }
+    recoverableDrafts.set(record.id, structuredClone(snapshot));
     vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item),
-      draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
-    if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
+      draftRevision: item.revision, localDraft: retained ? snapshot : null });
     persist(); render(returnFocus);
   }
   const cellLimit = 128 * 1024;
@@ -1173,7 +1187,7 @@
     $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !record.review;
     if (!model) { $('reload').disabled = !record.externalTable; return; }
     const cellOpen = editingCell?.id === record.id;
-    const unavailableDraft = centralTable && record.localDraftUnavailable && record.hasDraft && count(item) === 0;
+    const unavailableDraft = record.localDraftUnavailable && record.hasDraft && count(item) === 0;
     const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
     const enabled = model.canEdit && !record.readOnly && !blocked;
     const dirty = count(item) > 0;
@@ -3303,6 +3317,7 @@
       else if (visible.at(-1)?.id !== previous) currentId = visible.at(-1)?.id;
     }
     for (const id of drafts.keys()) if (!history.some(record => record.id === id)) drafts.delete(id);
+    for (const id of recoverableDrafts.keys()) if (!history.some(record => record.id === id)) recoverableDrafts.delete(id);
     for (const id of browseForms.keys()) if (!history.some(record => record.id === id)) browseForms.delete(id);
     for(const id of bulkForms.keys())if(!history.some(record=>record.id===id))bulkForms.delete(id);
     for (const id of layouts.keys()) if (!history.some(record => record.id === id)) layouts.delete(id);
@@ -3327,8 +3342,8 @@
         const deletes = bulk.paste ? item.deletes : new Set(bulk.deletes);
         let next = item.next;
         const inserts = bulk.paste ? item.inserts : bulk.inserts.map(insert => ({ id: `new-${++next}`, values: insert.values }));
-        if (centralTable && !recoverableDraft({ ...item, updates, deletes, inserts, next, revision: item.revision + 1 })) {
-          record.editError = 'This bulk change exceeds the table tab recovery limit. Split it into smaller batches.';
+        if (!recoverableDraft({ ...item, updates, deletes, inserts, next, revision: item.revision + 1 })) {
+          record.editError = 'This bulk change exceeds the result recovery limit. Split it into smaller batches.';
           continue;
         }
         item.updates = updates;
@@ -3336,14 +3351,15 @@
         item.inserts = inserts;
         item.next = next;
         item.revision++;
+        recoverableDrafts.set(record.id, structuredClone(localDraftSnapshot(item)));
         form.open = false;
         record.review = undefined;
         if (bulk.requiredColumns?.length) record.editMessage = 'Fill required new-row values before Review: ' + bulk.requiredColumns.join(', ');
-        const snapshot = centralTable ? localDraftSnapshot(item) : undefined;
+        const snapshot = localDraftSnapshot(item);
         const retained = snapshot && recoverableDraft(item);
         vscode.postMessage({ type: 'draftChanged', id: record.id, modelId: model.modelId, count: count(item),
-          draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
-        if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
+          draftRevision: item.revision, localDraft: retained ? snapshot : null });
+        if (!retained && count(item)) record.editError = 'This draft exceeds the result recovery limit. Submit smaller batches before changing the result view.';
       }
     }
     let resume;

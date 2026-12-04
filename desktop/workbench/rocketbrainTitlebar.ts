@@ -104,6 +104,14 @@ interface ProjectDetachedHost {
 	listeners: DisposableStore;
 	restoreTreeMethods: () => void;
 }
+interface ResultsWindowHost {
+	token: string;
+	focusOnReady: boolean;
+	auxiliary: IAuxiliaryWindow;
+	webview: IOverlayWebview;
+	listeners: DisposableStore;
+	root: HTMLElement;
+}
 interface ProjectSpacePreview {
 	key: string;
 	text: string;
@@ -565,6 +573,8 @@ const settingsPages: SettingsPage[] = [
 				{ value: 'services', label: 'Services tool window' },
 				{ value: 'databaseOutput', label: 'Database Output tool window' },
 			] },
+		{ key: 'rocketbrain.database.moveFocusToToolWindowInWindowMode', label: 'Move focus to the tool window in window mode',
+			kind: 'checkbox', description: 'After running a statement, focus the result tool window only when its View Mode is Window.' },
 		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output',
 			kind: 'checkbox', description: 'Show the local date and time in the Database Output log.' },
 		{ key: 'rocketbrain.database.openToolWindowAfterQueryExecution', label: 'Open tool window after query execution',
@@ -1158,6 +1168,7 @@ class RocketbrainWorkbench {
 	private runDetachedBounds: { x: number; y: number; width: number; height: number } | undefined;
 	private runDetachedTransition: Promise<void> = Promise.resolve();
 	private runDetachedOpening: Promise<void> | undefined;
+	private resultsWindowHost: ResultsWindowHost | undefined;
 	private additionalUnpinnedFocusCheck: number | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
@@ -1561,10 +1572,18 @@ class RocketbrainWorkbench {
 		const databaseOutputTool = this.databaseToolActions[1];
 		const outputRun = databaseOutputTool.run;
 		const outputPressed = databaseOutputTool.pressed;
-		databaseOutputTool.pressed = () => this.configuredQueryResultsLocation() === 'services'
+		databaseOutputTool.pressed = () => this.resultToolWindowViewMode() === 'window' ? !!this.resultsWindowHost
+			: this.configuredQueryResultsLocation() === 'services'
 			? this.layout.isVisible(Parts.PANEL_PART) && this.views.isViewVisible('rocketbrain.results')
 			: outputPressed?.() === true;
 		databaseOutputTool.run = async () => {
+			if (this.resultToolWindowViewMode() === 'window') {
+				await this.extensions.activateByEvent('onView:rocketbrain.results');
+				await this.commands.executeCommand(this.resultsWindowHost
+					? 'rocketbrain.results.closeWindow' : 'rocketbrain.results.openWindow');
+				this.updateToolButtons();
+				return;
+			}
 			if (this.configuredQueryResultsLocation() !== 'services') return outputRun?.();
 			if (databaseOutputTool.pressed?.()) this.layout.setPartHidden(true, Parts.PANEL_PART);
 			else await this.views.openView('rocketbrain.results', true);
@@ -1723,6 +1742,33 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
 			(_, location: unknown) => this.placeQueryResults(location)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.mode', () =>
+			this.resultToolWindowViewMode()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.open',
+			(_, request: unknown) => this.openResultsWindow(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.setHtml',
+			(_, request: unknown) => {
+				const value = request as { token?: unknown; html?: unknown } | null;
+				if (!this.resultsWindowHost || this.resultsWindowHost.token !== value?.token ||
+					typeof value?.html !== 'string' || value.html.length > 250000) return false;
+				this.resultsWindowHost.webview.setHtml(value.html);
+				return true;
+			}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.postMessage',
+			(_, request: unknown) => {
+				const value = request as { token?: unknown; message?: unknown } | null;
+				return this.resultsWindowHost?.token === value?.token
+					? this.resultsWindowHost.webview.postMessage(value.message) : false;
+			}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.focus',
+			(_, token: unknown) => {
+				const host = this.resultsWindowHost;
+				if (!host || host.token !== token) return false;
+				host.auxiliary.window.focus(); host.webview.focus(); return true;
+			}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.close',
+			(_, token: unknown) => this.closeResultsWindow(token)));
+		this.disposables.add({ dispose: () => { void this.closeResultsWindow(this.resultsWindowHost?.token); } });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.open',
 			(_, request: unknown) => this.openInlineResults(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.setHtml',
@@ -7946,6 +7992,129 @@ class RocketbrainWorkbench {
 		return value === 'services' || value === 'editor' ? value : 'databaseOutput';
 	}
 
+	private resultToolWindowViewMode(): 'dock-pinned' | 'window' {
+		return this.configuration.getValue?.<string>('rocketbrain.database.resultToolWindowViewMode') === 'window'
+			? 'window' : 'dock-pinned';
+	}
+
+	private async setResultToolWindowViewMode(mode: 'dock-pinned' | 'window'): Promise<void> {
+		if (mode === this.resultToolWindowViewMode()) return;
+		if (mode === 'window' && this.configuredQueryResultsLocation() === 'editor') {
+			throw new Error('Choose Services or Database Output for Show results in before setting Window view mode.');
+		}
+		await this.extensions.activateByEvent('onView:rocketbrain.results');
+		if (mode === 'window' && await this.commands.executeCommand<boolean>('rocketbrain.results.canOpenWindow') === false) {
+			throw new Error('Finish the current table edit or reduce its draft before moving results to Window view mode.');
+		}
+		await this.configuration.updateValue('rocketbrain.database.resultToolWindowViewMode', mode, ConfigurationTarget.USER);
+		if (mode === 'window') {
+			try {
+				if (await this.commands.executeCommand('rocketbrain.results.openWindow') !== true) {
+					throw new Error('The result window could not be opened.');
+				}
+			} catch (error) {
+				await this.configuration.updateValue('rocketbrain.database.resultToolWindowViewMode', 'dock-pinned', ConfigurationTarget.USER);
+				throw error;
+			}
+		} else {
+			await this.commands.executeCommand('rocketbrain.results.closeWindow');
+			await this.views.openView('rocketbrain.results', true);
+		}
+		this.updateToolButtons();
+	}
+
+	private async openResultsWindow(value: unknown): Promise<{ script: string; style: string; cspSource: string } | false> {
+		if (this.disposed || this.resultToolWindowViewMode() !== 'window' ||
+			this.configuredQueryResultsLocation() === 'editor' || !value || typeof value !== 'object') return false;
+		const request = value as { token?: unknown; extensionRoot?: unknown; focus?: unknown };
+		if (typeof request.token !== 'string' || !/^[a-f0-9]{64}$/.test(request.token) ||
+			typeof request.extensionRoot !== 'string') return false;
+		const root = URI.parse(request.extensionRoot);
+		if (root.scheme !== 'file' || !root.fsPath) return false;
+		const resource = (name: string) => {
+			const uri = URI.joinPath(root, 'dist', name);
+			return URI.from({ scheme: 'https', authority: `${uri.scheme}+.vscode-resource.vscode-cdn.net`, path: uri.path }).toString();
+		};
+		const current = this.resultsWindowHost;
+		if (current) {
+			if (current.token !== request.token) return false;
+			if (request.focus === true) current.focusOnReady = true;
+			if (request.focus === true) { current.auxiliary.window.focus(); current.webview.focus(); }
+			return { script: resource('results.js'), style: resource('results.css'), cspSource: "'self' https://*.vscode-cdn.net" };
+		}
+		const ownerWindow = this.root.ownerDocument.defaultView!;
+		const auxiliary = await this.auxiliaryWindows.open({
+			bounds: { width: Math.max(500, Math.min(980, (ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth) - 100)),
+				height: Math.max(300, Math.min(650, (ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight) - 100)) },
+			compact: true, nativeTitlebar: true,
+		});
+		const listeners = new DisposableStore();
+		try {
+			const document = this.root.ownerDocument;
+			const shell = document.createElement('section');
+			shell.className = 'rb-results-window-shell';
+			shell.setAttribute('aria-label', 'Database Output');
+			shell.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;background:var(--vscode-editor-background);';
+			const title = document.createElement('header');
+			title.textContent = 'Database Output';
+			title.style.cssText = 'height:32px;box-sizing:border-box;padding:7px 12px;border-bottom:1px solid var(--vscode-panel-border);font-weight:600;';
+			const body = document.createElement('div');
+			body.style.cssText = 'position:relative;flex:1;min-height:0;';
+			shell.append(title, body);
+			auxiliary.container.append(shell);
+			const webview = this.webviews.createWebviewOverlay({
+				providedViewType: 'rocketbrain.results', title: 'Database Output',
+				options: { retainContextWhenHidden: true },
+				contentOptions: { allowScripts: true, localResourceRoots: [URI.joinPath(root, 'dist')] },
+				extension: undefined,
+			});
+			webview.claim(this, auxiliary.window, undefined);
+			webview.setAnchorElement(body, shell);
+			const host: ResultsWindowHost = { token: request.token, focusOnReady: request.focus === true,
+				auxiliary, webview, listeners, root: shell };
+			this.resultsWindowHost = host;
+			listeners.add(webview.onMessage(event => {
+				if (event.message?.type === 'ready') {
+					// Keep the result webview in one visible host. The extension retains grid drafts.
+					this.views.closeView('rocketbrain.results');
+					if (host.focusOnReady) { host.auxiliary.window.focus(); host.webview.focus(); }
+					else {
+						const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+						if (editor?.getModel()?.getLanguageId() === 'sql') {
+							ownerWindow.focus?.(); editor.focus();
+						}
+					}
+				}
+				void this.commands.executeCommand('rocketbrain.results.windowMessage',
+					{ token: host.token, message: event.message });
+			}));
+			const closed = () => { void this.closeResultsWindow(host.token); };
+			listeners.add(auxiliary.onBeforeUnload(closed));
+			listeners.add(auxiliary.onUnload(closed));
+			await auxiliary.whenStylesHaveLoaded;
+			if (request.focus === true) { auxiliary.window.focus(); webview.focus(); }
+			else ownerWindow.focus?.();
+			return { script: resource('results.js'), style: resource('results.css'), cspSource: "'self' https://*.vscode-cdn.net" };
+		} catch (error) {
+			listeners.dispose(); auxiliary.dispose();
+			throw error;
+		}
+	}
+
+	private closeResultsWindow(token: unknown): boolean {
+		const host = this.resultsWindowHost;
+		if (!host || host.token !== token) return false;
+		this.resultsWindowHost = undefined;
+		host.listeners.dispose();
+		host.webview.release(this);
+		host.webview.dispose();
+		host.root.remove();
+		host.auxiliary.dispose();
+		void this.commands.executeCommand('rocketbrain.results.windowClosed', host.token);
+		this.updateToolButtons();
+		return true;
+	}
+
 	private inlineResultKey(resultId: unknown): number | 'legacy' | undefined {
 		return resultId === undefined || resultId === 'legacy' ? 'legacy' :
 			Number.isSafeInteger(resultId) && Number(resultId) > 0 ? Number(resultId) : undefined;
@@ -10690,11 +10859,13 @@ class RocketbrainWorkbench {
 			: focusedView === 'rocketbrain.java.runTool' ? javaRunContainer
 			: focusedView === 'rocketbrain.databases' ? databaseContainer
 				: focusedView === 'rocketbrain.project' ? projectContainer : this.lastTools.get(this.currentMode()));
-		const available = this.currentMode() === 'java' ? [projectContainer, javaRunContainer] : [databaseContainer];
+		const available = this.currentMode() === 'java' ? [projectContainer, javaRunContainer] : [databaseContainer, resultsContainer];
 		const id = candidate && available.includes(candidate) ? candidate
 			: this.currentMode() === 'database' ? databaseContainer : projectContainer;
-		const label = id === projectContainer ? 'Project' : id === databaseContainer ? 'Database Explorer' : 'Run';
-		const selected = await this.quickInput.pick(projectToolWindowViewModes
+		const label = id === projectContainer ? 'Project' : id === databaseContainer ? 'Database Explorer'
+			: id === resultsContainer ? 'Database Output' : 'Run';
+		const selected = await this.quickInput.pick((id === resultsContainer ?
+			[{ id: 'dock-pinned', label: 'Dock Pinned' }, { id: 'window', label: 'Window' }] : projectToolWindowViewModes)
 			.map(option => ({ label: option.label, id: option.id })), {
 			placeHolder: `${label} View Mode`,
 			ignoreFocusLost: true,
@@ -10702,6 +10873,7 @@ class RocketbrainWorkbench {
 		if (!selected) return;
 		if (id === projectContainer) await this.setProjectToolWindowViewMode(selected.id);
 		else if (id === databaseContainer) await this.setDatabaseToolWindowViewMode(selected.id);
+		else if (id === resultsContainer) await this.setResultToolWindowViewMode(selected.id as 'dock-pinned' | 'window');
 		else await this.setRunToolWindowViewMode(selected.id);
 	}
 
@@ -13724,7 +13896,8 @@ class RocketbrainWorkbench {
 		}
 		if (kind === 'container' && ((id === projectContainer && this.currentMode() === 'java') ||
 			(id === javaRunContainer && this.currentMode() === 'java') ||
-			(id === databaseContainer && this.currentMode() === 'database'))) {
+			(id === databaseContainer && this.currentMode() === 'database') ||
+			(id === resultsContainer && this.currentMode() === 'database'))) {
 			const row = this.element('div', 'rb-tool-window-context-parent');
 			viewMode = this.element('button', 'rb-tool-window-context-item');
 			viewMode.type = 'button';
@@ -13738,19 +13911,22 @@ class RocketbrainWorkbench {
 			viewModeSubmenu.hidden = true;
 			viewMode.addEventListener('click', () => openSubmenu('viewMode'));
 			viewMode.addEventListener('mouseenter', () => openSubmenu('viewMode'));
-			for (const option of projectToolWindowViewModes) {
+			for (const option of id === resultsContainer ?
+				[{ id: 'dock-pinned', label: 'Dock Pinned' }, { id: 'window', label: 'Window' }] : projectToolWindowViewModes) {
 				const item = this.element('button', 'rb-tool-window-context-item');
 				item.type = 'button';
 				item.textContent = option.label;
 				item.setAttribute('role', 'menuitemradio');
 				item.setAttribute('aria-checked', String((id === projectContainer ? this.projectToolWindowViewMode
-					: id === databaseContainer ? this.databaseToolWindowViewMode : this.runToolWindowViewMode) === option.id));
+					: id === databaseContainer ? this.databaseToolWindowViewMode
+						: id === resultsContainer ? this.resultToolWindowViewMode() : this.runToolWindowViewMode) === option.id));
 				item.addEventListener('click', () => {
 					if (item.disabled) return;
 					close();
 					const change = id === projectContainer ? this.setProjectToolWindowViewMode(option.id)
 						: id === databaseContainer ? this.setDatabaseToolWindowViewMode(option.id)
-							: this.setRunToolWindowViewMode(option.id);
+							: id === resultsContainer ? this.setResultToolWindowViewMode(option.id as 'dock-pinned' | 'window')
+								: this.setRunToolWindowViewMode(option.id);
 					void change.catch(error => this.notifications.error(error));
 				});
 				viewModeSubmenu.append(item);

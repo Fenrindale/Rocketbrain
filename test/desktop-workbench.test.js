@@ -3201,8 +3201,9 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   topButton('Database Output').listeners.get('contextmenu')({ clientX: 100, clientY: 30,
     preventDefault() {}, stopPropagation() {} });
   const contextMenu = root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  assert.equal(contextMenu.children[1].attributes.get('aria-label'), 'Unpin');
-  contextMenu.children[1].listeners.get('click')();
+  const unpin = contextMenu.children.find(child => child.attributes.get('aria-label') === 'Unpin');
+  assert.ok(unpin);
+  unpin.listeners.get('click')();
   assert.equal(topButton('Database Output'), undefined);
   assert.ok(JSON.parse(profileStorage.get('rocketbrain.workbench.databasePinnedTools'))
     .every(id => id !== 'workbench.view.extension.rocketbrain-query-panel'));
@@ -3220,6 +3221,117 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   assert.equal(topBar.hidden, true);
   await commands.executeCommand('rocketbrain.desktop.toggleSingleToolWindowBar');
   assert.equal(topBar.hidden, false);
+});
+
+test('Database Output Window view mode hosts one result webview and releases it on native close', async () => {
+  const messages = [], closed = [], placements = [];
+  const webview = {
+    container: { style: {} },
+    claim(...args) { placements.push(['claim', ...args]); },
+    setAnchorElement(...args) { placements.push(['anchor', ...args]); },
+    setHtml(value) { placements.push(['html', value]); },
+    postMessage(value) { messages.push(value); return Promise.resolve(true); },
+    onMessage(handler) { this.receive = handler; return { dispose() { webview.receive = undefined; } }; },
+    focus() { placements.push(['focus']); },
+    release() { placements.push(['release']); },
+    dispose() { placements.push(['dispose']); },
+  };
+  const mode = { value: 'window' };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    configurationService: {
+      keys: () => ({ default: [] }), inspect: () => ({}),
+      getValue: key => key === 'rocketbrain.database.resultToolWindowViewMode' ? mode.value : undefined,
+      async updateValue(key, value) { if (key === 'rocketbrain.database.resultToolWindowViewMode') mode.value = value; },
+    },
+    webviewService: { createWebviewOverlay: () => webview },
+    externalCommands: {
+      'rocketbrain.results.windowMessage': value => messages.push(value),
+      'rocketbrain.results.windowClosed': value => closed.push(value),
+    },
+  });
+  await flush();
+  const token = 'a'.repeat(64), request = { token, extensionRoot: 'file:///extension', focus: true };
+  const response = await workbench.commands.executeCommand('rocketbrain.desktop.resultsWindow.open', request);
+  assert.match(response.script, /results\.js$/);
+  assert.equal(workbench.auxiliaryWindows.length, 1);
+  assert.equal(workbench.auxiliaryWindows[0].options.nativeTitlebar, true);
+  assert.equal(placements.find(item => item[0] === 'claim')[2], workbench.auxiliaryWindows[0].window);
+  assert.equal(placements.find(item => item[0] === 'anchor')[1].parentElement.className,
+    'rb-results-window-shell');
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.resultsWindow.setHtml',
+    { token, html: '<p>Result</p>' }), true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.resultsWindow.postMessage',
+    { token, message: { type: 'results' } }), true);
+  webview.receive({ message: { type: 'ready' } });
+  await flush();
+  assert.ok(messages.some(message => message?.message?.type === 'ready'));
+  assert.ok(workbench.events.some(event => event[0] === 'close-view' && event[1] === 'rocketbrain.results'));
+  assert.deepEqual(await workbench.commands.executeCommand('rocketbrain.desktop.resultsWindow.open', request), response,
+    'opening the selected result window does not duplicate its webview');
+  assert.equal(workbench.auxiliaryWindows.length, 1);
+  workbench.auxiliaryWindows[0].closeByUser();
+  await flush();
+  assert.deepEqual(closed, [token]);
+  assert.equal(placements.some(item => item[0] === 'release'), true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.resultsWindow.postMessage',
+    { token, message: { type: 'results' } }), false);
+});
+
+test('Database Output View Mode menu changes the real host and Output focus setting cancels or applies', async () => {
+  const key = 'rocketbrain.database.moveFocusToToolWindowInWindowMode';
+  const mode = { value: 'dock-pinned' }, writes = [], calls = [];
+  let focus = false;
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    getValue: name => name === 'rocketbrain.database.resultToolWindowViewMode' ? mode.value : undefined,
+    inspect: name => name === key ? { defaultValue: false, userValue: focus } : {},
+    async updateValue(name, value, target) {
+      writes.push([name, value, target]);
+      if (name === key) focus = value;
+      if (name === 'rocketbrain.database.resultToolWindowViewMode') mode.value = value;
+    },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    configurationService,
+    externalCommands: {
+      'rocketbrain.results.canOpenWindow': () => true,
+      'rocketbrain.results.openWindow': () => { calls.push('open'); return true; },
+      'rocketbrain.results.closeWindow': () => calls.push('close'),
+    },
+  });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const openMenu = () => {
+    workbench.button('Database Output').listeners.get('contextmenu')({ clientX: 100, clientY: 30,
+      preventDefault() {}, stopPropagation() {} });
+  };
+  openMenu();
+  const window = descendants(menu()).find(element => element.textContent === 'Window' &&
+    element.attributes.get('role') === 'menuitemradio');
+  assert.ok(window, 'Window appears below the actual Database Output View Mode menu');
+  window.click(); await flush();
+  assert.equal(mode.value, 'window');
+  assert.deepEqual(calls, ['open']);
+  openMenu();
+  const dock = descendants(menu()).find(element => element.textContent === 'Dock Pinned' &&
+    element.attributes.get('role') === 'menuitemradio');
+  dock.click(); await flush();
+  assert.equal(mode.value, 'dock-pinned');
+  assert.deepEqual(calls, ['open', 'close']);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = () => descendants(dialog()).find(element => element.attributes.get('aria-label') ===
+    'Move focus to the tool window in window mode');
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  button('Cancel').click();
+  assert.equal(writes.some(write => write[0] === key), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  field().checked = true; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes.findLast(write => write[0] === key), [key, true, 2]);
 });
 
 test('DataGrip header tool window bar right-click toggles names and persists the choice', async () => {
