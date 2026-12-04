@@ -8,6 +8,7 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { collectDefinitionPhases } = require('./helpers/java-navigation-log.cjs');
+const { readyForCtrlClick } = require('./helpers/java-ctrl-click-monitor.cjs');
 const { isolatedDesktopEnvironment } = require('./helpers/isolated-desktop-env.cjs');
 
 const [executable, evidenceParent] = process.argv.slice(2);
@@ -288,10 +289,8 @@ async function main() {
         modifier: blocked.modifier, definitions: blocked.definitionTargets }));
       return;
     }
-    const before = await waitFor(() => {
-      const report = readMonitor();
-      return report?.state?.ready && report.definitionTargets?.some(item => item.uri.includes(definitionFile)) && report;
-    }, 180000, 'Java definition provider did not resolve ' + methodCall + '.');
+    const before = await waitFor(() => readyForCtrlClick(readMonitor(), sourceFile, definitionFile),
+      180000, 'Java definition provider did not resolve ' + methodCall + '.');
     assert.equal(before.modifier, multiCursorModifier || 'alt',
       'The isolated profile must apply the requested multi-cursor modifier.');
     assert.equal(before.modifierGlobal, multiCursorModifier,
