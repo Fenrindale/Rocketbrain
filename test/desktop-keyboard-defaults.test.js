@@ -144,8 +144,14 @@ test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps 
 test('Alt+Backtick reaches the native VCS Operations popup before a Git repository exists', () => {
   const rows = evaluateProfile(false).filter(row => row[0] === 'alt+`');
   assert.deepEqual(rows.map(row => row[1]), ['rocketbrain.desktop.vcsOperationsPopup']);
-  assert.match(rows[0][2], /workspaceFolderCount > 0.*rocketbrain.workspaceMode == intellij.*rocketbrain.workspaceMode == datagrip/);
+  assert.match(rows[0][2], /rocketbrain.workspaceMode == datagrip.*workspaceFolderCount > 0.*rocketbrain.workspaceMode == intellij/);
   assert.doesNotMatch(rows[0][2], /gitOpenRepositoryCount/);
+  const command = require('../package.json').contributes.commands.find(item =>
+    item.command === 'rocketbrain.desktop.vcsOperationsPopup');
+  assert.match(command.enablement, /rocketbrain.workspaceMode == datagrip.*workspaceFolderCount > 0.*rocketbrain.workspaceMode == intellij/);
+  const enable = require('../package.json').contributes.commands.find(item =>
+    item.command === 'rocketbrain.desktop.enableVersionControlIntegration');
+  assert.match(enable.enablement, /workspaceFolderCount > 0/);
 });
 
 test('DataGrip DDL keys use source and table scope observed in Database Explorer', () => {

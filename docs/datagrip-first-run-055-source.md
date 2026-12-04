@@ -6,7 +6,7 @@
 
 DataGrip의 폴더 없는 창은 프로젝트 위젯에 `default`, 중앙 표면에 `Welcome to DataGrip`을 표시한다. 이 문맥은 **가상 빈 작업공간**이다. 실제 `.idea` 프로젝트 파일, 이전 DataGrip 버전의 설정·데이터 소스 가져오기, 기본 프로젝트의 파일과 연결 정보 수명은 구현하지 않았다. 기존 DataGrip 중앙 빠른 동작과 Database Explorer는 유지한다. 사용자에게 실제 기본 프로젝트를 만들었다고 주장하지 않는다.
 
-가상 `default`에는 열린 작업공간 폴더가 없어 VCS Operations의 Alt+Backtick 바인딩도 아직 실행되지 않는다. 실제 기본 프로젝트를 만든 뒤 해당 상태에서 원본 DataGrip의 키·팝업·매핑 흐름을 대조해야 한다.
+가상 `default`에는 열린 작업공간 폴더가 없다. 0.56 [후속 소스 후보](datagrip-default-vcs-056-source.md)는 Alt+Backtick에서 폴더 부재 안내와 New/Open Project 경로만 제공한다. 실제 기본 프로젝트를 만든 뒤 해당 상태에서 원본 DataGrip의 키·팝업·매핑 흐름을 대조해야 한다.
 
 `node scripts/build.js`와 `node --test test/desktop-workbench.test.js`에서 소스 빌드·합성 화면 150건을 확인했다. Java→DataGrip 전환, 두 모드의 각각 완료, 기존 프로필 호환, 새 창 복원, 중앙 명칭과 Explorer 노출을 검사한다. 원본·설치본의 같은 조건 수락은 **0/315**로 남긴다. 다음에는 깨끗한 두 제품 프로필의 첫 실행·설정 항목·취소·성공·재시작을 Craft Anything CLI 원본 관찰과 Rocketbrain 설치본 입력으로 대조해야 한다.
 
