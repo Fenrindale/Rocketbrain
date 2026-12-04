@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 
 const storageKey = 'rocketbrain.jdbc.sources.v1';
 const maxSources = 32;
@@ -14,16 +15,7 @@ const cancelled = () => Object.assign(Error('The JDBC source operation was cance
 function validSourceJdbcUrl(value) {
   if (typeof value !== 'string' || !value.length || value.length > 2048 ||
       !jdbcPattern.test(value) || /[\x00-\x1f\x7f{}]/u.test(value)) return false;
-  let decoded;
-  try { decoded = decodeURIComponent(value); } catch { return false; }
-  // Oracle's thin:@//host form is an endpoint; every other @ is userinfo.
-  if (/@/u.test(decoded) && !/^jdbc:oracle:thin:@[^@]+$/iu.test(decoded)) return false;
-  for (const match of decoded.matchAll(/[?;&#(:]([^=;?#():]+)=/gu)) {
-    const key = match[1].toLowerCase().replace(/[^a-z0-9]/gu, '');
-    if (/password|passwd|pwd|token|secret|apikey|credential|username|^user$|authorization/u.test(key))
-      return false;
-  }
-  return true;
+  return credentialFreeJdbcUrl(value);
 }
 
 function normalizeCustomJdbcSource(value) {

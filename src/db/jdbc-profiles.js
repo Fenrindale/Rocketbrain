@@ -6,6 +6,7 @@ const { examineJdbcDriver, runJdbc, credentials, classpathFingerprint, maxLibrar
 const { postgresqlRoute, postgresJdbcUrl } = require('./postgresql-jdbc');
 const { comparePostgreSqlPlans } = require('./postgresql-plan');
 const { gridNames, gridCell } = require('./postgresql-grid');
+const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 
 const key = 'rocketbrain.jdbc.profiles.v1';
 const approvalLifetime = 5 * 60 * 1000;
@@ -16,7 +17,7 @@ const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(va
 const validName = value => typeof value === 'string' && value.trim() && value.length <= 80 && !/[\x00-\x1f\x7f]/.test(value);
 const validUrlTemplate = value => typeof value === 'string' && value.length <= 2048 &&
   (!value || /^jdbc:[a-z][a-z0-9_-]{0,63}:/i.test(value)) && !/[\x00-\x1f\x7f]/.test(value) &&
-  !/\/\/[^/?#]*@/u.test(value) && !/(?:^|[?;&])(?:password|passwd|pwd|token|secret|api[_-]?key)=/iu.test(value);
+  credentialFreeJdbcUrl(value);
 const customDriverRevision = item => JSON.stringify([item.name, item.user || '', item.urlTemplate || '',
   item.selectedVersion, selected(item)?.classpathFingerprint]);
 
