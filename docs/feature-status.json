@@ -1,5 +1,5 @@
 {
-  "version": "0.241.0",
+  "version": "0.242.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,28 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop091SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.91.0",
+    "extensionVersion": "0.242.0",
+    "combinedFocusedSourceTestsPassed": 319,
+    "cleanRoomCliSyntheticTestsPassed": 15,
+    "dataGripEditorResults": "single selected grid below SQL; draft ownership and Output log isolation source-tested; original and installed input unverified",
+    "enterpriseCloneSubmodules": "explicit opt-out and inaccessible local submodule reproduction source-tested; user Enterprise failure cause unconfirmed",
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/datagrip-in-editor-results-source-099.md",
+      "docs/enterprise-import-static-audit-090.md",
+      "docs/enterprise-submodule-option-source-090.md",
+      "docs/java-ctrl-click-090-static-audit.md",
+      "docs/desktop-0910-source-status-20261205.md",
+      "docs/desktop-0910-package-candidate-20261205.md"
+    ]
   },
   "desktop090SourceRound": {
     "date": "2026-12-05",
@@ -617,8 +639,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.90.0",
-    "extensionVersion": "0.241.0",
+    "desktopVersion": "0.91.0",
+    "extensionVersion": "0.242.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
@@ -6976,7 +6998,7 @@
       "remaining": [
         "복수 결과의 동시 세로 표시와 파일별 In-Editor Results 전환은 없다.",
         "독립된 Database Output 로그와 SQL Notebook 실행 경로는 없다.",
-        "파일·세션 전환 중 편집 초안 보존과 실제 원본·설치본 화면 입력 비교가 남아 있다."
+        "파일·세션 전환 중 편집 초안 보존은 소스 시험으로만 확인했고 실제 원본·설치본 화면 입력 비교가 남아 있다."
       ],
       "verification": {
         "state": "v0.41-installed-coverage",

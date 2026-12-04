@@ -8,4 +8,4 @@
 
 **남은 차이:** 현재 편집기 내부에는 선택한 결과를 한 번에 하나만 표시한다. DataGrip 문서의 여러 결과를 세로로 동시에 놓는 기능과 파일별 In-Editor Results 토글은 구현되지 않았다. Database Output 로그는 결과 웹뷰의 로그 전용 인스턴스로 보여 주므로, 원본의 독립된 로그·결과 창 구성과 완전히 같지 않다. 초안을 보존하면서 보조 창을 가로지르는 재배치는 지원하지 않는다. 이 결과 위치는 부분 구현으로 센다.
 
-소스 시험은 편집기 view zone 생성·재배치, 보조 창 소유, 웹뷰 재사용, 파일·세션별 표시, 다른 파일로 전환한 뒤 초안 복원, Output 패널의 읽기 전용 결과, 결과 탭 닫기, 초안 중 위치 변경 차단, SQL 줄 편집 후 앵커 갱신을 확인한다. 브라우저 시험은 실제 그리드에서 행을 임시 저장한 뒤 파일과 Output을 바꾸고 되돌아왔을 때 초안이 남는지 확인한다. `node --test test/results.test.js test/sql.test.js test/desktop-workbench.test.js`는 298/298 통과했고 `node scripts/build.js`도 통과했다. Windows 잠금 해제 알림 전이라 원본 DataGrip과 설치된 Rocketbrain에는 새 GUI 입력을 하지 않았고, 실제 화면 위치·편집 조작의 동등성은 검증하지 않았다.
+소스 시험은 편집기 view zone 생성·재배치, 보조 창 소유, 웹뷰 재사용, 파일·세션별 표시, 다른 파일로 전환한 뒤 초안 복원, Output 패널의 읽기 전용 결과, 결과 탭 닫기, 초안 중 위치 변경 차단, SQL 줄 편집 후 앵커 갱신을 확인한다. 브라우저 시험은 실제 그리드에서 행을 임시 저장한 뒤 파일과 Output을 바꾸고 되돌아왔을 때 초안이 남는지 확인한다. 통합 브랜치에서 `node --test test/results.test.js test/sql.test.js test/desktop-workbench.test.js`는 299/299 통과했고 `node scripts/build.js`도 통과했다. Windows 잠금 해제 알림 전이라 원본 DataGrip과 설치된 Rocketbrain에는 새 GUI 입력을 하지 않았고, 실제 화면 위치·편집 조작의 동등성은 검증하지 않았다.
