@@ -8051,7 +8051,9 @@ test('late manual ZIP preview is discarded after Cancel without changing first-r
 test('manual ZIP cancel reports a rollback failure after the dialog closes', async () => {
   const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
   let rejectApply;
+  const errors = [];
   const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    onNotificationError: error => errors.push(String(error)),
     externalCommands: {
       'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
         token: 'manual-in-flight', source: 'settings.zip',
@@ -8073,8 +8075,7 @@ test('manual ZIP cancel reports a rollback failure after the dialog closes', asy
   rejectApply(Error('Code style import stopped and these settings could not be restored: editor.tabSize.'));
   await flush();
   assert.equal(workbench.firstRun, undefined);
-  assert.ok(workbench.events.some(event => event[0] === 'error' &&
-    String(event[1]).includes('could not be restored')));
+  assert.ok(errors.some(error => error.includes('could not be restored')));
 });
 
 test('manual import Escape and mode switch close the dialog without completing the other mode', async () => {
