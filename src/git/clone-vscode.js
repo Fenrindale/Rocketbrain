@@ -211,6 +211,11 @@ function registerCloneRepository(context, vscode, options = {}) {
       if (useCli && (account.provider !== 'githubEnterprise' || input?.token)) {
         return failed('invalid-account', 'GitHub CLI sign-in requires a GitHub Enterprise server and no entered token.');
       }
+      const serverAuthority = String(input?.server || '').trim().replace(/^https?:\/\//i, '').split(/[/?#]/, 1)[0];
+      if (useCli && /:\d+$/.test(serverAuthority)) {
+        return failed('cli-server-port-unsupported',
+          'GitHub CLI sign-in does not support a server URL with an explicit port. Enter a token instead.');
+      }
       let token;
       if (useCli) {
         try { token = await cliTokenImpl(account.server, { signal: controller.signal }); }

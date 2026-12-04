@@ -378,6 +378,7 @@ test('GitHub CLI token command is bounded, hidden and tied to the selected Enter
   assert.equal(invocations[0].options.timeout, 10000);
   assert.equal(invocations[0].options.maxBuffer, 8192);
   assert.equal(await githubCliToken('https://team.ghe.com/other', { execFile }), undefined);
+  assert.equal(await githubCliToken('https://team.ghe.com:8443', { execFile }), undefined);
   assert.equal(invocations.length, 1);
   assert.equal(await githubCliToken('https://team.ghe.com', {
     execFile: (_file, _args, _options, callback) => callback(null, 'bad\nvalue', '')
@@ -391,6 +392,34 @@ test('GitHub CLI token command is bounded, hidden and tied to the selected Enter
   });
   controller.abort();
   assert.equal(await pending, undefined);
+});
+
+test('Enterprise CLI sign-in rejects explicit ports before resolving a host token; PAT still works', async () => {
+  let cliCalls = 0;
+  const requests = [];
+  const app = harness({
+    githubCliToken: async () => { cliCalls++; return 'fixture-cli-token'; },
+    fetch: async (url, init) => {
+      requests.push({ url, init });
+      return { ok: true, status: 200, json: async () => ({ login: 'pat-user' }) };
+    }
+  });
+  try {
+    for (const server of ['https://ghe.example.invalid:443', 'https://ghe.example.invalid:8443']) {
+      const result = await app.execute('rocketbrain.cloneAuthenticate', {
+        provider: 'githubEnterprise', server, authSource: 'cli'
+      });
+      assert.equal(result.code, 'cli-server-port-unsupported');
+    }
+    assert.equal(cliCalls, 0);
+    assert.equal(requests.length, 0);
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid:8443',
+      token: 'fixture-pat', rememberToken: false
+    })).status, 'connected');
+    assert.equal(requests[0].url, 'https://ghe.example.invalid:8443/api/v3/user');
+    assert.equal(app.secrets.size, 0);
+  } finally { app.registration.dispose(); }
 });
 
 test('Enterprise GitHub CLI sign-in lists and clones without persisting its token', async () => {

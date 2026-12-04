@@ -10,7 +10,7 @@ function accountScope(provider, server) {
 function githubCliToken(server, options = {}) {
   let parsed;
   try { parsed = new URL(server); } catch { return Promise.resolve(undefined); }
-  if (parsed.protocol !== 'https:' || parsed.origin !== server || !parsed.hostname ||
+  if (parsed.protocol !== 'https:' || parsed.origin !== server || !parsed.hostname || parsed.port ||
       parsed.username || parsed.password || parsed.search || parsed.hash ||
       (parsed.pathname !== '/' && parsed.pathname !== '')) return Promise.resolve(undefined);
   if (options.signal?.aborted) return Promise.resolve(undefined);
