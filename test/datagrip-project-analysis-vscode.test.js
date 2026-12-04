@@ -47,7 +47,7 @@ test('DataGrip project analysis indexes real SQL files, persists Files exclusion
   await fs.writeFile(path.join(nested, 'second.ddl'), 'CREATE TABLE sample(id INT);');
   await fs.writeFile(path.join(root, '.git', 'hidden.sql'), 'SELECT private_token;');
   t.after(async () => {
-    assert.equal(path.dirname(base), await fs.realpath(os.tmpdir()));
+    assert.equal(await fs.realpath(path.dirname(base)), await fs.realpath(os.tmpdir()));
     assert.match(path.basename(base), /^rb-dg-analysis-/);
     await fs.rm(base, { recursive: true, force: true });
   });
@@ -66,8 +66,10 @@ test('DataGrip project analysis indexes real SQL files, persists Files exclusion
     assert.deepEqual([afterExclusion.files, afterExclusion.statements], [1, 2]);
     assert.equal(first.api.exclusionState(nested), 'folder');
     assert.equal(first.api.isExcluded(path.join(nested, 'second.ddl')), true);
-    assert.deepEqual(store.get('rocketbrain.datagripProjectAnalysis.exclusions.v1').folders,
-      [path.resolve(nested).toLocaleLowerCase()]);
+    const savedFolders = store.get('rocketbrain.datagripProjectAnalysis.exclusions.v1').folders;
+    assert.equal(savedFolders.length, 1);
+    assert.ok(path.isAbsolute(savedFolders[0]));
+    assert.equal(first.api.exclusionState(savedFolders[0]), 'folder');
   } finally { first.api.dispose(); }
   const restored = fixture(root, store);
   try {
@@ -97,7 +99,7 @@ test('DataGrip folder exclusion and restore are exposed in the Files context men
 test('file changes while Java mode is open are analyzed when DataGrip mode returns', async t => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dg-analysis-mode-'));
   t.after(async () => {
-    assert.equal(path.dirname(base), await fs.realpath(os.tmpdir()));
+    assert.equal(await fs.realpath(path.dirname(base)), await fs.realpath(os.tmpdir()));
     assert.match(path.basename(base), /^rb-dg-analysis-mode-/);
     await fs.rm(base, { recursive: true, force: true });
   });

@@ -1,5 +1,7 @@
 # Desktop 0.96.0 격리 설치 후보
 
+이 후보를 만든 뒤 Windows CI에서 DataGrip 프로젝트 분석의 경로 표기 문제가 발견됐다. 후속 [0.96.1 수정](desktop-0961-source-status-20261205.md)을 기준으로 검증한다.
+
 2026-12-05. 고정 Code OSS 1.143.1/VSCodium 1.143.17232 기반에 Rocketbrain 확장 0.247.0을 포함했다. VSIX 41개 파일의 내용과 ZIP CRC를 검사했다.
 
 | 산출물 | 경로 | SHA-256 |

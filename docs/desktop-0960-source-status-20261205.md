@@ -1,5 +1,7 @@
 # Desktop 0.96.0 소스 상태
 
+후속 [0.96.1 Windows CI 수정](desktop-0961-source-status-20261205.md)이 있다. 0.96.0 공개 CI는 8개 가운데 7개 통과, Windows 오프라인 시험 실패였다.
+
 2026-12-05. 내장 확장 0.247.0. Java 추가 자동완성 후보의 Enter·Tab 편집을 구분했고, `File > New Projects Setup > Settings for New Projects`를 별도 설정 범위로 연결했다. 새 프로젝트 화면은 저장된 디렉터리·빌드 시스템·Gradle DSL·GroupId·Git 초기화·샘플 코드 기본값을 읽는다. [자동완성 범위](java-completion-acceptance-source-proof-096.md) · [새 프로젝트 설정 범위](idea-new-project-settings-096.md)
 
 DataGrip Database Output에 보조 창 `View Mode > Window`와 실행 뒤 포커스 설정을 연결했다. 편집 초안은 창 닫기·재열기·도킹 전환을 거쳐 보존하고, 재연결 뒤 오래된 초안 제출은 차단한다. DataGrip 프로젝트 분석은 실제 로컬 SQL/DDL 파일의 스캔·구문 수를 Processes에 표시하고 분석 단계 일시 정지·재개, Files 제외, 재시작 경로를 제공한다. 이들은 제한된 소스 구현이며 원본 창의 배치·포커스와 전체 DataGrip 분석 범위를 증명하지 않는다. [결과 창 범위](datagrip-result-window-host-096.md) · [프로젝트 분석 범위](datagrip-project-analysis-source-096.md)

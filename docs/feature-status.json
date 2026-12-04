@@ -1,5 +1,5 @@
 {
-  "version": "0.247.0",
+  "version": "0.247.1",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -39,9 +39,25 @@
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
   },
+  "desktop0961SourceRound": {
+    "date": "2026-12-05",
+    "status": "local-source-tested-isolated-package-verified-windows-ci-pending",
+    "desktopVersion": "0.96.1",
+    "extensionVersion": "0.247.1",
+    "change": "canonicalize Windows 8.3 short-path segments for DataGrip project-analysis exclusions and compare actual temporary-directory parents in cleanup tests",
+    "localDataGripAnalysisTestsPassed": 14,
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-0961-source-status-20261205.md",
+      "docs/desktop-0961-package-candidate-20261205.md"
+    ]
+  },
   "desktop096SourceRound": {
     "date": "2026-12-05",
-    "status": "source-tested-awaiting-installed-input-comparison",
+    "status": "local-source-tested-windows-offline-ci-failed-two-path-alias-tests",
     "desktopVersion": "0.96.0",
     "extensionVersion": "0.247.0",
     "javaCompletion": "Enter and Tab differ for guarded expanded candidates; ordinary JDT suggestions retain native command arguments; installed keys remain unverified",

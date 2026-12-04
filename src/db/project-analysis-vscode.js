@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
@@ -16,8 +17,12 @@ const maximumFileBytes = 128 * 1024;
 const maximumTotalBytes = 16 * 1024 * 1024;
 
 function keyOf(value) {
-  const absolute = path.resolve(value);
-  return process.platform === 'win32' ? absolute.toLocaleLowerCase() : absolute;
+  let absolute = path.resolve(value);
+  if (process.platform === 'win32' && /(?:^|[\\/])[^\\/]*~[0-9]+(?:\.[^\\/]+)?(?:[\\/]|$)/u.test(absolute)) {
+    try { absolute = fsSync.realpathSync.native(absolute); }
+    catch { /* A deleted file can still need an exclusion lookup. */ }
+  }
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
 }
 function within(root, candidate) {
   const relative = path.relative(root, candidate);
