@@ -1,8 +1,38 @@
 {
-  "version": "0.226.0",
+  "version": "0.227.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop076ObservedUiSourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-and-isolated-package-awaiting-input-comparison",
+    "isolatedPackageHashVerified": true,
+    "ideaHomeFiveActionsSourceTested": true,
+    "ideaHomeThemePopupParityVerified": false,
+    "datagripUngroupedSourceAtExplorerRootSourceTested": true,
+    "datagripTableTxDdlSqlToolbarSourceTested": true,
+    "datagripTableOriginalDdlSqlClickObserved": false,
+    "mysqlMariaDbAddCommentDraftApplyCancelSourceTested": true,
+    "dataSourceRejectedDraftPreservedSourceTested": true,
+    "datagripSaveAsTemplateImplemented": false,
+    "clonePartialGradleReviewNoticeSourceTested": true,
+    "enterpriseGradleHeadlessOfflineModelImportVerified": false,
+    "enterpriseGradleHeadlessFailureCategory": "offline-plugin-resolution",
+    "enterpriseJavaSingleFileJdtSymbolsObserved": true,
+    "ownedMysqlMariaDbCentralDialogLiveRetested": true,
+    "ownedMysqlMariaDbAtomicAndSpatialDdlLiveRetested": true,
+    "distributedCommitReleaseRecoveryLiveResult": "needs-recovery-with-timeout-under-investigation",
+    "reportedUserProfileCtrlClickFailureCause": "unconfirmed",
+    "installedPairedScreenGates": 0,
+    "installedPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/idea-home-actions-076-source.md",
+      "docs/datagrip-data-source-comment-template-gap-20261204.md",
+      "docs/datagrip-central-table-action-bar-source-scope-20261204.md",
+      "docs/enterprise-gradle-jdt-076-source.md",
+      "docs/desktop-0760-package-candidate-20261204.md"
+    ]
+  },
   "enterpriseLargeGradlePreflight079": {
     "date": "2026-12-04",
     "status": "bounded-static-review-and-synthetic-jdt-tested",
@@ -213,8 +243,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.75.0",
-    "extensionVersion": "0.226.0",
+    "desktopVersion": "0.76.0",
+    "extensionVersion": "0.227.0",
     "scope": "source-and-isolated-package-candidate-awaiting-installed-input",
     "enterpriseCliSessionLoginSourceTested": true,
     "enterpriseLargeGradlePartialReviewSourceTested": true,

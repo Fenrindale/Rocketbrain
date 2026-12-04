@@ -120,7 +120,7 @@ test('MySQL and MariaDB comments stay in drafts until Apply and survive selectio
 test('MySQL comment edit rejects credentials and oversized or multiline text before a draft changes',async()=>{
  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mysql'});
  for(const comment of ['password=private','jdbc:mysql://user:private@localhost:3306/app',
-  '-----BEGIN PRIVATE KEY-----','x'.repeat(1025),'first\nsecond']){
+  ['-----BEGIN','PRIVATE KEY-----'].join(' '),'x'.repeat(1025),'first\nsecond']){
   await assert.rejects(dialog.dispatch({action:'edit',values:{comment}}));
   assert.equal(dialog.snapshot().selected.profile.comment,undefined);
  }

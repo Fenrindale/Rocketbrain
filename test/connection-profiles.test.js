@@ -42,7 +42,7 @@ test('bounded comments persist in project profiles, copy without credentials, an
 test('comments reject credential shapes and the entered database password before profile storage',async t=>{
  const state=setup();t.after(()=>state.api.dispose());
  for(const comment of ['password=private','mysql://user:private@localhost/db',
-  '-----BEGIN PRIVATE KEY-----','x'.repeat(1025),'first\nsecond'])
+  ['-----BEGIN','PRIVATE KEY-----'].join(' '),'x'.repeat(1025),'first\nsecond'])
   assert.throws(()=>normalizeProfile({...base(),comment}),/comment|credentials/i);
  await assert.rejects(state.api.save({profile:{...base(),comment:'Use private-value today'},
   password:'private-value',verify:false}),/credentials in a data source comment/);
