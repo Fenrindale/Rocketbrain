@@ -80,7 +80,7 @@ const projectViews = [
 	{ id: 'projectFiles', label: 'Project Files' },
 	{ id: 'openFiles', label: 'Open Files' },
 ] as const;
-type ProjectViewId = typeof projectViews[number]['id'];
+type ProjectViewId = string;
 const projectDetachedOpenStorageKey = 'rocketbrain.workbench.projectDetachedOpen.v1';
 const projectDetachedBoundsStorageKey = 'rocketbrain.workbench.projectDetachedBounds.v1';
 const databaseToolWindowViewModeStorageKey = 'rocketbrain.workbench.databaseToolWindowViewMode.v1';
@@ -1059,6 +1059,7 @@ class RocketbrainWorkbench {
 	private projectGroupTabs = true;
 	private projectRemovedFromSidebar = false;
 	private projectViewId: ProjectViewId = 'project';
+	private projectScopes: { id: string; label: string }[] = [];
 	private closeProjectViewList: (() => void) | undefined;
 	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private projectUnpinnedFocusCheck: number | undefined;
@@ -1610,12 +1611,17 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStatusBar', () => this.toggleStatusBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectViewChanged',
 			(_, id: string) => this.projectViewChanged(id)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectScopesChanged',
+			(_, scopes: unknown) => this.projectScopesChanged(scopes)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showProjectViewList',
 			() => this.showProjectViewList()));
 		this.disposables.add({ dispose: () => this.closeProjectViewList?.() });
 		void this.commands.executeCommand('rocketbrain.project.getView').then((id: unknown) => {
 			if (typeof id === 'string') this.projectViewChanged(id);
 		}).catch(() => {});
+		void this.commands.executeCommand<{ scopes?: { id: string; name: string }[] }>('rocketbrain.project.scopeState')
+			.then(state => { if (state?.scopes) this.projectScopesChanged(state.scopes.map(scope =>
+				({ id: scope.id, label: scope.name }))); }).catch(() => {});
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchViewMode', () => this.quickSwitchViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleDistractionFreeMode', () => this.toggleFocusViewMode('distraction')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.togglePresentationMode', () => this.toggleFocusViewMode('presentation')));
@@ -12475,8 +12481,148 @@ class RocketbrainWorkbench {
 		return selected ? { id: selected[0], ...selected[1] } : undefined;
 	}
 
+	private availableProjectViews(): readonly { id: string; label: string }[] {
+		return [...projectViews, ...this.projectScopes];
+	}
+
+	private async openProjectScopesDialog(): Promise<void> {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		let initial: { scopes?: { id: string; name: string; include: string[]; exclude: string[] }[] };
+		try { initial = await this.commands.executeCommand('rocketbrain.project.scopeState') ?? {}; }
+		catch (error) { this.notifications.error(error); return; }
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const scopes = (initial.scopes ?? []).map(scope => ({
+			id: scope.id, name: scope.name, include: [...scope.include], exclude: [...scope.exclude]
+		}));
+		let selected = scopes[0]?.id, busy = false;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-scopes-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-scopes-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Scopes');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Scopes';
+		const closeButton = this.element('button', 'rb-clone-close');
+		closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const body = this.element('div', 'rb-clone-body');
+		const sidebar = this.element('nav', 'rb-scopes-list');
+		sidebar.setAttribute('aria-label', 'Scopes');
+		const editor = this.element('div', 'rb-scopes-editor');
+		body.append(sidebar, editor);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status');
+		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+		const actions = this.element('div', 'rb-clone-actions');
+		footer.append(status, actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let closed = false;
+		const finish = () => {
+			if (closed) return;
+			closed = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+		};
+		this.closeDialog = finish;
+		closeButton.addEventListener('click', finish);
+		dialog.addEventListener('keydown', event => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault(); event.stopPropagation(); finish();
+		});
+		const button = (label: string, click: () => void, primary = false) => {
+			const control = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
+			control.type = 'button'; control.textContent = label; control.addEventListener('click', click);
+			return control;
+		};
+		const field = (label: string, value: string, change: (value: string) => void, multiline = false) => {
+			const row = this.element('label', 'rb-scopes-field');
+			const caption = this.element('span', 'rb-scopes-caption'); caption.textContent = label;
+			const control = multiline ? this.element('textarea', 'rb-scopes-input rb-scopes-patterns')
+				: this.element('input', 'rb-scopes-input');
+			control.setAttribute('aria-label', label); control.value = value;
+			control.addEventListener('input', () => change(control.value));
+			row.append(caption, control); return row;
+		};
+		const split = (value: string) => value.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
+		const render = () => {
+			sidebar.replaceChildren(); editor.replaceChildren(); actions.replaceChildren();
+			const current = scopes.find(scope => scope.id === selected);
+			for (const scope of scopes) {
+				const row = button(scope.name || 'Untitled Scope', () => { selected = scope.id; render(); });
+				row.className = 'rb-scopes-list-item' + (selected === scope.id ? ' rb-scopes-selected' : '');
+				row.setAttribute('aria-current', String(selected === scope.id)); sidebar.append(row);
+			}
+			const add = button('Add Scope', () => {
+				if (scopes.length >= 20) { status.textContent = 'A maximum of twenty scopes is supported.'; return; }
+				let number = 1;
+				while (scopes.some(scope => scope.name === `New Scope ${number}`)) number++;
+				let id: string;
+				do { id = `scope:${Math.random().toString(36).slice(2, 14)}`; }
+				while (scopes.some(scope => scope.id === id));
+				scopes.push({ id, name: `New Scope ${number}`, include: ['file://*'], exclude: [] });
+				selected = id; status.textContent = ''; render();
+			});
+			add.className = 'rb-scopes-add'; sidebar.append(add);
+			if (current) {
+				editor.append(field('Name', current.name, value => { current.name = value; }),
+					field('Include patterns', current.include.join('\n'), value => { current.include = split(value); }, true),
+					field('Exclude patterns', current.exclude.join('\n'), value => { current.exclude = split(value); }, true));
+				const help = this.element('p', 'rb-scopes-help');
+				help.textContent = 'Use project-relative file: paths. file:src/* includes direct files; file:src//* includes nested files. One pattern per line.';
+				editor.append(help, button('Remove Scope', () => {
+					const index = scopes.findIndex(scope => scope.id === selected);
+					if (index >= 0) scopes.splice(index, 1);
+					selected = scopes[Math.min(index, scopes.length - 1)]?.id;
+					status.textContent = ''; render();
+				}));
+			} else {
+				const empty = this.element('p', 'rb-scopes-help');
+				empty.textContent = 'Add a scope to filter the Project tree by its files.'; editor.append(empty);
+			}
+			actions.append(button('Cancel', finish), button('Apply', () => {
+				if (busy) return;
+				busy = true; status.textContent = 'Saving scopes…';
+				void this.commands.executeCommand<{ scopes: unknown[] } | null>('rocketbrain.project.saveScopes', scopes)
+					.then(result => {
+						if (closed) return;
+						if (!result?.scopes) { status.textContent = 'The scopes were not saved. Check the Project error and try again.'; return; }
+						this.projectScopesChanged((result.scopes as typeof scopes).map(scope =>
+							({ id: scope.id, label: scope.name })));
+						finish();
+					}).catch(error => { if (!closed) status.textContent = error instanceof Error ? error.message : String(error); })
+					.finally(() => { busy = false; });
+			}, true));
+		};
+		render();
+	}
+
+	private projectScopesChanged(value: unknown): boolean {
+		if (!Array.isArray(value) || value.length > 20) return false;
+		const scopes: { id: string; label: string }[] = [];
+		const ids = new Set<string>(), names = new Set<string>();
+		for (const row of value) {
+			const label = typeof row?.label === 'string' ? row.label : row?.name;
+			const normalized = typeof label === 'string' ? label.trim() : '';
+			if (typeof row?.id !== 'string' || !/^scope:[a-z0-9-]{1,64}$/.test(row.id) ||
+				!normalized || normalized.length > 80 || ids.has(row.id) ||
+				names.has(normalized.toLocaleLowerCase())) return false;
+			ids.add(row.id); names.add(normalized.toLocaleLowerCase());
+			scopes.push({ id: row.id, label: normalized });
+		}
+		this.projectScopes = scopes;
+		if (!this.availableProjectViews().some(view => view.id === this.projectViewId)) this.projectViewId = 'projectFiles';
+		this.closeProjectViewList?.();
+		this.updateToolWindowHeaders();
+		const detachedHeader = this.projectDetachedHost?.root.firstElementChild as HTMLElement | null;
+		if (detachedHeader) this.renderProjectViewSwitcher(detachedHeader, true);
+		void this.commands.executeCommand<string>('rocketbrain.project.getView').then(id => {
+			if (typeof id === 'string' && id !== this.projectViewId) this.projectViewChanged(id);
+		}).catch(() => {});
+		return true;
+	}
+
 	private projectViewChanged(id: string): boolean {
-		if (!projectViews.some(view => view.id === id)) return false;
+		if (!this.availableProjectViews().some(view => view.id === id)) return false;
 		this.closeProjectViewList?.();
 		this.projectViewId = id as ProjectViewId;
 		this.updateToolWindowHeaders();
@@ -12510,10 +12656,23 @@ class RocketbrainWorkbench {
 			const tabs = this.element('div', 'rb-project-view-tabs');
 			tabs.setAttribute('role', 'tablist');
 			tabs.setAttribute('aria-label', 'Project views');
-			for (const view of projectViews) {
+			switcher.append(selector, tabs);
+			header.append(switcher);
+		}
+		header.classList.toggle('rb-project-view-header', visible);
+		switcher.hidden = !visible;
+		const selector = switcher.children[0] as HTMLButtonElement;
+		const tabs = switcher.children[1] as HTMLElement;
+		const views = this.availableProjectViews();
+		if (tabs.children.length !== views.length || views.some((view, index) =>
+			(tabs.children[index] as HTMLElement | undefined)?.dataset.viewId !== view.id ||
+			(tabs.children[index] as HTMLElement | undefined)?.textContent !== view.label)) {
+			tabs.replaceChildren();
+			for (const view of views) {
 				const tab = this.element('button', 'rb-project-view-tab');
 				tab.type = 'button';
 				tab.textContent = view.label;
+				tab.dataset.viewId = view.id;
 				tab.setAttribute('role', 'tab');
 				tab.setAttribute('aria-label', view.label);
 				tab.addEventListener('click', event => {
@@ -12522,21 +12681,15 @@ class RocketbrainWorkbench {
 				});
 				tabs.append(tab);
 			}
-			switcher.append(selector, tabs);
-			header.append(switcher);
 		}
-		header.classList.toggle('rb-project-view-header', visible);
-		switcher.hidden = !visible;
-		const selector = switcher.children[0] as HTMLButtonElement;
-		const tabs = switcher.children[1] as HTMLElement;
 		selector.hidden = !this.projectGroupTabs;
 		tabs.hidden = this.projectGroupTabs;
-		const active = projectViews.find(view => view.id === this.projectViewId)!;
+		const active = views.find(view => view.id === this.projectViewId) ?? views[0];
 		selector.textContent = active.label;
 		selector.setAttribute('aria-label', `Project view: ${active.label}`);
 		for (const [index, tab] of Array.from(tabs.children).entries()) {
-			tab.setAttribute('aria-selected', String(projectViews[index].id === this.projectViewId));
-			(tab as HTMLButtonElement).tabIndex = projectViews[index].id === this.projectViewId ? 0 : -1;
+			tab.setAttribute('aria-selected', String(views[index].id === this.projectViewId));
+			(tab as HTMLButtonElement).tabIndex = views[index].id === this.projectViewId ? 0 : -1;
 		}
 	}
 
@@ -12558,7 +12711,8 @@ class RocketbrainWorkbench {
 				this.activeToolWindowAt(part)?.id === projectContainer)?.[1].parentElement;
 			const switcher = (detachedHeader ?? nativeHeader)?.querySelector<HTMLElement>(':scope > .rb-project-view-switcher');
 			const tabs = switcher?.children[1] as HTMLElement | undefined;
-			anchor = Array.from(tabs?.children ?? []).find((tab, index) => projectViews[index].id === this.projectViewId) as HTMLElement | undefined;
+			anchor = Array.from(tabs?.children ?? []).find((tab, index) =>
+				this.availableProjectViews()[index]?.id === this.projectViewId) as HTMLElement | undefined;
 		}
 		if (!anchor) return false;
 		this.closeProjectViewList?.();
@@ -12579,7 +12733,7 @@ class RocketbrainWorkbench {
 			if (event.key !== 'Escape') return;
 			event.preventDefault(); event.stopPropagation(); close(); anchor?.focus();
 		};
-		for (const view of projectViews) {
+		for (const view of this.availableProjectViews()) {
 			const item = this.element('button', 'rb-project-view-list-item');
 			item.type = 'button';
 			item.textContent = view.label;
@@ -12812,6 +12966,11 @@ class RocketbrainWorkbench {
 				row.append(item);
 				menu.append(row);
 			}
+			const editScopes = this.element('button', 'rb-tool-window-context-item');
+			editScopes.type = 'button'; editScopes.textContent = 'Edit Scopes';
+			editScopes.setAttribute('role', 'menuitem');
+			editScopes.addEventListener('click', () => { close(); void this.openProjectScopesDialog(); });
+			menu.append(editScopes);
 			const search = this.element('button', 'rb-tool-window-context-item');
 			search.type = 'button';
 			search.textContent = 'Speed Search';

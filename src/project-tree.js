@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { normalizeScopes, scopeVisible } = require('./project-scopes');
 
 const HIDDEN = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
@@ -30,6 +31,7 @@ class ProjectTree {
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
     this.viewMode = 'project';
+    this.scopes = [];
     this.options = { ...DEFAULT_OPTIONS };
     this.sourceRoots = sourceRoots;
     this.activateCommand = 'vscode.open';
@@ -38,10 +40,15 @@ class ProjectTree {
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
 
-  getState() { return { viewMode: this.viewMode, options: { ...this.options } }; }
+  getState() { return { viewMode: this.viewMode, options: { ...this.options },
+    scopes: this.scopes.map(scope => ({ ...scope, include: [...scope.include], exclude: [...scope.exclude] })) }; }
   restoreState(value) {
     if (!value || typeof value !== 'object') return false;
-    const viewMode = VIEW_MODES.includes(value.viewMode) ? value.viewMode : 'project';
+    let scopes = [];
+    try { scopes = normalizeScopes(value.scopes || []); }
+    catch { /* Ignore an invalid or outdated saved scope instead of exposing its paths. */ }
+    const viewMode = VIEW_MODES.includes(value.viewMode) || scopes.some(scope => scope.id === value.viewMode)
+      ? value.viewMode : 'project';
     const options = { ...DEFAULT_OPTIONS };
     for (const [key, original] of Object.entries(DEFAULT_OPTIONS)) {
       const next = value.options?.[key];
@@ -50,16 +57,35 @@ class ProjectTree {
     }
     if (options.previewTab) options.openSingleClick = true;
     this.viewMode = viewMode;
+    this.scopes = scopes;
     this.options = options;
     this.refresh();
     return true;
   }
   setViewMode(value) {
-    if (!VIEW_MODES.includes(value)) throw Error('Choose a current Project view.');
+    if (!this.hasView(value)) throw Error('Choose a current Project view.');
     if (this.viewMode === value) return false;
     this.viewMode = value;
     this.refresh();
     return true;
+  }
+  hasView(value) { return VIEW_MODES.includes(value) || this.scopes.some(scope => scope.id === value); }
+  views() { return [...VIEW_MODES.map(id => ({ id, label: {
+    project: 'Project', packages: 'Packages', projectFiles: 'Project Files', openFiles: 'Open Files'
+  }[id] })), ...this.scopes.map(scope => ({ id: scope.id, label: scope.name }))]; }
+  setScopes(value) {
+    const scopes = normalizeScopes(value);
+    this.scopes = scopes;
+    if (!this.hasView(this.viewMode)) this.viewMode = 'projectFiles';
+    this.refresh();
+    return this.getState();
+  }
+  currentScope() { return this.scopes.find(scope => scope.id === this.viewMode); }
+  inScope(uri, directory) {
+    const scope = this.currentScope(), folder = this.containingFolder(uri);
+    if (!scope || !folder) return false;
+    const relative = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join('/');
+    return scopeVisible(scope, relative, directory);
   }
   setOption(name, value) {
     if (!Object.hasOwn(DEFAULT_OPTIONS, name)) throw Error('Choose a Project view option.');
@@ -231,7 +257,9 @@ class ProjectTree {
           return row;
         });
       }
-      return (this.vscode.workspace.workspaceFolders || []).map(folder => {
+      const folders = this.currentScope() ? this.workspaceFolders().filter(folder => this.inScope(folder.uri, true))
+        : (this.vscode.workspace.workspaceFolders || []);
+      return folders.map(folder => {
         const item = this.item(folder.uri, true, folder.name);
         item.collapsibleState = TreeItemCollapsibleState.Expanded;
         return item;
@@ -247,10 +275,13 @@ class ProjectTree {
       if (this.viewMode === 'openFiles') return (await this.openFileUris())
         .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
         .map(uri => this.item(uri, false, path.relative(parent.resourceUri.fsPath, uri.fsPath), parent));
-      return (await this.readEntries(parent.resourceUri)).map(([name, kind, stat]) => {
-        return this.withFileDetails(this.item(Uri.joinPath(parent.resourceUri, name),
-          Boolean(kind & FileType.Directory), name, parent), stat);
-      });
+      return (await this.readEntries(parent.resourceUri))
+        .filter(([name, kind]) => !this.currentScope() ||
+          this.inScope(Uri.joinPath(parent.resourceUri, name), Boolean(kind & FileType.Directory)))
+        .map(([name, kind, stat]) => {
+          return this.withFileDetails(this.item(Uri.joinPath(parent.resourceUri, name),
+            Boolean(kind & FileType.Directory), name, parent), stat);
+        });
     } catch {
       return [];
     }

@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { newInDirectory } = require('./desktop-new-resource');
 const { checkPackage } = require('./java/file-templates');
+const { normalizeScopes } = require('./project-scopes');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -13,6 +14,8 @@ const COMMANDS = Object.freeze({
   nextView: 'rocketbrain.project.nextView',
   previousView: 'rocketbrain.project.previousView',
   options: 'rocketbrain.project.options',
+  scopeState: 'rocketbrain.project.scopeState',
+  saveScopes: 'rocketbrain.project.saveScopes',
   newItem: 'rocketbrain.project.newItem',
   preview: 'rocketbrain.project.preview',
   previewOpen: 'rocketbrain.project.previewOpen',
@@ -117,6 +120,9 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   const reportError = error => void vscode.window.showErrorMessage('Project: ' + error.message);
   const publishView = () => Promise.resolve().then(() => vscode.commands.executeCommand(
     'rocketbrain.desktop.projectViewChanged', project.viewMode)).catch(() => {});
+  const publishScopes = () => Promise.resolve().then(() => vscode.commands.executeCommand(
+    'rocketbrain.desktop.projectScopesChanged', project.views().filter(view => view.id.startsWith('scope:'))))
+    .catch(() => {});
   const closePreview = () => {
     const hadPreview = Boolean(previewUri);
     previewGeneration++;
@@ -141,22 +147,34 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   };
 
   async function chooseView() {
-    const picked = await vscode.window.showQuickPick(VIEWS.map(value => ({ ...value,
+    const picked = await vscode.window.showQuickPick(project.views().map(value => ({ ...value,
       description: value.id === project.viewMode ? 'Current' : '' })), { title: 'Project View' });
     if (!picked || disposed) return;
     return selectView(picked.id);
   }
   async function selectView(id) {
-    if (disposed || !VIEWS.some(value => value.id === id)) return null;
+    if (disposed || !project.hasView(id)) return null;
     project.setViewMode(id);
     await persist();
     await publishView();
     return id;
   }
   async function cycleView(step) {
-    const index = VIEWS.findIndex(value => value.id === project.viewMode);
-    const next = VIEWS[(index + step + VIEWS.length) % VIEWS.length];
+    const views = project.views();
+    const index = views.findIndex(value => value.id === project.viewMode);
+    const next = views[(index + step + views.length) % views.length];
     return selectView(next.id);
+  }
+  async function saveScopes(value) {
+    if (disposed) return null;
+    const next = normalizeScopes(value);
+    const before = project.getState();
+    project.setScopes(next);
+    try { await persist(); }
+    catch (error) { project.restoreState(before); throw error; }
+    await publishScopes();
+    await publishView();
+    return { scopes: project.getState().scopes, viewMode: project.viewMode };
   }
   async function options(group) {
     if (group && group !== 'sortBy' && !Object.hasOwn(OPTION_GROUPS, group)) return;
@@ -314,6 +332,8 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.nextView, () => cycleView(1));
   command(COMMANDS.previousView, () => cycleView(-1));
   command(COMMANDS.options, options);
+  command(COMMANDS.scopeState, () => ({ scopes: project.getState().scopes, viewMode: project.viewMode }));
+  command(COMMANDS.saveScopes, saveScopes);
   command(COMMANDS.newItem, newItem);
   command(COMMANDS.preview, preview);
   command(COMMANDS.previewOpen, previewOpen);
@@ -326,6 +346,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
   subscriptions.push(project.onDidChangeTreeData(publishSelection));
   publishSelection();
+  void publishScopes();
   void publishView();
   if (vscode.window.onDidChangeActiveTextEditor) subscriptions.push(vscode.window.onDidChangeActiveTextEditor(async editor => {
     const generation = ++revealGeneration;
@@ -341,7 +362,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => {
     if (project.viewMode === 'openFiles') project.refresh();
   }));
-  const api = { chooseView, selectView, cycleView, options, newItem, open, preview, contextMenu,
+  const api = { chooseView, selectView, cycleView, options, saveScopes, newItem, open, preview, contextMenu,
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
       closePreview();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected', false);

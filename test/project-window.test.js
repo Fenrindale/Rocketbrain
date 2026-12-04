@@ -27,7 +27,7 @@ async function host(t) {
   await fs.mkdir(path.join(root, 'target'));
   const file = path.join(packagePath, 'Service.java');
   await fs.writeFile(file, 'package com.example; class Service {}');
-  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map(), viewUpdates = [];
+  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map(), viewUpdates = [], scopeUpdates = [];
   let activePreview, webviewCalls = 0;
   class EventEmitter {
     listeners = new Set();
@@ -70,6 +70,7 @@ async function host(t) {
       async executeCommand(id, ...args) {
         if (id === 'setContext') { contextKeys.set(args[0], args[1]); return; }
         if (id === 'rocketbrain.desktop.projectViewChanged') { viewUpdates.push(args[0]); return true; }
+        if (id === 'rocketbrain.desktop.projectScopesChanged') { scopeUpdates.push(args[0]); return true; }
         if (id === 'rocketbrain.desktop.projectSpacePreview') {
           const payload = args[0];
           if (activePreview && !activePreview.disposed && activePreview.payload.key === payload.key &&
@@ -108,7 +109,7 @@ async function host(t) {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
   const controller = registerProjectWindow(context, vscode, { project, projectView });
   return { root, source, packagePath, file, project, projectView, controller, vscode, selection, previews, quickPicks,
-    opened, commands, errors, stored, contextKeys, viewUpdates, activeItems, visibility, activeEditors, tabs,
+    opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, visibility, activeEditors, tabs,
     webviewCalls: () => webviewCalls };
 }
 
@@ -136,6 +137,43 @@ test('Project and Packages views project real roots and files, then restore pers
   restored.restoreState(h.stored.get('rocketbrain.project.window.v1'));
   assert.equal(restored.viewMode, 'packages');
   assert.equal(restored.options.flattenPackages, true);
+});
+
+test('saved Project scopes filter the tree, restore after restart, and fall back when removed', async t => {
+  const h = await host(t);
+  await fs.writeFile(path.join(h.root, 'README.md'), 'Project notes');
+  const other = path.join(h.packagePath, 'Other.java');
+  await fs.writeFile(other, 'class Other {}');
+  const original = await h.commands.get(COMMANDS.scopeState)();
+  assert.deepEqual(original.scopes, []);
+  const definition = { id: 'scope:service', name: 'Service files',
+    include: ['file:src/main/java/com/example/Service.java'], exclude: [] };
+  const saved = await h.commands.get(COMMANDS.saveScopes)([definition]);
+  assert.deepEqual(saved.scopes, [definition]);
+  assert.deepEqual(h.scopeUpdates.at(-1), [{ id: definition.id, label: definition.name }]);
+  assert.equal(await h.commands.get(COMMANDS.selectView)(definition.id), definition.id);
+  assert.equal(h.project.viewMode, definition.id);
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'project');
+  assert.equal(await h.commands.get(COMMANDS.previousView)(), definition.id);
+  const [workspace] = await h.project.getChildren();
+  assert.deepEqual((await h.project.getChildren(workspace)).map(item => item.label), ['src']);
+  assert.equal((await h.project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  assert.equal(await h.project.findFile(uri(other)), undefined);
+  assert.equal(await h.project.findFile(uri(path.join(h.root, 'README.md'))), undefined);
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.equal(restarted.viewMode, definition.id);
+  assert.deepEqual(restarted.views().at(-1), { id: definition.id, label: definition.name });
+  assert.equal((await restarted.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  const before = h.stored.get('rocketbrain.project.window.v1');
+  assert.equal(await h.commands.get(COMMANDS.saveScopes)([{ ...definition, include: ['file:../outside//*'] }]), null);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1'), before);
+  assert.equal(h.project.viewMode, definition.id);
+  assert.match(h.errors.at(-1), /path|pattern/i);
+  const removed = await h.commands.get(COMMANDS.saveScopes)([]);
+  assert.equal(removed.viewMode, 'projectFiles');
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.deepEqual(h.scopeUpdates.at(-1), []);
 });
 
 test('Project header option groups use existing choices and persist only a completed selection', async t => {
@@ -368,7 +406,7 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   const manifest = require('../package.json');
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
-    COMMANDS.selectView, COMMANDS.getView].includes(id))) {
+    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes].includes(id))) {
     assert.ok(registered.has(id), `${id} is missing from commands`);
   }
   const menus = manifest.contributes.menus;

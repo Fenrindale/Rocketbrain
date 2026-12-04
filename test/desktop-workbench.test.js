@@ -3239,7 +3239,7 @@ test('Project Options shows the observed View Mode order and restores dock modes
   const choices = () => modeRow().children[1].children;
   options.click();
   assert.deepEqual(popup().children.map(row => (row.children[0] ?? row).textContent),
-    ['Behavior', 'Appearance', 'Sort By', 'Speed Search', 'Group Tabs', 'View Mode',
+    ['Behavior', 'Appearance', 'Sort By', 'Edit Scopes', 'Speed Search', 'Group Tabs', 'View Mode',
       'Move to', 'Resize', 'Remove from Sidebar', 'Help']);
   modeRow().children[0].listeners.get('mouseenter')();
   assert.equal(modeRow().children[1].hidden, false);
@@ -3321,6 +3321,65 @@ test('Project header routes observed option entries to their existing scoped con
     assert.ok(workbench.events.some(event => event[0] === 'command' &&
       event[1] === 'rocketbrain.project.options' && event[2] === group));
   }
+});
+
+test('Project Edit Scopes entry opens an editor with cancel, save, and a selectable scope view', async () => {
+  const saved = [], selected = [];
+  let scopes = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.getView': () => selected.at(-1) || 'projectFiles',
+    'rocketbrain.project.scopeState': () => ({ scopes, viewMode: 'projectFiles' }),
+    'rocketbrain.project.saveScopes': next => {
+      scopes = next.map(scope => ({ ...scope, include: [...scope.include], exclude: [...scope.exclude] }));
+      saved.push(scopes); return { scopes, viewMode: 'projectFiles' };
+    },
+    'rocketbrain.project.selectView': id => { selected.push(id); return id; },
+  } });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-scopes-backdrop'))?.children[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const control = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const open = () => { options.click(); popup().children.find(row => row.textContent === 'Edit Scopes').click(); };
+  open(); await flush();
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  button('Add Scope').click();
+  control('Name').value = 'Cancelled'; control('Name').listeners.get('input')();
+  button('Cancel').click();
+  assert.equal(dialog(), undefined);
+  assert.equal(saved.length, 0);
+  open(); await flush();
+  button('Add Scope').click();
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(dialog(), undefined);
+  assert.equal(saved.length, 0);
+  open(); await flush();
+  button('Add Scope').click();
+  control('Name').value = 'Tests'; control('Name').listeners.get('input')();
+  control('Include patterns').value = 'file:src/test//*'; control('Include patterns').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0][0].name, 'Tests');
+  assert.deepEqual(saved[0][0].include, ['file:src/test//*']);
+  const switcher = workbench.toolHeader('sidebar').children.find(child => child.className === 'rb-project-view-switcher');
+  assert.equal(switcher.children[0].textContent, 'Project Files');
+  switcher.children[0].click();
+  const viewList = workbench.root.children.find(child => child.className === 'rb-project-view-list');
+  assert.deepEqual(viewList.children.map(child => child.textContent).slice(-1), ['Tests']);
+  viewList.children.at(-1).click(); await flush();
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0], saved[0][0].id);
+  assert.equal(switcher.children[0].textContent, 'Tests');
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectScopesChanged',
+    [{ id: saved[0][0].id, label: 'Renamed Tests' }]);
+  assert.equal(switcher.children[0].textContent, 'Renamed Tests');
+  options.click();
+  popup().children.find(row => row.children[0]?.textContent === 'Group Tabs').children[0].click();
+  assert.equal(switcher.children[1].children.at(-1).textContent, 'Renamed Tests');
 });
 
 test('Project Speed Search focuses its tree before opening the native list finder', async () => {
