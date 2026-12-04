@@ -1,8 +1,25 @@
 {
-  "version": "0.233.0",
+  "version": "0.234.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop083SourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.83.0",
+    "extensionVersion": "0.234.0",
+    "enterpriseCloneGcmOnSameTab": "source-wired-without-account-token",
+    "javaDefinitionFailureFeedback": "existing-status-and-setup-problem-field",
+    "combinedCloneWorkbenchJavaTestsPassed": 320,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/desktop-0830-source-status-20261204.md",
+      "docs/desktop-0830-package-candidate-20261204.md",
+      "docs/ui-paired-next-input-plan-083.md",
+      "docs/feature-overclaim-audit-083.md"
+    ]
+  },
   "desktop082SourceRound": {
     "date": "2026-12-04",
     "status": "source-tested-and-isolated-package-verified-awaiting-input-comparison",
@@ -388,8 +405,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.82.0",
-    "extensionVersion": "0.233.0",
+    "desktopVersion": "0.83.0",
+    "extensionVersion": "0.234.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
@@ -519,7 +536,9 @@
       "docs/desktop-0810-source-status-20261204.md",
       "docs/desktop-0810-package-candidate-20261204.md",
       "docs/desktop-0820-source-status-20261204.md",
-      "docs/desktop-0820-package-candidate-20261204.md"
+      "docs/desktop-0820-package-candidate-20261204.md",
+      "docs/desktop-0830-source-status-20261204.md",
+      "docs/desktop-0830-package-candidate-20261204.md"
     ]
   },
   "sourceAudit056RepairIde": {
@@ -3220,6 +3239,7 @@
     },
     {
       "id": "IDEA-071",
+      "desktopAssessment": { "status": "partial", "basis": "Reviewed Maven/Gradle source indexing exists, but Enterprise Clone through trust, first import and installed declaration navigation has no paired end-to-end acceptance." },
       "product": "IntelliJ IDEA",
       "category": "빌드·실행",
       "feature": "모듈·혼합 빌드·프로젝트 인덱스",
@@ -4694,6 +4714,7 @@
     },
     {
       "id": "IDEA-118",
+      "desktopAssessment": { "status": "partial", "basis": "Workspace trust gates exist; original trust choices and Rocketbrain first-import or restricted-mode outcomes have not been paired under the same input." },
       "product": "IntelliJ IDEA",
       "category": "설정·확장·AI",
       "feature": "프로젝트 신뢰·제한 모드",
@@ -5295,6 +5316,7 @@
     },
     {
       "id": "DG-017",
+      "desktopAssessment": { "status": "partial", "basis": "Schema selection and a source-level inline count button exist; the original count popup and installed button behavior have not been paired." },
       "product": "DataGrip",
       "category": "메타데이터·탐색",
       "feature": "introspection 대상 schema 선택",
@@ -7879,6 +7901,7 @@
     },
     {
       "id": "DG-096",
+      "desktopAssessment": { "status": "partial", "basis": "Bounded SQL execution and result-navigation paths exist; DataGrip and Rocketbrain keyboard context, focus and panel transitions have not been paired." },
       "product": "DataGrip",
       "category": "화면·조작",
       "feature": "SQL 단축키·명령·결과 panel 이동",
