@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+Desktop **0.86.0**·내장 확장 **0.237.0** 격리 설치 후보는 Project Options 11행 중 10행, Demo SQLite 원클릭 생성, 활성 SQL 편집기에 따른 Database Output 탭 전환을 소스에 연결했다. 비공개 Enterprise 사본의 Java 소스 루트 16개를 관리형 JDT가 인식했고 같은 루트의 실제 메서드 정의 한 건을 반환했다. 집중 시험은 **316개 통과·조건부 건너뜀 1개·실패 0개**, 공개 CI는 코드 커밋 기준 **8/8 통과**했다. VSIX·설치본 파일 해시는 영수증과 일치한다. `Edit Scopes`, Demo MySQL·PostgreSQL과 Cloud 진입, 결과 위치 설정, 전체 Gradle 모델·모듈 간 정의, 설치본 Ctrl+클릭은 남아 있다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0860-source-status-20261205.md) · [설치 후보](desktop-0860-package-candidate-20261205.md) · [데모 서버 요구사항](datagrip-demo-mysql-postgresql-gap-091.md)
+
 Desktop **0.83.0**·내장 확장 **0.234.0** 소스 후보는 Enterprise Clone 창에서 기존 Git Credential Manager 인증을 선택할 수 있게 하고, Java 선언 이동 실패 원인을 기존 상태 표시와 Setup 문제 영역에 연결했다. 원본·설치본의 동일 입력 수락은 여전히 0건이며 실제 Enterprise 복제와 사용자 프로젝트의 Ctrl+클릭 결과는 미검증이다. [소스 범위](desktop-0830-source-status-20261204.md) · [입력 대조 계획](ui-paired-next-input-plan-083.md)
 
 Desktop **0.82.0**·내장 확장 **0.233.0** 격리 설치 후보는 DataGrip 중앙 데이터 소스 창에 HSQLDB 기존 파일과 로컬 서버의 제한된 읽기 경로를 추가했다. 실드라이버로 두 유형을 검사했으며 원본·설치본의 동일 입력 수락은 아직 0건이다. [소스 범위](desktop-0820-source-status-20261204.md) · [설치 후보](desktop-0820-package-candidate-20261204.md)
