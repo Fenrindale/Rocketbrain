@@ -97,11 +97,19 @@ test('a changed or removed driver keeps its source visible but blocks reuse', as
   await assert.rejects(adapter.open({ id: saved.id }), /version changed/);
   await assert.rejects(adapter.save({ profile: saved.profile,
     expectedRevision: saved.revision }), /version changed/);
+  const reviewed = await adapter.test({ profile: saved.profile, rebindDriver: true });
+  assert.equal(reviewed.product, 'Fixture');
+  const renewed = await adapter.save({ profile: saved.profile,
+    expectedRevision: saved.revision, rebindDriver: true });
+  assert.equal(renewed.driverStatus, 'ready');
+  assert.equal(renewed.profile.driverVersionId, secondVersionId);
+  assert.equal(renewed.profile.driverFingerprint, 'c'.repeat(64));
+  await adapter.open({ id: renewed.id });
   drivers.shift();
   assert.equal(adapter.list()[0].driverStatus, 'missing');
   await assert.rejects(adapter.open({ id: saved.id }), /driver was removed/);
-  const rebound = await adapter.save({ profile: { ...saved.profile, driverId: secondId },
-    expectedRevision: saved.revision });
+  const rebound = await adapter.save({ profile: { ...renewed.profile, driverId: secondId },
+    expectedRevision: renewed.revision });
   assert.equal(rebound.driverStatus, 'ready');
   assert.equal(rebound.profile.driverVersionId, secondVersionId);
 });
@@ -130,4 +138,19 @@ test('raw driver exceptions never expose JDBC URL or password through source API
   await assert.rejects(adapter.open({ id: saved.id, password: 'private-pass' }), error =>
     error.code === 'ROCKETBRAIN_JDBC_SOURCE' && !error.message.includes('private-pass') &&
     !error.message.includes('jdbc:fixture:'));
+});
+
+test('an opened JDBC connection closes if workspace trust disappears after the driver returns', async () => {
+  const sample = fixture(), { adapter, driverApi } = sample;
+  const saved = await adapter.save({ profile: draft });
+  const open = driverApi.open;
+  driverApi.open = async (...args) => {
+    const catalog = await open(...args);
+    sample.trust(false);
+    return catalog;
+  };
+  await assert.rejects(adapter.open({ id: saved.id }), /Trust/);
+  assert.equal(driverApi.connectionId(), null);
+  sample.trust(true);
+  assert.equal(adapter.active(), null);
 });

@@ -89,11 +89,11 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     return source.driverVersionId === approved.driverVersionId &&
       source.driverFingerprint === approved.driverFingerprint ? 'ready' : 'changed';
   };
-  const resolveDriver = profile => {
+  const resolveDriver = (profile, rebindDriver = false) => {
     const driver = approvedDriver(profile.driverId), approved = identity(driver);
     if (!approved) throw fail('The approved custom JDBC driver was removed. Choose another driver.');
     const saved = profile.id && stored().find(item => item.id === profile.id);
-    if (saved?.driverId === profile.driverId &&
+    if (!rebindDriver && saved?.driverId === profile.driverId &&
         (saved.driverVersionId !== approved.driverVersionId ||
           saved.driverFingerprint !== approved.driverFingerprint)) {
       throw fail('The approved JDBC driver version changed. Reassign the data source driver.');
@@ -111,9 +111,10 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       throw fail('Enter a JDBC password for this connection attempt.');
     return { url: profile.jdbcUrl, user: profile.user, password: password || '' };
   };
-  const save = ({ profile, expectedRevision } = {}) => mutate(async () => {
+  const save = ({ profile, expectedRevision, rebindDriver } = {}) => mutate(async () => {
     trusted();
-    const normalized = normalizeCustomJdbcSource(profile), approved = resolveDriver(normalized);
+    const normalized = normalizeCustomJdbcSource(profile),
+      approved = resolveDriver(normalized, rebindDriver === true);
     const rows = stored(), old = normalized.id && rows.find(item => item.id === normalized.id);
     if (old ? old.revision !== expectedRevision : expectedRevision !== undefined && expectedRevision !== null) {
       throw fail('The custom JDBC data source changed. Reopen its settings.');
@@ -142,10 +143,10 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     changed();
     return { removed: true };
   });
-  const test = async ({ profile, password, signal } = {}) => {
+  const test = async ({ profile, password, signal, rebindDriver } = {}) => {
     trusted();
     const normalized = normalizeCustomJdbcSource(profile);
-    resolveDriver(normalized);
+    resolveDriver(normalized, rebindDriver === true);
     let result;
     try {
       result = await driverApi.testSaved(normalized.driverId, credentials(normalized, password), { signal });
@@ -153,7 +154,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       throw fail('The JDBC source connection test failed. Review the driver, URL, user, and password.');
     }
     trusted();
-    resolveDriver(normalized);
+    resolveDriver(normalized, rebindDriver === true);
     return { database: result.connection.catalog || '', serverVersion: result.connection.version,
       product: result.connection.product, objects: result.objects.length };
   };
@@ -168,8 +169,8 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     } catch {
       throw fail('The JDBC source connection failed. Review the driver, URL, user, and password.');
     }
-    trusted();
     try {
+      trusted();
       resolveDriver(row);
       if (stored().find(item => item.id === row.id)?.revision !== row.revision)
         throw fail('The custom JDBC data source changed. Reopen its settings.');
