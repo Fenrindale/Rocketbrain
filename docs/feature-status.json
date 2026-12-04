@@ -1,11 +1,33 @@
 {
-  "version": "0.235.0",
+  "version": "0.236.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
-  "desktop084SourceRound": {
+  "desktop085SourceRound": {
     "date": "2026-12-05",
     "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.85.0",
+    "extensionVersion": "0.236.0",
+    "partialGradleImport": "unobserved-modules-pending-no-source-existing-observation-preserved",
+    "javaDefinitionGesture": "pinned-code-oss-patch-event-tested-installed-input-unverified",
+    "keymapSearchActionArguments": "files-and-symbols-source-audited",
+    "combinedFocusedSourceTestsPassed": 316,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-0850-source-status-20261205.md",
+      "docs/desktop-0850-package-candidate-20261205.md",
+      "docs/ui-paired-next-input-plan-085.md",
+      "docs/enterprise-gradle-partial-import-087-source.md",
+      "docs/java-definition-input-trace-088-source.md",
+      "docs/keymap-source-snapshot-086.md"
+    ]
+  },
+  "desktop084SourceRound": {
+    "date": "2026-12-05",
+    "status": "superseded-after-public-windows-ci-failure",
+    "supersededBy": "0.85.0",
     "desktopVersion": "0.84.0",
     "extensionVersion": "0.235.0",
     "mavenGradleReviewedModuleCompletion": "holds-import-for-unobserved-or-wrong-model-modules",
@@ -438,8 +460,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.84.0",
-    "extensionVersion": "0.235.0",
+    "desktopVersion": "0.85.0",
+    "extensionVersion": "0.236.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
