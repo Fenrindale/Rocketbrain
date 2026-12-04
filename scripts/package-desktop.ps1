@@ -30,6 +30,7 @@ if ((Test-Path -LiteralPath $installer) -or (Test-Path -LiteralPath $updateMetad
     throw 'Choose an output directory without an existing desktop release.'
 }
 $stage = New-Item -ItemType Directory -Path (Join-Path $output ('desktop-staging-' + [Guid]::NewGuid().ToString('N')))
+try {
 $payload = (New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'payload')).FullName
 $unpackedVsix = (New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'vsix')).FullName
 
@@ -167,3 +168,14 @@ $authenticode = switch ($signature) {
     }
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $updateMetadata -Encoding utf8NoBOM
 $receipt | ConvertTo-Json | Tee-Object -FilePath $packageReceipt
+} finally {
+    $outputPath = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $output).Path).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $stagePath = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $stage.FullName).Path).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    if (-not [string]::Equals([IO.Path]::GetDirectoryName($stagePath), $outputPath,
+            [StringComparison]::OrdinalIgnoreCase) -or
+        [IO.Path]::GetFileName($stagePath) -cnotmatch '^desktop-staging-[0-9a-f]{32}$' -or
+        (Get-Item -LiteralPath $stagePath).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+        throw 'The desktop staging path changed outside the selected output directory.'
+    }
+    Remove-Item -LiteralPath $stagePath -Recurse -Force
+}
