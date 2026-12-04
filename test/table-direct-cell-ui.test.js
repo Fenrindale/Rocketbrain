@@ -9,7 +9,7 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 
 const runtime = browserRuntime();
 
-function fixture({ initialValue = 'before', valueKind = 'text', afterWritableValue } = {}) {
+function fixture({ initialValue = 'before', valueKind = 'text', afterWritableValue, secondRow = false } = {}) {
   const session = { id: 'owned-table', connectionId: 72, connected: true, readOnly: true,
     autocommit: true, inTransaction: false, outcomeUnknown: false, needsReconnect: false };
   const columns = [
@@ -20,9 +20,11 @@ function fixture({ initialValue = 'before', valueKind = 'text', afterWritableVal
   let sequence = 0, value = initialValue, modeChanges = 0, reviewed = 0, applied = 0, pendingValue;
   const makeResult = () => {
     const modelId = `model-${++sequence}`;
-    return { columns: columns.map(column => column.name), rows: [[1, value]], rowCount: 1,
+    const rows = [[1, value], ...(secondRow ? [[2, 'second']] : [])];
+    return { columns: columns.map(column => column.name), rows, rowCount: rows.length,
       durationMs: 1, state: { ...session },
-      edit: { modelId, table: 'transaction_probe', columns, rowIds: [`row-${sequence}`], canEdit: true,
+      edit: { modelId, table: 'transaction_probe', columns,
+        rowIds: rows.map((_, index) => index ? `row-${sequence}-${index + 1}` : `row-${sequence}`), canEdit: true,
         query: { page: 0, pageSize: 200, sort: [], filters: [] } },
       browse: { page: 0, pageSize: 200, sort: [], filters: [], hasNext: false, hasPrevious: false,
         sql: 'SELECT * FROM transaction_probe' } };
@@ -201,6 +203,59 @@ test('implicit edit rejects stale row or value before enabling write mode', asyn
   assert.equal(data.modeChanges, 0);
   assert.equal(data.session.readOnly, true);
 });
+
+test('cell context and Value Editor expose SQL expression mode, same-type range and literal conversion',
+  { skip: runtime.skip, timeout: 30000 }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+      const name = route.request().url().split('/').at(-1);
+      if (name === 'results.js' || name === 'results.css') return route.fulfill({
+        contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css',
+        body: fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8') });
+      return route.abort();
+    });
+    const data = fixture({ secondRow: true }), view = host(data, page);
+    const id = await view.editor.open({ table: 'transaction_probe', sessionId: data.session.id,
+      sql: 'SELECT * FROM transaction_probe', surface: 'table', tableKey: 'transaction_probe' });
+    view.results.openTablePanel(id);
+    await page.exposeFunction('__postToHost', message => view.receive(message));
+    await page.evaluate(() => { window.acquireVsCodeApi = () => ({
+      postMessage: message => window.__postToHost(message), getState: () => undefined, setState() {}
+    }); });
+    await page.setContent(view.panel.webview.html, { waitUntil: 'networkidle' });
+    await view.posted();
+    const cells = page.locator('#grid tbody tr td:nth-child(3)');
+    await cells.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit as SQL Expression' }).click();
+    await page.locator('#cell-editor').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#cell-sql-expression').getAttribute('aria-pressed'), 'true');
+    await page.locator('#cell-value').fill("CONCAT(value_text, '_x')");
+    await page.locator('#cell-editor button[type=submit]').click();
+    await page.locator('#grid td.sql-expression').first().waitFor({ state: 'visible' });
+    assert.equal(await cells.first().textContent(), "CONCAT(value_text, '_x')");
+    await cells.first().click();
+    await cells.nth(1).click({ modifiers: ['Shift'] });
+    assert.equal(await page.locator('#grid td.result-cell-range-selected').count(), 2);
+    await cells.nth(1).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Set SQL Expression' }).click();
+    await page.getByRole('menuitem', { name: 'Generate UUID' }).click();
+    assert.equal(await page.locator('#grid td.sql-expression').count(), 2);
+    assert.deepEqual(await cells.allTextContents(), ['UUID()', 'UUID()']);
+    await cells.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Convert to Literal' }).click();
+    assert.equal(await page.locator('#grid td.sql-expression').count(), 1);
+    await cells.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open in Value Editor' }).click();
+    await page.locator('#cell-value-dialog').waitFor({ state: 'visible' });
+    await page.locator('#cell-sql-expression').click();
+    assert.equal(await page.locator('#cell-sql-expression').getAttribute('aria-pressed'), 'true');
+    await page.locator('#cancel-cell').click();
+    assert.deepEqual(errors, []);
+  });
 
 test('a changed row after the writable refresh is not reopened for editing', async () => {
   const data = fixture({ afterWritableValue: 'someone else changed it' });

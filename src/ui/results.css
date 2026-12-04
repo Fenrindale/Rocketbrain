@@ -235,6 +235,10 @@ header select, #insert-export input, #result-column-panel input[type=number] {
 #cell-value-dialog { width: 680px; }
 #cell-value-dialog #cell-editor { border-bottom: 0; }
 #cell-value-dialog #cell-value { width: 100%; flex-basis: 100%; resize: vertical; }
+.cell-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+#cell-sql-expression[aria-pressed='true'] { border-color: var(--vscode-focusBorder); color: var(--vscode-focusBorder); }
+td.sql-expression::before { content: 'ƒx'; font-size: 10px; margin-inline-end: 5px; color: var(--vscode-textLink-foreground); }
+td.result-cell-range-selected { box-shadow: inset 0 0 0 2px var(--vscode-focusBorder); }
 #result-column-choice { display: block; margin: 6px 0; width: 100%; }
 .result-dialog-actions { display: flex; gap: 6px; }
 #review-panel:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }

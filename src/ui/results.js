@@ -8,6 +8,8 @@
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
+  let selectedGridRange = [];
+  let gridRangeAnchor;
   let menuCell;
   let sqlPreviewResultId;
   let columnPicker, rowPicker, resultFind;
@@ -541,8 +543,15 @@
   function showCellMode(mode) {
     const editor = $('cell-value'), selection = $('cell-format');
     selection.value = mode;
-    editor.disabled = selection.disabled = $('cell-null').checked;
-    $('cell-hint').textContent = cellModes[mode].hint + (editingCell?.column.kind === 'json' ?
+    const expression = Boolean(editingCell?.expression);
+    editor.disabled = $('cell-null').checked && !expression;
+    selection.disabled = expression || $('cell-null').checked;
+    $('cell-null').disabled = expression || !editingCell?.column.nullable;
+    $('cell-format-label').hidden = expression || editingCell?.modes?.length === 1;
+    $('cell-sql-expression').setAttribute('aria-pressed', String(expression));
+    $('cell-hint').textContent = expression
+      ? 'This SQL expression is sent inside the reviewed UPDATE or INSERT and evaluated by the database. Submit only after checking the preview.'
+      : cellModes[mode].hint + (editingCell?.column.kind === 'json' ?
       ' JSON syntax is checked without rewriting the supplied text. JSON null is a value separate from SQL NULL.' : '');
   }
   function focusCellEditor(selectValue = false) {
@@ -632,7 +641,7 @@
       !session.inTransaction && !session.outcomeUnknown && !session.needsReconnect &&
       session.transactionState !== 'unknown' && session.connectionId === record.result.state?.connectionId;
   }
-  function openCell(record, rowId, column, value, inserted, position, separate = false) {
+  function openCell(record, rowId, column, value, inserted, position, separate = false, expressionText, autoStage = false) {
     if (editingCell) { focusCellEditor(); return; }
     if (centralTable && record.readOnly && !inserted && position?.mode === 'grid') {
       const model = record.result?.edit, rowIndex = model?.rowIds.indexOf(rowId);
@@ -642,11 +651,17 @@
         modelId: model.modelId, rowId, rowIndex, columnIndex, column: column.name,
         expectedValue: record.result.rows[rowIndex]?.[columnIndex]
       } });
-      if (requestId) pendingImplicitCell = { id: record.id, requestId, separate };
+      if (requestId) pendingImplicitCell = { id: record.id, requestId, separate, expressionText, autoStage };
       return;
     }
-    const source = value === null || value === undefined ? '' : String(value);
-    if (centralTable && position?.mode === 'grid' && !separate && value !== null &&
+    const item = draft(record);
+    const pending = inserted ? item.inserts.find(row => row.id === rowId)?.values?.[column.name]
+      : item.updates.get(rowId)?.[column.name];
+    const expression = expressionText !== false && (expressionText !== undefined || pending?.kind === 'expression');
+    const source = expression ? typeof expressionText === 'string' ? expressionText : pending?.kind === 'expression' ? pending.text : ''
+      : expressionText === false && pending?.kind === 'expression' ? pending.text
+        : value === null || value === undefined ? '' : String(value);
+    if (centralTable && position?.mode === 'grid' && !separate && !expression && value !== null &&
         value !== undefined && !['binary', 'json', 'unsupported'].includes(column.kind) &&
         source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)) {
       openInlineCell(record, rowId, column, source, inserted, position);
@@ -655,13 +670,12 @@
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
       !column.kind || ['text', 'json'].includes(column.kind) ? ['lf', 'crlf', 'cr', 'escaped'] : ['raw'];
     const mode = modes[0] === 'lf' ? preferredTextMode(source) : modes[0];
-    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId, mode, position };
+    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId, mode, modes,
+      position, expression };
     $('cell-label').textContent = `${column.name} · ${column.type}`;
     $('cell-value').value = encodeCell(source, mode);
-    $('cell-null').checked = value === null;
-    $('cell-null').disabled = !column.nullable;
+    $('cell-null').checked = !expression && value === null;
     options($('cell-format'), modes.map(value => ({ value, label: cellModes[value].label })), mode);
-    $('cell-format-label').hidden = modes.length === 1;
     showCellMode(mode);
     cellError();
     const editor = $('cell-editor'), dialog = $('cell-value-dialog');
@@ -1489,6 +1503,10 @@
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
     const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
     presentValue(cell, pending?.kind === 'default' || row.inserted && !pending ? 'DEFAULT' : value);
+    if (pending?.kind === 'expression') {
+      cell.classList.add('sql-expression');
+      cell.title = 'SQL Expression: ' + pending.text;
+    }
     const storageClass = record.result.sqliteStorageClasses?.[row.number - 1]?.[index];
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
@@ -1772,6 +1790,102 @@
     if (restoreFocus && cell.isConnected) cell.focus({ preventScroll: true });
   }
 
+  function clearGridRange() {
+    for (const cell of selectedGridRange) cell.classList.remove('result-cell-range-selected');
+    selectedGridRange = [];
+  }
+
+  function selectGridRange(anchor, cell) {
+    clearGridRange();
+    const first = cellPositions.get(anchor), last = cellPositions.get(cell), record = current();
+    if (!first || !last || first.result !== last.result || first.model !== last.model ||
+        first.mode !== 'grid' || last.mode !== 'grid' || !record?.result?.edit) return;
+    const firstRow = anchor.parentElement.sectionRowIndex, lastRow = cell.parentElement.sectionRowIndex;
+    const startColumn = Math.min(first.column, last.column), endColumn = Math.max(first.column, last.column);
+    const type = record.result.edit.columns[first.column]?.type;
+    if (!type || record.result.edit.columns[last.column]?.type !== type) return;
+    const rows = [...$('grid').querySelectorAll('tbody tr')]
+      .slice(Math.min(firstRow, lastRow), Math.max(firstRow, lastRow) + 1).filter(row => !row.hidden);
+    const cells = rows.flatMap(row => [...row.querySelectorAll('[data-result-cell]')]
+      .filter(item => {
+        const position = cellPositions.get(item);
+        return position?.column >= startColumn && position.column <= endColumn;
+      }));
+    if (!cells.length || cells.some(item => !item.classList.contains('editable') ||
+        record.result.edit.columns[cellPositions.get(item).column]?.type !== type)) return;
+    selectedGridRange = cells;
+    for (const item of cells) item.classList.add('result-cell-range-selected');
+  }
+
+  function selectedExpressionCells(cell) {
+    const live = selectedGridRange.filter(item => item.isConnected && item.classList.contains('editable'));
+    return live.includes(cell) ? live : [cell];
+  }
+
+  function gridExpressionTarget(cell) {
+    const record = current(), position = cellPositions.get(cell);
+    const column = record?.result?.edit?.columns?.[position?.column];
+    if (!record || !position || !column || !cell.classList.contains('editable')) return;
+    const row = draft(record).inserts.find(item => item.id === position.rowId);
+    const pending = position.inserted ? row?.values?.[column.name]
+      : draft(record).updates.get(position.rowId)?.[column.name];
+    const rowIndex = record.result.edit.rowIds.indexOf(position.rowId);
+    return { record, position, column, pending,
+      value: position.inserted ? pending?.text : record.result.rows[rowIndex]?.[position.column] };
+  }
+
+  function stageSqlExpressionCells(cells, expression) {
+    const targets = cells.map(gridExpressionTarget);
+    if (targets.some(target => !target) || !targets.length ||
+        targets.some(target => target.record !== targets[0].record || target.column.type !== targets[0].column.type)) return;
+    const { record } = targets[0];
+    if (record.readOnly) {
+      if (targets.length !== 1) {
+        record.editError = 'Enable Editing before setting one expression in multiple selected cells.';
+        render();
+        return;
+      }
+      const { position, column, value } = targets[0];
+      openCell(record, position.rowId, column, value, position.inserted, position, true, expression, true);
+      return;
+    }
+    const item = draft(record), before = { updates: item.updates, inserts: item.inserts };
+    try {
+      for (const { position, column } of targets) stageCell(record, { ...position, column }, { kind: 'expression', text: expression });
+      clearGridRange();
+      changed(record, targets[0].position);
+    } catch (error) {
+      item.updates = before.updates;
+      item.inserts = before.inserts;
+      record.editError = error.message;
+      render();
+    }
+  }
+
+  function convertSqlExpressionToLiteral(cell) {
+    const target = gridExpressionTarget(cell);
+    if (!target || target.pending?.kind !== 'expression' || target.record.readOnly) return;
+    try {
+      stageCell(target.record, { ...target.position, column: target.column },
+        validateCellText(target.pending.text, target.column));
+      clearGridRange();
+      changed(target.record, target.position);
+    } catch (error) {
+      openCell(target.record, target.position.rowId, target.column, target.value,
+        target.position.inserted, target.position, true, false);
+      cellError(error.message);
+    }
+  }
+
+  function expressionChoices(column) {
+    const choices = [];
+    if (column.nullable) choices.push(['NULL', 'NULL']);
+    if (!column.required && !column.autoIncrement) choices.push(['DEFAULT', 'DEFAULT']);
+    if (column.kind === 'datetime') choices.push(['Current timestamp', 'CURRENT_TIMESTAMP'], ['Now', 'NOW()']);
+    if (column.kind === 'text') choices.push(['Generate UUID', 'UUID()']);
+    return choices;
+  }
+
   function openCellMenu(cell, left, top) {
     if (cellPositions.get(cell)?.mode !== 'grid' || editingCell || $('result-cell-tools').hidden) return;
     setGridTabCell(cell);
@@ -1794,6 +1908,62 @@
       item.tabIndex = -1;
       item.onclick = () => { closeCellMenu(true); action(); };
       menu.append(item);
+    }
+    const expressionTarget = gridExpressionTarget(cell);
+    if (expressionTarget) {
+      const valueEditor = document.createElement('button');
+      valueEditor.type = 'button'; valueEditor.textContent = 'Open in Value Editor';
+      valueEditor.setAttribute('role', 'menuitem'); valueEditor.tabIndex = -1;
+      valueEditor.onclick = () => {
+        closeCellMenu(true);
+        const { record, position, column, value } = expressionTarget;
+        openCell(record, position.rowId, column, value, position.inserted, position, true);
+      };
+      menu.append(valueEditor);
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.textContent = 'Edit as SQL Expression';
+      edit.setAttribute('role', 'menuitem'); edit.tabIndex = -1;
+      edit.onclick = () => {
+        closeCellMenu(true);
+        const { record, position, column, value } = expressionTarget;
+        openCell(record, position.rowId, column, value, position.inserted, position, true, null);
+      };
+      menu.append(edit);
+      const choices = expressionChoices(expressionTarget.column);
+      if (choices.length) {
+        const presets = document.createElement('button');
+        presets.type = 'button'; presets.textContent = 'Set SQL Expression ▸';
+        presets.setAttribute('role', 'menuitem'); presets.setAttribute('aria-haspopup', 'menu'); presets.tabIndex = -1;
+        presets.onclick = () => {
+        menu.replaceChildren();
+        const back = document.createElement('button');
+        back.type = 'button'; back.textContent = '‹ Back';
+        back.setAttribute('role', 'menuitem'); back.tabIndex = -1;
+        back.onclick = () => openCellMenu(cell, left, top);
+        menu.append(back);
+        for (const [label, expression] of choices) {
+          const option = document.createElement('button');
+          option.type = 'button'; option.textContent = label;
+          option.setAttribute('role', 'menuitem'); option.tabIndex = -1;
+          option.onclick = () => {
+            const selected = selectedExpressionCells(cell);
+            closeCellMenu(true);
+            stageSqlExpressionCells(selected, expression);
+          };
+          menu.append(option);
+        }
+        menu.dataset.level = 'expression';
+        menu.firstElementChild.focus({ preventScroll: true });
+        };
+        menu.append(presets);
+      }
+      if (expressionTarget.pending?.kind === 'expression') {
+        const literal = document.createElement('button');
+        literal.type = 'button'; literal.textContent = 'Convert to Literal';
+        literal.setAttribute('role', 'menuitem'); literal.tabIndex = -1;
+        literal.onclick = () => { closeCellMenu(true); convertSqlExpressionToLiteral(cell); };
+        menu.append(literal);
+      }
     }
     if (filter) {
       const item = document.createElement('button');
@@ -3163,7 +3333,8 @@
         const target = response.resumeCellEdit;
         if (!response.editError && !response.readOnly && target?.requestId === pendingImplicitCell.requestId &&
             target.modelId === response.result?.edit?.modelId) {
-          resume = { record: response, target, separate: pendingImplicitCell.separate };
+          resume = { record: response, target, separate: pendingImplicitCell.separate,
+            expressionText: pendingImplicitCell.expressionText, autoStage: pendingImplicitCell.autoStage };
         }
         pendingImplicitCell = null;
       }
@@ -3176,12 +3347,26 @@
       const position = { result: record.id, model: model.modelId, window: record.result.browse?.window?.id,
         mode: 'grid', rowId: target.rowId, inserted: false, column: target.columnIndex };
       if (rowIndex >= 0 && column?.editable && findDataCell(position)?.classList.contains('editable')) {
-        openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
-          position, resume.separate);
+        if (resume.autoStage && typeof resume.expressionText === 'string') {
+          try {
+            stageCell(record, { ...position, column }, { kind: 'expression', text: resume.expressionText });
+            changed(record, position);
+          } catch (error) { record.editError = error.message; render(position); }
+        } else openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
+          position, resume.separate, resume.expressionText);
       }
     }
   });
   $('cell-null').onchange = () => { if (editingCell) showCellMode(editingCell.mode); cellError(); };
+  $('cell-sql-expression').onclick = () => {
+    if (!editingCell) return;
+    editingCell.expression = !editingCell.expression;
+    $('cell-null').checked = false;
+    if (editingCell.expression) $('cell-value').value = '';
+    showCellMode(editingCell.mode);
+    cellError();
+    focusCellEditor();
+  };
   $('cell-value').oninput = () => cellError();
   $('cell-format').onchange = () => {
     if (!editingCell) return;
@@ -3205,7 +3390,14 @@
     const item = draft(record);
     if (item.pendingRequestId) return;
     let cell = { kind: 'null' };
-    if (!$('cell-null').checked) {
+    if (editingCell.expression) {
+      const expression = $('cell-value').value.trim();
+      if (!expression || new TextEncoder().encode(expression).length > 8192) {
+        cellError('Enter one SQL expression of at most 8 KiB.');
+        return;
+      }
+      cell = { kind: 'expression', text: expression };
+    } else if (!$('cell-null').checked) {
       try {
         const value = decodeCell($('cell-value').value, editingCell.mode);
         cell = validateCellText(value, editingCell.column);
@@ -3531,6 +3723,17 @@
     if (row && record) resultLayout(record).row = Number(row.dataset.resultRowIndex);
     if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target);
   });
+  $('grid').addEventListener('pointerdown', event => {
+    gridRangeAnchor = event.shiftKey ? gridTabCell : undefined;
+  });
+  $('grid').addEventListener('click', event => {
+    const cell = event.target.closest('[data-result-cell]');
+    if (event.shiftKey && gridRangeAnchor && cell && gridRangeAnchor !== cell) {
+      selectGridRange(gridRangeAnchor, cell);
+      event.preventDefault();
+    } else if (!event.shiftKey) clearGridRange();
+    gridRangeAnchor = undefined;
+  });
   $('grid').addEventListener('contextmenu', event => {
     const cell = event.target.closest('[data-result-cell]');
     if (cell && openCellMenu(cell, event.clientX, event.clientY)) event.preventDefault();
@@ -3551,7 +3754,7 @@
     if (event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const escape = event.key === 'Escape' && !event.shiftKey;
     if (escape || event.key === 'Tab') {
-      if (escape && $('result-cell-menu').dataset.level === 'filter' && menuCell) {
+      if (escape && ['filter', 'expression'].includes($('result-cell-menu').dataset.level) && menuCell) {
         event.preventDefault(); event.stopPropagation();
         openCellMenu(menuCell, Number.parseFloat($('result-cell-menu').style.left),
           Number.parseFloat($('result-cell-menu').style.top));
