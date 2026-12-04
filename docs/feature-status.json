@@ -1,5 +1,5 @@
 {
-  "version": "0.237.0",
+  "version": "0.238.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -14,6 +14,28 @@
     "missingPublicEvidencePaths": 0,
     "historicalInstalledStateRows": 178,
     "currentPairedOriginalAndDesktopScreenGates": 0
+  },
+  "desktop087SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.87.0",
+    "extensionVersion": "0.238.0",
+    "combinedSourceTestsPassed": 310,
+    "combinedSourceTestsFailed": 0,
+    "projectOptionsObservedTopLevelRowsImplemented": "11/11 in bounded source flow",
+    "dataGripOutputAndResultsSettingsImplemented": "timestamp only; 8 settings remain",
+    "featureEvidenceRowsAudited": 216,
+    "featureStatusDeliveryConflictsPendingReview": 36,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-0870-source-status-20261205.md",
+      "docs/desktop-0870-package-candidate-20261205.md",
+      "docs/idea-edit-scopes-source-091.md",
+      "docs/datagrip-output-results-settings-source-091.md",
+      "docs/feature-evidence-audit-092.md"
+    ]
   },
   "desktop086SourceRound": {
     "date": "2026-12-05",
@@ -496,8 +518,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.86.0",
-    "extensionVersion": "0.237.0",
+    "desktopVersion": "0.87.0",
+    "extensionVersion": "0.238.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
@@ -639,15 +661,22 @@
       "docs/desktop-0850-source-status-20261205.md",
       "docs/desktop-0850-package-candidate-20261205.md",
       "docs/desktop-0860-source-status-20261205.md",
-      "docs/desktop-0860-package-candidate-20261205.md"
+      "docs/desktop-0860-package-candidate-20261205.md",
+      "docs/desktop-0870-source-status-20261205.md",
+      "docs/desktop-0870-package-candidate-20261205.md",
+      "docs/idea-edit-scopes-source-091.md",
+      "docs/datagrip-output-results-settings-source-091.md",
+      "docs/feature-evidence-audit-092.md"
     ],
     "ideaProjectOptionsTenOfElevenRowsSourceTested": true,
-    "ideaProjectEditScopesSourceTested": false,
+    "ideaProjectEditScopesSourceTested": true,
     "dataGripDemoSqliteOneClickSourceTested": true,
     "dataGripCloudAndOtherDemoEntriesSourceTested": false,
     "databaseOutputFollowEditorSourceTested": true,
     "enterpriseGradleSameSourceRootRealJdtDefinitionTested": true,
-    "enterpriseGradleCrossSourceRootDefinitionTested": false
+    "enterpriseGradleCrossSourceRootDefinitionTested": false,
+    "dataGripOutputTimestampSettingsSourceTested": true,
+    "featureEvidenceRowsAudited": 216
   },
   "sourceAudit056RepairIde": {
     "date": "2026-12-04",

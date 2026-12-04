@@ -2,6 +2,8 @@
 
 [216행 공개 근거 경로 감사](feature-evidence-audit-092.md)는 파일 경로 누락 0건과 함께 `구현`·`delivery: none`의 충돌 36건, 직접 소스 파일 미인용 19건, 직접 테스트 파일 미인용 19건을 기록한다. 파일 존재와 과거 설치본 시험 이름은 현재 제품 동등성 근거로 계산하지 않는다.
 
+Desktop **0.87.0**·내장 확장 **0.238.0** 격리 설치 후보는 Project `Edit Scopes`의 범위 편집·저장·트리 필터와 DataGrip `Output and Results` 설정의 출력 타임스탬프를 연결했다. Edit Scopes는 제한된 작업공간 상대 경로 문법이며, Output and Results의 나머지 8항목은 아직 동작하지 않는다. 관련 통합 시험 **310/310**이 통과했고 VSIX·설치본의 파일 해시는 영수증과 일치한다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0870-source-status-20261205.md) · [설치 후보](desktop-0870-package-candidate-20261205.md) · [Project 범위](idea-edit-scopes-source-091.md) · [DataGrip 설정 범위](datagrip-output-results-settings-source-091.md)
+
 Desktop **0.86.0**·내장 확장 **0.237.0** 격리 설치 후보는 Project Options 11행 중 10행, Demo SQLite 원클릭 생성, 활성 SQL 편집기에 따른 Database Output 탭 전환을 소스에 연결했다. 비공개 Enterprise 사본의 Java 소스 루트 16개를 관리형 JDT가 인식했고 같은 루트의 실제 메서드 정의 한 건을 반환했다. 집중 시험은 **316개 통과·조건부 건너뜀 1개·실패 0개**, 공개 CI는 코드 커밋 기준 **8/8 통과**했다. VSIX·설치본 파일 해시는 영수증과 일치한다. `Edit Scopes`, Demo MySQL·PostgreSQL과 Cloud 진입, 결과 위치 설정, 전체 Gradle 모델·모듈 간 정의, 설치본 Ctrl+클릭은 남아 있다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0860-source-status-20261205.md) · [설치 후보](desktop-0860-package-candidate-20261205.md) · [데모 서버 요구사항](datagrip-demo-mysql-postgresql-gap-091.md)
 
 Desktop **0.83.0**·내장 확장 **0.234.0** 소스 후보는 Enterprise Clone 창에서 기존 Git Credential Manager 인증을 선택할 수 있게 하고, Java 선언 이동 실패 원인을 기존 상태 표시와 Setup 문제 영역에 연결했다. 원본·설치본의 동일 입력 수락은 여전히 0건이며 실제 Enterprise 복제와 사용자 프로젝트의 Ctrl+클릭 결과는 미검증이다. [소스 범위](desktop-0830-source-status-20261204.md) · [입력 대조 계획](ui-paired-next-input-plan-083.md)
