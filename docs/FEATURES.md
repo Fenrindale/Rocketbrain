@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Desktop **0.75.0**·내장 확장 **0.226.0** 소스 후보는 Enterprise Clone의 GitHub CLI 로그인과 불완전한 Gradle 모듈 검토·부분 Java 엔진 관찰을 연결했다. 실제 비공개 프로젝트 사본의 정적 검토는 Gradle 선언 **17개 중 존재 15개·누락 2개**, 소스·리소스 루트 후보 **31개**를 구분했다. 화면 없는 실제 Enterprise API 로그인과 저장소 목록 **65개** 조회가 통과했다. 대형 프로젝트의 실제 Java 엔진 가져오기, Rocketbrain 설치본에서 Clone 버튼·Java `Ctrl+클릭`을 누른 결과, 원본과 설치본의 같은 조건 화면 수락은 확인되지 않았다. 화면 수락 **0/322**, 공급자 연결 수락 **0/357**이다. [범위와 검증 경계](enterprise-import-gradle-cli-075-source.md)
+Desktop **0.75.0**·내장 확장 **0.226.0** 소스 후보는 Enterprise Clone의 GitHub CLI 로그인과 불완전한 Gradle 모듈 검토·부분 Java 엔진 관찰을 연결했다. 실제 비공개 프로젝트 사본의 정적 검토는 Gradle 선언 **17개 중 존재 15개·누락 2개**, 소스·리소스 루트 후보 **31개**를 구분했다. 화면 없는 실제 Enterprise API 로그인과 저장소 목록 **65개** 조회가 통과했다. 전체 오프라인 시험 **3,223건 통과·315건 조건부 건너뜀·실패 0건**이며 VSIX·설치 파일·격리 설치 내용과 해시가 일치한다. 대형 프로젝트의 실제 Java 엔진 가져오기, Rocketbrain 설치본에서 Clone 버튼·Java `Ctrl+클릭`을 누른 결과, 원본과 설치본의 같은 조건 화면 수락은 확인되지 않았다. 화면 수락 **0/322**, 공급자 연결 수락 **0/357**이다. [설치 후보](desktop-0750-package-candidate-20261204.md) · [범위와 검증 경계](enterprise-import-gradle-cli-075-source.md)
 
 이전 Desktop **0.74.1**·내장 확장 **0.225.1** 후보는 Project `Group Tabs`와 네 보기 전환, MySQL·MariaDB·PostgreSQL 비밀번호 저장 기간 네 가지, Java 엔진 설정 후 자동 시작 재시도를 연결했다. 격리 설치 해시 검사는 통과했지만 공개 CI는 10개 중 8개 통과·Windows 오프라인 2개 실패로 릴리즈하지 않았다. 실패한 테스트 조건은 후속 소스에서 고쳤다. 설치본 입력과 사용자 환경의 Java `Ctrl+클릭` 실패 원인 확인은 남아 있다. [이전 설치 후보](desktop-0741-package-candidate-20261204.md) · [Project 범위](idea-project-group-tabs-source-scope-20261204.md) · [비밀번호 기간 범위](credential-lifetime-scope-20261204.md)
 
