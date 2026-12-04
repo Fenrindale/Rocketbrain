@@ -72,6 +72,19 @@ function createGradleSourceShadow(plan, storageRoot) {
     throw Error('Java source index storage must be separate from the original project.');
   }
   const storage = path.resolve(storageRoot);
+  let existing = storage;
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) throw Error('Java source index storage has no existing parent.');
+    existing = parent;
+  }
+  const plannedPhysicalStorage = path.resolve(fs.realpathSync.native(existing),
+    path.relative(existing, storage));
+  if (same(plannedPhysicalStorage, current.root) ||
+      inside(current.root, plannedPhysicalStorage) ||
+      inside(plannedPhysicalStorage, current.root)) {
+    throw Error('Java source index storage resolves into the original project.');
+  }
   fs.mkdirSync(storage, { recursive: true });
   const physicalStorage = fs.realpathSync.native(storage);
   if (same(physicalStorage, current.root) || inside(current.root, physicalStorage) ||

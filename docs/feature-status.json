@@ -290,7 +290,7 @@
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
     "gradleSourceOnlyNavigationSyntheticJdtTested": true,
     "gradleSourceOnlyEnterpriseSameModuleDefinitionTested": true,
-    "gradleSourceOnlyEnterpriseDefinitionTested": false,
+    "gradleSourceOnlyEnterpriseCrossModuleDefinitionTested": false,
     "ideaGithubSettingsAndMultipleAccountsSourceTested": true,
     "ideaGithubCloneAccountSelectionSourceTested": true,
     "datagripLocalTemplateSourceTested": true,

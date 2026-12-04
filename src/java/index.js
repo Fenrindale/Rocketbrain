@@ -432,12 +432,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       if (vscode.debug.activeDebugSession) throw Error('Stop the active debug session before switching to the source-only Java index.');
       if (sourceFallbackRecord) throw Error('Detach the current Java source index before creating another.');
       const record = createGradleSourceShadow(plan, sourceFallbackStorage);
+      let mainSessionImportDisabled = false;
       try {
         await context.workspaceState.update(sourceFallbackKey, record);
         sourceFallbackRecord = record;
         sourceFallbackError = undefined;
         showSourceFallback();
         await serial(async () => { await stopNow(true); return startNow(); });
+        mainSessionImportDisabled = Boolean(client?.isRunning() && state.state === 'running');
         await startSourceFallback(record);
         output.appendLine(`Source-only Java index attached: ${record.sourceRoots.length} reviewed source roots. Gradle build model and external dependencies remain unverified.`);
         return { status: 'source-indexed', root: record.root,
@@ -451,6 +453,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         showSourceFallback();
         try { removeGradleSourceShadow(record, sourceFallbackStorage, workspacePaths()); }
         catch (cleanupError) { output.appendLine('Source index cache retained: ' + cleanupError.message); }
+        if (mainSessionImportDisabled) {
+          try {
+            await serial(async () => { await stopNow(true); return startNow(); });
+            if (!client?.isRunning() || state.state !== 'running') {
+              throw Error('The normal Java engine did not return to the running state.');
+            }
+            output.appendLine('Source index startup failed; normal Gradle/Maven project import restored.');
+          } catch (restoreError) {
+            output.appendLine('Could not restore normal Java project import: ' + restoreError.message);
+            throw new AggregateError([error, restoreError],
+              'Java source index failed and normal project import could not be restored. Restart the Java engine.');
+          }
+        }
         throw error;
       }
     },

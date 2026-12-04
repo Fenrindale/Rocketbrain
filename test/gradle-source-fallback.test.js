@@ -65,6 +65,22 @@ test('source index rejects an altered review and storage inside the original pro
     /changed/);
 });
 
+test('source index rejects a cache junction into the original before creating storage', t => {
+  const { root, descriptor } = fixture(t);
+  const link = path.join(path.dirname(root), 'redirected-cache');
+  try { fs.symlinkSync(root, link, process.platform === 'win32' ? 'junction' : 'dir'); }
+  catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) return t.skip('Junction creation is unavailable.');
+    throw error;
+  }
+  try {
+    const storage = path.join(link, 'new-app-data');
+    assert.throws(() => createGradleSourceShadow(reviewGradleSourceFallback(descriptor), storage),
+      /resolves into the original project/);
+    assert.equal(fs.existsSync(path.join(root, 'new-app-data')), false);
+  } finally { fs.unlinkSync(link); }
+});
+
 test('cache removal refuses a redirected entry and leaves the external target intact', t => {
   const { root, storage, descriptor } = fixture(t);
   const record = createGradleSourceShadow(reviewGradleSourceFallback(descriptor), storage);
