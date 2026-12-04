@@ -4960,6 +4960,47 @@ test('Enterprise tab clones by Git Credential Manager without account login or a
   assert.deepEqual(listings, []);
 });
 
+test('Enterprise tab accepts same-server SSH remotes with the configured Git key', async () => {
+  const clones = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  const method = field('Authentication method');
+  method.value = 'git'; method.listeners.get('change')();
+  field('Server').value = 'https://ghe.example.invalid'; field('Server').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+  const enterRemote = value => {
+    const input = field('Enterprise repository URL');
+    input.value = value; input.listeners.get('input')();
+    return action('Clone').disabled;
+  };
+  assert.equal(enterRemote('git@other.example.invalid:team/project.git'), true);
+  assert.equal(enterRemote('ssh://user:secret@ghe.example.invalid/team/project.git'), true);
+  assert.equal(enterRemote('ssh://user@ghe.example.invalid/team/project.git'), true,
+    'The backend permits only the Git SSH user for an ssh:// URL');
+  assert.equal(enterRemote('git@ghe.example.invalid:team/project.git'), false);
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(enterRemote('ssh://git@ghe.example.invalid/team/project.git'), false);
+  action('Clone').click();
+  await flush(); await flush();
+  assert.deepEqual(clones.map(item => [item.url, item.credentialMode, item.token]), [
+    ['git@ghe.example.invalid:team/project.git', 'git', undefined],
+    ['ssh://git@ghe.example.invalid/team/project.git', 'git', undefined]
+  ]);
+});
+
 test('Enterprise GCM selection stays separate from a saved account and restores its repository selection', async () => {
   const clones = [], listings = [];
   const accountId = 'a'.repeat(64);

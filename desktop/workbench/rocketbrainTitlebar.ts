@@ -4650,11 +4650,18 @@ class RocketbrainWorkbench {
 			if (!enterpriseGit()) return false;
 			try {
 				const server = new URL(state.server.trim());
-				const remote = new URL(state.url.trim());
-				return server.protocol === 'https:' && (server.pathname === '/' || !server.pathname) &&
-					!server.username && !server.password && !server.search && !server.hash &&
-					remote.protocol === 'https:' && remote.origin.toLowerCase() === server.origin.toLowerCase() &&
-					remote.pathname.length > 1 && !remote.username && !remote.password && !remote.search && !remote.hash;
+				if (server.protocol !== 'https:' || server.pathname !== '/' && server.pathname !== '' ||
+					server.username || server.password || server.search || server.hash) return false;
+				const rawRemote = state.url.trim();
+				const scpRemote = /^([^@\s]+)@([^:\s]+):([^\s]+)$/.exec(rawRemote);
+				if (scpRemote) return scpRemote[2].toLowerCase() === server.hostname.toLowerCase();
+				const remote = new URL(rawRemote);
+				if (remote.search || remote.hash || remote.password || remote.pathname.length <= 1) return false;
+				if (remote.protocol === 'https:') {
+					return !remote.username && remote.origin.toLowerCase() === server.origin.toLowerCase();
+				}
+				return remote.protocol === 'ssh:' && remote.username === 'git' &&
+					remote.hostname.toLowerCase() === server.hostname.toLowerCase();
 			} catch { return false; }
 		};
 		const sameKnownAccount = (left: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string },
@@ -5188,7 +5195,7 @@ class RocketbrainWorkbench {
 					method.setAttribute('aria-label', 'Authentication method');
 					for (const [value, label] of ([
 						['account', 'Account token or GitHub CLI'],
-						['git', 'Git Credential Manager']
+						['git', 'Git credentials or SSH key']
 					] as const)) {
 						const option = this.element('option', '');
 						option.value = value;
@@ -5216,7 +5223,7 @@ class RocketbrainWorkbench {
 						content.append(version);
 					} else {
 						const heading = this.element('h3', 'rb-clone-provider-heading');
-						heading.textContent = 'Clone with Git Credential Manager';
+						heading.textContent = 'Clone with Git credentials or SSH key';
 						content.append(heading);
 						const serverInput = makeInput(state.server, 'Server', value => {
 							state.server = value;
@@ -5225,7 +5232,7 @@ class RocketbrainWorkbench {
 						});
 						content.append(makeRow('Server:', serverInput));
 						const hint = this.element('p', 'rb-clone-hint');
-						hint.textContent = 'Enter an HTTPS repository URL on this server without embedded credentials. Git uses its configured credential helper; repository browsing requires an account login.';
+						hint.textContent = 'Enter an HTTPS or SSH repository URL on this server without embedded credentials. Git uses its configured credential helper or SSH key; repository browsing requires an account login.';
 						content.append(hint);
 					}
 					const urlInput = makeInput(state.url, enterpriseGit() ? 'Enterprise repository URL' : 'URL', value => {
@@ -5314,7 +5321,7 @@ class RocketbrainWorkbench {
 						content.append(serverRow);
 						if (state.provider === 'githubEnterprise') {
 							const hint = this.element('p', 'rb-clone-hint');
-						hint.textContent = 'Log in to browse account repositories, or choose Git Credential Manager above to clone an HTTPS URL on this server.';
+							hint.textContent = 'Log in to browse account repositories, or choose Git credentials or SSH key above to clone an HTTPS or SSH URL on this server.';
 							content.append(hint);
 							const useUrl = makeButton('Use Repository URL…', () => switchProvider('url'));
 							useUrl.classList.add('rb-clone-link'); content.append(useUrl);
