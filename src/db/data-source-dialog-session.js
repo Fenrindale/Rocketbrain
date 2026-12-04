@@ -744,6 +744,18 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      else normalizeProfile(row.profile);
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
+    for(const row of drafts.values()){
+     if(row.engine!=='custom-jdbc'||row.rebindDriver!==true)continue;
+     const staged=driverDrafts.get(row.profile.driverId);
+     if(!staged?.dirty)continue;
+     const saved=driverAdapter.list().find(item=>item.id===row.profile.driverId);
+     if(!saved||staged.selectedVersion!==saved.selectedVersion||
+       staged.profile.driverClass!==saved.profile.driverClass||
+       staged.profile.jar!==saved.profile.jar||
+       JSON.stringify(staged.profile.libraries)!==JSON.stringify(saved.profile.libraries)){
+      throw dialogFail('A JDBC driver version and its data source rebind cannot be applied together. Roll back the driver draft, or cancel and apply the driver version separately before testing the source again.');
+     }
+    }
     for(const draft of schemaDrafts.values())if(schemaDirty(draft))assertSchemaBinding(draft);
     for(const [id,removal] of removed){
      const backend=removal.engine==='postgresql'?jdbcAdapter:removal.engine==='sqlite'?sqliteAdapter:

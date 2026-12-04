@@ -110,6 +110,71 @@ test('driver reset discards a version draft and stale version catalogs block App
     path.resolve(__dirname, 'same-digest-other-location.jar'));
 });
 
+test('one Apply cannot change a driver version and rebind its source using the old test proof', async t => {
+  const oldVersion = '44444444-4444-4444-8444-444444444444';
+  const versions = [oldVersion, version1, version2].map((id, index) => ({
+    id, name: `Version ${index}`, driverClass: `fixture.Driver${index}`,
+    jar: path.resolve(__dirname, `driver-v${index}.jar`), libraries: [],
+    classpathFingerprint: String(index).repeat(64)
+  }));
+  let selectedVersion = oldVersion, driverRevision = 'driver-r1', driverSaves = 0, sourceTests = 0;
+  const records = new Map();
+  const state = { get: key => structuredClone(records.get(key)),
+    async update(key, value) { records.set(key, structuredClone(value)); } };
+  const driverApi = { list: () => [{ id: driverId, selectedVersion, versions }],
+    async testSaved() {
+      sourceTests++;
+      return { connection: { catalog: 'fixture', version: '1', product: 'Fixture' }, objects: [] };
+    },
+    async open() {}, active: () => null, connectionId: () => null, close() {} };
+  const sourceAdapter = createCustomJdbcSourceAdapter({ state, driverApi });
+  t.after(() => sourceAdapter.dispose());
+  const driverAdapter = {
+    list() {
+      const selected = versions.find(item => item.id === selectedVersion);
+      return [{ id: driverId, revision: driverRevision, selectedVersion, versions,
+        profile: { id: driverId, name: 'Fixture JDBC', driverClass: selected.driverClass,
+          jar: selected.jar, libraries: [], user: 'reader', urlTemplate: 'jdbc:fixture:{database}' } }];
+    },
+    normalize: profile => structuredClone(profile),
+    async save({ selectedVersion: next }) {
+      driverSaves++;
+      selectedVersion = next;
+      driverRevision = 'driver-r2';
+      return this.list()[0];
+    }
+  };
+  const source = await sourceAdapter.save({ profile: { name: 'Reports', driverId,
+    jdbcUrl: 'jdbc:fixture:reports', user: 'reader' } });
+  selectedVersion = version1;
+  const dialog = createDataSourceDialogSession(manager(), {
+    driverAdapter, customJdbcAdapter: sourceAdapter, selectedId: source.id });
+  await dialog.dispatch({ action: 'driverSelect', id: driverId });
+  await dialog.dispatch({ action: 'driverSelectVersion', versionId: version2 });
+  await dialog.dispatch({ action: 'select', id: source.id });
+  await dialog.dispatch({ action: 'rebindCustomSource' });
+  let result = await dialog.dispatch({ action: 'test' });
+  assert.equal(result.selected.test.ok, true);
+  assert.equal(sourceTests, 1);
+  result = await dialog.dispatch({ action: 'apply' });
+  assert.deepEqual(result.lastApply, { attempted: 2, applied: 0, partial: false, failed: true });
+  assert.match(result.problem.message, /cannot be applied together/);
+  assert.equal(result.selected.rebindDriver, true, 'the source draft remains available');
+  assert.equal(result.selected.test.ok, true);
+  assert.equal(result.customDrivers.find(item => item.id === driverId).dirty, true);
+  assert.equal(driverSaves, 0);
+  assert.equal(selectedVersion, version1);
+  assert.equal(sourceAdapter.list()[0].profile.driverVersionId, oldVersion);
+
+  await dialog.dispatch({ action: 'driverSelect', id: driverId });
+  await dialog.dispatch({ action: 'driverResetChanges' });
+  await dialog.dispatch({ action: 'select', id: source.id });
+  result = await dialog.dispatch({ action: 'apply' });
+  assert.equal(result.lastApply.failed, false);
+  assert.equal(sourceAdapter.list()[0].profile.driverVersionId, version1);
+  assert.equal(sourceTests, 1, 'the unchanged approved version retains the exact test proof');
+});
+
 test('a documented but unimplemented provider does not inherit custom JDBC version actions', async () => {
   const dialog = createDataSourceDialogSession(manager());
   const before = dialog.snapshot();
