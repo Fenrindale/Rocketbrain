@@ -65,6 +65,7 @@ function publicPath(name) {
       name === 'scripts/build-idea-ui-settings-controls.mjs' ||
       name === 'scripts/build-datagrip-ui-reference-controls.mjs' ||
       name === 'scripts/build-keymap-context-gap-20261203.mjs' ||
+      name === 'scripts/audit-current-keymap-086.mjs' ||
       name === 'scripts/link-ui-control-requirements.mjs' ||
       name === 'scripts/check-datagrip-provider-menu-overlay.mjs' ||
       name === 'scripts/provider-source-matrix-049.mjs' ||
