@@ -842,8 +842,8 @@
         }
       },
       "sourceStatus": "partial",
-  "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. MySQL/MariaDB/PostgreSQL now have source-tested Never, For session, Until restart and Forever password periods; the remaining central families retain Never only. Original versus installed Test/Apply, disconnect/restart, explorer and driver settings remain unpaired.",
-  "nextTask": "Compare MySQL/MariaDB/PostgreSQL password-period and Test/Apply/Cancel/disconnect/restart flows in the original and installed app, then expand each remaining provider only against its own connection contract."
+      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. MySQL/MariaDB/PostgreSQL now have source-tested Never, For session, Until restart and Forever password periods; the remaining central families retain Never only. Original versus installed Test/Apply, disconnect/restart, explorer and driver settings remain unpaired.",
+      "nextTask": "Compare MySQL/MariaDB/PostgreSQL password-period and Test/Apply/Cancel/disconnect/restart flows in the original and installed app, then expand each remaining provider only against its own connection contract."
     },
     {
       "id": "P0-SCREEN-031",
