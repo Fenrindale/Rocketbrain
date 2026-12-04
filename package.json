@@ -3203,10 +3203,10 @@
         "rocketbrain.database.showResultsIn": {
           "type": "string",
           "default": "databaseOutput",
-          "enum": ["services", "databaseOutput"],
-          "enumDescriptions": ["Show query result tabs in the Services tool window.", "Show query result tabs in the Database Output tool window."],
+          "enum": ["editor", "services", "databaseOutput"],
+          "enumDescriptions": ["Show query result tabs below the executed SQL statement inside its editor.", "Show query result tabs in the Services tool window.", "Show query result tabs in the Database Output tool window."],
           "scope": "resource",
-          "description": "Database | Query Execution | Output and Results: choose the tool window that contains query result tabs. DataGrip's Editor location is listed in Rocketbrain Settings as unavailable until inline results exist."
+          "description": "Database | Query Execution | Output and Results: choose where query result tabs appear. Editor places one selected grid below its statement in the active SQL file."
         },
         "rocketbrain.database.showTimestampForQueryOutput": {
           "type": "boolean",

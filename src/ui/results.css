@@ -321,6 +321,9 @@ th .result-local-filter-icon[aria-pressed="true"]::after { content: '▼'; color
 #result-local-filter-values span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-local-filter-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 body[data-result-surface="table"] #database-output-tabs,
+body[data-result-surface="inline"] #database-output-tabs,
+body[data-result-surface="inline"] #database-output,
+body[data-result-surface="inline"] #database-query-plan,
 body[data-result-surface="table"] #database-output,
 body[data-result-surface="table"] #database-query-plan,
 body[data-result-surface="table"] #tabs,

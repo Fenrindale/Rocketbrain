@@ -1650,7 +1650,7 @@ test('DataGrip Show results in moves the live result view between Services and D
   assert.equal(first.viewContainers.get('rocketbrain.results'), output);
   let form = await open(first);
   assert.deepEqual(form.field.children.map(option => option.value), ['editor', 'services', 'databaseOutput']);
-  assert.equal(form.field.children[0].disabled, true, 'the inline Editor renderer is not implemented');
+  assert.equal(form.field.children[0].disabled, false, 'the Editor location is selectable when the extension is active');
   assert.equal(form.field.value, 'databaseOutput');
   form.field.value = 'services'; form.field.listeners.get('change')();
   form.button('Cancel').click();
@@ -1664,8 +1664,9 @@ test('DataGrip Show results in moves the live result view between Services and D
   assert.ok(first.moveCalls.some(call => call[0] === 'view-container' && call[1] === 'rocketbrain.results' && call[2] === services));
   await first.openView('rocketbrain.results');
   assert.equal(first.visible.get(1), services, 'reopening the result tabs reveals Services');
-  assert.equal(await first.commands.executeCommand('rocketbrain.desktop.placeQueryResults', 'editor'), false);
-  assert.equal(first.viewContainers.get('rocketbrain.results'), services);
+  assert.equal(await first.commands.executeCommand('rocketbrain.desktop.placeQueryResults', 'editor'), true);
+  assert.equal(first.viewContainers.get('rocketbrain.results'), output,
+    'Editor leaves the Database Output log accessible in its tool window');
   form.button('OK').click(); await flush();
 
   const restarted = createWorkbench('datagrip', false, 1, [], { configurationService });
@@ -1690,7 +1691,64 @@ test('DataGrip Show results in moves the live result view between Services and D
     'changing the setting outside the Rocketbrain dialog relocates the live view');
   value = 'editor'; changed({ affectsConfiguration: changedKey => changedKey === key });
   assert.equal(restarted.viewContainers.get('rocketbrain.results'), output,
-    'an unsupported raw setting falls back to Database Output');
+    'Editor renders in its SQL view zone while the Output view stays in Database Output');
+  value = 'databaseOutput';
+  const editorSettings = createWorkbench('datagrip', false, 1, [], {
+    configurationService, externalCommands: { 'rocketbrain.results.canChangeLocation': () => true } });
+  form = await open(editorSettings);
+  form.field.value = 'editor'; form.field.listeners.get('change')();
+  form.button('Cancel').click();
+  assert.equal(value, 'databaseOutput', 'Cancel does not enable Editor results');
+  form = await open(editorSettings);
+  form.field.value = 'editor'; form.field.listeners.get('change')();
+  form.button('Apply').click(); await flush();
+  assert.equal(value, 'editor');
+  assert.deepEqual(writes.at(-1), [key, 'editor', 2]);
+  form.button('OK').click(); await flush();
+  const editorRestarted = createWorkbench('datagrip', false, 1, [], { configurationService });
+  form = await open(editorRestarted);
+  assert.equal(form.field.value, 'editor', 'saved Editor location reopens after restart');
+  form.button('Cancel').click();
+});
+
+test('Editor results reserve a view zone below SQL and keep one overlay through reanchoring', async () => {
+  const placements = [], messages = [], zoneMap = new Map();
+  let modelContentChanged;
+  const model = { uri: { toString: () => 'file:///query.sql' }, getLanguageId: () => 'sql',
+    getLineCount: () => 8, onDidChangeContent(listener) { modelContentChanged = listener; return { dispose() {} }; } };
+  const editor = { getModel: () => model, getDomNode: () => ({ id: 'sql-editor' }),
+    changeViewZones(callback) { callback({ addZone(zone) { zoneMap.set('zone-1', zone); return 'zone-1'; },
+      removeZone(id) { zoneMap.delete(id); }, layoutZone() {} }); },
+    onDidChangeModel() { return { dispose() {} }; } };
+  const overlay = { container: { style: {} }, claim() { placements.push('claim'); },
+    setAnchorElement(node, clip) { placements.push(['anchor', node, clip]); },
+    onMessage() { return { dispose() {} }; },
+    setHtml(html) { placements.push(['html', html]); },
+    postMessage(message) { messages.push(message); return Promise.resolve(true); },
+    focus() { placements.push('focus'); }, release() {}, dispose() {} };
+  const webviewService = { createWebviewOverlay() { placements.push('create'); return overlay; } };
+  const configurationService = { keys: () => ({ default: [] }), getValue: key =>
+    key === 'rocketbrain.database.showResultsIn' ? 'editor' : undefined,
+    inspect: () => ({}), async updateValue() {} };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    activeTextEditorControl: editor, webviewService, configurationService });
+  const open = afterLineNumber => workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.open', {
+    uri: 'file:///query.sql', afterLineNumber, extensionRoot: 'file:///extension', token: 'a'.repeat(64)
+  });
+  assert.equal(await open(3) && zoneMap.get('zone-1').afterLineNumber, 3);
+  assert.equal(placements.filter(item => item === 'create').length, 1);
+  assert.ok((await open(5)).script.includes('/extension/dist/results.js'));
+  assert.equal(zoneMap.get('zone-1').afterLineNumber, 5);
+  assert.equal(placements.filter(item => item === 'create').length, 1, 'the webview is not recreated for a second query');
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.setHtml', '<html>grid</html>');
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.postMessage', { type: 'results' });
+  assert.equal(placements.find(item => Array.isArray(item) && item[0] === 'html')[1], '<html>grid</html>');
+  assert.deepEqual(messages, [{ type: 'results' }]);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.open', {
+    uri: 'file:///other.sql', afterLineNumber: 1, extensionRoot: 'file:///extension', token: 'a'.repeat(64) }), false);
+  modelContentChanged({ changes: [{ range: { startLineNumber: 1, endLineNumber: 1 }, text: '\n' }] });
+  assert.equal(zoneMap.get('zone-1').afterLineNumber, 6,
+    'edits above the query move its result zone without destroying the editable grid');
 });
 
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
@@ -2448,7 +2506,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   vm.runInNewContext(compiledRegistration(), {
     ContextKeyExpr: { equals(key, value) { return { key, value, serialize: () => `${key} == ${value}` }; } },
     P: Store,
-    L: { file: path => ({ scheme: 'file', fsPath: path, path }), parse: value => ({ toString: () => value }) },
+    L: {
+      file: path => ({ scheme: 'file', fsPath: path, path }),
+      parse: value => ({ scheme: value.split(':')[0], path: value.replace(/^file:\/\//, ''),
+        fsPath: value.replace(/^file:\/\//, ''), toString: () => value }),
+      joinPath: (base, ...parts) => ({ ...base, path: [base.path, ...parts].join('/'),
+        toString: () => [base.toString?.() || base.path, ...parts].join('/') }),
+      from: value => ({ ...value, toString: () => `${value.scheme}://${value.authority}${value.path}` }),
+    },
     F: {
       MenubarFileMenu: 'file', MenubarEditMenu: 'edit', MenubarHelpMenu: 'help', MenubarMainMenu: 'main',
       MenubarGoMenu: 'go', MenubarSelectionMenu: 'selection', MenubarTerminalMenu: 'terminal',
@@ -2493,6 +2558,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     Fe: keybindingIdentifier,
     spo: keybindingEditingIdentifier,
     YR: decorate,
+    gh: decorate,
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -2731,6 +2797,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     auxiliaryWindowService,
     configurationService,
     actionWidgetService,
+    settings.webviewService,
   );
 
   const header = title.querySelector('.rb-workbench-header');

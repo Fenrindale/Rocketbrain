@@ -3,7 +3,7 @@
 const { DatabaseService } = require('./db/service');
 const { MysqlService } = require('./db/mysql');
 const { ResultsView } = require('./results');
-const { statementAt } = require('./sql');
+const { statementAt, statementRangeAt } = require('./sql');
 const { inspectDmlScope } = require('./db/sql-dml-scope');
 const { completeSql } = require('./db/completion');
 const { normalizeDatabaseOutputOption, shouldOpenDatabaseOutput } = require('./db/output-open-policy');
@@ -1164,7 +1164,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
     const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database')
       .get('openToolWindowAfterQueryExecution', 'allOutput'));
-    let id, finished = false;
+    let id, finished = false, queryAnchor, inlineQuery = false;
     try {
       const scope = session && !session.readOnly ? inspectDmlScope(sql) : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
@@ -1178,9 +1178,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (accepted !== action) return;
       }
       const editor = vscode.window.activeTextEditor;
-      if (outputOpenOption === 'allOutput') {
-        await results.show();
-        if (editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
+      let afterLineNumber;
+      if (editor?.document === document) {
+        const selection = editor.selection;
+        const executedSelection = !selection.isEmpty && document.getText(selection).trim() === sql.trim();
+        const end = executedSelection ? document.offsetAt(selection.end) :
+          statementRangeAt(document.getText(), document.offsetAt(selection.active),
+            { dialect: state.mysql || dedicated ? 'mysql' : 'sqlite' }).end;
+        afterLineNumber = document.positionAt(end).line + 1;
+        queryAnchor = { uri: document.uri.toString(), afterLineNumber };
+      }
+      inlineQuery = Boolean(queryAnchor && results.resultsLocation() === 'editor');
+      if (inlineQuery || outputOpenOption === 'allOutput') {
+        await results.show(queryAnchor);
+        if (!inlineQuery && editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
           await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
         }
       }
@@ -1197,6 +1208,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         ...(session && { cancelQuery: () => cancelBoundQuery(binding, db) }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
+          ...(afterLineNumber && { afterLineNumber }),
           ...(dedicated && { profileSessionId: binding.id }) } }) });
       let result;
       const backgroundQuery = session && backgroundTasks?.track('database', {
@@ -1222,8 +1234,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       results.finish(id, result);
       finished = true;
-      if (outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) {
-        await results.show();
+      if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) {
+        await results.show(queryAnchor);
       }
       if (historyTarget?.key && vscode.workspace.isTrusted && binding.epoch===state.epoch && db===state.db) {
         completedUserSql.fire({ sql, target:historyTarget });
@@ -1231,8 +1243,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } catch (error) {
       if (id && !finished) {
         results.finish(id, undefined, error instanceof Error ? error.message : String(error), error.state);
-        if (outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) {
-          await results.show();
+        if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) {
+          await results.show(queryAnchor);
         }
       } else throw error;
     } finally { state.running.delete(binding.id); updateStatus(); }
@@ -1282,7 +1294,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     await refreshSchema();
     const name = state.schema[0]?.name;
     const sql = state.mysql ? `-- ${state.label}\n-- This editor owns an independent read-only session.\n-- Use Change Console Mode to enable writes; transactions are explicit.\n${name ? `SELECT * FROM \`${name.replace(/`/g, '``')}\` LIMIT 100;` : 'SELECT VERSION() AS server_version;'}` : '-- Offline sample · SQLite\nSELECT * FROM projects;\n\n-- Select SQL or place the cursor in a statement, then press Ctrl+Enter.\n';
-    const editor = await openSql(sql); await results.show();
+    const editor = await openSql(sql);
+    if (results.resultsLocation() !== 'editor') await results.show();
     await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
   });
   command('rocketbrain.openSharedConsole', resource => openSharedConsole(sqlEditorForAction(vscode, resource)?.document));
@@ -1290,6 +1303,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.showDatabaseOutput', target => results.focusDatabaseOutput(target));
   command('rocketbrain.focusQueryEditor', () => results.returnToQuery());
   command('rocketbrain.showQueryResults', () => results.show());
+  command('rocketbrain.results.canChangeLocation', location => results.canChangeLocation(location));
   command('rocketbrain.results.returnToQuery', expected => results.returnToQuery(results.requireActionTarget(expected).id));
   command('rocketbrain.results.copyTsv', expected => {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');

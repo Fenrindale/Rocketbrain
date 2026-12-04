@@ -32,6 +32,83 @@ function browserRuntime() {
 
 const runtime = browserRuntime();
 
+test('Editor result bridge keeps one grid across SQL files and blocks location changes with drafts', async () => {
+  let location = 'editor', active = 'file:///one.sql', sqlChanged;
+  const calls = [], handlers = new Map();
+  const uri = value => ({ path: value, toString: () => value });
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    window: { get activeTextEditor() { return { document: { uri: uri(active) } }; } },
+    workspace: { isTrusted: true,
+      onDidChangeTextDocument(handler) { sqlChanged = handler; return { dispose() {} }; },
+      getConfiguration: () => ({ get(key, fallback) {
+      if (key === 'showResultsIn') return location;
+      if (key === 'openResultsInNewTab') return false;
+      return fallback;
+    }, update(key, value) { if (key === 'showResultsIn') location = value; } }) },
+    commands: { registerCommand(id, handler) { handlers.set(id, handler); return { dispose() {} }; },
+      async executeCommand(id, value) {
+        calls.push([id, value]);
+        if (id === 'rocketbrain.desktop.inlineResults.open') return {
+          script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+          cspSource: "'self' https://webview.test" };
+        return true;
+      } },
+  };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [],
+    workspaceState: { get() {} } });
+  const query = (name, sql) => {
+    const id = host.begin(sql, name, { sessionId: name, queryEditor: { uri: active, afterLineNumber: 2 } });
+    host.finish(id, { columns: ['value'], rows: [[id]], rowCount: 1 });
+    return id;
+  };
+  const first = query('one', 'SELECT 1');
+  assert.equal(await host.show({ uri: active, afterLineNumber: 2 }), undefined);
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken, message: { type: 'ready' } });
+  assert.equal(calls.filter(([id]) => id === 'rocketbrain.desktop.inlineResults.setHtml').length, 1);
+  const panelMessages = [];
+  const panel = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+    onDidReceiveMessage(listener) { panel.receive = listener; return { dispose() {} }; },
+    postMessage(message) { panelMessages.push(message); return true; }
+  } };
+  host.resolveWebviewView(panel);
+  await panel.receive({ type: 'ready' });
+  const secondUri = 'file:///two.sql';
+  active = secondUri;
+  const second = query('two', 'SELECT 2');
+  assert.equal(panelMessages.findLast(message => message.type === 'databaseOutput')?.entries.at(-1)?.id, second,
+    'Database Output keeps receiving the execution log while the grid is in Editor');
+  host.followQueryEditor({ document: { uri: uri(secondUri) } });
+  await new Promise(resolve => setImmediate(resolve));
+  const snapshots = calls.filter(([id, payload]) => id === 'rocketbrain.desktop.inlineResults.postMessage' &&
+    payload?.type === 'results').map(([, payload]) => payload);
+  assert.deepEqual(snapshots.at(-1).history.map(item => item.id), [second]);
+  assert.equal(calls.filter(([id]) => id === 'rocketbrain.desktop.inlineResults.setHtml').length, 1,
+    'switching files retains the same webview and its local edit state');
+  sqlChanged({ document: { uri: uri(secondUri) }, contentChanges: [{
+    range: { start: { line: 0 }, end: { line: 0 } }, text: '\n' }] });
+  assert.equal(host.queryEditors.get(host.history.find(item => item.id === second)).afterLineNumber, 3,
+    'an inserted line above the SQL updates its retained inline anchor');
+  host.editState(first, { hasDraft: true });
+  assert.equal(host.canChangeLocation('services'), false);
+  assert.equal(host.canChangeLocation('databaseOutput'), false);
+  assert.equal(host.canChangeLocation('editor'), true);
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: 'untrusted',
+    message: { type: 'closeResult', id: second } });
+  assert.equal(host.hasResult(second), true, 'a command caller without the current webview token cannot forge a grid action');
+  location = 'services'; host.onResultsLocationChanged();
+  assert.equal(location, 'editor', 'a direct setting edit is reverted while a draft is held in the inline webview');
+  await handlers.get('rocketbrain.results.inlineMessage')({ token: host.inlineToken,
+    message: { type: 'closeResult', id: second } });
+  assert.equal(host.hasResult(second), false, 'the inline Close Result action closes its selected tab');
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true,
+    'closing another file result keeps its staged draft');
+  assert.ok(calls.some(([id]) => id === 'rocketbrain.desktop.inlineResults.hide'),
+    'closing the last result in the active file removes its inline zone');
+});
+
 test('DataGrip query result setting reuses an unpinned tab per SQL editor and session', () => {
   let newTabs = false;
   const closed = [];

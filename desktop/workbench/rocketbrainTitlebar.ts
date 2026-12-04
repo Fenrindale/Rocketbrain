@@ -1,8 +1,9 @@
 import { CancellationTokenSource } from '../../base/common/cancellation.js';
 import { DisposableStore } from '../../base/common/lifecycle.js';
 import { isWindows } from '../../base/common/platform.js';
+import type { CodeWindow } from '../../base/browser/window.js';
 import { URI } from '../../base/common/uri.js';
-import { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import { ICodeEditor, IViewZone } from '../../editor/browser/editorBrowser.js';
 import type { IEditorDecorationsCollection } from '../../editor/common/editorCommon.js';
 import { DiffEditorWidget } from '../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { EditorOption } from '../../editor/common/config/editorOptions.js';
@@ -42,6 +43,7 @@ import { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliary
 import { IViewsService } from '../services/views/common/viewsService.js';
 import { IWorkingCopyHistoryEntry, IWorkingCopyHistoryService } from '../services/workingCopy/common/workingCopyHistory.js';
 import { IKeybindingEditingService } from '../services/keybinding/common/keybindingEditing.js';
+import { IOverlayWebview, IWebviewService } from '../contrib/webview/browser/webview.js';
 
 const workingCopyHistory = (accessor: ServicesAccessor) => accessor.get(IWorkingCopyHistoryService);
 
@@ -515,9 +517,9 @@ const settingsPages: SettingsPage[] = [
 	] },
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in', kind: 'select',
-			description: 'Place query result tabs in Services or Database Output. Results inside the SQL editor require an inline grid renderer.',
+			description: 'Place results below the SQL statement, in Services, or in Database Output. Editor currently shows one selected result at a time.',
 			options: [
-				{ value: 'editor', label: 'Editor (not available yet)', disabled: true },
+				{ value: 'editor', label: 'Editor' },
 				{ value: 'services', label: 'Services tool window' },
 				{ value: 'databaseOutput', label: 'Database Output tool window' },
 			] },
@@ -534,7 +536,7 @@ const settingsPages: SettingsPage[] = [
 			] },
 		{ key: 'rocketbrain.database.activateOutputOnlyForSelectedFile', label: 'Activate the output pane only for the selected file',
 			kind: 'checkbox', description: 'Keep the selected SQL console in Database Output while another query finishes.' },
-	], note: 'Editor results inside the SQL editor and advanced output settings are not available yet.' },
+	], note: 'Results in Editor use the active SQL file. Database Output logs remain in the tool window.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [] },
@@ -1201,6 +1203,10 @@ class RocketbrainWorkbench {
 	private draggingToolWindow: string | undefined;
 	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
 	private headerRefresh = 0;
+	private inlineResultsWebview: IOverlayWebview | undefined;
+	private inlineResultsToken: string | undefined;
+	private inlineResultsZone: { editor: ICodeEditor; id: string; uri: string; domNode: HTMLElement;
+		modelChanged: { dispose(): void }; contentChanged: { dispose(): void } } | undefined;
 
 	constructor(
 		@IWorkbenchLayoutService private readonly layout: IWorkbenchLayoutService,
@@ -1220,6 +1226,7 @@ class RocketbrainWorkbench {
 		@IAuxiliaryWindowService private readonly auxiliaryWindows: IAuxiliaryWindowService,
 		@IConfigurationService private readonly configuration: IConfigurationService,
 		@IActionWidgetService private readonly actionWidgets: IActionWidgetService,
+		@IWebviewService private readonly webviews: IWebviewService,
 	) {
 		this.root = layout.mainContainer;
 		const window = this.root.ownerDocument.defaultView!;
@@ -1644,6 +1651,28 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
 			(_, location: unknown) => this.placeQueryResults(location)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.open',
+			(_, request: unknown) => this.openInlineResults(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.setHtml',
+			(_, html: unknown) => {
+				if (!this.inlineResultsWebview || typeof html !== 'string' || html.length > 200000) return false;
+				this.inlineResultsWebview.setHtml(html);
+				return true;
+			}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.postMessage',
+			(_, message: unknown) => this.inlineResultsWebview?.postMessage(message) ?? false));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.focus', () => {
+			if (!this.inlineResultsZone || !this.inlineResultsWebview) return false;
+			this.inlineResultsWebview.focus(); return true;
+		}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.hide', () =>
+			this.hideInlineResults()));
+		const inlineEditorChange = this.editors.onDidActiveEditorChange?.(() => {
+			if (this.inlineResultsZone && this.editors.activeTextEditorControl !== this.inlineResultsZone.editor) {
+				this.hideInlineResults();
+			}
+		});
+		if (inlineEditorChange) this.disposables.add(inlineEditorChange);
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolbar', () => this.toggleToolbar()));
@@ -1865,6 +1894,7 @@ class RocketbrainWorkbench {
 		}));
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
 			if (event.affectsConfiguration('rocketbrain.database.showResultsIn')) {
+				if (this.configuredQueryResultsLocation() !== 'editor') this.hideInlineResults();
 				this.placeQueryResults(this.configuredQueryResultsLocation());
 			}
 		});
@@ -1872,6 +1902,11 @@ class RocketbrainWorkbench {
 		this.scheduleLayout();
 		void this.refreshHeaderWidgets();
 		this.disposables.add({ dispose: () => {
+			this.hideInlineResults();
+			this.inlineResultsWebview?.release(this);
+			this.inlineResultsWebview?.dispose();
+			this.inlineResultsWebview = undefined;
+			this.inlineResultsToken = undefined;
 			this.closeDialog?.();
 			this.closeToolWindowMenu?.();
 			this.closeToolWindowDrag?.();
@@ -7637,11 +7672,81 @@ class RocketbrainWorkbench {
 	}
 
 	private configuredQueryResultsLocation(): string {
-		return this.configuration.getValue?.<string>('rocketbrain.database.showResultsIn') === 'services'
-			? 'services' : 'databaseOutput';
+		const value = this.configuration.getValue?.<string>('rocketbrain.database.showResultsIn');
+		return value === 'services' || value === 'editor' ? value : 'databaseOutput';
+	}
+
+	private hideInlineResults(): boolean {
+		const zone = this.inlineResultsZone;
+		if (!zone) return false;
+		this.inlineResultsZone = undefined;
+		zone.modelChanged.dispose();
+		zone.contentChanged.dispose();
+		zone.editor.changeViewZones(accessor => accessor.removeZone(zone.id));
+		if (this.inlineResultsWebview) this.inlineResultsWebview.container.style.display = 'none';
+		return true;
+	}
+
+	private openInlineResults(value: unknown): { script: string; style: string; cspSource: string } | false {
+		if (this.disposed || this.configuredQueryResultsLocation() !== 'editor' || !value || typeof value !== 'object') return false;
+		const request = value as { uri?: unknown; afterLineNumber?: unknown; extensionRoot?: unknown; token?: unknown };
+		if (typeof request.uri !== 'string' || typeof request.extensionRoot !== 'string' ||
+			!Number.isSafeInteger(request.afterLineNumber) || Number(request.afterLineNumber) < 1 ||
+			typeof request.token !== 'string' || !/^[a-f0-9]{64}$/.test(request.token)) return false;
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const model = editor?.getModel();
+		if (!editor || !model || model.uri.toString() !== request.uri || model.getLanguageId() !== 'sql') return false;
+		const root = URI.parse(request.extensionRoot);
+		if (root.scheme !== 'file' || !root.fsPath) return false;
+		const extensionResource = (name: string) => {
+			const resource = URI.joinPath(root, 'dist', name);
+			return URI.from({ scheme: 'https', authority: `${resource.scheme}+.vscode-resource.vscode-cdn.net`, path: resource.path }).toString();
+		};
+		if (!this.inlineResultsWebview) {
+			const webview = this.webviews.createWebviewOverlay({
+				providedViewType: 'rocketbrain.inlineResults', title: 'Query Results',
+				options: { retainContextWhenHidden: true },
+				contentOptions: { allowScripts: true, localResourceRoots: [URI.joinPath(root, 'dist')] },
+				extension: undefined,
+			});
+			this.inlineResultsWebview = webview;
+			webview.claim(this, this.root.ownerDocument.defaultView as CodeWindow, undefined);
+			this.disposables.add(webview.onMessage(event => {
+				void this.commands.executeCommand('rocketbrain.results.inlineMessage',
+					{ token: this.inlineResultsToken, message: event.message });
+			}));
+		}
+		this.inlineResultsToken = request.token;
+		this.hideInlineResults();
+		const domNode = this.root.ownerDocument.createElement('div');
+		domNode.className = 'rb-inline-results-zone';
+		domNode.style.cssText = 'height: 360px; width: 100%;';
+		const zone: IViewZone = { afterLineNumber: Math.min(model.getLineCount(), Number(request.afterLineNumber)),
+			heightInPx: 360, domNode };
+		let id = '';
+		editor.changeViewZones(accessor => { id = accessor.addZone(zone); });
+		const invalidate = () => this.hideInlineResults();
+		this.inlineResultsZone = { editor, id, uri: request.uri, domNode,
+			modelChanged: editor.onDidChangeModel(invalidate),
+			contentChanged: model.onDidChangeContent(event => {
+				const oldLine = zone.afterLineNumber;
+				let shift = 0;
+				for (const change of event.changes) {
+					if (change.range.endLineNumber > oldLine) continue;
+					const insertedLines = (change.text.match(/\n/g) || []).length;
+					shift += insertedLines - (change.range.endLineNumber - change.range.startLineNumber);
+				}
+				zone.afterLineNumber = Math.max(1, Math.min(model.getLineCount(), oldLine + shift));
+				editor.changeViewZones(accessor => accessor.layoutZone(id));
+			}) };
+		this.inlineResultsWebview!.container.style.display = '';
+		this.inlineResultsWebview!.setAnchorElement(domNode, editor.getDomNode() || undefined);
+		return { script: extensionResource('results.js'), style: extensionResource('results.css'),
+			cspSource: "'self' https://*.vscode-cdn.net" };
 	}
 
 	private placeQueryResults(location: unknown): boolean {
+		if (location === 'editor') location = 'databaseOutput';
 		if (location !== 'services' && location !== 'databaseOutput') return false;
 		if (this.disposed) return false;
 		const result = this.descriptors.getViewDescriptorById('rocketbrain.results');
@@ -12487,6 +12592,14 @@ class RocketbrainWorkbench {
 				try {
 					const value = draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true' : draft.value;
+					if (draft.field.key === 'rocketbrain.database.showResultsIn') {
+						let allowed: boolean | undefined;
+						try { allowed = await this.commands.executeCommand<boolean>('rocketbrain.results.canChangeLocation', value); }
+						catch { /* The database extension may not have activated yet. */ }
+						if (allowed === false || value === 'editor' && allowed !== true) {
+							throw new Error('Finish or close the active result and its pending edits before moving query results.');
+						}
+					}
 					if (draft.field.source === 'layout') {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
 						else applyLayoutValue(draft.field.key, Boolean(value));
