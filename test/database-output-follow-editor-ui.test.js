@@ -1,0 +1,95 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { ResultsView } = require('../src/results');
+const { browserRuntime } = require('./helpers/browser-runtime');
+
+const runtime = browserRuntime();
+
+test('Database Output follows empty and populated SQL editors in the actual webview',
+  { skip: runtime.skip, timeout: 45000 }, async t => {
+    const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1250, height: 760 } });
+    const errors = [], unexpected = [];
+    page.on('pageerror', error => errors.push(error.stack || error.message));
+    await page.route('**/*', async route => {
+      const name = route.request().url().split('/').at(-1);
+      if (name === 'results.js' || name === 'results.css') {
+        const body = fs.readFileSync(path.join(__dirname, '../src/ui', name), 'utf8');
+        await route.fulfill({ contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css', body });
+      } else { unexpected.push(route.request().url()); await route.abort(); }
+    });
+
+    let receive, editorChanged, session = 'session-a', delivery = Promise.resolve();
+    const vscode = {
+      Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) },
+      workspace: { isTrusted: true },
+      commands: { executeCommand: async () => undefined },
+      window: {
+        onDidChangeActiveTextEditor(handler) { editorChanged = handler; return { dispose() {} }; },
+        showErrorMessage(message) { assert.fail(message); }
+      }
+    };
+    const results = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] },
+      { querySessionForEditor: () => session });
+    const view = { visible: true, show() {}, onDidDispose() {}, webview: {
+      cspSource: 'https://rocketbrain.test',
+      asWebviewUri: uri => 'https://rocketbrain.test/' + path.posix.basename(uri),
+      onDidReceiveMessage(handler) { receive = handler; return { dispose() {} }; },
+      postMessage(message) {
+        delivery = delivery.then(() => page.evaluate(data =>
+          window.dispatchEvent(new MessageEvent('message', { data })), message));
+        return delivery;
+      }
+    } };
+    results.resolveWebviewView(view);
+    await page.exposeFunction('__postToHost', message => receive(message));
+    await page.evaluate(() => { window.acquireVsCodeApi = () => ({
+      postMessage: message => window.__postToHost(message), getState: () => undefined,
+      setState() {}
+    }); });
+    await page.setContent(view.webview.html, { waitUntil: 'networkidle' });
+    await delivery;
+
+    const pressed = id => page.locator('#database-output-show-' + id).getAttribute('aria-pressed');
+    const switchEditor = async (uri, currentSession) => {
+      session = currentSession;
+      editorChanged({ document: { uri: { toString: () => uri } } });
+      await delivery;
+    };
+    const first = results.begin('SELECT 1', 'Source A · console',
+      { sessionId: 'session-a', queryEditor: { uri: 'file:/a.sql' } });
+    results.finish(first, { columns: ['n'], rows: [[1]], rowCount: 1 });
+    await delivery;
+    assert.equal(await pressed('results'), 'true');
+
+    await switchEditor('file:/b.sql', 'session-b');
+    assert.equal(await pressed('output'), 'true', 'an empty SQL console must show its Output tab');
+    assert.equal(await page.locator('#database-output-empty').isVisible(), true);
+
+    const second = results.begin('SELECT 2', 'Source B · console',
+      { sessionId: 'session-b', queryEditor: { uri: 'file:/b.sql' } });
+    results.finish(second, { columns: ['n'], rows: [[2]], rowCount: 1 });
+    await delivery;
+    assert.equal(await pressed('results'), 'true', 'running a query selects its Result tab');
+
+    await switchEditor('file:/a.sql', 'session-a');
+    assert.equal(await pressed('results'), 'true', 'a console with a result restores its Result tab');
+
+    await switchEditor('file:/c.sql', 'session-c');
+    const update = results.begin('UPDATE example SET n = 3', 'Source C · console',
+      { sessionId: 'session-c', queryEditor: { uri: 'file:/c.sql' } });
+    results.finish(update, { columns: [], rows: [], rowCount: 0, affectedRows: 1,
+      durationMs: 1, state: { autocommit: true } });
+    await delivery;
+    assert.equal(await pressed('output'), 'true', 'a statement without a result set must open Output');
+    await switchEditor('file:/a.sql', 'session-a');
+    await switchEditor('file:/c.sql', 'session-c');
+    assert.equal(await pressed('output'), 'true', 'returning to a console after a statement retains its Output tab');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(unexpected, []);
+  });

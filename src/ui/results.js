@@ -3179,6 +3179,14 @@
       renderClientSelector();
       renderDatabaseOutput();
       renderQueryPlan();
+      if (event.data.selectOutput && (clientFilter === 'active' || clientFilter === activeClientId)) {
+        showDatabaseOutput(true);
+      }
+      if (changed && event.data.followEditor && clientFilter === 'active' && activeClientId &&
+          !event.data.selectClient && !editingCell) {
+        const latest = history.findLast(record => record.clientId === activeClientId && !record.closing);
+        showDatabaseOutput(!latest?.result?.columns?.length);
+      }
       return;
     }
     if (event.data?.type === 'queryPlans') {

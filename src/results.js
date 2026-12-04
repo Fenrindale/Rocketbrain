@@ -530,11 +530,12 @@ class ResultsView {
     }
     return this.focus('focusDatabaseOutput');
   }
-  sendDatabaseOutput() {
+  sendDatabaseOutput(selectOutput = false, followEditor = false) {
     if (this.viewReady) {
       this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
         activeClientId: this.activeClientId, selectedClient: this.outputClient,
-        selectClient: this.forceOutputClient });
+        selectClient: this.forceOutputClient, ...(selectOutput && { selectOutput: true }),
+        ...(followEditor && { followEditor: true }) });
       this.forceOutputClient = false;
     }
   }
@@ -600,7 +601,7 @@ class ResultsView {
       this.databaseOutput.snapshot().some(item => item.clientId === clientId)) && clientId !== this.activeClientId) {
       this.activeClientId = clientId;
       this.outputClient = undefined;
-      this.sendDatabaseOutput();
+      this.sendDatabaseOutput(false, true);
       this.sendQueryPlans();
       const selected = this.activeResult();
       if (record && !selected?.hasDraft && !selected?.editBusy && selected?.state !== 'running') {
@@ -878,7 +879,10 @@ class ResultsView {
       record.sessionState = sessionState || result?.state;
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
-      if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error)) this.sendDatabaseOutput();
+      if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error)) {
+        this.sendDatabaseOutput(this.queryEditors.has(record) && record.clientId === this.activeClientId &&
+          !result?.columns?.length);
+      }
       this.send();
     }
   }
