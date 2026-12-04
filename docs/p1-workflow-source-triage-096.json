@@ -4,8 +4,12 @@
   "sourceHead": "09d4f52407739895f19ada8822380c6d131fb757",
   "input": "docs/workflow-census-delta-096.json",
   "scope": "Rocketbrain package commands, desktop workbench and relevant src modules only. No original or installed application input was sent. A missing route in this search is not proof that an inherited Code OSS command cannot exist.",
-  "postIntegrationRecheck": {"id":"DG-NEW-PROJECT-ANALYSIS","sourceHead":"3de560b0","scope":"This row alone was rechecked after the DataGrip SQL project-analysis source implementation was integrated."},
-  "counts": {"rows":50,"bounded-source":3,"partial-source":18,"no-dedicated-route":21,"host-unknown":8,"pairedInstalledAccepted":0},
+  "postIntegrationRechecks": [
+    {"id":"DG-NEW-PROJECT-ANALYSIS","sourceHead":"3de560b0","scope":"Rechecked after the DataGrip SQL project-analysis source implementation was integrated."},
+    {"id":"DG-NEW-QUICK-LISTS","sourceHead":"b757c6f6","scope":"Rechecked after the DataGrip Quick Lists settings, command, keymap and popup implementation was integrated."},
+    {"id":"IDEA-OFFICIAL-GAP-112","sourceHead":"6fa2ac01","scope":"Rechecked after the JDT-backed Java Implement/Override chooser and generated-edit implementation was integrated."}
+  ],
+  "counts": {"rows":50,"bounded-source":5,"partial-source":18,"no-dedicated-route":19,"host-unknown":8,"pairedInstalledAccepted":0},
   "classificationMeaning": {
     "bounded-source": "A specific Rocketbrain entry and functional source path were found; installed outcome is still unobserved.",
     "partial-source": "Related source exists, but one or more defining workflow steps are absent in the reviewed path.",
@@ -18,7 +22,7 @@
     {"id":"DG-CAND-LANGUAGE-REGION","classification":"host-unknown","sourcePaths":[],"finding":"No Rocketbrain language-and-region settings page was found; packaged Code OSS locale behavior was not audited."},
     {"id":"DG-CAND-NOTIFICATIONS","classification":"partial-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Workbench notifications are emitted; notification history, placement and routing settings were not found."},
     {"id":"DG-NEW-PROJECT-ANALYSIS","classification":"bounded-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts","src/db/project-analysis-core.js","src/db/project-analysis-vscode.js","src/db/datagrip-files-vscode.js"],"finding":"After the base census, DataGrip SQL/DDL scanning gained a Processes progress view, analysis-phase Pause/Resume, Files exclusions and restart. This is a bounded local source route; broader language/provider analysis and installed screen behavior remain unverified."},
-    {"id":"DG-NEW-QUICK-LISTS","classification":"no-dedicated-route","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Quick Lists occurs as an action-category label; create, edit, launch and shortcut flows were not found."},
+    {"id":"DG-NEW-QUICK-LISTS","classification":"bounded-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts","package.json"],"finding":"Settings > Appearance & Behavior > Quick Lists creates and edits named action/separator lists with Apply/Cancel. Applied lists register commands under Keymap > Quick Lists; invocation opens a numbered action popup. Search Everywhere lookup by list name and original/installed layout are not verified."},
     {"id":"DG-NEW-SMART-KEYS","classification":"host-unknown","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Generic editor options exist, but no DataGrip Smart Keys page or packaged host behavior was verified."},
     {"id":"DG-WF-CLOUD-DISCOVERY-001","classification":"no-dedicated-route","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts","src/db/database-explorer-tree.js"],"finding":"Google Cloud, AWS and Azure entries explicitly say cloud discovery is not implemented."},
     {"id":"DG-WF-DDL-MAPPING-001","classification":"no-dedicated-route","sourcePaths":[],"finding":"No scoped persistent normal/DDL data-source mapping and bidirectional refresh command was found in the DB workbench search."},
@@ -56,7 +60,7 @@
     {"id":"IDEA-OFFICIAL-GAP-108","classification":"host-unknown","sourcePaths":[],"finding":"No Rocketbrain Sticky Lines settings/flow was found; packaged Code OSS sticky-scroll behavior was not audited."},
     {"id":"IDEA-OFFICIAL-GAP-109","classification":"host-unknown","sourcePaths":[],"finding":"No Rocketbrain auto-save/revert parity route was found; inherited Code OSS File actions were not audited."},
     {"id":"IDEA-OFFICIAL-GAP-110","classification":"partial-source","sourcePaths":["src/java/format-vscode.js"],"finding":"Java formatting warns about requested line-ending conversion; per-file encoding selection and full line-ending management were not found."},
-    {"id":"IDEA-OFFICIAL-GAP-112","classification":"no-dedicated-route","sourcePaths":["src/java/index.js"],"finding":"JDT overrideMethodsPromptSupport is disabled; an Implement/Override chooser and generated-edit flow were not found."},
+    {"id":"IDEA-OFFICIAL-GAP-112","classification":"bounded-source","sourcePaths":["src/java/implement-override-vscode.js","src/java/index.js","desktop/workbench/rocketbrainTitlebar.ts","desktop/keyboard-defaults.cjs","package.json"],"finding":"Code > Implement/Override Methods, Generate and Ctrl+I/Ctrl+O route to a JDT-backed multi-method chooser and reviewable generated WorkspaceEdit. This covers saved trusted local Java source with a running JDT model; chooser hierarchy and Copy JavaDoc/Insert @Override options, unusual inheritance and installed UI remain unverified."},
     {"id":"IDEA-OFFICIAL-GAP-120","classification":"partial-source","sourcePaths":["src/desktop-settings-import.js","src/jetbrains-settings-profiles.js"],"finding":"Selected external settings import exists; full IDE settings backup/export and restore were not found."},
     {"id":"IDEA-OFFICIAL-GAP-121","classification":"no-dedicated-route","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Git certificate failure is reported, but a local server-certificate trust manager was not found."},
     {"id":"IDEA-OFFICIAL-GAP-124","classification":"bounded-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts","src/java/new-project-vscode.js"],"finding":"File > New Projects Setup opens a separate staged application-defaults dialog; six defaults initialize future Java project wizards. Other categories and installed UI remain out of scope."},
