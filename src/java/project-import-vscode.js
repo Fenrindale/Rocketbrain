@@ -45,6 +45,13 @@ function partialGradleCounts(review, components) {
     unresolvedDeclarations: review.missing.length };
 }
 
+function reviewedGradleJavaSourceCount(review, model) {
+  if (model?.model !== 'gradle') return 0;
+  return [...review.sourceRoots, ...(model.moduleReview?.members || [])
+    .flatMap(member => member.sourceRoots)]
+    .filter(source => /(?:^|\/)java$/.test(source.relative)).length;
+}
+
 function declaredModelRoot(project, roots) {
   let modelRoot = project.root, parent = path.dirname(modelRoot);
   while (roots.some(root => inside(root, parent))) {
@@ -237,6 +244,13 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
               completeness: 'partial', ...counts };
           }
           const sourceRoots = observed.flatMap(project => project.sourceRoots.filter(source => !source.unavailable)).length;
+          const expectedJavaRoots = reviewedGradleJavaSourceCount(reviewed, selectedModel);
+          if (expectedJavaRoots && !sourceRoots) {
+            void window.showWarningMessage(`JDT reports the Gradle component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed. Check Java output and project status before retrying.`)
+              .catch(error => output?.appendLine('Project import status notice: ' + error.message));
+            return { status: 'review-required', root: record.root,
+              reason: 'source-roots-unobserved', expectedJavaRoots };
+          }
           await clearPending(record.root);
           const counts = partialReview
             ? partialGradleCounts(selectedModel.moduleReview, observed) : null;
@@ -278,6 +292,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         } else if (result.status === 'existing-observation') {
           await persistPending({ ...record, priorObservedRoots: result.priorObservedRoots },
             'indeterminate', 'review-required');
+        } else if (result.status === 'review-required') {
+          await persistPending(record, 'indeterminate', 'review-required');
         } else if (result.status === 'source-indexed') {
           await persistPending(record, 'source-indexed', 'source-indexed');
         } else {
@@ -373,6 +389,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       } else if (result.status === 'existing-observation') {
         await persistPending({ ...nextRecord, priorObservedRoots: result.priorObservedRoots },
           'indeterminate', 'review-required');
+      } else if (result.status === 'review-required') {
+        await persistPending(nextRecord, 'indeterminate', 'review-required');
       } else if (result.status === 'source-indexed') {
         await persistPending(nextRecord, 'source-indexed', 'source-indexed');
       } else {
@@ -947,6 +965,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');
     }
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
+    const expectedJavaRoots = reviewedGradleJavaSourceCount(review, selectedModel);
+    if (expectedJavaRoots && !actualRoots.length) {
+      if (!pending && !onBeforeConfiguration && pendingState) {
+        await persistPending(indeterminateRecord(), 'indeterminate', 'review-required');
+      }
+      void window.showWarningMessage(`${review.name}: JDT reports the Gradle component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed. Check Java output and project status before retrying.`)
+        .catch(error => output?.appendLine('Project import review: ' + error.message));
+      return { status: 'review-required', root: review.root, tool: 'gradle',
+        reason: 'source-roots-unobserved', expectedJavaRoots };
+    }
     const existingObservation = Boolean(partialReview && result.importObservation &&
       result.importObservation.newlyObservedRoots.length === 0);
     if (existingObservation && !pending && !onBeforeConfiguration && pendingState) {

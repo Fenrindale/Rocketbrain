@@ -66,6 +66,101 @@ test('failed Gradle import offers reviewed source-only index without writing the
   } finally { importer.dispose(); }
 });
 
+test('Gradle component without a reviewed Java source root stays under status review', async t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-source-observation-')));
+  t.after(() => {
+    assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(root), /^rb-gradle-source-observation-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const javaRoot = path.join(root, 'src/main/java');
+  fs.mkdirSync(javaRoot, { recursive: true });
+  fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "java" }\n');
+  fs.writeFileSync(path.join(javaRoot, 'App.java'), 'class App {}\n');
+  const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+    .update(path.resolve(root).toLowerCase()).digest('hex');
+  const pending = new Map(), warnings = [];
+  const pendingState = { get: name => pending.get(name), async update(name, value) {
+    if (value === undefined) pending.delete(name);
+    else pending.set(name, value);
+  } };
+  const project = sourceObserved => ({ root, uri: pathToFileURL(root).href,
+    natures: ['org.eclipse.buildship.core.gradleprojectnature'],
+    sourceRoots: sourceObserved ? [{ path: javaRoot, scope: 'main', unavailable: false }] : [] });
+  let sourceObserved = false, resyncs = 0;
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
+    ProgressLocation: { Notification: 1 },
+    window: {
+      async showWarningMessage(title) {
+        warnings.push(title);
+        return title === 'Review Java project import' ? 'Continue' : undefined;
+      },
+      async showInformationMessage() {},
+      async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); }
+    },
+    commands: { registerCommand() { return { dispose() {} }; },
+      async executeCommand(name) {
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        throw Error('Unexpected command ' + name);
+      } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+    async resyncProject() { resyncs++; return { projects: [project(false)] }; },
+    async refresh() { return { projects: [project(sourceObserved)] }; }
+  });
+  try {
+    const first = await importer.importProject({ uri: vscode.Uri.file(root) });
+    assert.deepEqual({ status: first.status, reason: first.reason, expectedJavaRoots: first.expectedJavaRoots },
+      { status: 'review-required', reason: 'source-roots-unobserved', expectedJavaRoots: 1 });
+    assert.equal(pending.get(key).reason, 'indeterminate');
+    assert.match(warnings.at(-1), /Java navigation is not confirmed/);
+    assert.equal((await importer.resumePendingImport({ manual: true })).status, 'review-required');
+    assert.equal(pending.get(key).reason, 'indeterminate');
+    assert.equal(resyncs, 1, 'status checks must not replay Gradle configuration');
+    sourceObserved = true;
+    const completed = await importer.resumePendingImport({ manual: true });
+    assert.equal(completed.status, 'observed-after-timeout');
+    assert.equal(completed.sourceRoots, 1);
+    assert.equal(pending.size, 0);
+    assert.equal(resyncs, 1);
+  } finally { importer.dispose(); }
+});
+
+test('Gradle build-only root with no reviewed Java source remains a valid model import', async t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-build-only-')));
+  t.after(() => {
+    assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(root), /^rb-gradle-build-only-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "base" }\n');
+  const vscode = { Uri: { file: fsPath => ({ fsPath }) },
+    workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
+    window: { async showWarningMessage(title) {
+      return title === 'Review Java project import' ? 'Continue' : undefined;
+    }, async showInformationMessage() {},
+    async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+    commands: { registerCommand() { return { dispose() {} }; },
+      async executeCommand(name) {
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        throw Error('Unexpected command ' + name);
+      } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+    async resyncProject() { return { projects: [{ root, uri: pathToFileURL(root).href, sourceRoots: [] }] }; }
+  });
+  try {
+    const result = await importer.importProject({ uri: vscode.Uri.file(root) });
+    assert.equal(result.status, 'imported');
+    assert.equal(result.sourceRoots.length, 0);
+  } finally { importer.dispose(); }
+});
+
 test('Home Open requests the observed Windows project chooser and cancel leaves the window unchanged', async () => {
   const dialogs = [];
   const vscode = {
