@@ -55,6 +55,34 @@ test('observed output ownership uses per-source directories and rejects aliases 
   }
 });
 
+test('workspace-style JDT classpath entries mark a nonconventional Eclipse test root', async () => {
+  const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-layout-eclipse-'));
+  const root = path.join(parent, 'physical-folder');
+  try {
+    await fs.mkdir(path.join(root, 'src'), { recursive: true });
+    await fs.mkdir(path.join(root, 'qa'));
+    await fs.writeFile(path.join(root, '.project'),
+      '<projectDescription><name>logical-name</name></projectDescription>');
+    const project = { id: 'eclipse', name: 'physical-folder', root, libraries: [],
+      sourceRoots: [source(root, 'main', 'src'), source(root, 'tests', 'qa')] };
+    describeSourceLayout(project, [
+      { kind: 3, path: '/foreign/qa', attributes: { test: 'true' } },
+      { kind: 3, path: '/logical-name/src', attributes: [{ name: 'test', value: 'false' }] },
+      { kind: 3, path: '/logical-name/qa', attributes: [{ name: 'test', value: 'true' }],
+        output: '/logical-name/bin/qa' }
+    ], '/logical-name/bin');
+    assert.deepEqual(project.sourceRoots.map(item => item.scope), ['main', 'test']);
+    assert.equal(project.sourceRoots[1].layoutSource, 'jdt-classpath');
+    assert.equal(project.sourceRoots[1].outputPath, path.join(root, 'bin', 'qa'));
+    assert.equal(project.outputRoots.find(item => item.path === path.join(root, 'bin', 'qa')).exists, false);
+  } finally {
+    const actual = await fs.realpath(parent);
+    assert.equal(path.dirname(actual), await fs.realpath(os.tmpdir()));
+    assert.match(path.basename(actual), /^rb-layout-eclipse-/);
+    await fs.rm(actual, { recursive: true });
+  }
+});
+
 const runtimeFile = process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const dialectFixture = process.env.ROCKETBRAIN_SPRING_PROJECT_CONFIG;
 test('real Maven reactor and Gradle composite builds appear in the observed Java project layout',

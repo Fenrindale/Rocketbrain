@@ -15,7 +15,8 @@ const { registerProjectImport, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
   ROOTS_COMMAND, EDIT_ROOTS_COMMAND,
   MODULES_COMMAND } = require('./project-import-vscode');
 const { registerJavaWorkbench } = require('./workbench');
-const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
+const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers,
+  collectProjects } = require('./workbench-model');
 const workbenchFixture = require('../../test/java-workbench-fixture');
 
 function fixture(t, files = ['pom.xml'], { conventionalSources = true } = {}) {
@@ -131,7 +132,7 @@ test('opens an Eclipse workspace, resumes selected project imports and confirms 
     fs.readFileSync(path.join(root, name, '.classpath')));
   const state = pendingState();
   let roots = [];
-  const sync = [];
+  const sync = [], observed = [];
   const { vscode, calls } = fakeVscode(root, {
     quickPick: (items, config) => config?.canPickMany ? items : items[0],
     executeCommand: name => name === 'vscode.openFolder' ? true : undefined
@@ -143,10 +144,23 @@ test('opens an Eclipse workspace, resumes selected project imports and confirms 
     resyncProject: async options => {
       sync.push(options);
       const projectRoot = fileURLToPath(options.projectUri);
-      return { projects: [{ root: projectRoot, uri: options.projectUri,
-        sourceRoots: ['src', 'test'].map(relative => ({
-          path: path.join(projectRoot, relative), scope: relative === 'test' ? 'test' : 'main'
-        })) }] };
+      const projectName = path.basename(projectRoot);
+      const snapshot = await collectProjects({ folders: [root], request: async command => {
+        if (command === 'java.project.getAll') return [options.projectUri];
+        if (command === 'java.project.getSettings') return {
+          'org.eclipse.jdt.ls.core.sourcePaths': ['src', 'test'].map(relative =>
+            path.join(projectRoot, relative)),
+          'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.jdt.core.javanature'],
+          'org.eclipse.jdt.ls.core.classpathEntries': [
+            { kind: 3, path: `/${projectName}/src`, attributes: { test: 'false' } },
+            { kind: 3, path: `/${projectName}/test`, attributes: { test: 'true' } }
+          ]
+        };
+        if (command === 'java.project.getClasspaths') return { classpaths: [], modulepaths: [] };
+        throw Error('Unexpected JDT request: ' + command);
+      } });
+      observed.push(snapshot);
+      return snapshot;
     }
   });
   t.after(() => controller.dispose());
@@ -162,6 +176,8 @@ test('opens an Eclipse workspace, resumes selected project imports and confirms 
   assert.deepEqual(sync.map(item => item.expectedModel), ['eclipse', 'eclipse']);
   assert.deepEqual(sync.map(item => path.dirname(item.configurationFile)),
     ['alpha', 'beta'].map(name => path.join(root, name)));
+  assert.deepEqual(observed.map(item => item.projects[0].sourceRoots.map(source => source.scope)),
+    [['main', 'test'], ['main', 'test']]);
   assert.equal(state.values.size, 0);
   assert.deepEqual(['alpha', 'beta'].map(name => fs.readFileSync(path.join(root, name, '.classpath'))), before);
 });
