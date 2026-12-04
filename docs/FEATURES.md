@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-0.69 소스 후보는 Enterprise 가져오기 실패를 계정·자격 증명·목록/검색·Git 복제·프로젝트 열기·Java 가져오기로 구분하고, 화면에 전달하는 오류를 고정 문구와 제한된 진단 코드로 묶는다. JDT 정의 공급자의 준비 전후 요청 전달은 소스 시험으로 확인했다. 권한 있는 대형 Spring 프로젝트의 별도 사본을 마련해 추적 파일 4,072개·주 Java 파일 626개·실제 메서드 호출 후보 1개를 포함한 사전 검사를 통과했다. 원본 IntelliJ·Rocketbrain 설치본에서 Clone·Ctrl+클릭을 같은 조건으로 누른 결과는 아직 없다. 화면 0/315, 공급자 연결 0/357 관문 그대로다. [가져오기 진단 범위](enterprise-clone-diagnostics-069-source.md) · [Java 프로필 조사](java-ctrl-click-profile-forensics-20261203.md)
+Desktop 0.67.0·내장 확장 0.218.0 격리 설치 후보는 Enterprise 가져오기 실패를 계정·자격 증명·목록/검색·Git 복제·프로젝트 열기·Java 가져오기로 구분하고, Clone 화면에 허용된 단계·범주만 표시한다. JDT 정의 공급자의 준비 전후 요청 전달은 소스 시험으로 확인했다. 권한 있는 대형 Spring 프로젝트의 별도 사본을 마련해 추적 파일 4,072개·주 Java 파일 626개·실제 메서드 호출 후보 1개를 포함한 사전 검사를 통과했다. VSIX·설치 파일·격리 설치의 버전과 해시를 확인했으나 원본 IntelliJ·Rocketbrain 설치본에서 Clone·Ctrl+클릭을 같은 조건으로 누른 결과는 아직 없다. 화면 0/315, 공급자 연결 0/357 관문 그대로다. [가져오기 진단 범위](enterprise-clone-diagnostics-069-source.md) · [설치 후보 기록](desktop-0670-package-candidate-20261204.md) · [Java 프로필 조사](java-ctrl-click-profile-forensics-20261203.md)
 
 2026-12-04 공식 문서 역대조로 IntelliJ 프로젝트 분석과 DataGrip 사용자 JDBC 드라이버 관리의 작업 흐름 2개를 추가했다. 현재 기능 주제 216개, 작업 흐름 183개, 선택 화면 45개·315관문이다. Eclipse·NetBeans·GitLab·Cursor·Windsurf 가져오기 분기와 DataGrip TODO·플러그인 CLI·진단·Smart Keys 등 빠진 출처/분기를 보완했다. 이는 요구사항 기록이며 구현·설치본 동등성 완료가 아니다. 원본과 Rocketbrain을 같은 조건으로 입력해 완료한 관문은 화면 0/315, 공급자 연결 0/357이다. [역대조 결과](requirements-crosswalk-068.md)
 

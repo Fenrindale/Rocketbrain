@@ -11,4 +11,4 @@
 
 `test/git-clone-vscode.test.js`, `test/git-clone.test.js`, `test/java-definition-ready-lsp.test.js`의 집중 시험 **39/39**와 Clone 화면을 포함한 Workbench 시험 **178/178**이 통과했다. 실제 Enterprise 계정에 권한이 있는 비공개 Spring 프로젝트의 독립 검증 사본을 확보했다. 추적 파일 4,072개, Java 파일 670개 중 주 Java 파일 626개에서 정적 호출 후보 34개를 추렸고 Controller에서 Service로 향하는 메서드 호출과 선언 위치를 비공개 선택자에서 확인했다. 생성한 설치본 시험 드라이버의 문법도 통과했다. 이것은 정적 검증 대상 준비 결과다. 해당 계정에서 Rocketbrain 화면의 Clone→Open→Java 가져오기와 Ctrl+클릭은 실행하지 않았다.
 
-Windows 등록 설치본은 Desktop 0.59.0이고 별도의 0.66.0 격리 후보가 있다. 사용자가 실패를 경험한 실행 파일은 아직 확인되지 않았다. 잠금 해제 안내 후 Craft Anything CLI의 `--clean-room` 관찰로 원본 IntelliJ와 Rocketbrain의 같은 입력·결과를 대조한다. 설치본 동일 조건 수락은 화면 **0/315**, 공급자 연결 **0/357** 그대로다.
+Windows 등록 설치본은 Desktop 0.59.0이고 별도의 0.67.0 격리 후보가 있다. 사용자가 실패를 경험한 실행 파일은 아직 확인되지 않았다. 잠금 해제 안내 후 Craft Anything CLI의 `--clean-room` 관찰로 원본 IntelliJ와 Rocketbrain의 같은 입력·결과를 대조한다. 설치본 동일 조건 수락은 화면 **0/315**, 공급자 연결 **0/357** 그대로다.

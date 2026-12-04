@@ -6,7 +6,7 @@
   "currentDesktopSourceCandidate": {
     "desktopVersion": "0.67.0",
     "extensionVersion": "0.218.0",
-    "scope": "source-candidate",
+    "scope": "source-and-package-candidate",
     "enterpriseCloneFailureStagesSourceTested": true,
     "javaReadyDefinitionSourceTested": true,
     "enterpriseJavaFixturePreflight": "4072-tracked-626-main-java-34-lexical-candidates-known-call",
@@ -16,7 +16,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": false,
+    "isolatedQaPackageHashVerified": true,
     "historicalCiTenOfTenPassedSourceHead": "3e1365294e1caed6703c14524ab43af54f4e96c0",
     "existingSourcesInterModuleDefinitionLiveJdtTested": true,
     "duckDbSavedExplorerLiveCliSourceTested": true,
@@ -37,7 +37,8 @@
       "docs/datagrip-duckdb-central-explorer-063-source.md",
       "docs/desktop-0630-package-candidate-20261204.md",
       "docs/java-ctrl-click-profile-forensics-20261203.md",
-      "docs/enterprise-clone-diagnostics-069-source.md"
+      "docs/enterprise-clone-diagnostics-069-source.md",
+      "docs/desktop-0670-package-candidate-20261204.md"
     ]
   },
   "sourceAudit056RepairIde": {
