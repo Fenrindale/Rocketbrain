@@ -2,10 +2,10 @@
   "asOf": "2026-12-05",
   "sourceStage": "current source candidate",
   "sourceRevision": "current-worktree",
-  "sourceVersion": "0.240.0",
+  "sourceVersion": "0.241.0",
   "sourceSha256": {
     "keyboard": "ef5d6b82285076a12940da9a41b0f100ba14409cc3cd873a2811037d04e28d67",
-    "manifest": "3949c104bb7d643b4e3e429b435115fbf0636ebfaa7322d305c636763c7b3f58"
+    "manifest": "294470ccf22726c69ad2da1af2249cf85c96f32cf789b413e9890580bcba2258"
   },
   "unit": "selected product + action + Windows input; not the full installed default keymap",
   "sourceFiles": [

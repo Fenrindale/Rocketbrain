@@ -1,5 +1,5 @@
 {
-  "version": "0.240.0",
+  "version": "0.241.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,32 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop090SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.90.0",
+    "extensionVersion": "0.241.0",
+    "workbenchAndCacheFocusedTestsPassed": 256,
+    "repairIdeFocusedTestsPassed": 5,
+    "cleanRoomCliSyntheticTestsPassed": 15,
+    "advancedEditorTabDoubleClick": "staged setting and native tool-window toggle source-tested; installed click unverified",
+    "javaCacheInvalidation": "current local workspace Java index only; all-project and optional caches unavailable",
+    "dataGripResultsLocation": "Services and Database Output native view relocation source-tested; Editor inline unavailable",
+    "desktopFeatureStatus": { "implemented": 182, "partial": 15, "notImplemented": 7, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/advanced-settings-editor-tab-098.md",
+      "docs/cache-invalidation-099.md",
+      "docs/datagrip-results-location-source-098.md",
+      "docs/datagrip-output-window-focus-gap-100.md",
+      "docs/desktop-feature-status-reconciliation-099.md",
+      "docs/clean-room-cli-paired-observation.md",
+      "docs/desktop-0900-source-status-20261205.md",
+      "docs/desktop-0900-package-candidate-20261205.md"
+    ]
   },
   "desktop089SourceRound": {
     "date": "2026-12-05",
@@ -591,8 +617,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.89.0",
-    "extensionVersion": "0.240.0",
+    "desktopVersion": "0.90.0",
+    "extensionVersion": "0.241.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
