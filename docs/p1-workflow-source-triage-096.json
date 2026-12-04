@@ -7,9 +7,10 @@
   "postIntegrationRechecks": [
     {"id":"DG-NEW-PROJECT-ANALYSIS","sourceHead":"3de560b0","scope":"Rechecked after the DataGrip SQL project-analysis source implementation was integrated."},
     {"id":"DG-NEW-QUICK-LISTS","sourceHead":"b757c6f6","scope":"Rechecked after the DataGrip Quick Lists settings, command, keymap and popup implementation was integrated."},
-    {"id":"IDEA-OFFICIAL-GAP-112","sourceHead":"6fa2ac01","scope":"Rechecked after the JDT-backed Java Implement/Override chooser and generated-edit implementation was integrated."}
+    {"id":"IDEA-OFFICIAL-GAP-112","sourceHead":"6fa2ac01","scope":"Rechecked after the JDT-backed Java Implement/Override chooser and generated-edit implementation was integrated."},
+    {"id":"IDEA-OFFICIAL-GAP-087","sourceHead":"16b9a4a3","scope":"Rechecked after Git Tags create/view/push/delete routes were integrated into the Git menu and Log."}
   ],
-  "counts": {"rows":50,"bounded-source":5,"partial-source":18,"no-dedicated-route":19,"host-unknown":8,"pairedInstalledAccepted":0},
+  "counts": {"rows":50,"bounded-source":6,"partial-source":18,"no-dedicated-route":18,"host-unknown":8,"pairedInstalledAccepted":0},
   "classificationMeaning": {
     "bounded-source": "A specific Rocketbrain entry and functional source path were found; installed outcome is still unobserved.",
     "partial-source": "Related source exists, but one or more defining workflow steps are absent in the reviewed path.",
@@ -50,7 +51,7 @@
     {"id":"IDEA-OFFICIAL-GAP-080","classification":"partial-source","sourcePaths":["src/project-scopes.js","desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Named project file scopes and tree filter exist; scope color assignment was not found."},
     {"id":"IDEA-OFFICIAL-GAP-082","classification":"bounded-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Project tool-window context menu has Speed Search and invokes focused native list.find; matching tree results remain installed-unverified."},
     {"id":"IDEA-OFFICIAL-GAP-086","classification":"no-dedicated-route","sourcePaths":["src/vcs/git-tool-windows-vscode.js","src/vcs/git-tool-window-model.js"],"finding":"The scoped commit UI has no GPG sign choice or signature-state feedback; external Git configuration was not assessed."},
-    {"id":"IDEA-OFFICIAL-GAP-087","classification":"no-dedicated-route","sourcePaths":["src/vcs/git-tool-window-model.js"],"finding":"Git Log queries branches and remotes, not tag create/view/push/delete actions."},
+    {"id":"IDEA-OFFICIAL-GAP-087","classification":"bounded-source","sourcePaths":["src/vcs/git-tool-window-model.js","src/vcs/git-tool-windows-vscode.js","desktop/workbench/rocketbrainTitlebar.ts","package.json"],"finding":"Git > New Tag and Git Log provide local tag creation, view, guarded nonforced push, and local deletion with dialogs and confirmations. Tag checkout, Go to Hash/Branch/Tag and commit Push Tags synchronization are not included; original/installed UI remains unverified."},
     {"id":"IDEA-OFFICIAL-GAP-090","classification":"host-unknown","sourcePaths":[],"finding":"No Rocketbrain JSON5/JSON Schema association route was found; the packaged Code OSS JSON language feature was not audited."},
     {"id":"IDEA-OFFICIAL-GAP-092","classification":"partial-source","sourcePaths":["src/jpa/xml.js","src/java/spring-xml-lifecycle.js"],"finding":"JPA and Spring XML parsing exists for bounded contracts; general XML editing with XSD/DTD reference resolution was not found."},
     {"id":"IDEA-OFFICIAL-GAP-095","classification":"partial-source","sourcePaths":["src/spring/configuration-yaml.js"],"finding":"Spring configuration YAML is parsed; arbitrary user YAML-schema binding and schema-based completion/validation were not found."},
