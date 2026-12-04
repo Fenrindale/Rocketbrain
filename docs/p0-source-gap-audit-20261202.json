@@ -194,7 +194,7 @@
         "surface": {
           "path": "src/java/usage-popup-vscode.js",
           "symbol": "createUsagePopup",
-          "behavior": "Shows scope, count, filters, 100-row paging and transfer to Find"
+          "behavior": "Shows a movable Workbench popup with scope, count, filters, 100-row paging and transfer to Find; uses Quick Pick outside Rocketbrain Desktop"
         },
         "result": {
           "path": "src/java/usage-vscode.js",
@@ -203,8 +203,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The quick list still uses a Code OSS Quick Pick rather than IntelliJ's movable popup, and installed navigation/persistent Find parity is untested.",
-      "nextTask": "Implement the movable quick popup shell and compare both usages flows in the installed products."
+      "largestGap": "The original IntelliJ popup has no captured observation, its exact position/focus/drag behavior is unverified, and installed navigation/persistent Find parity is untested.",
+      "nextTask": "Observe the original IntelliJ popup with Craft Anything CLI, compare the installed key and mouse flow, and complete persistent Find tree gaps."
     },
     {
       "id": "P0-SCREEN-008",

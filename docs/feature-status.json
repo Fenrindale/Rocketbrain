@@ -1,8 +1,26 @@
 {
-  "version": "0.223.0",
+  "version": "0.224.1",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "javaUsagePopup077": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-native-and-installed-comparison",
+    "workbenchFloatingPopupSourceTested": true,
+    "scopeFilterPagingFindAndNavigationSourceTested": true,
+    "exactNativePlacementAndFocusVerified": false,
+    "installedPairedScreenGates": 0,
+    "evidence": "docs/idea-show-usages-floating-source-077.md"
+  },
+  "projectSpaceInputProbe077": {
+    "date": "2026-12-04",
+    "status": "prepared-not-run-while-windows-locked",
+    "originalIdeaExactWindowGateSourceTested": true,
+    "isolatedDesktopInputProbeStaticChecked": true,
+    "originalAndInstalledInputExecuted": false,
+    "installedPairedScreenGates": 0,
+    "evidence": ["docs/idea-project-space-input-077.md", "docs/project-space-installed-probe-077.md"]
+  },
   "searchTextFindTransfer076": {
     "date": "2026-12-04",
     "status": "source-tested-awaiting-installed-comparison",
@@ -133,9 +151,11 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.72.0",
-    "extensionVersion": "0.223.0",
+    "desktopVersion": "0.73.1",
+    "extensionVersion": "0.224.1",
     "scope": "source-and-package-candidate",
+    "javaUsageMovablePopupSourceTested": true,
+    "projectSpacePairedInputProbePrepared": true,
     "projectSpaceFloatingPreviewSourceTested": true,
     "searchTextFindFiltersSourceTested": true,
     "postgresSqlGridPostCommitRefreshSourceTested": true,
@@ -193,6 +213,10 @@
       "docs/desktop-0690-package-candidate-20261204.md",
       "docs/desktop-0710-package-candidate-20261204.md",
       "docs/desktop-0720-package-candidate-20261204.md",
+      "docs/desktop-0731-package-candidate-20261204.md",
+      "docs/idea-show-usages-floating-source-077.md",
+      "docs/idea-project-space-input-077.md",
+      "docs/project-space-installed-probe-077.md",
       "docs/idea-project-preview-popup-source-20261203.md",
       "docs/idea-search-everywhere-scope-source-20261203.md",
       "docs/postgresql-grid-refresh-076-source.md",
