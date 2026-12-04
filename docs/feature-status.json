@@ -1,8 +1,17 @@
 {
-  "version": "0.222.0",
+  "version": "0.223.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "searchTextFindTransfer076": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-installed-comparison",
+    "textOptionsAndSelectedFileTypesTransferred": true,
+    "popupResultIdentityTransferred": false,
+    "externalLibraryScopeTransferred": false,
+    "installedPairedScreenGates": 0,
+    "evidence": "docs/idea-search-everywhere-scope-source-20261203.md"
+  },
   "projectSpacePreview076": {
     "date": "2026-12-04",
     "status": "source-tested-awaiting-native-and-installed-comparison",
@@ -124,9 +133,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.71.0",
-    "extensionVersion": "0.222.0",
+    "desktopVersion": "0.72.0",
+    "extensionVersion": "0.223.0",
     "scope": "source-and-package-candidate",
+    "projectSpaceFloatingPreviewSourceTested": true,
+    "searchTextFindFiltersSourceTested": true,
+    "postgresSqlGridPostCommitRefreshSourceTested": true,
     "mainMenuActionBrowseAndIconSourceTested": true,
     "runFiveViewModesLiveHostSourceTested": true,
     "enterpriseSsoFailureGuidanceSourceTested": true,
@@ -180,6 +192,10 @@
       "docs/desktop-0680-package-candidate-20261204.md",
       "docs/desktop-0690-package-candidate-20261204.md",
       "docs/desktop-0710-package-candidate-20261204.md",
+      "docs/desktop-0720-package-candidate-20261204.md",
+      "docs/idea-project-preview-popup-source-20261203.md",
+      "docs/idea-search-everywhere-scope-source-20261203.md",
+      "docs/postgresql-grid-refresh-076-source.md",
       "docs/main-menu-customization-074-source.md",
       "docs/run-view-mode-detached-074-source.md",
       "docs/enterprise-sso-import-075-source.md",

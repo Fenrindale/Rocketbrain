@@ -1,5 +1,9 @@
 # 기능별 현재 상태
 
+Desktop **0.72.0**·내장 확장 **0.223.0**의 소스 후보에 Project `Space` 팝업, Search Everywhere Text → Find 필터 전달, PostgreSQL 그리드의 커밋 후 재조회를 합쳤다. 통합 소스 시험은 **278건 중 277건 통과·조건부 건너뜀 1건·실패 0건**이고 VSIX·설치 파일·격리 설치의 버전과 해시가 일치한다. 원본·설치본의 같은 입력 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [설치 후보](desktop-0720-package-candidate-20261204.md)
+
+Search Everywhere의 Text → Find는 선택한 파일 종류·제외 폴더와 텍스트 검색 옵션을 넘겨 새 검색을 시작하도록 소스를 연결했다. 팝업의 결과 목록·선택 항목과 외부 라이브러리 범위는 그대로 전달하지 못하며 설치본 입력도 미검증이다. [범위와 시험](idea-search-everywhere-scope-source-20261203.md)
+
 Java Project 트리의 `Space` 미리보기를 편집기 탭 대신 선택 행 근처의 임시 팝업에 표시하도록 소스를 연결했다. Esc·바깥 클릭·선택 변경으로 닫고 Open in Editor를 누를 때만 일반 탭을 연다. 원본 팝업의 정확한 위치·크기와 설치본 입력은 아직 대조하지 않았다. [범위와 시험](idea-project-preview-popup-source-20261203.md)
 
 PostgreSQL 별도 승인형 단일 셀 그리드는 커밋 뒤 같은 탭에서 새 서버 스냅샷을 읽도록 고쳤다. 행이 그 사이 바뀌거나 사라졌을 때와 재조회가 실패했을 때를 다른 결과로 표시한다. 기존 커밋·롤백 경로는 소유 PostgreSQL 서버에서 다시 통과했지만 새 화면 입력은 아직 검증하지 않았다. [범위와 시험](postgresql-grid-refresh-076-source.md)
