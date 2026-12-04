@@ -114,15 +114,21 @@ function gradleStaticReview(root,roots) {
     const relative=segments.join('/');
     if(declared.has(relative)){unsupportedCount++;continue;}
     declared.add(relative);
-    let candidateStat;
-    try{candidateStat=fs.lstatSync(candidate);}catch(error){
-     if(error.code==='ENOENT')missing.push({relative,reason:'missing'});
-     else unsupportedCount++;
-     continue;
+    let current=root,invalid=false;
+    for(const segment of segments){
+     current=path.join(current,segment);
+     try {
+      const stat=fs.lstatSync(current);
+      if(!stat.isDirectory()||stat.isSymbolicLink()||fs.realpathSync.native(current)!==current){
+       unsupportedCount++;invalid=true;break;
+      }
+     } catch(error){
+      if(error.code==='ENOENT')missing.push({relative,reason:'missing'});
+      else unsupportedCount++;
+      invalid=true;break;
+     }
     }
-    if(!candidateStat.isDirectory()||candidateStat.isSymbolicLink()){
-     unsupportedCount++;continue;
-    }
+    if(invalid)continue;
    let member;
     try { member=physicalWorkspacePath(candidate,roots); } catch {unsupportedCount++;continue;}
     if(member!==candidate||member===root||members.includes(member)||members.length>=LIMITS.projects){

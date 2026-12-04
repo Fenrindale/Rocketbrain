@@ -8,9 +8,16 @@ const path = require('node:path');
 const { reviewProjectSelection, reviewNestedBuilds, verifyProjectReview } = require('./project-import');
 const { gradleStaticMembers, gradleStaticReview } = require('./workbench-model');
 
+function removeTemporary(root) {
+  const temp = fs.realpathSync.native(os.tmpdir());
+  const target = fs.realpathSync.native(root);
+  assert.ok(target.startsWith(temp + path.sep));
+  fs.rmSync(target, { recursive: true, force: true });
+}
+
 function temporaryProject(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-gradle-review-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeTemporary(root));
   fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "java" }\n');
   return root;
 }
@@ -98,4 +105,29 @@ test('static module review rejects a symlinked declared module', t => {
   assert.equal(review.unsupportedCount, 1);
   assert.equal(review.complete, false);
   assert.equal(gradleStaticMembers(root, [root]), undefined);
+});
+
+test('a missing module ancestor becoming a symlink invalidates the import review', t => {
+  const root = temporaryProject(t);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-gradle-outside-'));
+  t.after(() => removeTemporary(outside));
+  fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':parent:child'\n");
+  const before = reviewProjectSelection(root);
+  const beforeModule = before.available[0].moduleReview;
+  assert.deepEqual(beforeModule.missing, [{ relative: 'parent/child', reason: 'missing' }]);
+  try {
+    fs.symlinkSync(outside, path.join(root, 'parent'), process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) return t.skip('Directory links unavailable');
+    throw error;
+  }
+  const after = reviewProjectSelection(root);
+  const afterModule = after.available[0].moduleReview;
+  assert.equal(afterModule.members.length, 0);
+  assert.equal(afterModule.missing.length, 0);
+  assert.equal(afterModule.unsupportedCount, 1);
+  assert.equal(afterModule.complete, false);
+  assert.notEqual(afterModule.fingerprint, beforeModule.fingerprint);
+  assert.notEqual(after.reviewId, before.reviewId);
+  assert.throws(() => verifyProjectReview(before), /changed/);
 });
