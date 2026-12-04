@@ -2,9 +2,11 @@
 
 0.74 요구사항 감사에서 Java 선언 이동의 화면 후보를 선택 화면 `P0-SCREEN-046`으로 연결했다. 기본 기능 216개, 작업 흐름 184개, 선택 화면 46개·322관문이다. 새 화면의 소스 경로는 일부만 연결된 것으로 판정해 현재 전체 소스 판정은 제한적 경로 13개·부분 경로 33개·미평가 0개다. Ctrl+호버 링크·후보 팝업·취소·오류·이동·재시작의 일곱 결과를 같은 프로젝트에서 원본과 설치본에 입력해 대조해야 한다. 계약과 소스 판정만으로 Ctrl+클릭 실패가 해결된 것은 아니며 동일 조건 수락은 화면 **0/322**, 공급자 연결 **0/357**이다. [화면 계약](p0-screen-contracts-round9-20261204.md) · [소스 판정](p0-source-gap-audit-20261202.json) · [연결표](workflow-screen-traceability-050.json)
 
+0.74 Run 소스 후보는 다섯 View Mode를 확장 호스트의 실제 실행 상태와 연결했다. Undock·Float·Window에서 출력 갱신, Stop/Rerun, 창 상태 복원과 실패 시 도킹 복귀를 합성 시험으로 확인했다. 원본과 설치본의 같은 입력 화면 수락은 여전히 **0/322**다. [범위와 시험](run-view-mode-detached-074-source.md)
+
 Main Menu 사용자 지정의 Add Action에 검색·등록 메뉴 범주 탐색을 넣고, 내장 아이콘 선택이 실제 메뉴·재시작 상태에 반영되도록 소스에 연결했다. 전체 JetBrains 액션 트리와 사용자 PNG/SVG 아이콘 Browse, 원본·설치본 화면 입력 검증은 남아 있다. [범위와 시험](main-menu-customization-074-source.md)
 
-후속 소스 작업에서 Main Toolbar의 Add Action 후보를 Java 27개·DB 24개·공통 9개로 넓히고 검색·범주 표시와 순서·아이콘·복원을 연결했다. Database Explorer는 다섯 View Mode의 실제 트리 배치·창 상태 복원 경로를 추가했다. Run은 현재 도킹 두 모드만 연결하고 나머지 세 모드는 비활성화했다. 합친 Workbench 시험 **191/191**과 빌드, Desktop **0.70.0**·내장 확장 **0.221.0**의 패키지·격리 설치 해시가 통과했다. 확장된 46개 화면의 동일 조건 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. 지정된 자격 증명 파일에서 GHE 인증 조합을 확인하지 못해 실제 원격 가져오기는 실행하지 않았다. [View Mode·Toolbar 계약](p0-viewmode-toolbar-contract-071.md) · [Enterprise 헤드리스 점검](enterprise-headless-audit-20261204.md) · [설치 후보](desktop-0700-package-candidate-20261204.md)
+0.72 소스 작업에서 Main Toolbar의 Add Action 후보를 Java 27개·DB 24개·공통 9개로 넓히고 검색·범주 표시와 순서·아이콘·복원을 연결했다. Database Explorer는 다섯 View Mode의 실제 트리 배치·창 상태 복원 경로를 추가했다. 당시 Run은 도킹 두 모드만 연결하고 나머지 세 모드는 비활성화했다. 합친 Workbench 시험 **191/191**과 빌드, Desktop **0.70.0**·내장 확장 **0.221.0**의 패키지·격리 설치 해시가 통과했다. 확장된 46개 화면의 동일 조건 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. 지정된 자격 증명 파일에서 GHE 인증 조합을 확인하지 못해 실제 원격 가져오기는 실행하지 않았다. [View Mode·Toolbar 계약](p0-viewmode-toolbar-contract-071.md) · [Enterprise 헤드리스 점검](enterprise-headless-audit-20261204.md) · [설치 후보](desktop-0700-package-candidate-20261204.md)
 
 0.73 소스 후보는 PostgreSQL 중앙 데이터 소스 창에서 비밀번호 `Never`·`Forever`를 실제 비밀 저장소에 연결했다. Test·Apply·취소·재연결·삭제를 소스 시험으로 검증했고, 소유 PostgreSQL 17.12 서버에서 Test→Forever 저장→재연결→Never 삭제가 통과했다. 설치본과 원본의 같은 입력 검증은 남아 있다. [범위와 시험](postgresql-password-073-source.md) · [실서버 근거](postgresql-password-074-live.md)
 

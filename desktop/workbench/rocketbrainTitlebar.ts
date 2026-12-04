@@ -78,6 +78,8 @@ const databaseToolWindowViewModeStorageKey = 'rocketbrain.workbench.databaseTool
 const databaseDetachedOpenStorageKey = 'rocketbrain.workbench.databaseDetachedOpen.v1';
 const databaseDetachedBoundsStorageKey = 'rocketbrain.workbench.databaseDetachedBounds.v1';
 const runToolWindowViewModeStorageKey = 'rocketbrain.workbench.runToolWindowViewMode.v1';
+const runDetachedOpenStorageKey = 'rocketbrain.workbench.runDetachedOpen.v1';
+const runDetachedBoundsStorageKey = 'rocketbrain.workbench.runDetachedBounds.v1';
 type DetachedProjectMode = 'undock' | 'float' | 'window';
 interface ProjectDetachedHost {
 	mode: DetachedProjectMode;
@@ -88,6 +90,28 @@ interface ProjectDetachedHost {
 	auxiliary?: IAuxiliaryWindow;
 	listeners: DisposableStore;
 	restoreTreeMethods: () => void;
+}
+interface RunDetachedSnapshot {
+	revision: number;
+	unchanged?: boolean;
+	preferred?: string;
+	sessions?: { id: string; label: string; state: string; output: string; canStop: boolean; canRerun: boolean }[];
+}
+interface RunDetachedHost {
+	mode: DetachedProjectMode;
+	root: HTMLElement;
+	auxiliary?: IAuxiliaryWindow;
+	listeners: DisposableStore;
+	sessions: HTMLSelectElement;
+	status: HTMLElement;
+	output: HTMLElement;
+	stop: HTMLButtonElement;
+	rerun: HTMLButtonElement;
+	selectedId?: string;
+	snapshot?: RunDetachedSnapshot;
+	revision?: number;
+	timer?: number;
+	refreshing?: boolean;
 }
 type LayoutPreference = 'default' | 'custom';
 interface ModeLayoutSnapshot {
@@ -994,6 +1018,11 @@ class RocketbrainWorkbench {
 	private databaseDetachedTransition: Promise<void> = Promise.resolve();
 	private databaseDetachedOpening: Promise<void> | undefined;
 	private runToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
+	private runDetachedHost: RunDetachedHost | undefined;
+	private runDetachedOpen = false;
+	private runDetachedBounds: { x: number; y: number; width: number; height: number } | undefined;
+	private runDetachedTransition: Promise<void> = Promise.resolve();
+	private runDetachedOpening: Promise<void> | undefined;
 	private additionalUnpinnedFocusCheck: number | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
@@ -1115,9 +1144,10 @@ class RocketbrainWorkbench {
 			}
 			this.databaseDetachedOpen = layoutStorage.getItem(databaseDetachedOpenStorageKey) === 'true';
 			const savedRunViewMode = layoutStorage.getItem(runToolWindowViewModeStorageKey);
-			if (savedRunViewMode === 'dock-pinned' || savedRunViewMode === 'dock-unpinned') {
-				this.runToolWindowViewMode = savedRunViewMode;
+			if (projectToolWindowViewModes.some(option => option.id === savedRunViewMode)) {
+				this.runToolWindowViewMode = savedRunViewMode as ProjectToolWindowViewMode;
 			}
+			this.runDetachedOpen = layoutStorage.getItem(runDetachedOpenStorageKey) === 'true';
 			try {
 				const bounds = JSON.parse(layoutStorage.getItem(projectDetachedBoundsStorageKey) || 'null');
 				if (Number.isFinite(bounds?.x) && Number.isFinite(bounds?.y) &&
@@ -1134,6 +1164,14 @@ class RocketbrainWorkbench {
 					this.databaseDetachedBounds = bounds;
 				}
 			} catch { /* Use the default Database Explorer window bounds. */ }
+			try {
+				const bounds = JSON.parse(layoutStorage.getItem(runDetachedBoundsStorageKey) || 'null');
+				if (Number.isFinite(bounds?.x) && Number.isFinite(bounds?.y) &&
+					Number.isFinite(bounds?.width) && Number.isFinite(bounds?.height) &&
+					bounds.width >= 200 && bounds.height >= 200 && bounds.width <= 10000 && bounds.height <= 10000) {
+					this.runDetachedBounds = bounds;
+				}
+			} catch { /* Use the default Run window bounds. */ }
 			this.initialDatabasePanelHeightPending = layoutStorage.getItem('rocketbrain.workbench.layout.database') === null;
 			this.firstRunComplete = firstRunCompleted(layoutStorage, this.currentMode());
 			this.toolbarHidden = layoutStorage.getItem('rocketbrain.workbench.toolbarHidden') === 'true';
@@ -1519,6 +1557,11 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusRunToolWindow', async () => {
+			if (this.currentMode() !== 'java' || !this.isRunDetachedMode()) return false;
+			await this.openRunDetachedHost();
+			return !!this.runDetachedHost;
+		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.activeToolViewMode', () => this.chooseActiveToolViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
@@ -1589,12 +1632,18 @@ class RocketbrainWorkbench {
 				!databaseDetached.root.contains(target) && !this.databaseDetachedOpening && !this.closeToolWindowMenu) {
 				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
 			}
+			const runDetached = this.runDetachedHost;
+			if (runDetached?.mode === 'undock' && target?.closest?.('.monaco-editor') &&
+				!runDetached.root.contains(target) && !this.runDetachedOpening && !this.closeToolWindowMenu) {
+				void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
+			}
 		};
 		this.root.addEventListener('focusin', recordToolFocus);
 		this.disposables.add({ dispose: () => this.root.removeEventListener('focusin', recordToolFocus) });
 		const hideProjectOnEditorPointer = (event: PointerEvent) => {
 			const detached = this.projectDetachedHost;
 			const databaseDetached = this.databaseDetachedHost;
+			const runDetached = this.runDetachedHost;
 			const target = event.target as HTMLElement | null;
 			if (!target?.closest?.('.monaco-editor') || this.closeToolWindowMenu) return;
 			if (this.currentMode() === 'database' && this.databaseToolWindowViewMode === 'dock-unpinned') {
@@ -1610,13 +1659,15 @@ class RocketbrainWorkbench {
 					this.layout.setPartHidden(true, part);
 					this.updateToolButtons();
 				}
-				return;
 			}
 			if (detached?.mode === 'undock' && !detached.root.contains(target) && !this.projectDetachedOpening) {
 				void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
 			}
 			if (databaseDetached?.mode === 'undock' && !databaseDetached.root.contains(target) && !this.databaseDetachedOpening) {
 				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
+			}
+			if (runDetached?.mode === 'undock' && !runDetached.root.contains(target) && !this.runDetachedOpening) {
+				void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
 			}
 		};
 		this.root.addEventListener('pointerdown', hideProjectOnEditorPointer);
@@ -1671,10 +1722,12 @@ class RocketbrainWorkbench {
 			if (this.additionalUnpinnedFocusCheck !== undefined) window.clearTimeout(this.additionalUnpinnedFocusCheck);
 			void this.disposeProjectDetachedHost(true, false).catch(error => this.notifications.error(error));
 			void this.disposeDatabaseDetachedHost(true, false).catch(error => this.notifications.error(error));
+			void this.disposeRunDetachedHost(true, false).catch(error => this.notifications.error(error));
 		} });
 		const captureBeforeClose = () => {
 			this.persistProjectDetachedBounds();
 			this.persistDatabaseDetachedBounds();
+			this.persistRunDetachedBounds();
 			if (!this.disposed && this.appliedMode === this.currentMode()) this.captureVisibleLayoutIfChanged();
 		};
 		window.addEventListener('beforeunload', captureBeforeClose);
@@ -6145,8 +6198,11 @@ class RocketbrainWorkbench {
 					await this.commands.executeCommand('rocketbrain.java.runConfigDialog.select', null);
 					this.selectedRunConfiguration = null;
 					this.setHeaderLabel(this.runConfigurationWidget, 'Current File');
-					this.dockPanelAtBottom();
-					await this.views.openView('rocketbrain.java.runTool');
+					if (this.isRunDetachedMode()) await this.openRunDetachedHost();
+					else {
+						this.dockPanelAtBottom();
+						await this.views.openView('rocketbrain.java.runTool');
+					}
 					await this.commands.executeCommand('rocketbrain.java.runContextConfiguration');
 				} else {
 					const selected = configurations.find(item => item.id === choice.id);
@@ -6775,6 +6831,7 @@ class RocketbrainWorkbench {
 			await this.exitFocusViewMode();
 			this.restoreToolWindows(false);
 			if (mode === 'database' && this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
+			if (mode === 'database' && this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
 			if (mode === 'java' && this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
 			await this.arrange(mode);
 			if (mode === 'database' && this.views.isViewContainerVisible(filesContainer)) {
@@ -6784,6 +6841,16 @@ class RocketbrainWorkbench {
 			await this.ensureJavaProjectVisible();
 			if (mode === 'java' && this.isProjectDetachedMode() && this.projectDetachedOpen) {
 				await this.openProjectDetachedHost();
+			}
+			if (mode === 'java' && this.isRunDetachedMode() && this.runDetachedOpen) {
+				try { await this.openRunDetachedHost(); }
+				catch (error) {
+					this.runToolWindowViewMode = 'dock-pinned';
+					this.runDetachedOpen = false;
+					this.persistRunDetachedState();
+					await this.views.openViewContainer(javaRunContainer, true);
+					this.notifications.error(error);
+				}
 			}
 			if (mode === 'database' && this.isDatabaseDetachedMode() && this.databaseDetachedOpen) {
 				await this.openDatabaseDetachedHost();
@@ -7227,6 +7294,10 @@ class RocketbrainWorkbench {
 	}
 
 	private hideActiveToolWindow(): void {
+		if (this.runDetachedHost?.root.contains(this.runDetachedHost.root.ownerDocument.activeElement)) {
+			void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
+			return;
+		}
 		const part = this.focusedToolPart();
 		if (!part) return;
 		const target = this.activeToolWindowAt(part);
@@ -7243,14 +7314,18 @@ class RocketbrainWorkbench {
 		const mode = this.currentMode();
 		if (mode === 'java') {
 			await this.disposeProjectDetachedHost(true, false);
+			await this.disposeRunDetachedHost(true, false);
 			this.projectToolWindowViewMode = 'dock-pinned';
 			this.projectDetachedOpen = false;
 			this.runToolWindowViewMode = 'dock-pinned';
+			this.runDetachedOpen = false;
 			try { this.layoutStorage?.setItem(projectToolWindowViewModeStorageKey, 'dock-pinned'); }
 			catch { /* Keep the default for this window. */ }
 			try { this.layoutStorage?.setItem(projectDetachedOpenStorageKey, 'false'); }
 			catch { /* Keep the default for this window. */ }
 			try { this.layoutStorage?.setItem(runToolWindowViewModeStorageKey, 'dock-pinned'); }
+			catch { /* Keep the default for this window. */ }
+			try { this.layoutStorage?.setItem(runDetachedOpenStorageKey, 'false'); }
 			catch { /* Keep the default for this window. */ }
 		} else {
 			await this.disposeDatabaseDetachedHost(true, false);
@@ -8569,30 +8644,309 @@ class RocketbrainWorkbench {
 		this.captureModeLayout('database');
 	}
 
-	private async setRunToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
-		if (mode !== 'dock-pinned' && mode !== 'dock-unpinned') {
-			throw new Error('The Run webview cannot be detached without losing its live output and controls.');
-		}
-		const previous = this.runToolWindowViewMode;
-		this.runToolWindowViewMode = mode;
+	private isRunDetachedMode(): boolean {
+		return this.runToolWindowViewMode === 'undock' ||
+			this.runToolWindowViewMode === 'float' || this.runToolWindowViewMode === 'window';
+	}
+
+	private persistRunDetachedState(): void {
 		try {
-			await this.views.openViewContainer(javaRunContainer, true);
-			await this.views.openView('rocketbrain.java.runTool');
+			this.layoutStorage?.setItem(runToolWindowViewModeStorageKey, this.runToolWindowViewMode);
+			this.layoutStorage?.setItem(runDetachedOpenStorageKey, String(this.runDetachedOpen));
+		} catch { /* Keep this window's selected Run mode. */ }
+	}
+
+	private persistRunDetachedBounds(): void {
+		const bounds = this.runDetachedHost?.auxiliary?.createState().bounds;
+		if (!bounds || !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y) ||
+			!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height)) return;
+		this.runDetachedBounds = { x: bounds.x!, y: bounds.y!, width: bounds.width!, height: bounds.height! };
+		try { this.layoutStorage?.setItem(runDetachedBoundsStorageKey, JSON.stringify(this.runDetachedBounds)); }
+		catch { /* Keep this window's detached bounds. */ }
+	}
+
+	private positionUndockRunHost(shell: HTMLElement): void {
+		const part = this.toolPartForContainer(javaRunContainer);
+		if (!part) return;
+		const sideBarRight = this.layout.getSideBarPosition() === Position.RIGHT;
+		const right = part === Parts.SIDEBAR_PART ? sideBarRight
+			: part === Parts.AUXILIARYBAR_PART ? !sideBarRight : false;
+		shell.classList.toggle('rb-project-detached-right', right);
+		shell.classList.toggle('rb-project-detached-bottom', part === Parts.PANEL_PART);
+		const size = this.layout.getSize(part);
+		shell.style.width = part === Parts.PANEL_PART ? '' : `${Math.max(220, size.width)}px`;
+		shell.style.height = part === Parts.PANEL_PART ? `${Math.max(200, size.height)}px` : '';
+	}
+
+	private renderRunDetachedHost(host: RunDetachedHost, snapshot: RunDetachedSnapshot): void {
+		if (this.runDetachedHost !== host || !Array.isArray(snapshot.sessions)) return;
+		host.snapshot = snapshot;
+		const rows = snapshot.sessions.filter(row => typeof row.id === 'string' && typeof row.label === 'string' &&
+			typeof row.state === 'string' && typeof row.output === 'string');
+		const previous = host.selectedId;
+		const selectedId = rows.some(row => row.id === previous) ? previous
+			: rows.some(row => row.id === snapshot.preferred) ? snapshot.preferred : rows[0]?.id;
+		host.selectedId = selectedId;
+		host.sessions.replaceChildren(...rows.map(row => {
+			const option = this.element('option', '');
+			option.value = row.id;
+			option.textContent = `${row.label} · ${row.state}`;
+			return option;
+		}));
+		host.sessions.value = selectedId ?? '';
+		const active = rows.find(row => row.id === selectedId);
+		host.status.textContent = active ? `${active.label} · ${active.state}` : 'No Java session selected';
+		const output = host.output as HTMLElement & { scrollHeight?: number; scrollTop?: number; clientHeight?: number };
+		const nearEnd = typeof output.scrollHeight === 'number' && typeof output.scrollTop === 'number' &&
+			typeof output.clientHeight === 'number' && output.scrollHeight - output.scrollTop - output.clientHeight < 3;
+		output.textContent = active?.output ?? '';
+		if (nearEnd || previous !== selectedId) output.scrollTop = output.scrollHeight ?? 0;
+		host.stop.disabled = !active?.canStop;
+		host.rerun.disabled = !active?.canRerun;
+	}
+
+	private async pollRunDetachedHost(host: RunDetachedHost): Promise<void> {
+		if (this.runDetachedHost !== host || host.refreshing) return;
+		host.refreshing = true;
+		try {
+			const snapshot = await this.commands.executeCommand<RunDetachedSnapshot>(
+				'rocketbrain.java.runTool.snapshot', { afterRevision: host.revision });
+			if (this.runDetachedHost !== host) return;
+			if (!snapshot || !Number.isInteger(snapshot.revision)) throw new Error('Run session state is unavailable.');
+			if (!snapshot.unchanged) {
+				if (!Array.isArray(snapshot.sessions)) throw new Error('Run session state is incomplete.');
+				host.revision = snapshot.revision;
+				this.renderRunDetachedHost(host, snapshot);
+			}
+		} catch {
+			if (this.runDetachedHost === host) {
+				host.status.textContent = 'Run session state is unavailable.';
+				host.stop.disabled = true;
+				host.rerun.disabled = true;
+				host.revision = undefined;
+			}
+		} finally {
+			host.refreshing = false;
+			if (this.runDetachedHost === host) {
+				const window = this.root.ownerDocument.defaultView!;
+				host.timer = window.setTimeout(() => { void this.pollRunDetachedHost(host); }, 150);
+			}
+		}
+	}
+
+	private setRunToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
+		const next = this.runDetachedTransition.then(() => this.applyRunToolWindowViewMode(mode));
+		this.runDetachedTransition = next.catch(() => undefined);
+		return next;
+	}
+
+	private async applyRunToolWindowViewMode(mode: ProjectToolWindowViewMode): Promise<void> {
+		if (this.runDetachedOpening) await this.runDetachedOpening;
+		const previousMode = this.runToolWindowViewMode;
+		const previousOpen = this.runDetachedOpen;
+		if (this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
+		this.runToolWindowViewMode = mode;
+		this.runDetachedOpen = this.isRunDetachedMode();
+		try {
+			if (this.runDetachedOpen) await this.openRunDetachedHost();
+			else {
+				await this.views.openViewContainer(javaRunContainer, true);
+				await this.views.openView('rocketbrain.java.runTool');
+			}
 		} catch (error) {
-			this.runToolWindowViewMode = previous;
+			this.runToolWindowViewMode = previousMode;
+			this.runDetachedOpen = previousOpen;
+			try {
+				if (previousOpen && this.isRunDetachedMode()) await this.openRunDetachedHost();
+				else {
+					await this.views.openViewContainer(javaRunContainer, true);
+					await this.views.openView('rocketbrain.java.runTool');
+				}
+			} catch {
+				this.runToolWindowViewMode = 'dock-pinned';
+				this.runDetachedOpen = false;
+				await this.views.openViewContainer(javaRunContainer, true);
+			}
+			this.persistRunDetachedState();
+			this.captureModeLayout('java');
 			throw error;
 		}
-		try { this.layoutStorage?.setItem(runToolWindowViewModeStorageKey, mode); }
-		catch { /* Keep this window's selected Run mode. */ }
+		this.persistRunDetachedState();
 		this.rememberLayout('custom', 'java');
 		this.captureModeLayout('java');
 		this.updateToolButtons();
 	}
 
+	private async openRunDetachedHost(): Promise<void> {
+		if (this.runDetachedOpening) return this.runDetachedOpening;
+		const opening = this.createRunDetachedHost();
+		this.runDetachedOpening = opening;
+		try { await opening; }
+		finally { if (this.runDetachedOpening === opening) this.runDetachedOpening = undefined; }
+	}
+
+	private async createRunDetachedHost(): Promise<void> {
+		const mode = this.runToolWindowViewMode;
+		if (mode !== 'undock' && mode !== 'float' && mode !== 'window') return;
+		if (this.runDetachedHost?.mode === mode) {
+			this.runDetachedHost.sessions.focus();
+			this.runDetachedHost.auxiliary?.window.focus();
+			return;
+		}
+		if (this.currentMode() !== 'java') return;
+		await this.views.openViewContainer(javaRunContainer, true);
+		await this.views.openView('rocketbrain.java.runTool');
+		if (this.currentMode() !== 'java' || this.runToolWindowViewMode !== mode) return;
+		const initial = await this.commands.executeCommand<RunDetachedSnapshot>('rocketbrain.java.runTool.snapshot');
+		if (!initial || !Number.isInteger(initial.revision) || !Array.isArray(initial.sessions)) {
+			throw new Error('The live Run session bridge is not ready.');
+		}
+		if (this.currentMode() !== 'java' || this.runToolWindowViewMode !== mode) return;
+		const shell = this.element('section', `rb-project-detached rb-project-${mode} rb-run-detached`);
+		shell.setAttribute('aria-label', 'Run tool window');
+		const header = this.element('header', 'rb-project-detached-header');
+		const title = this.element('span', 'rb-project-detached-title'); title.textContent = 'Run';
+		const options = this.element('button', 'rb-project-detached-options codicon codicon-ellipsis');
+		options.type = 'button'; options.setAttribute('aria-label', 'Options for Run');
+		options.setAttribute('aria-haspopup', 'menu');
+		options.addEventListener('click', () => this.showToolWindowContextMenu(options, 'Run', javaRunContainer, 'container'));
+		const hide = this.element('button', 'rb-project-detached-hide codicon codicon-close');
+		hide.type = 'button'; hide.setAttribute('aria-label', 'Hide Run tool window');
+		hide.addEventListener('click', () => void this.hideRunDetachedHost().catch(error => this.notifications.error(error)));
+		header.append(title, hide, options);
+		const body = this.element('div', 'rb-project-detached-body rb-run-detached-body');
+		const list = this.element('section', 'rb-run-detached-list');
+		const heading = this.element('h2', ''); heading.textContent = 'Run sessions';
+		const sessionsLabel = this.element('label', ''); sessionsLabel.textContent = 'Applications';
+		const sessions = this.element('select', 'rb-run-detached-sessions');
+		sessions.setAttribute('aria-label', 'Applications'); sessions.size = 5;
+		sessionsLabel.append(sessions);
+		const stop = this.element('button', 'rb-run-detached-action'); stop.type = 'button'; stop.textContent = 'Stop session';
+		const rerun = this.element('button', 'rb-run-detached-action'); rerun.type = 'button'; rerun.textContent = 'Rerun';
+		list.append(heading, sessionsLabel, stop, rerun);
+		const console = this.element('section', 'rb-run-detached-console');
+		const outputHeading = this.element('h2', ''); outputHeading.textContent = 'Output';
+		const status = this.element('div', 'rb-run-detached-status'); status.setAttribute('role', 'status');
+		const focus = this.element('button', 'rb-run-detached-action'); focus.type = 'button'; focus.textContent = 'Console';
+		const output = this.element('pre', 'rb-run-detached-output');
+		output.setAttribute('aria-label', 'Application output'); output.setAttribute('tabindex', '0');
+		console.append(outputHeading, status, focus, output);
+		body.append(list, console); shell.append(header, body);
+		const listeners = new DisposableStore();
+		let auxiliary: IAuxiliaryWindow | undefined;
+		try {
+			if (mode === 'undock') {
+				this.positionUndockRunHost(shell);
+				this.root.append(shell);
+				listeners.add({ dispose: () => shell.remove() });
+			} else {
+				const ownerWindow = this.root.ownerDocument.defaultView!;
+				const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
+				const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
+				auxiliary = await this.auxiliaryWindows.open({
+					bounds: this.runDetachedBounds ?? {
+						width: Math.max(500, Math.min(880, availableWidth - 100)),
+						height: Math.max(300, Math.min(620, availableHeight - 100)),
+					},
+					compact: true, alwaysOnTop: mode === 'float', frameless: mode === 'float',
+					nativeTitlebar: mode === 'window',
+				});
+				const auxiliaryWindow = auxiliary;
+				const closeThisWindow = (event: KeyboardEvent) => {
+					if (event.key !== 'F4' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+					event.preventDefault(); event.stopImmediatePropagation(); auxiliaryWindow.dispose();
+				};
+				auxiliaryWindow.window.addEventListener('keydown', closeThisWindow, true);
+				listeners.add({ dispose: () => auxiliaryWindow.window.removeEventListener('keydown', closeThisWindow, true) });
+				auxiliary.container.classList.add('rb-workbench');
+				auxiliary.container.append(shell);
+				const style = this.element('style', 'rb-workbench-style'); style.textContent = shellStyles;
+				auxiliary.container.append(style);
+				await auxiliary.whenStylesHaveLoaded;
+			}
+			const host: RunDetachedHost = { mode, root: shell, auxiliary, listeners,
+				sessions, status, output, stop, rerun, revision: initial.revision };
+			this.runDetachedHost = host;
+			sessions.addEventListener('change', () => {
+				host.selectedId = sessions.value;
+				if (host.snapshot) this.renderRunDetachedHost(host, host.snapshot);
+			});
+			const action = async (kind: 'stop' | 'rerun') => {
+				const id = host.selectedId;
+				if (!id || this.runDetachedHost !== host) return;
+				const current = host.snapshot?.sessions?.find(row => row.id === id);
+				if (!current || (kind === 'stop' ? !current.canStop : !current.canRerun)) return;
+				try {
+					await this.commands.executeCommand('rocketbrain.java.runTool.action', { action: kind, id });
+					host.revision = undefined;
+				} catch (error) { this.notifications.error(error); }
+			};
+			stop.addEventListener('click', () => { void action('stop'); });
+			rerun.addEventListener('click', () => { void action('rerun'); });
+			focus.addEventListener('click', () => output.focus());
+			this.renderRunDetachedHost(host, initial);
+			if (auxiliary) {
+				const closeDetachedWindow = () => {
+					if (this.runDetachedHost !== host) return;
+					this.runDetachedOpen = false;
+					this.persistRunDetachedState();
+					void this.disposeRunDetachedHost(false, false).catch(error => this.notifications.error(error));
+				};
+				listeners.add(auxiliary.onBeforeUnload(closeDetachedWindow));
+				listeners.add(auxiliary.onUnload(closeDetachedWindow));
+			}
+			this.runDetachedOpen = true;
+			this.persistRunDetachedState();
+			const window = this.root.ownerDocument.defaultView!;
+			host.timer = window.setTimeout(() => { void this.pollRunDetachedHost(host); }, 150);
+			this.layout.setPartHidden(true, this.toolPartForContainer(javaRunContainer) ?? Parts.PANEL_PART);
+			this.updateToolButtons();
+			sessions.focus(); auxiliary?.window.focus();
+		} catch (error) {
+			if (this.runDetachedHost?.root === shell) await this.disposeRunDetachedHost(true, true);
+			else { listeners.dispose(); auxiliary?.dispose(); shell.remove(); }
+			throw error;
+		}
+	}
+
+	private async disposeRunDetachedHost(closeWindow: boolean, reopenDock: boolean): Promise<void> {
+		const host = this.runDetachedHost;
+		if (!host) return;
+		this.persistRunDetachedBounds();
+		this.runDetachedHost = undefined;
+		this.closeToolWindowMenu?.();
+		if (host.timer !== undefined) this.root.ownerDocument.defaultView!.clearTimeout(host.timer);
+		host.listeners.dispose();
+		host.root.remove();
+		if (closeWindow) host.auxiliary?.dispose();
+		if (reopenDock) {
+			await this.views.openViewContainer(javaRunContainer, true);
+			await this.views.openView('rocketbrain.java.runTool');
+		}
+		this.updateToolButtons();
+	}
+
+	private hideRunDetachedHost(): Promise<void> {
+		const next = this.runDetachedTransition.then(() => this.applyHideRunDetachedHost());
+		this.runDetachedTransition = next.catch(() => undefined);
+		return next;
+	}
+
+	private async applyHideRunDetachedHost(): Promise<void> {
+		if (this.runDetachedOpening) await this.runDetachedOpening;
+		if (!this.runDetachedHost) return;
+		this.runDetachedOpen = false;
+		this.persistRunDetachedState();
+		await this.disposeRunDetachedHost(true, false);
+		this.rememberLayout('custom', 'java');
+		this.captureModeLayout('java');
+	}
+
 	private async focusLastTool(): Promise<void> {
 		const previous = this.lastTools.get(this.currentMode());
 		if (previous && this.descriptors.getViewContainerById(previous)) {
-			await this.views.openViewContainer(previous, true);
+			if (previous === javaRunContainer && this.isRunDetachedMode()) await this.openRunDetachedHost();
+			else await this.views.openViewContainer(previous, true);
 		}
 	}
 
@@ -8600,7 +8954,8 @@ class RocketbrainWorkbench {
 		const focused = this.focusedToolPart();
 		const active = focused && this.activeToolWindowAt(focused);
 		const focusedView = this.views.getFocusedView()?.id;
-		const candidate = active?.id ?? (focusedView === 'rocketbrain.java.runTool' ? javaRunContainer
+		const candidate = active?.id ?? (this.runDetachedHost ? javaRunContainer
+			: focusedView === 'rocketbrain.java.runTool' ? javaRunContainer
 			: focusedView === 'rocketbrain.databases' ? databaseContainer
 				: focusedView === 'rocketbrain.project' ? projectContainer : this.lastTools.get(this.currentMode()));
 		const available = this.currentMode() === 'java' ? [projectContainer, javaRunContainer] : [databaseContainer];
@@ -8608,9 +8963,8 @@ class RocketbrainWorkbench {
 			: this.currentMode() === 'database' ? databaseContainer : projectContainer;
 		const label = id === projectContainer ? 'Project' : id === databaseContainer ? 'Database Explorer' : 'Run';
 		const selected = await this.quickInput.pick(projectToolWindowViewModes
-			.filter(option => id !== javaRunContainer || option.id === 'dock-pinned' || option.id === 'dock-unpinned')
 			.map(option => ({ label: option.label, id: option.id })), {
-			placeHolder: `${label} View Mode${id === javaRunContainer ? ' (detached modes unavailable for Run webviews)' : ''}`,
+			placeHolder: `${label} View Mode`,
 			ignoreFocusLost: true,
 		});
 		if (!selected) return;
@@ -10974,7 +11328,8 @@ class RocketbrainWorkbench {
 		const document = button.ownerDocument;
 		const window = document.defaultView!;
 		const menuHost = document === this.root.ownerDocument ? this.root
-			: this.projectDetachedHost?.auxiliary?.container ?? this.databaseDetachedHost?.auxiliary?.container ?? document.body;
+			: this.projectDetachedHost?.auxiliary?.container ?? this.databaseDetachedHost?.auxiliary?.container ??
+				this.runDetachedHost?.auxiliary?.container ?? document.body;
 		const menu = this.element('div', 'rb-tool-window-context-menu');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', `${label} tool window`);
@@ -11058,11 +11413,6 @@ class RocketbrainWorkbench {
 				item.setAttribute('role', 'menuitemradio');
 				item.setAttribute('aria-checked', String((id === projectContainer ? this.projectToolWindowViewMode
 					: id === databaseContainer ? this.databaseToolWindowViewMode : this.runToolWindowViewMode) === option.id));
-				if (id === javaRunContainer && option.id !== 'dock-pinned' && option.id !== 'dock-unpinned') {
-					item.disabled = true;
-					item.title = 'Run uses a Webview. Code OSS cannot reparent its iframe into another window.';
-					item.setAttribute('aria-disabled', 'true');
-				}
 				item.addEventListener('click', () => {
 					if (item.disabled) return;
 					close();
@@ -11096,6 +11446,7 @@ class RocketbrainWorkbench {
 		hide.setAttribute('aria-label', 'Hide');
 		hide.disabled = !(id === projectContainer && this.projectDetachedHost) &&
 			!(id === databaseContainer && this.databaseDetachedHost) &&
+			!(id === javaRunContainer && this.runDetachedHost) &&
 			!(kind === 'container' ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id));
 		hide.addEventListener('click', () => {
 			close();
@@ -11105,6 +11456,10 @@ class RocketbrainWorkbench {
 			}
 			if (id === databaseContainer && this.databaseDetachedHost) {
 				void this.hideDatabaseDetachedHost().catch(error => this.notifications.error(error));
+				return;
+			}
+			if (id === javaRunContainer && this.runDetachedHost) {
+				void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
 				return;
 			}
 			if (kind === 'container') this.views.closeViewContainer(id);
@@ -11168,6 +11523,9 @@ class RocketbrainWorkbench {
 			this.positionUndockDatabaseHost(this.databaseDetachedHost.root);
 			this.rehostDatabaseTree();
 		}
+		if (id === javaRunContainer && this.runDetachedHost?.mode === 'undock') {
+			this.positionUndockRunHost(this.runDetachedHost.root);
+		}
 		if (this.currentMode() === mode) {
 			this.rememberLayout('custom', mode);
 			this.captureModeLayout(mode);
@@ -11192,6 +11550,7 @@ class RocketbrainWorkbench {
 		};
 		const pressed = () => (id === projectContainer && !!this.projectDetachedHost) ||
 			(id === databaseContainer && !!this.databaseDetachedHost) ||
+			(id === javaRunContainer && !!this.runDetachedHost) ||
 			(this.layout.isVisible(part()) && (container ? this.views.isViewContainerVisible(id) : this.views.isViewVisible(id)));
 		const open = async () => {
 			if (id === projectContainer && this.isProjectDetachedMode()) {
@@ -11200,6 +11559,10 @@ class RocketbrainWorkbench {
 			}
 			if (id === databaseContainer && this.isDatabaseDetachedMode()) {
 				await this.openDatabaseDetachedHost();
+				return;
+			}
+			if (id === javaRunContainer && this.isRunDetachedMode()) {
+				await this.openRunDetachedHost();
 				return;
 			}
 			if (part() === Parts.PANEL_PART && this.layoutPreferences.get(this.currentMode()) !== 'custom') {
@@ -11229,6 +11592,10 @@ class RocketbrainWorkbench {
 						await this.hideDatabaseDetachedHost();
 						return;
 					}
+					if (id === javaRunContainer && this.runDetachedHost) {
+						await this.hideRunDetachedHost();
+						return;
+					}
 					this.layout.setPartHidden(true, part());
 					this.rememberLayout('custom');
 					this.captureModeLayout(this.currentMode());
@@ -11248,10 +11615,13 @@ class RocketbrainWorkbench {
 	}
 
 	private async launchJava(debug: boolean): Promise<void> {
-		this.dockPanelAtBottom();
 		if (debug) {
+			this.dockPanelAtBottom();
 			await this.views.openViewContainer(javaDebugContainer);
+		} else if (this.isRunDetachedMode()) {
+			await this.openRunDetachedHost();
 		} else {
+			this.dockPanelAtBottom();
 			await this.views.openView('rocketbrain.java.runTool');
 		}
 		if (this.selectedRunConfiguration) {
