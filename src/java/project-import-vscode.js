@@ -7,7 +7,8 @@ const { pathToFileURL } = require('node:url');
 const { inside, physicalWorkspacePath, mavenReactorMembers, gradleStaticMembers,
   mavenBuildOnlyPackaging, projectToolFromNatures } = require('./workbench-model');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
-  reviewExistingSourcesConfiguration } = require('./project-import');
+  reviewExistingSourcesConfiguration, reviewEclipseWorkspace,
+  reviewEclipseWorkspaceSelection } = require('./project-import');
 const { inspectJdk } = require('./new-project-core');
 const { existingSourceLibraries, prepareExistingSourcesProject,
   createExistingSourcesProject } = require('./existing-sources-create');
@@ -24,9 +25,12 @@ const ROOTS_COMMAND = 'rocketbrain.java.reviewSourceRoots';
 const EDIT_ROOTS_COMMAND = 'rocketbrain.java.editSourceRoots';
 const MODULES_COMMAND = 'rocketbrain.java.reviewProjectModules';
 const PENDING_IMPORT_PREFIX = 'rocketbrain.java.pendingProjectImport.v1.';
+const PENDING_ECLIPSE_WORKSPACE_PREFIX = 'rocketbrain.java.pendingEclipseWorkspaceImport.v1.';
 const PENDING_IMPORT_TTL_MS = 2 * 60 * 60 * 1000;
 const same = (left, right) => path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase();
 const pendingKey = root => PENDING_IMPORT_PREFIX + createHash('sha256')
+  .update(path.resolve(root).toLowerCase()).digest('hex');
+const eclipsePendingKey = root => PENDING_ECLIPSE_WORKSPACE_PREFIX + createHash('sha256')
   .update(path.resolve(root).toLowerCase()).digest('hex');
 const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
   name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
@@ -612,7 +616,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   async function importProject(argument, pending, { silentUntrusted = false, reviewedModel, origin,
-    onBeforeConfiguration } = {}) {
+    onBeforeConfiguration, silentResult = false } = {}) {
     const selected = argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
       title: 'Open an Existing Java Project', openLabel: 'Review Project',
@@ -820,7 +824,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const projectForReview = components.find(item => item.sourceRoots.some(root => !root.unavailable)) ||
       imported || components[0];
-    void window.showInformationMessage(
+    if (!silentResult) void window.showInformationMessage(
       `${review.name} imported. ${components.length} project components and ${actualRoots.length} source roots are available in Java Projects.`,
       'Review Source Roots', 'Review Project Modules').then(async action => {
         if (action === 'Review Source Roots') await reviewSourceRoots({ projectUri: projectForReview.uri });
@@ -829,6 +833,224 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return { status: 'imported', root: review.root, tool: selectedModel.model,
       components: components.map(item => item.root),
       sourceRoots: actualRoots.map(item => ({ path: item.path, scope: item.scope })) };
+  }
+
+  let eclipseResumeInFlight;
+  async function eclipsePendingForWorkspace() {
+    if (!pendingState) return null;
+    for (const root of workspaceRoots()) {
+      const record = pendingState.get(eclipsePendingKey(root));
+      if (!record) continue;
+      if (record.version !== 1 || !same(record.root || '', root) ||
+          typeof record.reviewId !== 'string' || !Array.isArray(record.selected) ||
+          !record.selected.length || !Number.isInteger(record.completed) ||
+          record.completed < 0 || record.completed > record.selected.length ||
+          !Number.isInteger(record.sourceRootsObserved) || record.sourceRootsObserved < 0 ||
+          !Number.isFinite(record.createdAt) || now() - record.createdAt > PENDING_IMPORT_TTL_MS ||
+          record.createdAt > now() + 60_000) {
+        await pendingState.update(eclipsePendingKey(root), undefined);
+        continue;
+      }
+      return record;
+    }
+    return null;
+  }
+
+  async function runEclipseWorkspaceImport(record) {
+    const current = reviewEclipseWorkspace(record.root);
+    if (current.reviewId !== record.reviewId) {
+      throw Error('The Eclipse workspace changed. Review and select its projects again.');
+    }
+    const plan = reviewEclipseWorkspaceSelection(current, record.selected);
+    if (!workspaceRoots().some(root => same(root, plan.root))) {
+      return { status: 'opened', root: plan.root, requiresContinuation: true };
+    }
+    if (!vscode.workspace.isTrusted) return { status: 'trust-needed', root: plan.root };
+    for (let index = record.completed; index < plan.projects.length; index++) {
+      if (reviewEclipseWorkspace(plan.root).reviewId !== record.reviewId) {
+        throw Error('The Eclipse workspace changed during import. Review its projects again.');
+      }
+      const project = plan.projects[index];
+      const reviewed = reviewProjectSelection(project.projectFile);
+      const selectedModel = reviewed.available.find(item => item.model === 'eclipse');
+      if (!selectedModel || selectedModel.digest !== project.projectDigest) {
+        throw Error('An Eclipse project descriptor changed. Review the workspace again.');
+      }
+      const pending = { root: plan.root, projectRoot: project.root,
+        selected: reviewed.selected, reviewId: reviewed.reviewId,
+        model: { model: 'eclipse', file: '.project', digest: selectedModel.digest } };
+      const result = await importProject({ uri: vscode.Uri.file(project.projectFile),
+        workspaceRoot: plan.root }, pending, { silentUntrusted: true,
+        silentResult: true,
+        onBeforeConfiguration: () => pendingState.update(eclipsePendingKey(plan.root),
+          { ...record, state: 'retry-required', reason: 'indeterminate' }) });
+      if (result.status !== 'imported') return { ...result, workspaceRoot: plan.root,
+        completed: index, selected: plan.projects.length };
+      if (reviewEclipseWorkspace(plan.root).reviewId !== record.reviewId) {
+        throw Error('The Eclipse workspace changed during import. Review its projects again.');
+      }
+      const missing = project.sourceRoots.filter(source => !result.sourceRoots.some(observed =>
+        same(observed.path, source.relative === '.' ? project.root :
+          path.join(project.root, ...source.relative.split('/'))) &&
+        (source.role !== 'test source' || observed.scope === 'test')));
+      if (missing.length) {
+        return { status: 'incomplete-observation', root: plan.root,
+          project: project.name, missingSourceRoots: missing.map(item => item.relative),
+          completed: index, selected: plan.projects.length };
+      }
+      record = { ...record, completed: index + 1,
+        sourceRootsObserved: record.sourceRootsObserved + result.sourceRoots.length,
+        state: 'open-requested' };
+      await pendingState.update(eclipsePendingKey(plan.root), record);
+    }
+    await pendingState.update(eclipsePendingKey(plan.root), undefined);
+    void window.showInformationMessage(`${plan.projects.length} Eclipse projects and ` +
+      `${record.sourceRootsObserved} source roots are available in Java Projects.`)
+      .catch(error => output?.appendLine('Eclipse workspace import notice: ' + error.message));
+    return { status: 'imported', root: plan.root, tool: 'eclipse-workspace',
+      selected: plan.projects.map(project => project.name),
+      completed: plan.projects.length, sourceRootsObserved: record.sourceRootsObserved };
+  }
+
+  async function resumeEclipseWorkspaceImport({ manual = false } = {}) {
+    if (eclipseResumeInFlight) return eclipseResumeInFlight;
+    eclipseResumeInFlight = (async () => {
+      const record = await eclipsePendingForWorkspace();
+      if (!record) return { status: 'none' };
+      if (record.reason === 'indeterminate') {
+        return { status: 'review-required', root: record.root, completed: record.completed };
+      }
+      if (record.state === 'retry-required' && !manual) {
+        return { status: 'retry-required',
+          root: record.root, completed: record.completed };
+      }
+      if (!vscode.workspace.isTrusted) return { status: 'trust-needed', root: record.root };
+      try {
+        const result = await runEclipseWorkspaceImport(record);
+        if (result.status !== 'imported' && result.status !== 'trust-needed' &&
+            result.status !== 'opened') {
+          const latest = pendingState.get(eclipsePendingKey(record.root)) || record;
+          await pendingState.update(eclipsePendingKey(record.root),
+            { ...latest, state: 'retry-required',
+              reason: result.status === 'incomplete-observation' ? 'discovery' :
+                result.status === 'engine-not-ready' ? 'engine' : 'import' });
+        }
+        return result;
+      } catch (error) {
+        const reason = /may still be running/i.test(error.message || '') ? 'indeterminate' : 'import';
+        const latest = pendingState.get(eclipsePendingKey(record.root)) || record;
+        await pendingState.update(eclipsePendingKey(record.root),
+          { ...latest, state: 'retry-required', reason });
+        output?.appendLine('Eclipse workspace import: ' + error.message);
+        if (!manual) void window.showErrorMessage('Eclipse workspace import: ' + error.message)
+          .catch(noticeError => output?.appendLine('Eclipse workspace import notice: ' + noticeError.message));
+        return { status: 'error', message: error.message, root: record.root,
+          completed: latest.completed };
+      }
+    })();
+    try { return await eclipseResumeInFlight; }
+    finally { eclipseResumeInFlight = undefined; }
+  }
+
+  async function importEclipseWorkspace(review, argument) {
+    if (!review.projects.length) {
+      await window.showWarningMessage('No importable Eclipse Java project was found. ' +
+        review.problems.map(item => `${item.directory}: ${item.message}`).slice(0, 3).join('; '));
+      return { status: 'unsupported', root: review.root, step: 'eclipse-workspace' };
+    }
+    const existing = pendingState?.get(eclipsePendingKey(review.root));
+    if (existing && workspaceRoots().some(root => same(root, review.root))) {
+      const action = await window.showWarningMessage('Eclipse workspace import is already pending.',
+        { modal: true, detail: `${existing.completed || 0} projects were confirmed. ` +
+          (existing.reason === 'indeterminate'
+            ? 'A previous Java engine operation may still be running. Check Java output before choosing projects again.'
+            : 'Resume the remaining projects or review a new selection.') },
+        ...(existing.reason === 'indeterminate' ? [] : ['Resume Import']), 'Select Projects Again');
+      if (action === 'Resume Import') return resumeEclipseWorkspaceImport({ manual: true });
+      if (action !== 'Select Projects Again') {
+        return { status: 'cancelled', step: 'pending-eclipse-workspace', root: review.root };
+      }
+    }
+    const rows = review.projects.map(project => ({ label: project.name,
+      description: project.relative,
+      detail: `${project.sourceRoots.length} source roots · ${project.libraries.length} libraries` +
+        (project.unsupported.length ? ' · unsupported classpath entries' : ''), project }));
+    const picked = await window.showQuickPick(rows, { canPickMany: true,
+      title: path.basename(review.root) + ' · Eclipse Workspace',
+      placeHolder: 'Select Eclipse projects to import as Java modules' });
+    if (!picked || Array.isArray(picked) && !picked.length) {
+      return { status: 'cancelled', step: 'eclipse-projects', root: review.root };
+    }
+    const names = (Array.isArray(picked) ? picked : [picked]).map(item => item.project?.relative);
+    const plan = reviewEclipseWorkspaceSelection(review, names);
+    const detail = plan.projects.map(project => `${project.name} (${project.relative}): ` +
+      `${project.sourceRoots.map(item => `${item.relative} [${item.role}]`).join(', ') || 'no source roots'}, ` +
+      `${project.libraries.length} local libraries`).join('\n');
+    const approved = await window.showWarningMessage('Review Eclipse workspace import',
+      { modal: true, detail: detail + '\n\nOnly selected projects are explicitly configured. ' +
+        'The Java engine may independently discover other projects in the open workspace.' }, 'Continue');
+    if (approved !== 'Continue') return { status: 'cancelled', step: 'review', root: plan.root };
+    reviewEclipseWorkspaceSelection(review, names);
+    const trust = await projectTrustChoice(plan.root);
+    if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: plan.root };
+    if (trust?.status === 'safe-mode') {
+      if (workspaceRoots().some(root => same(root, plan.root))) {
+        return { status: 'opened', root: plan.root, safeMode: true,
+          requiresContinuation: false };
+      }
+      const roots = workspaceRoots();
+      const explicit = typeof argument?.openInNewWindow === 'boolean';
+      const choice = explicit ? { newWindow: argument.openInNewWindow } : !roots.length
+        ? { newWindow: false } : await window.showQuickPick([
+          { label: 'Open in Current Window', newWindow: false },
+          { label: 'Open in New Window', newWindow: true }
+        ], { title: 'Open ' + path.basename(plan.root),
+          placeHolder: 'Preview this Eclipse workspace without Java import' });
+      if (!choice) return { status: 'cancelled', step: 'window', root: plan.root };
+      const opened = await vscode.commands.executeCommand('vscode.openFolder',
+        vscode.Uri.file(plan.root), { forceNewWindow: choice.newWindow });
+      return opened === false ? { status: 'cancelled', step: 'open-folder', root: plan.root } :
+        { status: 'opened', root: plan.root, safeMode: true, requiresContinuation: false };
+    }
+    if (!pendingState) throw Error('Eclipse workspace import continuation storage is unavailable.');
+    if (pendingState.get(pendingKey(plan.root))) {
+      throw Error('Finish the pending Java project import before importing an Eclipse workspace.');
+    }
+    const record = { version: 1, root: plan.root, reviewId: plan.reviewId,
+      selected: names, completed: 0, sourceRootsObserved: 0,
+      createdAt: now(), state: 'open-requested' };
+    await pendingState.update(eclipsePendingKey(plan.root), record);
+    if (!workspaceRoots().some(root => same(root, plan.root))) {
+      const roots = workspaceRoots();
+      const explicit = typeof argument?.openInNewWindow === 'boolean';
+      const choice = explicit ? { newWindow: argument.openInNewWindow } : !roots.length
+        ? { newWindow: false } : await window.showQuickPick([
+          { label: 'Open in Current Window', newWindow: false },
+          { label: 'Open in New Window', newWindow: true }
+        ], { title: 'Open ' + path.basename(plan.root),
+          placeHolder: 'Eclipse import resumes after the workspace opens' });
+      if (!choice) {
+        await pendingState.update(eclipsePendingKey(plan.root), undefined);
+        return { status: 'cancelled', step: 'window', root: plan.root };
+      }
+      try {
+        const opened = await vscode.commands.executeCommand('vscode.openFolder',
+          vscode.Uri.file(plan.root), { forceNewWindow: choice.newWindow });
+        if (opened === false) {
+          await pendingState.update(eclipsePendingKey(plan.root), undefined);
+          return { status: 'cancelled', step: 'open-folder', root: plan.root };
+        }
+      } catch (error) {
+        await pendingState.update(eclipsePendingKey(plan.root), undefined);
+        throw error;
+      }
+      return { status: 'opened', root: plan.root, requiresContinuation: true,
+        selected: names };
+    }
+    if (!vscode.workspace.isTrusted) {
+      return { status: 'trust-needed', root: plan.root, selected: names };
+    }
+    return resumeEclipseWorkspaceImport({ manual: true });
   }
 
   async function openProject(argument) {
@@ -863,6 +1085,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return importProject({ uri: vscode.Uri.file(selectedPath),
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
       undefined, { origin: argument?.origin });
+    }
+    const eclipseWorkspace = reviewEclipseWorkspace(selectedPath);
+    if (eclipseWorkspace.projects.length || eclipseWorkspace.problems.length) {
+      return importEclipseWorkspace(eclipseWorkspace, argument);
     }
     const nested = reviewNestedBuilds(selectedPath);
     let folderOnly = false;
@@ -935,6 +1161,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw Error('Choose a physical project directory.');
     }
     const review = reviewProjectSelection(selectedPath);
+    if (!review.available.length) {
+      const eclipseWorkspace = reviewEclipseWorkspace(selectedPath);
+      if (eclipseWorkspace.projects.length || eclipseWorkspace.problems.length) {
+        return importEclipseWorkspace(eclipseWorkspace, argument);
+      }
+    }
     const models = review.available.map(item => ({ file: item.file, model: item.model, label: item.label }));
     for (;;) {
       let choice;
@@ -1143,6 +1375,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       output?.appendLine('Project import continuation: ' + error.message);
       void window.showErrorMessage('Project import continuation: ' + error.message);
     });
+    void resumeEclipseWorkspaceImport().catch(error => {
+      output?.appendLine('Eclipse workspace import continuation: ' + error.message);
+      void window.showErrorMessage('Eclipse workspace import continuation: ' + error.message);
+    });
   };
   if (vscode.workspace?.onDidGrantWorkspaceTrust) {
     subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(autoResumePending));
@@ -1154,6 +1390,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   if (onContinuationState) void pendingForWorkspace().then(record => publish(record)).catch(error =>
     output?.appendLine('Project import status: ' + error.message));
   return { openProject, importProject, projectFromExistingSources, resumePendingImport,
+    resumeEclipseWorkspaceImport,
     reviewPendingModel, cancelPendingImport,
     reviewSourceRoots, editSourceRoots, reviewProjectModules,
     dispose() {

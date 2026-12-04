@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
-  reviewExistingSourcesConfiguration } = require('./project-import');
+  reviewExistingSourcesConfiguration, reviewEclipseWorkspace,
+  verifyEclipseWorkspaceReview, reviewEclipseWorkspaceSelection } = require('./project-import');
 const { registerProjectImport, IMPORT_COMMAND, EXISTING_SOURCES_COMMAND,
   EXISTING_SOURCES_CHOICE_COMMAND, EXISTING_SOURCES_CONFIGURATION_COMMAND,
   EXISTING_SOURCES_PICK_SDK_COMMAND,
@@ -53,7 +54,7 @@ function fakeVscode(root, options = {}) {
         ? options.configure?.(...args) : options.executeCommand?.(...args); } },
     window: {
       async showOpenDialog(config) { return options.openDialog ? options.openDialog(config) : [{ fsPath: root }]; },
-      async showQuickPick(items) { return options.quickPick === undefined ? items[0] : options.quickPick(items); },
+      async showQuickPick(items, config) { return options.quickPick === undefined ? items[0] : options.quickPick(items, config); },
       async showWarningMessage(_text, _opts, ...actions) {
         calls.push(['warning', _text]);
         return options.warning ? options.warning(_text, actions) : actions.includes('Continue') ? 'Continue' : undefined;
@@ -75,6 +76,205 @@ function pendingState() {
     if (value === undefined) values.delete(key); else values.set(key, value);
   }, values };
 }
+
+function eclipseWorkspaceFixture(t) {
+  const root = fixture(t, [], { conventionalSources: false });
+  for (const name of ['alpha', 'beta']) {
+    const directory = path.join(root, name);
+    fs.mkdirSync(path.join(directory, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(directory, 'test'), { recursive: true });
+    fs.mkdirSync(path.join(directory, 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(directory, 'lib', 'local.jar'), 'local fixture archive');
+    fs.writeFileSync(path.join(directory, '.project'),
+      `<projectDescription><name>${name}</name><natures>` +
+      '<nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
+    fs.writeFileSync(path.join(directory, '.classpath'), '<classpath>' +
+      '<classpathentry kind="src" path="src"/>' +
+      '<classpathentry kind="src" path="test"><attributes>' +
+      '<attribute name="test" value="true"/></attributes></classpathentry>' +
+      (name === 'beta' ? '<classpathentry kind="src" path="/alpha"/>' : '') +
+      '<classpathentry kind="lib" path="lib/local.jar"/>' +
+      '<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>' +
+      '<classpathentry kind="output" path="bin"/></classpath>');
+  }
+  return root;
+}
+
+test('reviews Eclipse workspace Java source, test, local library and project reference metadata', t => {
+  const root = eclipseWorkspaceFixture(t);
+  const reviewed = reviewEclipseWorkspace(root);
+  assert.deepEqual(reviewed.projects.map(item => item.name), ['alpha', 'beta']);
+  assert.deepEqual(reviewed.projects[0].sourceRoots.map(item => item.role), ['main source', 'test source']);
+  assert.deepEqual(reviewed.projects[0].libraries, [{ relative: 'lib/local.jar', kind: 'file' }]);
+  assert.deepEqual(reviewed.projects[1].projectReferences, ['alpha']);
+  assert.deepEqual(reviewEclipseWorkspaceSelection(reviewed, ['alpha', 'beta']).projects
+    .map(item => item.name), ['alpha', 'beta']);
+  assert.throws(() => reviewEclipseWorkspaceSelection(reviewed, ['beta']), /unselected Eclipse projects/);
+  fs.writeFileSync(path.join(root, 'alpha', '.classpath'), '<classpath/>');
+  assert.throws(() => verifyEclipseWorkspaceReview(reviewed), /changed/);
+});
+
+test('rejects unsupported Eclipse classpath variables and incomplete project metadata', t => {
+  const root = eclipseWorkspaceFixture(t);
+  fs.appendFileSync(path.join(root, 'alpha', '.classpath'), '\n');
+  fs.writeFileSync(path.join(root, 'alpha', '.classpath'),
+    '<classpath><classpathentry kind="var" path="M2_REPO/unstable.jar"/></classpath>');
+  fs.rmSync(path.join(root, 'beta', '.classpath'));
+  const review = reviewEclipseWorkspace(root);
+  assert.deepEqual(review.problems.map(item => item.directory), ['beta']);
+  assert.throws(() => reviewEclipseWorkspaceSelection(review, ['alpha']), /unsupported Eclipse classpath/);
+});
+
+test('opens an Eclipse workspace, resumes selected project imports and confirms JDT source roots', async t => {
+  const root = eclipseWorkspaceFixture(t);
+  const before = ['alpha', 'beta'].map(name =>
+    fs.readFileSync(path.join(root, name, '.classpath')));
+  const state = pendingState();
+  let roots = [];
+  const sync = [];
+  const { vscode, calls } = fakeVscode(root, {
+    quickPick: (items, config) => config?.canPickMany ? items : items[0],
+    executeCommand: name => name === 'vscode.openFolder' ? true : undefined
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => roots,
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    output: { appendLine() {} },
+    resyncProject: async options => {
+      sync.push(options);
+      const projectRoot = fileURLToPath(options.projectUri);
+      return { projects: [{ root: projectRoot, uri: options.projectUri,
+        sourceRoots: ['src', 'test'].map(relative => ({
+          path: path.join(projectRoot, relative), scope: relative === 'test' ? 'test' : 'main'
+        })) }] };
+    }
+  });
+  t.after(() => controller.dispose());
+  const opened = await controller.openProject({ uri: root, openInNewWindow: true });
+  assert.equal(opened.status, 'opened');
+  assert.equal(opened.requiresContinuation, true);
+  assert.equal(sync.length, 0);
+  assert.ok(calls.some(call => call[0] === 'vscode.openFolder' && call[1].fsPath === root));
+  roots = [root];
+  const result = await controller.resumeEclipseWorkspaceImport();
+  assert.equal(result.status, 'imported', result.message);
+  assert.deepEqual(result.selected, ['alpha', 'beta']);
+  assert.deepEqual(sync.map(item => item.expectedModel), ['eclipse', 'eclipse']);
+  assert.deepEqual(sync.map(item => path.dirname(item.configurationFile)),
+    ['alpha', 'beta'].map(name => path.join(root, name)));
+  assert.equal(state.values.size, 0);
+  assert.deepEqual(['alpha', 'beta'].map(name => fs.readFileSync(path.join(root, name, '.classpath'))), before);
+});
+
+test('stale Eclipse workspace review stops before Java configuration', async t => {
+  const root = eclipseWorkspaceFixture(t);
+  const state = pendingState();
+  let roots = [], synced = 0;
+  const { vscode } = fakeVscode(root, {
+    quickPick: (items, config) => config?.canPickMany ? items : items[0],
+    executeCommand: name => name === 'vscode.openFolder' ? true : undefined
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => roots,
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    output: { appendLine() {} }, resyncProject: async () => { synced++; return { projects: [] }; }
+  });
+  t.after(() => controller.dispose());
+  assert.equal((await controller.openProject({ uri: root, openInNewWindow: true })).status, 'opened');
+  fs.writeFileSync(path.join(root, 'alpha', '.classpath'), '<classpath/>');
+  roots = [root];
+  const result = await controller.resumeEclipseWorkspaceImport();
+  assert.equal(result.status, 'error');
+  assert.match(result.message, /workspace changed/);
+  assert.equal(synced, 0);
+});
+
+test('Project from Existing Sources selects an Eclipse workspace subset and imports only its chosen project', async t => {
+  const root = eclipseWorkspaceFixture(t);
+  const state = pendingState(), sync = [];
+  const { vscode } = fakeVscode(root, {
+    quickPick: (items, config) => config?.canPickMany ? [items[0]] : items[0]
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    output: { appendLine() {} },
+    resyncProject: async options => {
+      sync.push(options);
+      const projectRoot = fileURLToPath(options.projectUri);
+      return { projects: [{ root: projectRoot, uri: options.projectUri,
+        sourceRoots: ['src', 'test'].map(relative => ({
+          path: path.join(projectRoot, relative), scope: relative === 'test' ? 'test' : 'main'
+        })) }] };
+    }
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.projectFromExistingSources({ uri: root });
+  assert.equal(result.status, 'imported', result.message);
+  assert.deepEqual(result.selected, ['alpha']);
+  assert.equal(sync.length, 1);
+  assert.equal(fileURLToPath(sync[0].projectUri), path.join(root, 'alpha'));
+});
+
+test('Eclipse workspace retry preserves each confirmed project and does not reconfigure it', async t => {
+  const root = eclipseWorkspaceFixture(t);
+  const state = pendingState(), sync = [];
+  let failBeta = true;
+  const { vscode } = fakeVscode(root, {
+    quickPick: (items, config) => config?.canPickMany ? items : items[0],
+    warning: (_text, actions) => actions.includes('Resume Import') ? 'Resume Import' :
+      actions.includes('Continue') ? 'Continue' : undefined
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    output: { appendLine() {} },
+    resyncProject: async options => {
+      const projectRoot = fileURLToPath(options.projectUri);
+      sync.push(projectRoot);
+      if (path.basename(projectRoot) === 'beta' && failBeta) throw Error('Synthetic beta failure');
+      return { projects: [{ root: projectRoot, uri: options.projectUri,
+        sourceRoots: ['src', 'test'].map(relative => ({
+          path: path.join(projectRoot, relative), scope: relative === 'test' ? 'test' : 'main'
+        })) }] };
+    }
+  });
+  t.after(() => controller.dispose());
+  const first = await controller.openProject({ uri: root });
+  assert.equal(first.status, 'error');
+  assert.equal(first.completed, 1);
+  assert.equal([...state.values.values()][0].sourceRootsObserved, 2);
+  failBeta = false;
+  const resumed = await controller.openProject({ uri: root });
+  assert.equal(resumed.status, 'imported', resumed.message);
+  assert.equal(resumed.sourceRootsObserved, 4);
+  assert.deepEqual(sync.map(item => path.basename(item)), ['alpha', 'beta', 'beta']);
+});
+
+test('Eclipse workspace Safe Mode opens without persisting or starting Java import', async t => {
+  const root = eclipseWorkspaceFixture(t);
+  const state = pendingState();
+  let roots = [], synced = 0;
+  const { vscode } = fakeVscode(root, {
+    quickPick: (items, config) => config?.canPickMany ? [items[0]] : items[0],
+    executeCommand: name => name === 'rocketbrain.desktop.projectTrustDialog'
+      ? { status: 'safe-mode', path: root } : name === 'vscode.openFolder' ? true : undefined
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => roots,
+    configuredJdks: () => [], pendingState: state, autoResume: false,
+    output: { appendLine() {} }, resyncProject: async () => { synced++; return { projects: [] }; }
+  });
+  t.after(() => controller.dispose());
+  const opened = await controller.openProject({ uri: root, openInNewWindow: true });
+  assert.deepEqual({ status: opened.status, safeMode: opened.safeMode,
+    requiresContinuation: opened.requiresContinuation },
+  { status: 'opened', safeMode: true, requiresContinuation: false });
+  roots = [root];
+  assert.equal((await controller.resumeEclipseWorkspaceImport()).status, 'none');
+  assert.equal(state.values.size, 0);
+  assert.equal(synced, 0);
+});
 
 test('reviews model candidates and conventional source roots without executing build files', t => {
   const root = fixture(t, ['pom.xml', 'build.gradle']);
