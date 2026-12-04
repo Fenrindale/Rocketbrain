@@ -1,5 +1,7 @@
 # Desktop 0.79.0 격리 설치 후보
 
+이 후보는 Gradle 가져오기 회귀 수정 후 다시 만든 [0.79.0 CI 수정 후보](desktop-0790-ci-fixed-candidate-20261204.md)로 대체됐다. 아래 기록은 이전 후보의 검증 범위다.
+
 2026-12-04. 소스 코드 커밋 `e1b028036f6df8358e430a848facb6b8fffe0c91`에서 Desktop `0.79.0`과 내장 확장 `0.230.0`을 묶었다. 고정 Code OSS 기반 ZIP의 SHA-256은 잠금 파일과 같은 `a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d`다. 공개 GitHub Release에는 게시하지 않았다.
 
 | 산출물 | 로컬 경로·SHA-256 |
