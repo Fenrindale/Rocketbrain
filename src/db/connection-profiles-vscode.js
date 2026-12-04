@@ -378,9 +378,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
  command('rocketbrain.connections.homeState',()=>{
   if(closed)throw Error('Connection management is closed.');
-  let jdbcProfiles=[];
-  try{jdbcProfiles=jdbc?.dialogAdapter?.list()||[];}catch{ /* The untrusted home still shows the provider menu. */ }
-  return {hasProfiles:manager.list().length>0||jdbcProfiles.length>0||Boolean(sqliteAdapter?.list().length)||
+  let jdbcProfiles=[],customJdbcSources=[];
+  try{jdbcProfiles=jdbc?.dialogAdapter?.list()||[];
+   customJdbcSources=jdbc?.dialogSourceAdapter?.list()||[];
+  }catch{ /* The untrusted home still shows the provider menu. */ }
+  return {hasProfiles:manager.list().length>0||jdbcProfiles.length>0||customJdbcSources.length>0||Boolean(sqliteAdapter?.list().length)||
    Boolean(duckDbAdapter?.list().length)||
    sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0,
    providers:providers.map(({id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus})=>
@@ -399,6 +401,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    isTrusted:()=>vscode.workspace.isTrusted,
    selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
+   customJdbcAdapter:jdbc?.dialogSourceAdapter,
    sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
@@ -827,6 +830,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   }
   function selectedDialogSource() {
    const focused=database.selectedDatabaseExplorerItem?.();
+   if(vscode.workspace.isTrusted&&focused?.sourceId&&
+     jdbc?.dialogSourceAdapter?.list().some(row=>row.id===focused.sourceId))
+    return focused.sourceId;
    if(focused?.kind==='h2-profile'&&h2Adapter.list().some(row=>row.id===focused.profileId))
     return focused.profileId;
    return selectedSource();
@@ -859,7 +865,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    }
   };
   function publishSelection() {
-   void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedSource()));
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedDialogSource()));
    publishConsoleAvailability();
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
@@ -874,6 +880,14 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   });
   command('rocketbrain.connections.openSelectedConsole', () => {
    const focused=database.selectedDatabaseExplorerItem?.();
+   if(focused?.sourceId&&vscode.workspace.isTrusted)return (async()=>{
+    if(jdbc?.dialogSourceAdapter?.active()?.id!==focused.sourceId){
+     const catalog=await vscode.commands.executeCommand('rocketbrain.jdbc.openSource',
+      {sourceId:focused.sourceId});
+     if(!catalog)return;
+    }
+    return vscode.commands.executeCommand('rocketbrain.jdbc.newQuery');
+   })();
    if(focused?.kind==='oracle-profile'&&vscode.workspace.isTrusted)
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
      {profileId:focused.profileId});
@@ -910,6 +924,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'rocketbrain.sqlServer.openObject',focused.objectTarget);
    if(focused?.kind==='sqlserver-profile')return vscode.commands.executeCommand(
     'rocketbrain.connections.openSelectedConsole');
+   if(focused?.sourceId&&focused.kind==='jdbc-profile')return vscode.commands.executeCommand(
+    'rocketbrain.connections.openSelectedConsole');
    if (focused?.kind === 'jdbc-object' &&
        ['rocketbrain.jdbcObjectTable', 'rocketbrain.jdbcObjectView'].includes(focused.contextValue) &&
        vscode.workspace.isTrusted) {
@@ -930,6 +946,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   });
   command('rocketbrain.connections.disconnectSelectedSource', value => {
    const focused=value===undefined?database.selectedDatabaseExplorerItem?.():value;
+   if(focused?.sourceId&&vscode.workspace.isTrusted&&
+     jdbc?.dialogSourceAdapter?.active()?.id===focused.sourceId)return jdbc.dialogSourceAdapter.close();
    if(focused?.kind==='oracle-profile'&&vscode.workspace.isTrusted)return oracleAdapter.closeSaved();
    if(focused?.kind==='h2-profile'&&vscode.workspace.isTrusted)return h2Adapter.closeSaved();
    if(focused?.kind==='sqlserver-profile'&&vscode.workspace.isTrusted)return sqlServerAdapter.closeSaved();
@@ -948,18 +966,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    });
   });
   command('rocketbrain.connections.editSelectedSource', value => {
-   const profileId = value?.kind==='h2-profile'?value.profileId:selectedDialogSource();
+   const profileId = value?.sourceId||(value?.kind==='h2-profile'?value.profileId:selectedDialogSource());
    if (profileId) return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{selectedId:profileId});
   });
   command('rocketbrain.connections.duplicateSelectedSource', value => {
    trusted();
-   const profileId = value?.kind==='h2-profile'?value.profileId:selectedDialogSource();
+   const profileId = value?.sourceId||(value?.kind==='h2-profile'?value.profileId:selectedDialogSource());
    if (!profileId) throw Error('Select a saved data source in Database Explorer.');
    return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
     {selectedId:profileId,startDuplicate:true});
   });
   command('rocketbrain.connections.createSourceConsole', () => {
-   if(['sqlserver-profile','h2-profile'].includes(database.selectedDatabaseExplorerItem?.()?.kind))
+   if(database.selectedDatabaseExplorerItem?.()?.sourceId||
+     ['sqlserver-profile','h2-profile'].includes(database.selectedDatabaseExplorerItem?.()?.kind))
     return vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
    const profileId = selectedSource();
    if (profileId) return vscode.commands.executeCommand(getMode()==='datagrip' ?

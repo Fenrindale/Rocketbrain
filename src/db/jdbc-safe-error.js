@@ -8,6 +8,8 @@ function safeJdbcError(cause) {
   if (code === 'ROCKETBRAIN_JDBC_READ_ONLY') return 'This JDBC operation requires a read-only connection.';
   if (code === 'ROCKETBRAIN_JDBC_LIMIT') return 'The JDBC result exceeds its configured limit.';
   if (code === 'ROCKETBRAIN_JDBC_DRIVER_DIALOG') return 'Review the custom driver fields and JAR approval.';
+  if (code === 'ROCKETBRAIN_JDBC_SOURCE')
+    return 'Review the custom JDBC data source, URL, and approved driver version.';
   if (code === 'ROCKETBRAIN_JDBC_PROFILE') return 'Review the saved JDBC driver and connection settings.';
   if (code === 'ROCKETBRAIN_JDBC_CONNECTION') return 'The JDBC connection failed. Check URL, user, password, and driver properties.';
   return 'The JDBC operation did not complete. Review the driver and connection settings.';
