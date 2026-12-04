@@ -83,5 +83,19 @@ if (Object.entries(counts).some(([status, count]) => data.summary[status] !== co
     Object.values(counts).reduce((a, b) => a + b, 0) !== 216) {
   throw Error('Feature summary disagrees with its 216 rows.');
 }
+const table = new Map();
+for (const line of fs.readFileSync(path.join(root, 'docs/FEATURES.md'), 'utf8').split(/\r?\n/)) {
+  const id = /^\|\s*((?:IDEA|DG)-\d+)\s*\|/.exec(line)?.[1];
+  if (!id) continue;
+  if (table.has(id)) throw Error(`Duplicate feature table row: ${id}`);
+  const label = /\|\s*([^|]+)\s*\|\s*$/.exec(line)?.[1]?.trim();
+  table.set(id, label);
+}
+if (table.size !== data.rows.length) throw Error(`Feature table has ${table.size} rows; expected ${data.rows.length}.`);
+for (const row of data.rows) {
+  if (table.get(row.id) !== row.label) {
+    throw Error(`Feature table status disagrees with JSON: ${row.id} (${table.get(row.id)} vs ${row.label})`);
+  }
+}
 console.log(JSON.stringify({ rows: data.rows.length, counts, desktopExcluded: excluded.length,
   desktopPartialCorrected: partial.length }));

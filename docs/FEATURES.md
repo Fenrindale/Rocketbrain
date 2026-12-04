@@ -384,7 +384,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-039 | IntelliJ IDEA | 중복 코드 감지 | 구현 |
 | IDEA-040 | IntelliJ IDEA | 의존성 취약점·취약 API 사용 분석 | 구현 |
 | IDEA-041 | IntelliJ IDEA | Qodana·CI 품질 게이트 연결 | 구현 |
-| IDEA-042 | IntelliJ IDEA | Java 버전·JDK·언어 수준 | 구현 |
+| IDEA-042 | IntelliJ IDEA | Java 버전·JDK·언어 수준 | 부분 구현 |
 | IDEA-043 | IntelliJ IDEA | Java와 Kotlin 혼합 프로젝트 | 구현 |
 | IDEA-044 | IntelliJ IDEA | Kotlin JVM 코드 지원 | 구현 |
 | IDEA-045 | IntelliJ IDEA | Kotlin Multiplatform·Compose 개발 | 구현 |
@@ -413,7 +413,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-068 | IntelliJ IDEA | Jakarta EE·애플리케이션 서버 배포 | 구현 |
 | IDEA-069 | IntelliJ IDEA | Maven 프로젝트·목표·의존성 | 구현 |
 | IDEA-070 | IntelliJ IDEA | Gradle·Kotlin DSL·Task 탐색 | 구현 |
-| IDEA-071 | IntelliJ IDEA | 모듈·혼합 빌드·프로젝트 인덱스 | 구현 |
+| IDEA-071 | IntelliJ IDEA | 모듈·혼합 빌드·프로젝트 인덱스 | 부분 구현 |
 | IDEA-072 | IntelliJ IDEA | 증분 빌드·빌드 도구 위임 | 구현 |
 | IDEA-073 | IntelliJ IDEA | 실행 구성·환경·사전 작업·공유 | 구현 |
 | IDEA-074 | IntelliJ IDEA | 복수 서비스·Compound·실행 순서 | VS Code 재사용 |
@@ -455,12 +455,12 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-110 | IntelliJ IDEA | Jupyter Notebook·커널·셀 디버그 | 구현 |
 | IDEA-111 | IntelliJ IDEA | 원격 파일 배포·SFTP/FTPS/WebDAV | 구현 |
 | IDEA-112 | IntelliJ IDEA | 설정·스타일·프로필 동기화 | VS Code 재사용 |
-| IDEA-113 | IntelliJ IDEA | IDE 키맵·동작 컨텍스트·테마 | 구현 |
+| IDEA-113 | IntelliJ IDEA | IDE 키맵·동작 컨텍스트·테마 | 부분 구현 |
 | IDEA-114 | IntelliJ IDEA | 플러그인 설치·호환·갱신 | VS Code 재사용 |
-| IDEA-115 | IntelliJ IDEA | AI 완성·채팅·프로젝트 문맥 | 구현 |
-| IDEA-116 | IntelliJ IDEA | Air·ACP 에이전트·병렬 작업 | 구현 |
-| IDEA-117 | IntelliJ IDEA | IDE 기능을 MCP 도구로 제공 | 구현 |
-| IDEA-118 | IntelliJ IDEA | 프로젝트 신뢰·제한 모드 | 구현 |
+| IDEA-115 | IntelliJ IDEA | AI 완성·채팅·프로젝트 문맥 | 미구현 |
+| IDEA-116 | IntelliJ IDEA | Air·ACP 에이전트·병렬 작업 | 미구현 |
+| IDEA-117 | IntelliJ IDEA | IDE 기능을 MCP 도구로 제공 | 미구현 |
+| IDEA-118 | IntelliJ IDEA | 프로젝트 신뢰·제한 모드 | 부분 구현 |
 | IDEA-119 | IntelliJ IDEA | 문자열 안 SQL/정규식/HTML 언어 주입 | 구현 |
 | IDEA-120 | IntelliJ IDEA | JavaFX·FXML·Scene Builder·패키징 | 구현 |
 | DG-001 | DataGrip | MySQL 데이터 소스 생성·연결 검사 | 구현 |
@@ -479,7 +479,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-014 | DataGrip | 연결 그룹·환경 색상 | 구현 |
 | DG-015 | DataGrip | 연결 복제·가져오기·공유 | 구현 |
 | DG-016 | DataGrip | 연결·테이블 읽기 전용 보호 | 구현 |
-| DG-017 | DataGrip | introspection 대상 schema 선택 | 구현 |
+| DG-017 | DataGrip | introspection 대상 schema 선택 | 부분 구현 |
 | DG-018 | DataGrip | 로컬 메타데이터 cache·오프라인 재사용 | 구현 |
 | DG-019 | DataGrip | 전체·증분·객체별 refresh | 구현 |
 | DG-020 | DataGrip | 이름 우선·지연 상세 로딩 | 구현 |
@@ -520,7 +520,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-055 | DataGrip | EXPLAIN 원본·tree/table | 구현 |
 | DG-056 | DataGrip | 시각 실행 계획·cost graph | 구현 |
 | DG-057 | DataGrip | EXPLAIN ANALYZE 실제 실행 통계 | 구현 |
-| DG-058 | DataGrip | 편집기 안 결과·SQL notebook 대안 | 구현 |
+| DG-058 | DataGrip | 편집기 안 결과·SQL notebook 대안 | 부분 구현 |
 | DG-059 | DataGrip | 페이지 이동·row limit·지연 조회 | 구현 |
 | DG-060 | DataGrip | 서버 정렬·다중 column 정렬 | 구현 |
 | DG-061 | DataGrip | WHERE·column filter·검색·저장 filter | 구현 |
@@ -534,10 +534,10 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-069 | DataGrip | CSV/TSV·clipboard 내보내기 | 구현 |
 | DG-070 | DataGrip | INSERT/JSON/Excel 등 출력 형식 | 구현 |
 | DG-071 | DataGrip | 사용자 data extractor 스크립트 | 구현 |
-| DG-072 | DataGrip | CSV/Excel import·column/type mapping | 구현 |
+| DG-072 | DataGrip | CSV/Excel import·column/type mapping | 부분 구현 |
 | DG-073 | DataGrip | 다른 DB/table로 데이터 복사 | 구현 |
 | DG-074 | DataGrip | native dump·restore 도구 통합 | 구현 |
-| DG-075 | DataGrip | table·view·materialized view·query result 데이터 차이 보기 | 구현(기록된 범위) |
+| DG-075 | DataGrip | table·view·materialized view·query result 데이터 차이 보기 | 부분 구현 |
 | DG-076 | DataGrip | 그리드 결과 차트·집계 | 구현 |
 | DG-077 | DataGrip | 지리 데이터 지도 보기 | 구현 |
 | DG-078 | DataGrip | table create/alter 시각 designer | 구현 |
@@ -551,11 +551,11 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-086 | DataGrip | live schema ERD 생성·관계 탐색 | 구현 |
 | DG-087 | DataGrip | diagram 출력·레이아웃 보존 | 구현 |
 | DG-088 | DataGrip | SQL 파일 Git·diff·변경 검토 | VS Code 재사용 |
-| DG-089 | DataGrip | schema 문맥의 자연어 SQL·설명 | 구현 |
-| DG-090 | DataGrip | 외부 AI용 DB MCP·권한·결과 제공 | 구현 |
-| DG-091 | DataGrip | 2026.3 Air·여러 agent 작업 검토 | 구현 |
+| DG-089 | DataGrip | schema 문맥의 자연어 SQL·설명 | 미구현 |
+| DG-090 | DataGrip | 외부 AI용 DB MCP·권한·결과 제공 | 미구현 |
+| DG-091 | DataGrip | 2026.3 Air·여러 agent 작업 검토 | 미구현 |
 | DG-092 | DataGrip | 서로 다른 data source의 cross-database SQL | 구현 |
 | DG-093 | DataGrip | DuckDB dialect·함수·introspection | 구현 |
 | DG-094 | DataGrip | 미실행 SQL·최근 파일·Local History 복원 | 구현 |
 | DG-095 | DataGrip | DataGrip 전체 창·도구창의 정확한 배치 | 부분 구현 |
-| DG-096 | DataGrip | SQL 단축키·명령·결과 panel 이동 | 구현 |
+| DG-096 | DataGrip | SQL 단축키·명령·결과 panel 이동 | 부분 구현 |
