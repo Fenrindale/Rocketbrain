@@ -6160,15 +6160,19 @@ test('Home stays hidden in Database mode and when a projectless editor is open',
   assert.equal(file.databaseHomeEditor.hidden, true);
 });
 
-test('Database Home keeps its observed center and footer entries tied only to supported dialogs', async () => {
+test('Database Home keeps its observed center and footer entries connected to settings and theme', async () => {
   const plugins = createWorkbench('datagrip', false, 0);
   const footer = plugins.databaseHomeEditor.querySelector('.rb-database-home-footer').children;
-  assert.equal(footer[1].disabled, true);
+  assert.equal(footer[1].disabled, false);
   assert.equal(plugins.databaseHomeEditor.querySelector('.rb-database-home-tour').children[2].disabled, true);
   footer[0].click(); await flush();
   assert.ok(plugins.events.some(event => event[1] === 'rocketbrain.desktop.settingsDialog' &&
     event[2]?.page === 'plugins'));
   assert.ok(plugins.root.querySelector('.rb-settings-backdrop'));
+
+  const theme = createWorkbench('datagrip', false, 0);
+  theme.databaseHomeEditor.querySelector('.rb-database-home-footer').children[1].click(); await flush();
+  assert.ok(theme.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.selectTheme'));
 
   const keymap = createWorkbench('datagrip', false, 0);
   keymap.databaseHomeEditor.querySelector('.rb-database-home-footer').children[2].click(); await flush();
