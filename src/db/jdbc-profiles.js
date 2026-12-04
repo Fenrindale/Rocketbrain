@@ -19,7 +19,7 @@ const validUrlTemplate = value => typeof value === 'string' && value.length <= 2
   (!value || /^jdbc:[a-z][a-z0-9_-]{0,63}:/i.test(value)) && !/[\x00-\x1f\x7f]/.test(value) &&
   credentialFreeJdbcUrl(value);
 const customDriverRevision = item => JSON.stringify([item.name, item.user || '', item.urlTemplate || '',
-  item.selectedVersion, selected(item)?.classpathFingerprint]);
+  item.selectedVersion, item.versions.map(version => [version.id, version.name, version.classpathFingerprint])]);
 
 function artifact(value) {
   if (typeof value?.jar !== 'string' || !path.isAbsolute(value.jar) || !/^[a-f0-9]{64}$/.test(value.sha256) ||
@@ -233,17 +233,22 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
         return view(item);
       });
     },
-    updateGeneric(id, settings, expectedRevision) {
+    updateGeneric(id, settings, expectedRevision, selectedVersion) {
       return run(async () => {
         const catalog = profiles(), item = catalog.find(entry => entry.id === id && !entry.postgresql);
         if (!item || customDriverRevision(item) !== expectedRevision) {
           throw fail('The custom JDBC driver changed. Reopen its settings.');
+        }
+        if (selectedVersion !== undefined &&
+            !item.versions.some(entry => entry.id === selectedVersion)) {
+          throw fail('Choose an approved JDBC driver version.');
         }
         const normalized = genericSettings(settings);
         if (catalog.some(entry => entry.id !== id && entry.name.toLowerCase() === normalized.name.toLowerCase())) {
           throw fail('Choose a unique JDBC driver name.');
         }
         Object.assign(item, normalized);
+        if (selectedVersion !== undefined) item.selectedVersion = selectedVersion;
         await persist(catalog);
         if (active?.profile.id === id) { active = undefined; clearSessionWork(); }
         return view(item);

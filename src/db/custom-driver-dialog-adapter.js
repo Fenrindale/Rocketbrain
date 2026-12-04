@@ -40,9 +40,14 @@ function createCustomDriverDialogAdapter(api, { approve } = {}) {
       urlTemplate: item.urlTemplate || '' },
     revision: customDriverRevision(item), selectedVersion: item.selectedVersion,
     versions: item.versions.map(entry => ({ id: entry.id, name: entry.name,
+      driverClass: entry.driverClass, jar: entry.jar,
+      libraries: entry.libraries.map(library => library.jar),
       sha256: entry.sha256, classpathFingerprint: entry.classpathFingerprint })) });
   const matching = (item, draft) => item.driverClass === draft.driverClass && item.jar === draft.jar &&
     JSON.stringify(item.libraries.map(library => library.jar)) === JSON.stringify(draft.libraries);
+  const matchingVersion = (version, draft) => version.driverClass === draft.driverClass &&
+    version.jar === draft.jar &&
+    JSON.stringify(version.libraries.map(library => library.jar)) === JSON.stringify(draft.libraries);
   const versionDraft = draft => ({ name: 'Driver version ' + randomUUID().slice(0, 8),
     driverClass: draft.driverClass, jar: draft.jar, libraries: draft.libraries });
   const approvePlan = async plan => {
@@ -68,16 +73,21 @@ function createCustomDriverDialogAdapter(api, { approve } = {}) {
       return { database: result.connection.catalog || '', serverVersion: result.connection.version,
         product: result.connection.product, objects: result.objects.length };
     },
-    async save({ profile, expectedRevision }) {
+    async save({ profile, expectedRevision, selectedVersion }) {
       const draft = normalizeCustomDriver(profile);
       const saved = rows().find(item => item.id === draft.id);
       if (expectedRevision !== undefined && expectedRevision !== null &&
           (!saved || customDriverRevision(saved) !== expectedRevision)) {
         throw fail('The custom JDBC driver changed. Reopen its settings.');
       }
+      const targetVersion = selectedVersion === undefined ? null :
+        saved?.versions.find(entry => entry.id === selectedVersion);
+      if (selectedVersion !== undefined && !targetVersion) {
+        throw fail('Choose an approved JDBC driver version.');
+      }
       let updated;
-      if (saved && matching(saved, draft)) {
-        updated = await api.updateGeneric(saved.id, settings(draft), expectedRevision);
+      if (saved && (targetVersion ? matchingVersion(targetVersion, draft) : matching(saved, draft))) {
+        updated = await api.updateGeneric(saved.id, settings(draft), expectedRevision, selectedVersion);
       } else if (saved) {
         const plan = await approvePlan(await api.prepareVersion(saved.id, versionDraft(draft)));
         updated = await api.replaceGeneric(plan.id, true, settings(draft), expectedRevision);

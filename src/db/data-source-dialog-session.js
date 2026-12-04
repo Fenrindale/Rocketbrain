@@ -136,7 +136,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  function currentTemplate(){return templateRows().find(row=>row.id===selectedTemplateId)||null;}
  function customDriverRows(){return savedDrivers().filter(row=>!driverRemovals.has(row.id)).map(row=>
-  driverDrafts.get(row.id)||{profile:row.profile,revision:row.revision,created:false,dirty:false,test:null})
+  driverDrafts.get(row.id)||{profile:row.profile,revision:row.revision,created:false,dirty:false,test:null,
+   selectedVersion:row.selectedVersion??null,versions:row.versions||[]})
   .concat([...driverDrafts.values()].filter(row=>row.created&&!driverRemovals.has(row.profile.id)));}
  function currentDriver(){return customDriverRows().find(row=>row.profile.id===selectedDriverId)||null;}
  function existing(id){return savedRows().find(row=>row.id===id)||null;}
@@ -287,6 +288,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    selectedTemplate:currentTemplate()?clone(currentTemplate()):null,
    selectedDriver:currentDriver()?{profile:clone(currentDriver().profile),
     revision:currentDriver().revision??null,created:currentDriver().created,
+    selectedVersion:currentDriver().selectedVersion??null,
+    versions:clone(currentDriver().versions||[]),
     test:currentDriver().test?clone(currentDriver().test):null}:null,
    passwordPolicies:[
     {id:'never',enabled:true},
@@ -433,7 +436,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(customDriverRows().length>=20)throw dialogFail('At most 20 custom JDBC drivers are supported.');
    const id=randomUUID();
    driverDrafts.set(id,{profile:{id,name:'New JDBC Driver',driverClass:'',jar:'',
-    libraries:[],urlTemplate:'',user:''},revision:null,created:true,dirty:true,test:null});
+    libraries:[],urlTemplate:'',user:''},revision:null,created:true,dirty:true,test:null,
+    selectedVersion:null,versions:[]});
    selectedDriverId=id;driverId=null;section='Drivers';tab='General';return snapshot();
   }
   if(action==='driverSelect'){
@@ -449,8 +453,32 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    do {const suffix=' ('+(number++)+')';name=row.profile.name.slice(0,80-suffix.length)+suffix;}
    while(existingNames.has(name.toLowerCase()));
    const id=randomUUID();
-   driverDrafts.set(id,{profile:{...clone(row.profile),id,name},revision:null,created:true,dirty:true,test:null});
+   driverDrafts.set(id,{profile:{...clone(row.profile),id,name},revision:null,created:true,dirty:true,test:null,
+    selectedVersion:null,versions:[]});
    selectedDriverId=id;driverId=null;section='Drivers';tab='General';return snapshot();
+  }
+  if(action==='driverSelectVersion'){
+   const row=currentDriver();
+   if(!row||row.created)throw dialogFail('Select a saved custom JDBC driver first.');
+   const version=row.versions?.find(item=>item.id===request.versionId);
+   if(!version)throw dialogFail('Choose an approved JDBC driver version.');
+   if(!driverDrafts.has(row.profile.id))driverDrafts.set(row.profile.id,{...row,profile:clone(row.profile)});
+   const draft=driverDrafts.get(row.profile.id);
+   draft.selectedVersion=version.id;
+   Object.assign(draft.profile,{driverClass:version.driverClass,jar:version.jar,
+    libraries:clone(version.libraries)});
+   const saved=driverAdapter.list().find(item=>item.id===row.profile.id);
+   draft.dirty=JSON.stringify(draft.profile)!==JSON.stringify(saved.profile)||
+    draft.selectedVersion!==saved.selectedVersion;
+   draft.test=null;
+   if(!draft.dirty)driverDrafts.delete(row.profile.id);
+   return snapshot();
+  }
+  if(action==='driverResetChanges'){
+   const row=currentDriver();if(!row)throw dialogFail('Select a custom JDBC driver first.');
+   driverDrafts.delete(row.profile.id);
+   if(row.created)selectedDriverId=customDriverRows()[0]?.profile.id||null;
+   return snapshot();
   }
   if(action==='driverEdit'){
    if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
@@ -728,7 +756,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of driverDrafts){
      if(!row.dirty){driverDrafts.delete(id);continue;}
-     const saved=await driverAdapter.save({profile:row.profile,expectedRevision:row.revision});
+     const saved=await driverAdapter.save({profile:row.profile,expectedRevision:row.revision,
+      ...(row.selectedVersion&&{selectedVersion:row.selectedVersion})});
      driverDrafts.delete(id);selectedDriverId=saved.id;appliedChanges++;batchApplied++;
     }
     for(const [id,row] of drafts){
