@@ -2233,14 +2233,26 @@ class RocketbrainWorkbench {
 		const flush = async (): Promise<boolean> => {
 			const values = pendingPatch, driverValues = pendingDriverPatch, policy = pendingPolicy;
 			pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
+			const restore = (sourceValues: Record<string, unknown>, driverEdits: Record<string, unknown>, savePolicy?: string) => {
+				pendingPatch = { ...sourceValues, ...pendingPatch };
+				pendingDriverPatch = { ...driverEdits, ...pendingDriverPatch };
+				if (pendingPolicy === undefined) pendingPolicy = savePolicy;
+				render(true);
+			};
 			if (Object.keys(driverValues).length) {
-				if (!await command('driverEdit', { values: driverValues })) return false;
+				if (!await command('driverEdit', { values: driverValues })) {
+					restore(values, driverValues, policy); return false;
+				}
 			}
 			if (Object.keys(values).length) {
-				if (!await command('edit', { values })) return false;
+				if (!await command('edit', { values })) {
+					restore(values, {}, policy); return false;
+				}
 			}
 			if (policy !== undefined) {
-				if (!await command('passwordPolicy', { value: policy })) return false;
+				if (!await command('passwordPolicy', { value: policy })) {
+					restore({}, {}, policy); return false;
+				}
 			}
 			return true;
 		};
@@ -2312,14 +2324,14 @@ class RocketbrainWorkbench {
 			}
 			row.append(caption, input); return row;
 		};
-		const render = () => {
+		const render = (preserveDrafts = false) => {
 			if (closed || !state) return;
 			if (driverTestOwner !== (state.selectedDriverId || null)) {
 				driverTestOwner = state.selectedDriverId || null;
 				driverTestUrl = ''; driverTestUser = state.selectedDriver?.profile.user || ''; driverTestPassword = '';
 			}
 			rail.replaceChildren(); sidebar.replaceChildren(); content.replaceChildren(); actions.replaceChildren(); testAction.replaceChildren();
-			pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
+			if (!preserveDrafts) { pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined; }
 			for (const section of ['Data Sources', 'Drivers'] as const) {
 				const button = makeButton(section, () => { void (async () => {
 					if (!await flush()) return; showingProviders = false; await command('section', { value: section });
@@ -2426,7 +2438,8 @@ class RocketbrainWorkbench {
 					content.append(tabs);
 					const fields = this.element('div', 'rb-datasources-fields');
 					const driverField = (label: string, key: 'name' | 'driverClass' | 'jar' | 'urlTemplate' | 'user') =>
-						makeField(label, profile[key] || '', value => { pendingDriverPatch[key] = value; });
+						makeField(label, String(preserveDrafts && Object.hasOwn(pendingDriverPatch, key) ?
+							pendingDriverPatch[key] : profile[key] || ''), value => { pendingDriverPatch[key] = value; });
 					if (state.tab === 'General') {
 						fields.append(driverField('Name', 'name'));
 						fields.append(driverField('Class', 'driverClass'));
@@ -2445,7 +2458,8 @@ class RocketbrainWorkbench {
 						librariesLabel.textContent = 'Additional JARs';
 						const librariesInput = this.element('textarea', 'rb-datasources-input rb-datasources-library-input') as HTMLTextAreaElement;
 						librariesInput.setAttribute('aria-label', 'Additional JARs');
-						librariesInput.value = profile.libraries.join('\n');
+						librariesInput.value = preserveDrafts && Array.isArray(pendingDriverPatch.libraries) ?
+							pendingDriverPatch.libraries.join('\n') : profile.libraries.join('\n');
 						librariesInput.addEventListener('input', () => {
 							pendingDriverPatch.libraries = librariesInput.value.split(/\r?\n/u).map(value => value.trim()).filter(Boolean);
 							markPending();
@@ -2506,7 +2520,7 @@ class RocketbrainWorkbench {
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
-						String(profile[key] ?? ''), value => {
+						String(preserveDrafts && Object.hasOwn(pendingPatch, key) ? pendingPatch[key] : profile[key] ?? ''), value => {
 							if (type === 'password') passwords.set(state!.selectedId || '', value);
 							else pendingPatch[key] = type === 'number' ? Number(value) : value;
 						}, type);
@@ -2821,7 +2835,8 @@ class RocketbrainWorkbench {
 						if (authSelect) { authSelect.disabled = true; authSelect.setAttribute('title', 'Other PostgreSQL authentication modes are unavailable'); }
 						row(authentication);
 						row(profileField('User', 'user'));
-						const save = makeField('Save password', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
+						const save = makeField('Save password', preserveDrafts && pendingPolicy !== undefined ? pendingPolicy :
+							state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
 							state.passwordPolicies.map(policy => ({ value: policy.id,
 								label: policy.id === 'forSession' ? 'For session' :
 									policy.id === 'untilRestart' ? 'Until restart' :
@@ -2901,7 +2916,8 @@ class RocketbrainWorkbench {
 						row(authentication);
 						row(profileField('User', 'user'));
 						if (authMode !== 'no-auth') {
-							const save = makeField('Save', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
+							const save = makeField('Save', preserveDrafts && pendingPolicy !== undefined ? pendingPolicy :
+								state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
 								state.passwordPolicies.map(policy => ({ value: policy.id,
 									label: policy.id === 'forSession' ? 'For session' :
 										policy.id === 'untilRestart' ? 'Until restart' :
@@ -3083,6 +3099,8 @@ class RocketbrainWorkbench {
 			const closeLabel = state.appliedChanges > 0 && !pendingChanges ? 'Close' : 'Cancel';
 			actions.append(makeButton(closeLabel, () => { void cancel(); }, false, !state.actions.cancel || busy));
 			actions.append(makeButton('Apply', () => { void act('apply'); }, false, !state.actions.apply || busy));
+			if (preserveDrafts && (Object.keys(pendingPatch).length || Object.keys(pendingDriverPatch).length ||
+				pendingPolicy !== undefined)) markPending();
 		};
 		closeButton.addEventListener('click', () => { void cancel(); });
 		dialog.addEventListener('keydown', event => {

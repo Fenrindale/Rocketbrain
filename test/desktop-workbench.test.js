@@ -6815,6 +6815,59 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(stored.size, 2);
 });
 
+test('invalid data source comment keeps the visible draft and other fields until corrected', async () => {
+  const stored = new Map(), saves = [];
+  const manager = {
+    list: () => [...stored.values()].map(row => structuredClone(row)),
+    async test() { return { database: 'app', serverVersion: '8.4' }; },
+    async save(request) {
+      saves.push(request.profile.name);
+      const row = { id: request.profile.id, profile: structuredClone(request.profile),
+        revision: 1, hasSavedPassword: false, passwordPolicy: request.passwordPolicy };
+      stored.set(row.id, row); return row;
+    },
+    async remove(request) { stored.delete(request.id); }
+  };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine });
+      return { sessionId: 'invalid-comment-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog'); await flush();
+  button('MySQL').click(); await flush();
+  button('Add comment').click(); await flush(); await flush();
+  for (const [label, value] of [['Name', 'Reviewed source'], ['User', 'dev'], ['Database', 'app'],
+    ['Comment', 'password=private']]) {
+    const field = input(label); field.value = value; field.listeners.get('input')();
+  }
+  const policy = input('Save'); policy.value = 'never'; policy.listeners.get('change')();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    button('Apply').click(); await flush(); await flush();
+    assert.equal(stored.size, 0, 'an invalid visible draft must never be silently skipped');
+    assert.equal(input('Name').value, 'Reviewed source');
+    assert.equal(input('User').value, 'dev');
+    assert.equal(input('Database').value, 'app');
+    assert.equal(input('Comment').value, 'password=private');
+    assert.equal(input('Save').value, 'never');
+    assert.equal(button('Apply').disabled, false);
+  }
+  const comment = input('Comment'); comment.value = 'Reviewed connection'; comment.listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.deepEqual(saves, ['Reviewed source']);
+  assert.equal([...stored.values()][0].profile.comment, 'Reviewed connection');
+  assert.equal([...stored.values()][0].profile.user, 'dev');
+  assert.equal([...stored.values()][0].profile.database, 'app');
+  assert.equal([...stored.values()][0].passwordPolicy, 'never');
+});
+
 test('Drivers tab edits and tests a custom JDBC driver before Apply and opens the saved connection', async () => {
   const saved = new Map(), calls = [];
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
