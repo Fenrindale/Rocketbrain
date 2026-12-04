@@ -1189,7 +1189,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         queryAnchor = { uri: document.uri.toString(), afterLineNumber };
       }
       inlineQuery = Boolean(queryAnchor && results.resultsLocation() === 'editor');
-      if (inlineQuery || outputOpenOption === 'allOutput') {
+      if (!inlineQuery && outputOpenOption === 'allOutput') {
         await results.show(queryAnchor);
         if (!inlineQuery && editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
           await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
@@ -1210,6 +1210,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),
           ...(dedicated && { profileSessionId: binding.id }) } }) });
+      if (inlineQuery) await results.show(queryAnchor, id);
       let result;
       const backgroundQuery = session && backgroundTasks?.track('database', {
         label: 'Running SQL query', description: source,

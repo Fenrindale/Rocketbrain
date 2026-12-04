@@ -1790,6 +1790,67 @@ test('Editor results reserve a view zone below SQL and keep one overlay through 
   assert.equal(zoneMap.get('zone-1').afterLineNumber, 6);
 });
 
+test('Editor results stack independent grids beneath two SQL statements and retain each overlay', async () => {
+  const zoneMap = new Map(), overlays = [], contentListeners = new Set();
+  let nextZone = 0;
+  const editorWindow = { vscodeWindowId: 9 };
+  const editorDocument = { defaultView: editorWindow,
+    createElement: () => ({ style: {}, ownerDocument: editorDocument }) };
+  let editorDom = { ownerDocument: editorDocument };
+  const model = { uri: { toString: () => 'file:///stack.sql' }, getLanguageId: () => 'sql',
+    getLineCount: () => 12, onDidChangeContent(listener) { contentListeners.add(listener);
+      return { dispose() { contentListeners.delete(listener); } }; } };
+  const editor = { getModel: () => model, getDomNode: () => editorDom,
+    changeViewZones(callback) { callback({ addZone(zone) { const id = `zone-${++nextZone}`;
+      zoneMap.set(id, zone); return id; }, removeZone(id) { zoneMap.delete(id); }, layoutZone() {} }); },
+    onDidChangeModel() { return { dispose() {} }; } };
+  const webviewService = { createWebviewOverlay() {
+    const overlay = { container: { style: {} }, messages: [], claimedWindow: null, anchor: null,
+      claim(_owner, targetWindow) { this.claimedWindow = targetWindow; },
+      setAnchorElement(node) { this.anchor = node; },
+      onMessage() { return { dispose() {} }; }, setHtml(html) { this.html = html; },
+      postMessage(message) { this.messages.push(message); return Promise.resolve(true); },
+      focus() {}, release() {}, dispose() { this.disposed = true; } };
+    overlays.push(overlay); return overlay;
+  } };
+  const configurationService = { keys: () => ({ default: [] }), getValue: key =>
+    key === 'rocketbrain.database.showResultsIn' ? 'editor' : undefined,
+    inspect: () => ({}), async updateValue() {} };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    activeTextEditorControl: editor, webviewService, configurationService });
+  const open = (resultId, afterLineNumber) => workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.open', {
+    resultId, uri: 'file:///stack.sql', afterLineNumber,
+    extensionRoot: 'file:///extension', token: 'b'.repeat(64) });
+  assert.ok(await open(1, 2));
+  assert.ok(await open(2, 6));
+  assert.deepEqual([...zoneMap.values()].map(zone => zone.afterLineNumber), [2, 6]);
+  assert.equal(overlays.length, 2);
+  assert.ok(overlays.every(overlay => overlay.claimedWindow === editorWindow));
+  assert.notEqual(overlays[0].anchor, overlays[1].anchor);
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.setHtml', { resultId: 1, html: 'first grid' });
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.setHtml', { resultId: 2, html: 'second grid' });
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.postMessage', { resultId: 2, message: { type: 'results', id: 2 } });
+  assert.deepEqual(overlays.map(overlay => overlay.html), ['first grid', 'second grid']);
+  assert.deepEqual(overlays.map(overlay => overlay.messages), [[], [{ type: 'results', id: 2 }]]);
+  for (const listener of [...contentListeners]) listener({ changes: [{
+    range: { startLineNumber: 1, endLineNumber: 1 }, text: '\n' }] });
+  assert.deepEqual([...zoneMap.values()].map(zone => zone.afterLineNumber), [3, 7],
+    'edits above both statements retain their separate grid positions');
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.hide', 1);
+  assert.equal(zoneMap.size, 1);
+  assert.equal(overlays[0].container.style.display, 'none');
+  assert.equal(overlays[1].container.style.display, '');
+  assert.ok(await open(1, 3));
+  assert.equal(overlays.length, 2, 'reopening one result retains its original webview and draft state');
+  editorDom = { ownerDocument: { defaultView: { vscodeWindowId: 10 } } };
+  assert.equal(await open(3, 9), false, 'a second window cannot reparent the retained grids');
+  assert.equal(zoneMap.size, 2);
+  await workbench.commands.executeCommand('rocketbrain.desktop.inlineResults.dispose', 1);
+  assert.equal(overlays[0].disposed, true);
+  assert.equal(overlays[1].disposed, undefined);
+  assert.equal(zoneMap.size, 1);
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;

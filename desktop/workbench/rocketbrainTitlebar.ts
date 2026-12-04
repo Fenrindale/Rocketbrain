@@ -1212,11 +1212,12 @@ class RocketbrainWorkbench {
 	private draggingToolWindow: string | undefined;
 	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
 	private headerRefresh = 0;
-	private inlineResultsWebview: IOverlayWebview | undefined;
-	private inlineResultsWindow: CodeWindow | undefined;
-	private inlineResultsToken: string | undefined;
-	private inlineResultsZone: { editor: ICodeEditor; id: string; uri: string; domNode: HTMLElement;
-		modelChanged: { dispose(): void }; contentChanged: { dispose(): void } } | undefined;
+	private readonly inlineResultSlots = new Map<number | 'legacy', {
+		webview: IOverlayWebview; targetWindow: CodeWindow; token: string;
+		messageListener: { dispose(): void }; zone?: { editor: ICodeEditor; id: string; uri: string; domNode: HTMLElement;
+			modelChanged: { dispose(): void }; contentChanged: { dispose(): void } };
+	}>();
+	private activeInlineResult: number | 'legacy' = 'legacy';
 
 	constructor(
 		@IWorkbenchLayoutService private readonly layout: IWorkbenchLayoutService,
@@ -1667,22 +1668,32 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.open',
 			(_, request: unknown) => this.openInlineResults(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.setHtml',
-			(_, html: unknown) => {
-				if (!this.inlineResultsWebview || typeof html !== 'string' || html.length > 200000) return false;
-				this.inlineResultsWebview.setHtml(html);
+			(_, value: unknown) => {
+				const request = typeof value === 'string' ? { html: value, resultId: this.activeInlineResult } :
+					value as { html?: unknown; resultId?: unknown } | null;
+				const slot = this.inlineResultSlot(request?.resultId);
+				if (!slot || typeof request?.html !== 'string' || request.html.length > 200000) return false;
+				slot.webview.setHtml(request.html);
 				return true;
 			}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.postMessage',
-			(_, message: unknown) => this.inlineResultsWebview?.postMessage(message) ?? false));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.focus', () => {
-			if (!this.inlineResultsZone || !this.inlineResultsWebview) return false;
-			this.inlineResultsWebview.focus(); return true;
+			(_, value: unknown) => {
+				const request = value && typeof value === 'object' && 'resultId' in value && 'message' in value ?
+					value as { resultId: unknown; message: unknown } : { resultId: this.activeInlineResult, message: value };
+				return this.inlineResultSlot(request.resultId)?.webview.postMessage(request.message) ?? false;
+			}));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.focus', (_, resultId: unknown) => {
+			const slot = this.inlineResultSlot(resultId ?? this.activeInlineResult);
+			if (!slot?.zone) return false;
+			slot.webview.focus(); return true;
 		}));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.hide', () =>
-			this.hideInlineResults()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.hide', (_, resultId: unknown) =>
+			this.hideInlineResults(resultId)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.inlineResults.dispose', (_, resultId: unknown) =>
+			this.disposeInlineResult(resultId)));
 		const inlineEditorChange = this.editors.onDidActiveEditorChange?.(() => {
-			if (this.inlineResultsZone && this.editors.activeTextEditorControl !== this.inlineResultsZone.editor) {
-				this.hideInlineResults();
+			for (const [key, slot] of this.inlineResultSlots) {
+				if (slot.zone && this.editors.activeTextEditorControl !== slot.zone.editor) this.hideInlineResults(key);
 			}
 		});
 		if (inlineEditorChange) this.disposables.add(inlineEditorChange);
@@ -1924,11 +1935,7 @@ class RocketbrainWorkbench {
 		void this.refreshHeaderWidgets();
 		this.disposables.add({ dispose: () => {
 			this.hideInlineResults();
-			this.inlineResultsWebview?.release(this);
-			this.inlineResultsWebview?.dispose();
-			this.inlineResultsWebview = undefined;
-			this.inlineResultsWindow = undefined;
-			this.inlineResultsToken = undefined;
+			for (const key of [...this.inlineResultSlots.keys()]) this.disposeInlineResult(key);
 			this.closeDialog?.();
 			this.closeToolWindowMenu?.();
 			this.closeToolWindowDrag?.();
@@ -7712,52 +7719,85 @@ class RocketbrainWorkbench {
 		return value === 'services' || value === 'editor' ? value : 'databaseOutput';
 	}
 
-	private hideInlineResults(): boolean {
-		const zone = this.inlineResultsZone;
-		if (!zone) return false;
-		this.inlineResultsZone = undefined;
+	private inlineResultKey(resultId: unknown): number | 'legacy' | undefined {
+		return resultId === undefined || resultId === 'legacy' ? 'legacy' :
+			Number.isSafeInteger(resultId) && Number(resultId) > 0 ? Number(resultId) : undefined;
+	}
+
+	private inlineResultSlot(resultId: unknown) {
+		const key = this.inlineResultKey(resultId);
+		return key === undefined ? undefined : this.inlineResultSlots.get(key);
+	}
+
+	private hideInlineResults(resultId?: unknown): boolean {
+		if (resultId === undefined) {
+			let hidden = false;
+			for (const key of this.inlineResultSlots.keys()) hidden = this.hideInlineResults(key) || hidden;
+			return hidden;
+		}
+		const slot = this.inlineResultSlot(resultId);
+		const zone = slot?.zone;
+		if (!slot || !zone) return false;
+		slot.zone = undefined;
 		zone.modelChanged.dispose();
 		zone.contentChanged.dispose();
 		zone.editor.changeViewZones(accessor => accessor.removeZone(zone.id));
-		if (this.inlineResultsWebview) this.inlineResultsWebview.container.style.display = 'none';
+		slot.webview.container.style.display = 'none';
+		return true;
+	}
+
+	private disposeInlineResult(resultId: unknown): boolean {
+		const key = this.inlineResultKey(resultId);
+		const slot = key === undefined ? undefined : this.inlineResultSlots.get(key);
+		if (!slot || key === undefined) return false;
+		this.hideInlineResults(key);
+		slot.messageListener.dispose();
+		slot.webview.release(this);
+		slot.webview.dispose();
+		this.inlineResultSlots.delete(key);
+		if (this.activeInlineResult === key) this.activeInlineResult = this.inlineResultSlots.keys().next().value ?? 'legacy';
 		return true;
 	}
 
 	private openInlineResults(value: unknown): { script: string; style: string; cspSource: string } | false {
 		if (this.disposed || this.configuredQueryResultsLocation() !== 'editor' || !value || typeof value !== 'object') return false;
-		const request = value as { uri?: unknown; afterLineNumber?: unknown; extensionRoot?: unknown; token?: unknown };
+		const request = value as { uri?: unknown; afterLineNumber?: unknown; extensionRoot?: unknown; token?: unknown; resultId?: unknown };
 		if (typeof request.uri !== 'string' || typeof request.extensionRoot !== 'string' ||
 			!Number.isSafeInteger(request.afterLineNumber) || Number(request.afterLineNumber) < 1 ||
 			typeof request.token !== 'string' || !/^[a-f0-9]{64}$/.test(request.token)) return false;
+		const key = this.inlineResultKey(request.resultId);
+		if (key === undefined) return false;
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const model = editor?.getModel();
 		if (!editor || !model || model.uri.toString() !== request.uri || model.getLanguageId() !== 'sql') return false;
 		const editorDom = editor.getDomNode();
 		const targetWindow = editorDom?.ownerDocument.defaultView as CodeWindow | null;
-		if (!editorDom || !targetWindow || this.inlineResultsWindow && this.inlineResultsWindow !== targetWindow) return false;
+		if (!editorDom || !targetWindow || [...this.inlineResultSlots.values()].some(slot => slot.targetWindow !== targetWindow)) return false;
 		const root = URI.parse(request.extensionRoot);
 		if (root.scheme !== 'file' || !root.fsPath) return false;
 		const extensionResource = (name: string) => {
 			const resource = URI.joinPath(root, 'dist', name);
 			return URI.from({ scheme: 'https', authority: `${resource.scheme}+.vscode-resource.vscode-cdn.net`, path: resource.path }).toString();
 		};
-		if (!this.inlineResultsWebview) {
+		let slot = this.inlineResultSlots.get(key);
+		if (!slot) {
 			const webview = this.webviews.createWebviewOverlay({
 				providedViewType: 'rocketbrain.inlineResults', title: 'Query Results',
 				options: { retainContextWhenHidden: true },
 				contentOptions: { allowScripts: true, localResourceRoots: [URI.joinPath(root, 'dist')] },
 				extension: undefined,
 			});
-			this.inlineResultsWebview = webview;
-			this.inlineResultsWindow = targetWindow;
 			webview.claim(this, targetWindow, undefined);
-			this.disposables.add(webview.onMessage(event => {
+			const messageListener = webview.onMessage(event => {
 				void this.commands.executeCommand('rocketbrain.results.inlineMessage',
-					{ token: this.inlineResultsToken, message: event.message });
-			}));
+					{ token: this.inlineResultSlots.get(key)?.token, ...(key !== 'legacy' && { resultId: key }), message: event.message });
+			});
+			slot = { webview, targetWindow, token: request.token, messageListener };
+			this.inlineResultSlots.set(key, slot);
 		}
-		this.inlineResultsToken = request.token;
-		this.hideInlineResults();
+		slot.token = request.token;
+		this.activeInlineResult = key;
+		this.hideInlineResults(key);
 		const domNode = editorDom.ownerDocument.createElement('div');
 		domNode.className = 'rb-inline-results-zone';
 		domNode.style.cssText = 'height: 360px; width: 100%;';
@@ -7765,8 +7805,8 @@ class RocketbrainWorkbench {
 			heightInPx: 360, domNode };
 		let id = '';
 		editor.changeViewZones(accessor => { id = accessor.addZone(zone); });
-		const invalidate = () => this.hideInlineResults();
-		this.inlineResultsZone = { editor, id, uri: request.uri, domNode,
+		const invalidate = () => this.hideInlineResults(key);
+		slot.zone = { editor, id, uri: request.uri, domNode,
 			modelChanged: editor.onDidChangeModel(invalidate),
 			contentChanged: model.onDidChangeContent(event => {
 				const oldLine = zone.afterLineNumber;
@@ -7779,8 +7819,8 @@ class RocketbrainWorkbench {
 				zone.afterLineNumber = Math.max(1, Math.min(model.getLineCount(), oldLine + shift));
 				editor.changeViewZones(accessor => accessor.layoutZone(id));
 			}) };
-		this.inlineResultsWebview!.container.style.display = '';
-		this.inlineResultsWebview!.setAnchorElement(domNode, editorDom);
+		slot.webview.container.style.display = '';
+		slot.webview.setAnchorElement(domNode, editorDom);
 		return { script: extensionResource('results.js'), style: extensionResource('results.css'),
 			cspSource: "'self' https://*.vscode-cdn.net" };
 	}
