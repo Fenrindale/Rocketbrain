@@ -7,8 +7,22 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { registerProjectImport } = require('../src/java/project-import-vscode');
+const { registerProjectImport: registerProjectImportHost } = require('../src/java/project-import-vscode');
 const { reviewProjectSelection, verifyProjectReview } = require('../src/java/project-import');
+
+// These legacy host fixtures do not provide the standalone Desktop import dialog.
+function registerProjectImport(vscode, options) {
+  const execute = vscode.commands.executeCommand;
+  if (typeof execute === 'function') {
+    vscode.commands.executeCommand = (name, ...args) => {
+      if (name === 'rocketbrain.desktop.buildImportSettingsDialog') {
+        throw Error(`command '${name}' not found`);
+      }
+      return execute.call(vscode.commands, name, ...args);
+    };
+  }
+  return registerProjectImportHost(vscode, options);
+}
 
 test('failed Gradle import offers reviewed source-only index without writing the original project', async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-import-fallback-'));

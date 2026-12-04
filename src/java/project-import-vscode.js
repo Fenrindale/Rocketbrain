@@ -817,10 +817,11 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
 
     let buildImportSettings;
     if (!pending && (selectedModel.model === 'gradle' ||
-        selectedModel.model === 'maven' && vscode.workspace.getConfiguration?.('rocketbrain.java')
+        selectedModel.model === 'maven' && vscode.workspace?.getConfiguration?.('rocketbrain.java')
           ?.get('maven.showSettingsDialogForNewProjects', false) === true)) {
       for (;;) {
-        const config = vscode.workspace.getConfiguration?.('rocketbrain.java');
+        if (typeof vscode.commands.executeCommand !== 'function') break;
+        const config = vscode.workspace?.getConfiguration?.('rocketbrain.java');
         let choice;
         try {
           choice = await vscode.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', {
@@ -903,7 +904,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     verifyReviewedProject(review, pending, selectedModel);
     const applyBuildImportSettings = async () => {
       if (!buildImportSettings) return;
-      const config = vscode.workspace.getConfiguration?.('rocketbrain.java');
+      const config = vscode.workspace?.getConfiguration?.('rocketbrain.java');
       const defaults = { gradleDistribution: 'wrapper', gradleImportHome: '', gradleJavaHome: '', 'maven.userSettings': '' };
       if (Object.entries(buildImportSettings).some(([key, value]) => config?.get(key, defaults[key]) !== value)) {
         if (!java.configureImportSettings) throw Error('The Java engine cannot apply build import settings.');

@@ -629,10 +629,12 @@
         "status": "source-partial",
         "paths": [
           "src/java/project-import-vscode.js",
+        "src/java/build-import-settings.js",
+        "src/java/runtime.js",
           "desktop/workbench/rocketbrainTitlebar.ts",
           "package.json"
         ],
-        "finding": "Maven home can be configured, but the pre-import dialog for wrapper, user settings, repository and importer JDK is absent"
+      "finding": "Optional first-import Maven settings dialog and user settings.xml projection to JDT are source-tested. Maven distribution or wrapper, local repository and separate importer JDK remain absent; installed dialog parity is unobserved"
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
@@ -654,9 +656,12 @@
         "status": "source-partial",
         "paths": [
           "src/java/project-import-vscode.js",
-          "desktop/workbench/rocketbrainTitlebar.ts"
+        "src/java/build-import-settings.js",
+        "src/java/runtime.js",
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "package.json"
         ],
-        "finding": "Generic JDK setup exists; Gradle-specific import settings UI and effect are incomplete"
+      "finding": "Gradle first-import dialog reviews wrapper or physical local distribution and Gradle JVM, then projects choices to JDT. Wrapper task distribution, reload policies and installed dialog parity remain unverified or absent"
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"

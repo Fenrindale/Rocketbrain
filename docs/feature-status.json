@@ -1,5 +1,5 @@
 {
-  "version": "0.243.0",
+  "version": "0.244.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,30 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop093SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-mysql-mariadb-services-live-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.93.0",
+    "extensionVersion": "0.244.0",
+    "ideaBuildImportSettings": "Maven optional user settings and Gradle distribution/JVM dialogs are source-tested; other importer settings and installed parity remain open",
+    "datagripFileResultsLocation": "per-SQL-file editor result toggle, persistence and draft isolation are source-tested; installed input remains open",
+    "ideaHeaderGear": "Settings popup is source-tested; View Mode destination remains unobserved",
+    "javaCtrlClick": "installed-file gesture and provider chain audited; user's actual click failure remains unobserved",
+    "mysqlMariaDbServicesLiveTestPassed": true,
+    "enterpriseLargeGradleHeadlessJdtTestPassed": true,
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/idea-build-import-settings-093.md",
+      "docs/datagrip-in-editor-results-source-099.md",
+      "docs/idea-header-gear-popup-093.md",
+      "docs/java-ctrl-click-source-audit-093.md",
+      "docs/desktop-0930-source-status-20261205.md",
+      "docs/desktop-0930-package-candidate-20261205.md"
+    ]
   },
   "desktop092SourceRound": {
     "date": "2026-12-05",
@@ -666,8 +690,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.92.0",
-    "extensionVersion": "0.243.0",
+    "desktopVersion": "0.93.0",
+    "extensionVersion": "0.244.0",
     "scope": "source-tested-mysql-mariadb-services-live-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
@@ -7019,7 +7043,7 @@
     },
     {
       "id": "DG-058",
-      "desktopAssessment": { "status": "partial", "basis": "The Desktop source candidate places independent result grids below their SQL statements. Per-file switching, the SQL Notebook runtime and installed input parity remain unverified or absent." },
+      "desktopAssessment": { "status": "partial", "basis": "The Desktop source candidate places independent result grids below their SQL statements and supports a per-file toolbar toggle. The SQL Notebook runtime and installed input parity remain unverified or absent." },
       "product": "DataGrip",
       "category": "쿼리 실행·세션",
       "feature": "편집기 안 결과·SQL notebook 대안",
@@ -7027,9 +7051,9 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "Desktop 소스 후보는 각 SQL 문장 바로 아래의 편집기 영역에 독립 결과 그리드를 표시하고 결과별 웹뷰·초안·메시지를 분리한다. 이전 SQL Notebook 구현 이력은 별도이며 현재 독립 Desktop 패키지에서 실행되지 않는다.",
+      "scope": "Desktop 소스 후보는 각 SQL 문장 바로 아래의 편집기 영역에 독립 결과 그리드를 표시하고 결과별 웹뷰·초안·메시지를 분리한다. SQL 파일별 결과 위치를 전환하고 선택을 작업 공간에 저장한다. 이전 SQL Notebook 구현 이력은 별도이며 현재 독립 Desktop 패키지에서 실행되지 않는다.",
       "remaining": [
-        "파일별 In-Editor Results 전환과 보조 창 사이의 초안 보존 재배치는 없다.",
+        "파일별 In-Editor Results 전환은 소스 시험만 통과했고 보조 창 사이의 초안 보존 재배치는 없다.",
         "별도 창으로 분리된 Database Output 로그와 SQL Notebook 실행 경로는 없다.",
         "복수 결과의 위치·키보드·편집 초안 보존은 소스 시험으로만 확인했고 실제 원본·설치본 화면 입력 비교가 남아 있다."
       ],
