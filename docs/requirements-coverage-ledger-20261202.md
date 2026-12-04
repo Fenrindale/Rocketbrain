@@ -1,5 +1,7 @@
 # 요구사항 전수 원장
 
+0.66 [설치 후보](desktop-0660-package-candidate-20261204.md)는 선택 화면 `P0-SCREEN-034`의 DataGrip Directory Mappings Add·Edit·Remove·Ignore를 Settings Apply/Cancel 흐름으로 연결했다. 전체 오프라인 소스 시험은 3,402건 중 통과 3,088건·건너뜀 314건·실패 0건이고 격리 설치물 해시와 GitHub CI 8/8을 확인했다. 원본·설치본 동일 입력 수락은 **0/315**, 공급자 연결 수락은 **0/357**이다. 아래 과거 버전 기록은 그 시점의 범위다.
+
 0.61 [통합 설치 후보](desktop-0610-package-candidate-20261204.md)는 VSIX 41개 파일·CRC, Windows 설치 파일·패키지 영수증·설치본 번들 해시와 시험 설치의 셸 격리를 확인했다. 관련 소스 시험 293건과 실제 JDT LS 중첩 모듈 시험 1건이 통과했다. 원본·설치본 동일 조건 화면 입력은 아직 없어 선택 화면 **0/315**, 공급자 연결 **0/357**을 유지한다.
 
 0.61 [기존 소스 복수 모듈 후보](idea-existing-sources-multimodule-061-source.md)는 일반 Java 소스의 중첩 루트·모듈별 JAR 탐지, 물리적 폴더별 JDT 모듈 생성, 출력 폴더와 Add SDK를 연결했다. 실제 JDT LS에서 두 모듈·소스 루트·공용 JAR의 클래스패스를 확인했지만 임의 Merge/Split·별도 메타데이터 위치·프레임워크·원본/설치본 화면은 남아 있어 **0/315**를 유지한다.

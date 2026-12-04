@@ -1036,8 +1036,8 @@
         "result": "Cloned files and Git mapping belong to a new or existing DataGrip project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Clone then Don't Open, default-project Files Attach and explicit Git Add now share a guarded source path; Directory Mappings still lacks Edit/Remove/Ignore transactions and installed parity is unpaired.",
-      "nextTask": "Observe installed DataGrip and Rocketbrain with the same owned repository; complete mapping transactions, installed restart and error recovery, and SQL file context.",
+      "largestGap": "Clone, Files Attach and Directory Mappings Add/Edit/Remove/Ignore have bounded source paths, but original popup placement, installed transaction/restart behavior, Enterprise error recovery and SQL file context remain unpaired.",
+      "nextTask": "Observe original DataGrip and installed Rocketbrain with the same owned repository through Clone, Attach, Settings Apply/Cancel, restart and SQL file context.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -1048,12 +1048,12 @@
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "openCloneRepository",
-          "behavior": "Clone Yes creates a DataGrip project; No/Don't Open keeps the current project, with later Files Attach and Settings Directory Mappings."
+          "behavior": "Clone Yes creates a DataGrip project; No/Don't Open keeps the current project. Settings stages Directory Mappings Add/Edit/Remove and Unregistered roots Ignore until Apply or OK."
         },
         "result": {
           "path": "src/db/datagrip-projects-vscode.js",
-          "symbol": "mapGitDirectory",
-          "behavior": "Default-project attachments appear in Directory Mappings; explicit Git Add persists only the attached root, clears on detach and rejects stale async reads. No Java importer is called in DataGrip mode."
+          "symbol": "applyDirectoryMappings",
+          "behavior": "Attached-root mappings and ignored roots save in one guarded project record; stale revisions and mode/trust/attachment changes are rejected and failed saves roll back. No Java importer is called in DataGrip mode."
         }
       },
       "sourceGateAudit": {
@@ -1067,23 +1067,23 @@
         },
         "surface": {
           "status": "partial",
-          "finding": "Shared Clone, trust and placement dialogs route to DataGrip project open; Files Attach and Directory Mappings have separate surfaces with limited controls."
+          "finding": "Shared Clone, trust and placement dialogs route to DataGrip project open; Files Attach and Directory Mappings Add/Edit/Remove/Ignore have separate source surfaces, without paired placement verification."
         },
         "inputCancel": {
           "status": "bounded",
-          "finding": "Clone cancel, No/Don't Open, Attach cancel, mapping Add cancel and window selection preserve the current project in source tests."
+          "finding": "Clone cancel, No/Don't Open and Attach cancel preserve the current project; Settings stages mapping edits until Apply/OK and Cancel drops them in source tests."
         },
         "error": {
           "status": "partial",
-          "finding": "Git/auth, attach and mapping failures have bounded messages; original error recovery remains unpaired."
+          "finding": "Git/auth, attach, stale mapping revision and failed mapping save have bounded messages; original error recovery remains unpaired."
         },
         "success": {
           "status": "partial",
-          "finding": "DataGrip open avoids Java import; explicit Files Attach and Git API Add return states, without installed same-condition acceptance."
+          "finding": "DataGrip open avoids Java import; explicit Files Attach and mapping Apply persist only owned roots, without installed same-condition acceptance."
         },
         "restart": {
           "status": "partial",
-          "finding": "Recent project mode persists; attached folder and Git mapping restart behavior is not installed-verified."
+          "finding": "Recent mode, attached folders, mappings and Ignore persist or clear on detach in source tests; installed restart is unverified."
         }
       },
       "hostEvidence": [],

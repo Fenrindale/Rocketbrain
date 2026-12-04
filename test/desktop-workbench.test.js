@@ -4356,12 +4356,17 @@ test('DataGrip Clone leaves the current project untouched on No and opens a new 
   assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.java.openProject'), false);
 });
 
-test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes the result', async () => {
+test('DataGrip Settings stages a Git Directory Mapping until Apply', async () => {
   let mapped = false;
+  const applied = [];
+  const root = 'C:\\Projects\\sql-repo';
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
     'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', gitAvailable: true,
-      mappings: [{ path: 'C:\\Projects\\sql-repo', vcs: mapped ? 'Git' : '' }] }),
-    'rocketbrain.db.project.mapGitDirectory': () => { mapped = true; return { status: 'mapped' }; },
+      revision: mapped ? 'rev2' : 'rev1', mappings: [{ path: root, directory: root, vcs: mapped ? 'Git' : '' }] }),
+    'rocketbrain.db.project.applyDirectoryMappings': request => {
+      applied.push(request); mapped = request.mappings.some(row => row.directory === root && row.vcs === 'Git');
+      return { status: 'applied' };
+    },
   } });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
   await flush(); await flush();
@@ -4370,33 +4375,140 @@ test('DataGrip Settings shows explicit Git Directory Mappings and Add refreshes 
   assert.ok(dialog);
   const text = () => descendants(dialog).map(element => element.textContent);
   assert.ok(text().includes('Version Control › Directory Mappings'));
-  assert.ok(text().includes('Not mapped'));
-  const add = descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Add');
-  add.click(); await flush(); await flush();
+  assert.ok(text().includes('None'));
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  action('Add…').click();
+  const editor = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Add VCS Directory Mapping');
+  assert.ok(editor);
+  descendants(editor).find(element => element.tag === 'button' && element.textContent === 'OK').click();
+  await flush(); await flush();
   assert.ok(text().includes('Git'));
-  assert.equal(workbench.events.filter(event => event[1] === 'rocketbrain.db.project.mapGitDirectory').length, 1);
+  assert.equal(applied.length, 0);
+  action('Apply').click(); await flush(); await flush();
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].revision, 'rev1');
+  assert.equal(mapped, true);
+});
+
+test('DataGrip mapping Remove, Edit and Ignore follow Settings Cancel and Apply', async () => {
+  const root = 'C:\\Projects\\attached-db';
+  let mapped = true;
+  let configured = true;
+  let ignoredRoots = [];
+  let revision = 1;
+  const applied = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', gitAvailable: true,
+      revision: `rev${revision}`, ignoredRoots, unregisteredRoots: mapped ? [] : [root],
+      mappings: [{ path: root, directory: root, vcs: mapped ? 'Git' : '', detected: true, configured }] }),
+    'rocketbrain.db.project.applyDirectoryMappings': request => {
+      applied.push(request);
+      mapped = request.mappings.some(row => row.directory === root && row.vcs === 'Git');
+      configured = request.mappings.some(row => row.directory === root);
+      ignoredRoots = [...request.ignoredRoots]; revision++;
+      return { status: 'applied' };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const open = async () => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+    await flush(); await flush();
+  };
+  await open();
+  descendants(dialog()).find(element => element.attributes.get('aria-label') === `Mapping ${root}`).click();
+  await flush();
+  action('Remove').click(); await flush();
+  assert.equal(applied.length, 0);
+  action('Cancel').click();
+  assert.equal(applied.length, 0, 'Cancel must discard the staged removal');
+
+  await open();
+  descendants(dialog()).find(element => element.attributes.get('aria-label') === `Mapping ${root}`).click();
+  await flush();
+  action('Edit…').click();
+  const editor = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Edit VCS Directory Mapping');
+  assert.ok(editor);
+  descendants(editor).find(element => element.attributes.get('aria-label') === 'VCS').value = 'None';
+  descendants(editor).find(element => element.tag === 'button' && element.textContent === 'OK').click();
+  await flush(); await flush();
+  assert.equal(applied.length, 0);
+  action('Apply').click(); await flush(); await flush();
+  assert.equal(applied.length, 1);
+  assert.equal(mapped, false);
+  assert.ok(action('Ignore'));
+  action('Ignore').click(); await flush(); await flush();
+  assert.equal(applied.length, 1);
+  action('Apply').click(); await flush(); await flush();
+  assert.deepEqual(ignoredRoots, [root]);
+  assert.equal(applied.length, 2);
+  assert.equal(descendants(dialog()).some(element => element.attributes.get('aria-label') === `Mapping ${root}`), false);
+  assert.ok(action('Unignore'));
+  action('Unignore').click(); await flush(); await flush();
+  action('Apply').click(); await flush(); await flush();
+  assert.deepEqual(ignoredRoots, []);
+  assert.equal(applied.length, 3);
+});
+
+test('DataGrip Settings keeps a staged mapping when Apply reports a stale revision', async () => {
+  const root = 'C:\\Projects\\stale-db';
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', revision: 'old',
+      gitAvailable: true, mappings: [{ path: root, directory: root, vcs: '', configured: false }] }),
+    'rocketbrain.db.project.applyDirectoryMappings': () => ({ status: 'failed',
+      message: 'Directory mappings changed while Settings was open. Reopen Settings.' }),
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  action('Add…').click();
+  const editor = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Add VCS Directory Mapping');
+  descendants(editor).find(element => element.tag === 'button' && element.textContent === 'OK').click();
+  await flush(); await flush();
+  action('Apply').click(); await flush(); await flush();
+  assert.ok(descendants(dialog).some(element => String(element.textContent || '').includes('Reopen Settings.')));
+  assert.equal(action('Apply').disabled, false, 'the uncommitted choice remains available for review');
+});
+
+test('DataGrip Settings shows a saved Git choice when Git activation is temporarily unavailable', async () => {
+  const root = 'C:\\Projects\\offline-db';
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', revision: 'rev1',
+      gitAvailable: false, mappings: [{ path: root, directory: root, vcs: '',
+        configured: true, configuredVcs: 'Git', detected: false }] }),
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
+  await flush(); await flush();
+  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Settings');
+  const row = descendants(dialog).find(element => element.attributes.get('aria-label') === `Mapping ${root}`);
+  assert.ok(row);
+  assert.ok(descendants(row).some(element => element.textContent === 'Git'));
+  assert.ok(descendants(dialog).some(element => element.textContent === 'Git integration is unavailable.'));
 });
 
 test('DataGrip default project shows an attached clone in Directory Mappings and disables Add when empty', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const create = mappings => createWorkbench('datagrip', false, 0, [], { externalCommands: {
     'rocketbrain.db.project.directoryMappings': () => ({ status: 'listed', projectKind: 'default',
-      gitAvailable: true, mappings }),
-    'rocketbrain.db.project.mapGitDirectory': () => ({ status: 'mapped' }),
+      gitAvailable: true, revision: 'rev1', mappings }),
   } });
   const empty = create([]);
   await empty.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
   await flush(); await flush();
   const emptyDialog = descendants(empty.root).find(element => element.attributes.get('aria-label') === 'Settings');
   assert.ok(emptyDialog);
-  assert.equal(descendants(emptyDialog).find(element => element.tag === 'button' && element.textContent === 'Add').disabled, true);
+  assert.equal(descendants(emptyDialog).find(element => element.tag === 'button' && element.textContent === 'Add…').disabled, true);
   const attached = create([{ path: 'C:\\Projects\\cloned-db', vcs: '' }]);
   await attached.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'version-control' });
   await flush(); await flush();
   const dialog = descendants(attached.root).find(element => element.attributes.get('aria-label') === 'Settings');
   assert.ok(dialog);
   assert.ok(descendants(dialog).some(element => element.textContent === 'C:\\Projects\\cloned-db'));
-  assert.equal(descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Add').disabled, false);
+  assert.equal(descendants(dialog).find(element => element.tag === 'button' && element.textContent === 'Add…').disabled, false);
 });
 
 test('Alt+Backtick VCS Operations opens before Git exists and reaches version control setup in both modes', async () => {

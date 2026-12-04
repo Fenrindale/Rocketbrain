@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const run = promisify(execFile);
@@ -9,6 +10,8 @@ const run = promisify(execFile);
 const recentKey = 'rocketbrain.datagripRecentProjects.v1';
 const gitMappingKey = 'rocketbrain.datagripGitDirectoryMappings.v1';
 const defaultGitMappingKey = 'rocketbrain.datagripDefaultGitDirectoryMappings.v1';
+const mappingStateKey = 'rocketbrain.datagripDirectoryMappings.v1';
+const defaultMappingStateKey = 'rocketbrain.datagripDefaultDirectoryMappings.v1';
 const clonedProjectsKey = 'rocketbrain.datagripClonedProjectRoots.v1';
 const commands = {
   new: 'rocketbrain.db.project.new',
@@ -19,6 +22,7 @@ const commands = {
   noteClone: 'rocketbrain.db.project.noteClonedDirectory',
   openClone: 'rocketbrain.db.project.openClonedDirectory',
   mappings: 'rocketbrain.db.project.directoryMappings',
+  applyMappings: 'rocketbrain.db.project.applyDirectoryMappings',
   mapGit: 'rocketbrain.db.project.mapGitDirectory',
   enableGit: 'rocketbrain.db.project.enableVersionControlIntegration'
 };
@@ -40,12 +44,19 @@ function localFolder(uri) {
 function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultProject, isDataGripMode = () => true,
   gitInit = directory => run('git', ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))) }) } = {}) {
-  let disposed = false, busy = false;
+  let disposed = false, busy = false, mappingWriteActive = false;
   let lastClonedDirectory;
   const subscriptions = [];
   const ready = () => {
     if (disposed || !isDataGripMode()) throw Error('Open DataGrip mode to manage DataGrip projects.');
   };
+
+  async function withMappingWrite(action) {
+    if (mappingWriteActive) throw Error('Another directory mapping change is in progress. Reopen Settings.');
+    mappingWriteActive = true;
+    try { return await action(); }
+    finally { mappingWriteActive = false; }
+  }
 
   async function existingDirectory(uri) {
     localFolder(uri);
@@ -201,7 +212,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     return result;
   }
 
-  async function detachDefaultDirectory(target) {
+  async function detachDefaultDirectoryImpl(target) {
     ready();
     if (!defaultProject || vscode.workspace.workspaceFolders?.length) {
       throw Error('Select a directory attached to the default project.');
@@ -218,12 +229,20 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       { modal: true }, 'Detach');
     if (answer !== 'Detach') return { state: 'cancelled' };
     ready();
-    const prior = explicitGitMappings(true);
-    const remaining = prior.filter(value => !sameDirectory(value, directory));
-    if (remaining.length === prior.length) return defaultProject.detach(directory);
+    const persisted = readMappingState(true);
+    const { storage, key, legacyKey } = mappingStorage(true);
+    const prior = persisted.consolidated ? persisted.raw : explicitGitMappings(true);
+    const remaining = persisted.consolidated ? { version: 1,
+      mappings: persisted.state.mappings.filter(row => !sameDirectory(row.directory, directory)),
+      ignoredRoots: persisted.state.ignoredRoots.filter(value => !sameDirectory(value, directory)) } :
+      prior.filter(value => !sameDirectory(value, directory));
+    const changed = persisted.consolidated ?
+      remaining.mappings.length !== persisted.state.mappings.length ||
+        remaining.ignoredRoots.length !== persisted.state.ignoredRoots.length : remaining.length !== prior.length;
+    if (!changed) return defaultProject.detach(directory);
     // Clear the approval before detaching so a failed storage write cannot leave
     // a hidden mapping that silently reactivates if this path is attached again.
-    await context.globalState.update(defaultGitMappingKey, remaining);
+    await storage.update(persisted.consolidated ? key : legacyKey, remaining);
     try {
       ready();
       if (vscode.workspace.workspaceFolders?.length) {
@@ -239,7 +258,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
         attached = current.attachedDirectories.some(value => sameDirectory(value, directory));
       } catch { /* Keep Git approval cleared when the attachment cannot be verified. */ }
       if (!attached) throw error;
-      try { await context.globalState.update(defaultGitMappingKey, prior); }
+      try { await storage.update(persisted.consolidated ? key : legacyKey, prior); }
       catch (restore) {
         throw Error(`The directory was not detached and its Git mapping could not be restored: ${restore.message}`);
       }
@@ -293,10 +312,42 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     return normalized(path.resolve(left)) === normalized(path.resolve(right));
   }
 
+  function mappingStorage(isDefault) {
+    return { storage: isDefault ? context.globalState : context.workspaceState,
+      key: isDefault ? defaultMappingStateKey : mappingStateKey,
+      legacyKey: isDefault ? defaultGitMappingKey : gitMappingKey };
+  }
+
+  function readMappingState(isDefault) {
+    const { storage, key, legacyKey } = mappingStorage(isDefault);
+    const raw = storage?.get(key);
+    if (raw !== undefined) {
+      if (raw?.version !== 1 || !Array.isArray(raw.mappings) || !Array.isArray(raw.ignoredRoots) ||
+          raw.mappings.length > 100 || raw.ignoredRoots.length > 100 ||
+          raw.mappings.some(row => typeof row?.directory !== 'string' ||
+            !path.isAbsolute(row.directory) || !['Git', 'None'].includes(row.vcs)) ||
+          raw.ignoredRoots.some(value => typeof value !== 'string' || !path.isAbsolute(value))) {
+        throw Error('Saved DataGrip directory mappings are invalid. Review the project settings.');
+      }
+      return { raw, state: raw, consolidated: true };
+    }
+    const legacy = storage?.get(legacyKey, []);
+    return { raw, consolidated: false, state: { version: 1,
+      mappings: (Array.isArray(legacy) ? legacy : []).filter(value =>
+        typeof value === 'string' && path.isAbsolute(value)).map(directory => ({ directory, vcs: 'Git' })),
+      ignoredRoots: [] } };
+  }
+
   function explicitGitMappings(isDefault = false) {
-    const stored = isDefault ? context.globalState.get(defaultGitMappingKey, []) :
-      context.workspaceState?.get(gitMappingKey, []);
-    return Array.isArray(stored) ? stored.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
+    return readMappingState(isDefault).state.mappings.filter(row => row?.vcs === 'Git' &&
+      typeof row.directory === 'string' && path.isAbsolute(row.directory)).map(row => row.directory);
+  }
+
+  function mappingRevision(folders, isDefault, trusted) {
+    const state = readMappingState(isDefault).state;
+    return createHash('sha256').update(JSON.stringify({
+      isDefault, trusted, directories: folders.map(folder => folder.uri.fsPath), state
+    })).digest('hex');
   }
 
   async function mappingFolders() {
@@ -324,6 +375,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     if (vscode.workspace.isTrusted !== trusted) throw Error('Project trust changed while loading directory mappings.');
     const { folders, isDefault } = await mappingFolders();
     const roots = folders.map(folder => folder.uri.fsPath);
+    const revision = mappingRevision(folders, isDefault, trusted);
     const stillCurrent = async () => {
       ready();
       if (vscode.workspace.isTrusted !== trusted) throw Error('Project trust changed while loading directory mappings.');
@@ -332,9 +384,15 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
           current.folders.some((folder, index) => !sameDirectory(folder.uri.fsPath, roots[index]))) {
         throw Error('Project directories changed while loading directory mappings. Reopen Settings.');
       }
+      if (mappingRevision(current.folders, isDefault, trusted) !== revision) {
+        throw Error('Directory mappings changed while loading. Reopen Settings.');
+      }
     };
     await stillCurrent();
+    const persisted = readMappingState(isDefault);
     const explicit = explicitGitMappings(isDefault);
+    const ignoredRoots = persisted.state.ignoredRoots.filter(value => typeof value === 'string' &&
+      path.isAbsolute(value) && roots.some(root => sameDirectory(root, value)));
     const clonedRoots = context.globalState.get(clonedProjectsKey, []);
     const mappings = [];
     for (const [index, folder] of folders.entries()) {
@@ -355,18 +413,124 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       }
       const detected = Boolean(repository?.rootUri?.fsPath &&
         sameDirectory(repository.rootUri.fsPath, folder.uri.fsPath));
-      mappings.push({ path: folder.uri.fsPath, vcs: detected &&
-        (explicit.some(value => sameDirectory(value, folder.uri.fsPath)) ||
-          (!isDefault && index === 0 && Array.isArray(clonedRoots) && clonedRoots.some(value =>
-            typeof value === 'string' && path.isAbsolute(value) && sameDirectory(value, folder.uri.fsPath)))) ?
-        'Git' : '', detected });
+      const chosen = persisted.state.mappings.find(row => typeof row?.directory === 'string' &&
+        sameDirectory(row.directory, folder.uri.fsPath));
+      const cloned = !persisted.consolidated && !isDefault && index === 0 &&
+        Array.isArray(clonedRoots) && clonedRoots.some(value => typeof value === 'string' &&
+          path.isAbsolute(value) && sameDirectory(value, folder.uri.fsPath));
+      mappings.push({ path: folder.uri.fsPath, directory: folder.uri.fsPath,
+        vcs: detected && (chosen?.vcs === 'Git' || (!chosen && cloned)) ? 'Git' : '',
+        configured: Boolean(chosen || cloned), configuredVcs: chosen?.vcs || (cloned ? 'Git' : undefined),
+        detected });
+    }
+    const unregisteredRoots = [];
+    for (const row of mappings) {
+      if (row.configuredVcs === 'Git' || ignoredRoots.some(value => sameDirectory(value, row.path))) continue;
+      let metadata = false;
+      try { await fileSystem.stat(path.join(row.path, '.git')); metadata = true; }
+      catch { /* An unavailable Git root is not an actionable suggestion. */ }
+      if (row.detected || metadata) unregisteredRoots.push(row.path);
     }
     await stillCurrent();
     return { status: 'listed', gitAvailable: Boolean(api?.openRepository), mappings,
-      projectKind: isDefault ? 'default' : 'folder' };
+      ignoredRoots, unregisteredRoots,
+      revision, projectKind: isDefault ? 'default' : 'folder' };
   }
 
-  async function mapGitDirectory() {
+  async function applyDirectoryMappingsImpl(request) {
+    ready();
+    if (!vscode.workspace.isTrusted) throw Error('Trust the project before changing directory mappings.');
+    if (!request || typeof request.revision !== 'string' || !Array.isArray(request.mappings) ||
+        !Array.isArray(request.ignoredRoots) || request.mappings.length > 100 ||
+        request.ignoredRoots.length > 100) {
+      throw Error('Choose at most 100 directory mappings and ignored roots from the current project.');
+    }
+    const { folders, isDefault } = await mappingFolders();
+    if (!folders.length) throw Error('Open or attach a project directory before changing mappings.');
+    const roots = folders.map(folder => folder.uri.fsPath);
+    const stillProject = async () => {
+      ready();
+      if (!vscode.workspace.isTrusted) throw Error('Project trust changed while changing directory mappings.');
+      const current = await mappingFolders();
+      if (current.isDefault !== isDefault || current.folders.length !== roots.length ||
+          current.folders.some((folder, index) => !sameDirectory(folder.uri.fsPath, roots[index]))) {
+        throw Error('Project directories changed while changing mappings. Reopen Settings.');
+      }
+      return current.folders;
+    };
+    const stillCurrent = async () => {
+      const current = await stillProject();
+      if (mappingRevision(current, isDefault, true) !== request.revision) {
+        throw Error('Directory mappings changed while Settings was open. Reopen Settings.');
+      }
+    };
+    await stillCurrent();
+    const attached = directory => {
+      if (typeof directory !== 'string' || !path.isAbsolute(directory) ||
+          !roots.some(root => sameDirectory(root, directory))) {
+        throw Error('Choose a directory attached to this DataGrip project.');
+      }
+      return roots.find(root => sameDirectory(root, directory));
+    };
+    const normalized = [];
+    let api;
+    for (const row of request.mappings) {
+      if (!['Git', 'None'].includes(row?.vcs)) throw Error('Choose Git or None for a directory mapping.');
+      const directory = attached(row.directory);
+      if (normalized.some(item => sameDirectory(item.directory, directory))) {
+        throw Error('The same directory is mapped more than once.');
+      }
+      await existingDirectory(vscode.Uri.file(directory));
+      await stillCurrent();
+      if (row.vcs === 'Git') {
+        try { await fileSystem.stat(path.join(directory, '.git')); }
+        catch { throw Error('The selected directory is not a Git repository.'); }
+        api ||= await gitApi();
+        await stillCurrent();
+        if (!api?.openRepository) throw Error('The Git integration is unavailable.');
+        const repository = await api.openRepository(vscode.Uri.file(directory));
+        await stillCurrent();
+        if (!repository?.rootUri?.fsPath || !sameDirectory(repository.rootUri.fsPath, directory)) {
+          throw Error('The selected directory could not be mapped to its Git repository.');
+        }
+      }
+      normalized.push({ directory, vcs: row.vcs });
+    }
+    const ignoredRoots = [];
+    for (const value of request.ignoredRoots) {
+      const directory = attached(value);
+      if (ignoredRoots.some(root => sameDirectory(root, directory))) continue;
+      if (normalized.some(row => sameDirectory(row.directory, directory))) {
+        throw Error('A mapped directory cannot also be ignored.');
+      }
+      await existingDirectory(vscode.Uri.file(directory));
+      try { await fileSystem.stat(path.join(directory, '.git')); }
+      catch { throw Error('Only a Git repository root can be ignored.'); }
+      await stillCurrent();
+      ignoredRoots.push(directory);
+    }
+    await stillCurrent();
+    const { storage, key } = mappingStorage(isDefault);
+    const previous = readMappingState(isDefault).raw;
+    const next = { version: 1, mappings: normalized, ignoredRoots };
+    const isSaved = () => JSON.stringify(storage.get(key)) === JSON.stringify(next);
+    try {
+      await storage.update(key, next);
+      await stillProject();
+      if (!isSaved()) throw Error('Directory mappings changed while they were being saved. Reopen Settings.');
+    } catch (error) {
+      if (isSaved()) {
+        try { await storage.update(key, previous); }
+        catch (restore) {
+          throw Error(`Directory mappings could not be restored after a failed save: ${restore.message}`);
+        }
+      }
+      throw error;
+    }
+    return { status: 'applied', mappings: normalized, ignoredRoots };
+  }
+
+  async function mapGitDirectoryImpl() {
     ready();
     if (!vscode.workspace.isTrusted) throw Error('Trust the project before mapping a Git directory.');
     const { folders, isDefault } = await mappingFolders();
@@ -397,21 +561,29 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     if (!repository?.rootUri?.fsPath || !sameDirectory(repository.rootUri.fsPath, chosen.uri.fsPath)) {
       throw Error('The selected directory could not be mapped to its Git repository.');
     }
+    const persisted = readMappingState(isDefault);
     const existing = explicitGitMappings(isDefault);
-    if (!existing.some(value => sameDirectory(value, chosen.uri.fsPath))) {
-      const storage = isDefault ? context.globalState : context.workspaceState;
-      const key = isDefault ? defaultGitMappingKey : gitMappingKey;
-      await storage.update(key, [...existing, chosen.uri.fsPath]);
+    if (!existing.some(value => sameDirectory(value, chosen.uri.fsPath)) ||
+        persisted.state.ignoredRoots.some(value => sameDirectory(value, chosen.uri.fsPath))) {
+      const { storage, key, legacyKey } = mappingStorage(isDefault);
+      const saveKey = persisted.consolidated ? key : legacyKey;
+      const next = persisted.consolidated ? { version: 1,
+        mappings: [...persisted.state.mappings.filter(row => !sameDirectory(row.directory, chosen.uri.fsPath)),
+          { directory: chosen.uri.fsPath, vcs: 'Git' }],
+        ignoredRoots: persisted.state.ignoredRoots.filter(value => !sameDirectory(value, chosen.uri.fsPath)) } :
+        [...existing, chosen.uri.fsPath];
+      const prior = persisted.consolidated ? persisted.raw : existing;
+      await storage.update(saveKey, next);
       try { await stillSelected(); }
       catch (error) {
-        await storage.update(key, existing);
+        await storage.update(saveKey, prior);
         throw error;
       }
     }
     return { status: 'mapped', path: chosen.uri.fsPath, vcs: 'Git' };
   }
 
-  async function enableVersionControlIntegration(input) {
+  async function enableVersionControlIntegrationImpl(input) {
     ready();
     if (!vscode.workspace.isTrusted) throw Error('Trust the project before enabling version control integration.');
     const folders = (vscode.workspace.workspaceFolders || []).filter(folder =>
@@ -480,14 +652,23 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       throw Error(initialized ? 'Git was initialized, but its project root could not be verified.' :
         'The selected directory belongs to another Git repository. Choose that repository root.');
     }
+    const persisted = readMappingState(false);
     const existing = explicitGitMappings();
-    if (!existing.some(value => sameDirectory(value, uri.fsPath))) {
+    if (!existing.some(value => sameDirectory(value, uri.fsPath)) ||
+        persisted.state.ignoredRoots.some(value => sameDirectory(value, uri.fsPath))) {
       await verifyCurrent();
       try {
-        await context.workspaceState.update(gitMappingKey, [...existing, uri.fsPath]);
+        const { storage, key, legacyKey } = mappingStorage(false);
+        const saveKey = persisted.consolidated ? key : legacyKey;
+        const next = persisted.consolidated ? { version: 1,
+          mappings: [...persisted.state.mappings.filter(row => !sameDirectory(row.directory, uri.fsPath)),
+            { directory: uri.fsPath, vcs: 'Git' }],
+          ignoredRoots: persisted.state.ignoredRoots.filter(value => !sameDirectory(value, uri.fsPath)) } :
+          [...existing, uri.fsPath];
+        await storage.update(saveKey, next);
         try { currentTarget(); }
         catch (change) {
-          await context.workspaceState.update(gitMappingKey, existing);
+          await storage.update(saveKey, persisted.consolidated ? persisted.raw : existing);
           throw change;
         }
       }
@@ -499,6 +680,11 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     return { status: 'enabled', path: uri.fsPath, vcs: 'Git', initialized };
   }
 
+  const detachDefaultDirectory = target => withMappingWrite(() => detachDefaultDirectoryImpl(target));
+  const applyDirectoryMappings = request => withMappingWrite(() => applyDirectoryMappingsImpl(request));
+  const mapGitDirectory = () => withMappingWrite(() => mapGitDirectoryImpl());
+  const enableVersionControlIntegration = input => withMappingWrite(() => enableVersionControlIntegrationImpl(input));
+
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     if (busy) return;
     busy = true;
@@ -506,13 +692,15 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory,
         detachDefault: detachDefaultDirectory,
         noteClone: noteClonedDirectory, openClone: openClonedDirectory, mappings: directoryMappings,
-        mapGit: mapGitDirectory, enableGit: enableVersionControlIntegration })[name](...args);
+        applyMappings: applyDirectoryMappings, mapGit: mapGitDirectory,
+        enableGit: enableVersionControlIntegration })[name](...args);
     } catch (error) {
+      if (name === 'applyMappings') return { status: 'failed', message: error.message };
       if (!disposed) await vscode.window.showErrorMessage('DataGrip Project: ' + error.message);
     } finally { busy = false; }
   }));
   return { newProject, openProject, recentProjects, attachDirectory, detachDefaultDirectory, openProjectUri, recentUris,
-    noteClonedDirectory, openClonedDirectory, directoryMappings, mapGitDirectory,
+    noteClonedDirectory, openClonedDirectory, directoryMappings, applyDirectoryMappings, mapGitDirectory,
     enableVersionControlIntegration,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
 }

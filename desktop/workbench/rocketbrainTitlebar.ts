@@ -8361,12 +8361,16 @@ class RocketbrainWorkbench {
 			entries: ImportedKeymapEntry[]; skipped: number };
 		type IdeaMapping = { directory: string; vcs: 'Git' | 'None'; valid?: boolean };
 		type IdeaMappingDraft = { mappings: IdeaMapping[]; ignoredRoots: string[] };
+		type DatabaseMappingDraft = { revision: string; mappings: IdeaMapping[]; ignoredRoots: string[] };
 		const drafts = new Map<string, SettingDraft>();
 		const pluginDrafts = new Map<string, PluginDraft>();
 		const keybindingDrafts = new Map<string, KeybindingDraft>();
 		let toolbarDraft: ToolbarState | undefined;
 		let ideaMappingDraft: IdeaMappingDraft | undefined;
 		let ideaMappingSelection = -1;
+		let databaseMappingDraft: DatabaseMappingDraft | undefined;
+		let databaseMappingSelection = -1;
+		let databaseMappingRenderGeneration = 0;
 		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
 		let toolbarIndex = -1;
 		let mainMenuDraft: MainMenuState | undefined;
@@ -8398,12 +8402,13 @@ class RocketbrainWorkbench {
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
-			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft);
+			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft);
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
-				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0)} pending changes` : '');
+				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
+				(databaseMappingDraft ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -8418,7 +8423,7 @@ class RocketbrainWorkbench {
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
 			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
-			mainMenuDraft = undefined; ideaMappingDraft = undefined;
+			mainMenuDraft = undefined; ideaMappingDraft = undefined; databaseMappingDraft = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
@@ -9254,54 +9259,162 @@ class RocketbrainWorkbench {
 			}
 		};
 		const renderDirectoryMappingsPage = async () => {
+			const generation = ++databaseMappingRenderGeneration;
 			const heading = this.element('h3', 'rb-settings-heading');
 			heading.textContent = 'Version Control › Directory Mappings';
 			const table = this.element('div', 'rb-directory-mappings');
-			const add = this.element('button', 'rb-clone-button');
-			add.type = 'button'; add.textContent = 'Add'; add.disabled = true;
-			add.addEventListener('click', async () => {
-				add.disabled = true;
-				try {
-					const result = await this.commands.executeCommand<{ status?: string }>('rocketbrain.db.project.mapGitDirectory');
-					if (closed || selectedPage !== 'version-control') return;
-					message = result?.status === 'mapped' ? 'Git directory mapping added.' :
-						result?.status === 'cancelled' ? '' : 'Git directory mapping was not added.';
-					renderPage(); updateFooter();
-				} catch (error) {
-					if (closed) return;
-					message = error instanceof Error ? error.message : String(error);
-					add.disabled = false; updateFooter();
-				}
-			});
-			content.append(heading, add, table);
+			content.append(heading, table);
 			try {
 				const result = await this.commands.executeCommand<{
-					status?: string; gitAvailable?: boolean; mappings?: { path: string; vcs: string; detected?: boolean }[]
+					status?: string; gitAvailable?: boolean; revision?: string; ignoredRoots?: string[];
+					unregisteredRoots?: string[];
+					mappings?: { path: string; directory?: string; vcs: string; detected?: boolean;
+						configured?: boolean; configuredVcs?: 'Git' | 'None' }[]
 				}>('rocketbrain.db.project.directoryMappings');
-				if (closed || selectedPage !== 'version-control') return;
+				if (closed || selectedPage !== 'version-control' || generation !== databaseMappingRenderGeneration) return;
 				if (result?.status !== 'listed') throw new Error('Directory mappings could not be loaded.');
-				add.disabled = !result.gitAvailable || !result.mappings?.length;
-				for (const mapping of result.mappings || []) {
-					const row = this.element('div', 'rb-directory-mapping-row');
-					const directory = this.element('span', 'rb-directory-mapping-path');
-					const vcs = this.element('span', 'rb-directory-mapping-vcs');
-					directory.textContent = mapping.path;
-					vcs.textContent = mapping.vcs || (mapping.detected ? 'Git detected · not mapped' : 'Not mapped');
-					row.append(directory, vcs); table.append(row);
+				const available = result.mappings || [];
+				const attached = available.map(row => row.directory || row.path);
+				const state: DatabaseMappingDraft = databaseMappingDraft || {
+					revision: result.revision || '',
+					mappings: available.filter(row => row.configured !== false).map(row => ({ directory: row.directory || row.path,
+						vcs: row.configuredVcs || (row.vcs === 'Git' ? 'Git' : 'None') })),
+					ignoredRoots: [...(result.ignoredRoots || [])]
+				};
+				const clone = (): DatabaseMappingDraft => ({ revision: state.revision,
+					mappings: state.mappings.map(row => ({ directory: row.directory, vcs: row.vcs })),
+					ignoredRoots: [...state.ignoredRoots] });
+				const stage = (next: DatabaseMappingDraft) => {
+					databaseMappingDraft = next; message = ''; renderPage(); updateFooter();
+				};
+				const header = this.element('div', 'rb-directory-mapping-row');
+				const directoryHeader = this.element('strong', 'rb-directory-mapping-path'); directoryHeader.textContent = 'Directory';
+				const vcsHeader = this.element('strong', 'rb-directory-mapping-vcs'); vcsHeader.textContent = 'VCS';
+				header.append(directoryHeader, vcsHeader); table.append(header);
+				if (databaseMappingSelection >= state.mappings.length) databaseMappingSelection = -1;
+				for (const [index, mapping] of state.mappings.entries()) {
+					const row = this.element('button', 'rb-directory-mapping-row rb-settings-toolbar-choice');
+					row.type = 'button'; row.setAttribute('aria-label', `Mapping ${mapping.directory}`);
+					row.setAttribute('aria-selected', String(index === databaseMappingSelection));
+					const directory = this.element('span', 'rb-directory-mapping-path'); directory.textContent = mapping.directory;
+					const vcs = this.element('span', 'rb-directory-mapping-vcs'); vcs.textContent = mapping.vcs;
+					row.append(directory, vcs);
+					row.addEventListener('click', () => { databaseMappingSelection = index; renderPage(); });
+					table.append(row);
 				}
-				if (!result.mappings?.length) {
+				if (!state.mappings.length) {
 					const empty = this.element('p', 'rb-settings-note');
-					empty.textContent = 'Open a project or attach a directory to view mappings.';
+					empty.textContent = attached.length ? 'No directory mappings.' :
+						'Open a project or attach a directory to view mappings.';
 					table.append(empty);
+				}
+				const controls = this.element('div', 'rb-settings-toolbar-controls');
+				const button = (label: string, enabled: boolean, action: () => void) => {
+					const item = this.element('button', 'rb-clone-button'); item.type = 'button'; item.textContent = label;
+					item.disabled = busy || !enabled; item.addEventListener('click', action); controls.append(item);
+				};
+				const edit = (index: number) => {
+					const current = state.mappings[index];
+					const panel = this.element('div', 'rb-settings-toolbar-popup');
+					panel.setAttribute('role', 'dialog');
+					panel.setAttribute('aria-label', current ? 'Edit VCS Directory Mapping' : 'Add VCS Directory Mapping');
+					const title = this.element('h4', '');
+					title.textContent = current ? 'Edit VCS Directory Mapping' : 'Add VCS Directory Mapping';
+					const directory = this.element('input', 'rb-settings-input'); directory.type = 'text';
+					directory.value = current?.directory || attached[0] || '';
+					directory.setAttribute('aria-label', 'Directory');
+					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button'; browse.textContent = 'Browse…';
+					browse.addEventListener('click', async () => {
+						const picked = await fileDialog.showOpenDialog({ title: 'Select VCS directory',
+							canSelectFiles: false, canSelectFolders: true, canSelectMany: false, availableFileSystems: ['file'] });
+						if (picked?.[0]?.fsPath) directory.value = picked[0].fsPath;
+					});
+					const vcs = this.element('select', 'rb-clone-select'); vcs.setAttribute('aria-label', 'VCS');
+					for (const value of ['Git', 'None']) {
+						const option = this.element('option', ''); option.value = value; option.textContent = value;
+						if (value === 'Git' && !result.gitAvailable) option.disabled = true;
+						vcs.append(option);
+					}
+					vcs.value = current?.vcs || (result.gitAvailable ? 'Git' : 'None');
+					const save = this.element('button', 'rb-clone-button rb-clone-primary');
+					save.type = 'button'; save.textContent = 'OK';
+					save.addEventListener('click', () => {
+						const root = directory.value.trim();
+						if (!attached.some(value => value === root)) {
+							message = 'Attach this directory to the project before mapping it.'; updateFooter(); return;
+						}
+						const existingIndex = state.mappings.findIndex(row => row.directory === root);
+						if (existingIndex >= 0 && existingIndex !== index &&
+							(current || state.mappings[existingIndex].vcs !== 'None')) {
+							message = 'This directory already has a mapping.'; updateFooter(); return;
+						}
+						const next = clone(); const mapping: IdeaMapping = { directory: root, vcs: vcs.value as 'Git' | 'None' };
+						if (current) next.mappings[index] = mapping;
+						else if (existingIndex >= 0) next.mappings[existingIndex] = mapping;
+						else next.mappings.push(mapping);
+						next.ignoredRoots = next.ignoredRoots.filter(value => value !== root);
+						databaseMappingSelection = current ? index : existingIndex >= 0 ? existingIndex : next.mappings.length - 1;
+						stage(next);
+					});
+					const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+					dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
+					panel.append(title, directory, browse, vcs, save, dismiss); content.append(panel); directory.focus();
+				};
+				button('Add…', Boolean(result.gitAvailable && attached.length), () => edit(-1));
+				button('Edit…', databaseMappingSelection >= 0 && databaseMappingSelection < state.mappings.length,
+					() => edit(databaseMappingSelection));
+				button('Remove', databaseMappingSelection >= 0 && databaseMappingSelection < state.mappings.length, () => {
+					const next = clone(); next.mappings.splice(databaseMappingSelection, 1);
+					databaseMappingSelection = -1; stage(next);
+				});
+				content.append(controls);
+				const unregistered = [...new Set([...(result.unregisteredRoots || []),
+					...available.filter(row => row.detected).map(row => row.directory || row.path)])].filter(root =>
+					attached.includes(root) && !state.ignoredRoots.includes(root) &&
+					!state.mappings.some(row => row.directory === root && row.vcs === 'Git'));
+				if (unregistered.length) {
+					const subtitle = this.element('h4', 'rb-settings-heading'); subtitle.textContent = 'Unregistered roots';
+					content.append(subtitle);
+					for (const root of unregistered) {
+						const row = this.element('div', 'rb-directory-mapping-row');
+						const path = this.element('span', 'rb-directory-mapping-path'); path.textContent = root;
+						const addRoot = this.element('button', 'rb-clone-button'); addRoot.type = 'button';
+						addRoot.textContent = 'Add roots'; addRoot.disabled = !result.gitAvailable;
+						addRoot.addEventListener('click', () => {
+							const next = clone(); const existing = next.mappings.find(item => item.directory === root);
+							if (existing) existing.vcs = 'Git'; else next.mappings.push({ directory: root, vcs: 'Git' });
+							stage(next);
+						});
+						const ignore = this.element('button', 'rb-clone-button'); ignore.type = 'button';
+						ignore.textContent = 'Ignore';
+						ignore.addEventListener('click', () => {
+							const next = clone(); next.mappings = next.mappings.filter(item => item.directory !== root);
+							next.ignoredRoots.push(root); databaseMappingSelection = -1; stage(next);
+						});
+						row.append(path, addRoot, ignore); content.append(row);
+					}
+				}
+				if (state.ignoredRoots.length) {
+					const subtitle = this.element('h4', 'rb-settings-heading'); subtitle.textContent = 'Ignored roots';
+					content.append(subtitle);
+					for (const root of state.ignoredRoots) {
+						const row = this.element('div', 'rb-directory-mapping-row');
+						const path = this.element('span', 'rb-directory-mapping-path'); path.textContent = root;
+						const restore = this.element('button', 'rb-clone-button'); restore.type = 'button';
+						restore.textContent = 'Unignore';
+						restore.addEventListener('click', () => {
+							const next = clone(); next.ignoredRoots = next.ignoredRoots.filter(item => item !== root); stage(next);
+						});
+						row.append(path, restore); content.append(row);
+					}
 				}
 				if (!result.gitAvailable) {
 					const unavailable = this.element('p', 'rb-settings-note');
 					unavailable.textContent = 'Git integration is unavailable.';
-					table.append(unavailable);
+					content.append(unavailable);
 				}
 			} catch (error) {
-				if (closed || selectedPage !== 'version-control') return;
-				add.disabled = true;
+				if (closed || selectedPage !== 'version-control' || generation !== databaseMappingRenderGeneration) return;
 				const failed = this.element('p', 'rb-settings-note');
 				failed.textContent = error instanceof Error ? error.message : String(error);
 				table.append(failed);
@@ -9432,6 +9545,14 @@ class RocketbrainWorkbench {
 						'rocketbrain.idea.vcs.applyDirectoryMappings', ideaMappingDraft);
 					if (result?.status !== 'applied') throw new Error('Directory mappings were not applied.');
 					ideaMappingDraft = undefined; applied++;
+				} catch (error) { failed++; message = `Directory Mappings: ${String(error)}`; }
+			}
+			if (databaseMappingDraft) {
+				try {
+					const result = await this.commands.executeCommand<{ status?: string; message?: string }>(
+						'rocketbrain.db.project.applyDirectoryMappings', databaseMappingDraft);
+					if (result?.status !== 'applied') throw new Error(result?.message || 'Directory mappings were not applied.');
+					databaseMappingDraft = undefined; applied++;
 				} catch (error) { failed++; message = `Directory Mappings: ${String(error)}`; }
 			}
 			for (const [id, draft] of [...pluginDrafts]) {
