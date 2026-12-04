@@ -682,14 +682,18 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   const placementActions = workbench.menuRegistry.getMenuItems(placementSubmenu.submenu)
     .filter(item => item.command?.id?.startsWith('rocketbrain.desktop.') && item.command.toggled);
   assert.deepEqual(placementActions.map(item => item.command.title),
-    ['Merge with Main Toolbar', 'Show above Main Toolbar']);
+    ['Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar']);
   assert.deepEqual(placementActions.map(item => item.command.toggled.serialize()),
-    ['rocketbrain.mainMenuPlacement == merge', 'rocketbrain.mainMenuPlacement == above']);
+    ['rocketbrain.mainMenuPlacement == hamburger', 'rocketbrain.mainMenuPlacement == merge',
+      'rocketbrain.mainMenuPlacement == above']);
   await workbench.commands.executeCommand('rocketbrain.desktop.showMainMenuAbove');
   assert.equal(workbench.root.classList.contains('rb-main-menu-above'), true);
   assert.equal(workbench.contextValue('rocketbrain.mainMenuPlacement'), 'above');
   assert.equal(profileStorage.get(placementKey), 'above');
   await workbench.commands.executeCommand('rocketbrain.desktop.showMainMenuAbove');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-above'), true,
+    'choosing the selected menu placement again leaves it selected');
+  await workbench.commands.executeCommand('rocketbrain.desktop.hideMainMenuUnderHamburger');
   assert.equal(workbench.root.classList.contains('rb-main-menu-hamburger'), true);
   assert.equal(workbench.contextValue('rocketbrain.mainMenuPlacement'), 'hamburger');
   assert.equal(visibility, 'compact');

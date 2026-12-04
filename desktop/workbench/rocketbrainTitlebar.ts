@@ -1021,9 +1021,12 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 3, command: { id: 'rocketbrain.desktop.toggleStatusBar', title: 'Status Bar' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 4, submenu: mainMenuPlacementMenu, title: 'Main Menu' } },
 	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 0,
+		command: { id: 'rocketbrain.desktop.hideMainMenuUnderHamburger', title: 'Hide under Hamburger Button',
+			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'hamburger') } } },
+	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 1,
 		command: { id: 'rocketbrain.desktop.mergeMainMenu', title: 'Merge with Main Toolbar',
 			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'merge') } } },
-	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 1,
+	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 2,
 		command: { id: 'rocketbrain.desktop.showMainMenuAbove', title: 'Show above Main Toolbar',
 			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'above') } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 5, command: { id: 'breadcrumbs.toggle', title: 'Navigation Bar' } } },
@@ -1677,10 +1680,12 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolbar', () => this.toggleToolbar()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideMainMenuUnderHamburger', () =>
+			this.saveMainMenuPlacement('hamburger')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.mergeMainMenu', () =>
-			this.saveMainMenuPlacement(this.mainMenuPlacement === 'merge' ? 'hamburger' : 'merge')));
+			this.saveMainMenuPlacement('merge')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showMainMenuAbove', () =>
-			this.saveMainMenuPlacement(this.mainMenuPlacement === 'above' ? 'hamburger' : 'above')));
+			this.saveMainMenuPlacement('above')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStatusBar', () => this.toggleStatusBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectViewChanged',
 			(_, id: string) => this.projectViewChanged(id)));
