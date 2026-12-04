@@ -1077,6 +1077,8 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.resolveGitConflicts', title: 'Resolve Conflicts…' } } },
 	{ id: gitMenu, item: { group: 'navigation', order: 0,
 		command: { id: 'rocketbrain.vcs.log.show', title: 'Show Git Log' } } },
+	{ id: gitMenu, item: { group: 'navigation', order: 0.5,
+		command: { id: 'rocketbrain.vcs.tag.new', title: 'New Tag…' } } },
 	{ id: gitMenu, item: { group: 'navigation', order: 1,
 		command: { id: 'rocketbrain.vcs.commit.show', title: 'Commit…' } } },
 	{ id: MenuId.SCMTitle, item: { group: 'navigation', order: 99,
@@ -11382,6 +11384,7 @@ class RocketbrainWorkbench {
 				enabled: trusted && hasRepository },
 			{ label: 'Update Project…', command: 'git.pull', enabled: trusted && hasRepository },
 			{ label: 'Push…', command: 'rocketbrain.editor.pushChanges', enabled: trusted && hasRepository },
+			{ label: 'New Tag…', command: 'rocketbrain.vcs.tag.new', enabled: trusted && hasRepository },
 			{ label: 'Open Source Control', command: 'workbench.view.scm', enabled: trusted && hasRepository },
 			...(mode === 'java' ? [
 				{ label: 'Open Git Tool Window', command: 'rocketbrain.vcs.log.show', enabled: trusted && hasRepository },
