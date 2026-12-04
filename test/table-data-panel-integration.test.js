@@ -35,7 +35,6 @@ test('central table tab restores a local draft and commits through its own MySQL
   await server.query('CREATE TABLE `' + table + '` (id INT PRIMARY KEY, title LONGTEXT NOT NULL) ENGINE=InnoDB');
   await server.query('INSERT INTO `' + table + '` VALUES (1,\'Before\')');
   service = new MysqlService(config);
-  await service.openSession('central-table-test', { readOnly: true });
   chrome = await browser.chromium.launch({ executablePath: browser.executablePath, headless: true });
   page = await chrome.newPage({ viewport: { width: 1300, height: 800 } });
   const unexpected = [], pageErrors = [];
@@ -87,12 +86,21 @@ test('central table tab restores a local draft and commits through its own MySQL
       getState: () => window.__savedState, setState: value => { window.__savedState = structuredClone(value); } });
   });
   const sql = 'SELECT * FROM `' + table + '` LIMIT 200;';
+  let connectionAttempts = 0;
   const id = await editor.open({ table, sessionId: 'central-table-test', sql, surface: 'table', tableKey: table,
-    onBegin: opened => results.openTablePanel(opened) });
-  assert.equal(results.history.find(record => record.id === id)?.state, 'done');
+    onBegin: opened => results.openTablePanel(opened), connect: async () => {
+      if (++connectionAttempts === 1) throw Error('Temporary connection refusal');
+      await service.openSession('central-table-test', { readOnly: true });
+    } });
+  assert.equal(results.history.find(record => record.id === id)?.state, 'error');
   assert.equal(results.databaseOutput.snapshot().length, 0);
   assert.equal(panels[0].column.viewColumn, 1);
   await page.setContent(panels[0].webview.html, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Retry Table Load' }).click();
+  await page.waitForFunction(() => document.querySelector('#message').textContent === '');
+  assert.equal(results.history.find(record => record.id === id)?.state, 'done');
+  assert.equal(connectionAttempts, 2);
+  assert.equal(panels.length, 1);
   await page.getByText('Before', { exact: true }).waitFor();
   assert.equal(await page.locator('#database-output-tabs').isVisible(), false);
   assert.equal(await page.locator('#tabs').isVisible(), false);

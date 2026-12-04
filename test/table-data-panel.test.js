@@ -159,6 +159,63 @@ test('a failed table preview stays in its central tab and retries in the same se
   assert.equal(reads, 3);
 });
 
+test('a table connection failure opens the central tab before connecting and retries there', async () => {
+  const panels = [], sessionId = 'table-offline-1';
+  let attempts = 0, connected = false, reads = 0;
+  const session = () => ({ id: sessionId, connected, readOnly: true, autocommit: true,
+    inTransaction: false, outcomeUnknown: false, needsReconnect: false });
+  const db = {
+    getSessionState(id) { assert.equal(id, sessionId); return session(); },
+    async previewTable(table, options) {
+      assert.equal(table, 'people');
+      assert.equal(options.sessionId, sessionId);
+      assert.equal(connected, true);
+      reads++;
+      return { columns: ['id'], rows: [[1]], fields: [], rowCount: 1, state: session(),
+        edit: { modelId: 'reconnected-table', columns: [], query: { page: 0, pageSize: 200, sort: [], filters: [] } } };
+    },
+    retainTableSnapshot() {}, releaseTableSnapshot() {}
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) },
+    ViewColumn: { Active: 1 }, workspace: { isTrusted: true },
+    window: { createWebviewPanel: (kind, title, column) => {
+      const panel = surface(); Object.assign(panel, { kind, title, column }); panels.push(panel); return panel;
+    }, showErrorMessage: message => { throw Error(message); } }
+  };
+  let editor;
+  const results = new ResultsView(vscode, { extensionUri: '/extension', subscriptions: [] }, {
+    editAction: (id, message) => editor.handle(id, message)
+  });
+  editor = new TableEditor({ results, connection: () => ({ db, mysql: true, epoch: 1, label: 'Owned database' }),
+    trusted: () => true, withSession: async (_id, action) => action() });
+  const id = await editor.open({ table: 'people', sessionId, sql: 'SELECT * FROM `people` LIMIT 200;',
+    surface: 'table', tableKey: 'people', onBegin: opened => results.openTablePanel(opened),
+    connect: async () => {
+      attempts++;
+      if (attempts < 3) throw Error('Connection refused: connect');
+      connected = true;
+    } });
+  const panel = panels[0];
+  await panel.receive({ type: 'ready' });
+  assert.equal(attempts, 1);
+  assert.equal(reads, 0);
+  assert.equal(panel.disposed, false);
+  assert.equal(results.tableRecord('people').state, 'error');
+  assert.equal(results.tableRecord('people').error, 'Connection refused: connect');
+  assert.equal(editor.contexts.get(id).connected, false);
+  await panel.receive({ type: 'reloadTable', id, requestId: 'first-retry' });
+  assert.equal(results.tableRecord('people').state, 'error');
+  assert.equal(panel.disposed, false);
+  assert.equal(attempts, 2);
+  await panel.receive({ type: 'reloadTable', id, requestId: 'second-retry' });
+  assert.equal(results.tableRecord('people').state, 'done');
+  assert.deepEqual(results.tableRecord('people').result.rows, [[1]]);
+  assert.equal(editor.contexts.get(id).connected, true);
+  assert.equal(panels.length, 1);
+  assert.equal(reads, 1);
+});
+
 test('a read-only provider object owns a central tab with retry, reuse and close cleanup', async () => {
   const panels = [], closed = [];
   const vscode = {

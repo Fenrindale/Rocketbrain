@@ -511,8 +511,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
     // Switching a connection rolls back its open transactions through closeSession/dispose.
     const pendingTableTransaction = [...tableSessions.values()].some(binding => {
-      const session = binding.db.getSessionState(binding.id);
-      return session.inTransaction || session.outcomeUnknown;
+      try {
+        const session = binding.db.getSessionState(binding.id);
+        return session.inTransaction || session.outcomeUnknown;
+      } catch { return false; /* The failed table connection has no transaction. */ }
     });
     if (state.mysql && (pendingTableTransaction || !selectedSource && [...bindings.values()].some(binding => {
       const session = state.db.getSessionState(binding.id);
@@ -1395,18 +1397,27 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const id = `table-${++sequence}`;
       let opened = false, binding;
       try {
-        state.connecting.add(id); updateStatus();
-        try { await db.openSession(id, { readOnly: true }); opened = true; }
-        finally { state.connecting.delete(id); updateStatus(); }
-        assertTable();
         binding = { id, key, table: name, db, epoch, resultId: undefined };
         tableSessions.set(id, binding);
         const resultId = await tableEditor.open({ table: name, sessionId: id, sql, surface: 'table', tableKey: key,
-          onBegin: result => { binding.resultId = result; results.openTablePanel(result); } });
+          onBegin: result => { binding.resultId = result; results.openTablePanel(result); },
+          connect: async () => {
+            assertTable();
+            state.connecting.add(id); updateStatus();
+            try { await db.openSession(id, { readOnly: true }); opened = true; }
+            catch (error) {
+              // A failed read-only connection has no user transaction. Remove
+              // the partial session so Retry starts a fresh connection attempt.
+              await db.closeSession(id).catch(() => {});
+              throw error;
+            }
+            finally { state.connecting.delete(id); updateStatus(); }
+            assertTable();
+          } });
         assertTable();
         if (!results.hasTablePanel(resultId)) throw Error('The central table data editor could not open.');
-        // A failed preview still owns a valid table session and a visible editor.
-        // Keep its error there so the user can retry without losing the tab.
+        // A failed connection or preview keeps its error in the central tab.
+        // The Retry action establishes a session before reading rows again.
         return resultId;
       } catch (error) {
         if (binding) tableSessions.delete(id);
