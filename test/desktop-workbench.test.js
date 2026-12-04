@@ -58,6 +58,40 @@ test('Create Test modal previews selections and cancels without apply before a f
   assert.equal(dialog(), undefined);
 });
 
+test('Confirm Drop keeps an editable SQL preview and separates cancel, console, and OK actions', async () => {
+  const workbench = createWorkbench('datagrip');
+  const request = { schema: 'app', name: 'orders', kind: 'table', provider: 'mysql', sql: 'DROP TABLE `orders`;' };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-confirm-drop-backdrop')?.children[0];
+  const find = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
+  await flush();
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  assert.equal(find('Preview SQL').value, 'DROP TABLE `orders`;');
+  find('Qualify objects with schema names').value = 'always';
+  find('Qualify objects with schema names').listeners.get('change')();
+  find('Use IF EXISTS syntax').checked = true;
+  find('Use IF EXISTS syntax').listeners.get('change')();
+  assert.equal(find('Preview SQL').value, 'DROP TABLE IF EXISTS `app`.`orders`;');
+  button('Open query in console').click();
+  let outcome = await pending;
+  assert.equal(outcome.action, 'console');
+  assert.equal(outcome.sql, 'DROP TABLE IF EXISTS `app`.`orders`;');
+  assert.equal(dialog(), undefined);
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
+  await flush();
+  find('Preview SQL').value = 'DROP TABLE `orders`;';
+  button('OK').click();
+  outcome = await pending;
+  assert.equal(outcome.action, 'ok');
+  assert.equal(outcome.sql, 'DROP TABLE `orders`;');
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.confirmDropDialog', request);
+  await flush();
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal((await pending).action, 'cancel');
+});
+
 test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
   for (const compiled of [false, true]) {
     const sample = compiled
@@ -637,6 +671,30 @@ test('Appearance moves the actual main menu among merged, separate, and hamburge
   assert.equal(compact.parentElement, undefined, 'the old compact menu is removed by Code OSS');
   assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
   assert.equal(profileStorage.get(placementKey), 'merge');
+
+  const placementSubmenu = workbench.menuRegistry.getMenuItems('appearance')
+    .find(item => item.title === 'Main Menu' && item.submenu);
+  assert.equal(placementSubmenu.submenu.id, 'RocketbrainMainMenuPlacementMenu');
+  const placementActions = workbench.menuRegistry.getMenuItems(placementSubmenu.submenu)
+    .filter(item => item.command?.id?.startsWith('rocketbrain.desktop.') && item.command.toggled);
+  assert.deepEqual(placementActions.map(item => item.command.title),
+    ['Merge with Main Toolbar', 'Show above Main Toolbar']);
+  assert.deepEqual(placementActions.map(item => item.command.toggled.serialize()),
+    ['rocketbrain.mainMenuPlacement == merge', 'rocketbrain.mainMenuPlacement == above']);
+  await workbench.commands.executeCommand('rocketbrain.desktop.showMainMenuAbove');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-above'), true);
+  assert.equal(workbench.contextValue('rocketbrain.mainMenuPlacement'), 'above');
+  assert.equal(profileStorage.get(placementKey), 'above');
+  await workbench.commands.executeCommand('rocketbrain.desktop.showMainMenuAbove');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-hamburger'), true);
+  assert.equal(workbench.contextValue('rocketbrain.mainMenuPlacement'), 'hamburger');
+  assert.equal(visibility, 'compact');
+  await workbench.commands.executeCommand('rocketbrain.desktop.mergeMainMenu');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-merge'), true);
+  assert.equal(visibility, 'visible');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  assert.equal(field().value, 'merge', 'the View menu and Settings use the same state');
+  button('Cancel').click();
 });
 
 test('Editor Appearance and Editor Tabs keep the original hierarchy and persist supported controls', async () => {
@@ -2092,6 +2150,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     {
       getContextKeyValue: key => contextValues.get(key),
       onDidChangeContext(fn) { contextListener = fn; },
+      createKey(key, defaultValue) {
+        contextValues.set(key, defaultValue);
+        return {
+          set(value) { contextValues.set(key, value); contextListener?.({ affectsSome: keys => keys.has(key) }); },
+          reset() { this.set(defaultValue); },
+          get: () => contextValues.get(key),
+        };
+      },
     },
     {
       getViewContainerById: id => kinds.has(id) ? { id } : null,
@@ -2210,7 +2276,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);
-  return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext, rail, header, viewExpanded,
+  return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
+    contextValue: key => contextValues.get(key), rail, header, viewExpanded,
     projectTree, nativeProjectTreeContainer, auxiliaryWindows,
     javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems,
     homeSidebar: parts.get('workbench.parts.sidebar').querySelector('.rb-home-sidebar'),
@@ -3863,6 +3930,39 @@ test('Enterprise login makes token persistence explicit and warns when repositor
   assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',
     'Selecting an Enterprise repository must not replace the URL tab draft');
   assert.equal(field('Clone into').value, 'C:\\Projects\\manual-target');
+});
+
+test('Enterprise repository dialog loads later pages without duplicating earlier entries', async () => {
+  const pages = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Team' }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => {
+      pages.push(request);
+      const first = { name: 'team/first', url: 'https://ghe.example.invalid/team/first.git' };
+      return request.page === 2 ? { status: 'listed', page: 2, repositories: [first,
+        { name: 'team/later', url: 'https://ghe.example.invalid/team/later.git' }] } :
+        { status: 'listed', page: 1, nextPage: 2, truncated: true, repositories: [first] };
+    },
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  assert.ok(action('Load more'));
+  action('Load more').click(); await flush(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(pages)), [
+    { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' },
+    { provider: 'githubEnterprise', server: 'https://ghe.example.invalid', page: 2 },
+  ]);
+  assert.equal(descendants(dialog).filter(element => element.tag === 'button' && element.textContent === 'team/first').length, 1);
+  assert.ok(action('team/later'));
+  assert.equal(action('Load more'), undefined);
 });
 
 test('Enterprise repository search ignores a late result from the prior query', async () => {

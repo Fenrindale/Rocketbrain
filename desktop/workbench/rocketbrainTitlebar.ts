@@ -10,6 +10,7 @@ import { MenuId, MenuRegistry } from '../../platform/actions/common/actions.js';
 import { IActionWidgetService } from '../../platform/actionWidget/browser/actionWidget.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
 import { ContextKeyExpr, IContextKeyService } from '../../platform/contextkey/common/contextkey.js';
+import type { IContextKey } from '../../platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IListService } from '../../platform/list/browser/listService.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
@@ -149,11 +150,25 @@ interface DialogResult {
 	values: Record<string, string | boolean>;
 }
 
+interface ConfirmDropRequest {
+	schema: string;
+	name: string;
+	kind: 'table' | 'view';
+	sql: string;
+	provider: string;
+}
+
+interface ConfirmDropResponse {
+	action: 'ok' | 'console' | 'cancel';
+	sql: string;
+}
+
 type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
 	phase?: string; percent?: number; truncated?: boolean; searched?: boolean; requiresContinuation?: boolean;
+	page?: number; nextPage?: number;
 	model?: string; safeMode?: boolean;
 	diagnostic?: { phase?: string; category?: string; httpStatus?: number; exitCode?: number; code?: string } };
 
@@ -506,6 +521,7 @@ const windowMenu = MenuId.for('RocketbrainWindowMenu');
 const activeToolWindowMenu = MenuId.for('RocketbrainActiveToolWindowMenu');
 const layoutsMenu = MenuId.for('RocketbrainLayoutsMenu');
 const quickSwitchSchemeMenu = MenuId.for('RocketbrainQuickSwitchSchemeMenu');
+const mainMenuPlacementMenu = MenuId.for('RocketbrainMainMenuPlacementMenu');
 const toolWindowParts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART] as const;
 const toolWindowLocations = {
 	[Parts.SIDEBAR_PART]: ViewContainerLocation.Sidebar,
@@ -875,7 +891,13 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 1, command: { id: 'rocketbrain.desktop.toggleSingleToolWindowBar', title: 'Use Single Tool Window Bar' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 2, command: { id: 'rocketbrain.desktop.toggleToolbar', title: 'Toolbar' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 3, command: { id: 'rocketbrain.desktop.toggleStatusBar', title: 'Status Bar' } } },
-	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 4, command: { id: 'workbench.action.toggleMenuBar', title: 'Main Menu' } } },
+	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 4, submenu: mainMenuPlacementMenu, title: 'Main Menu' } },
+	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 0,
+		command: { id: 'rocketbrain.desktop.mergeMainMenu', title: 'Merge with Main Toolbar',
+			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'merge') } } },
+	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 1,
+		command: { id: 'rocketbrain.desktop.showMainMenuAbove', title: 'Show above Main Toolbar',
+			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'above') } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 5, command: { id: 'breadcrumbs.toggle', title: 'Navigation Bar' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 0, command: { id: 'rocketbrain.desktop.toggleDistractionFreeMode', title: 'Distraction Free Mode' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '2_view_mode', order: 1, command: { id: 'rocketbrain.desktop.togglePresentationMode', title: 'Presentation Mode' } } },
@@ -930,6 +952,7 @@ class RocketbrainWorkbench {
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
+	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private projectUnpinnedFocusCheck: number | undefined;
 	private projectDetachedHost: ProjectDetachedHost | undefined;
@@ -1129,6 +1152,7 @@ class RocketbrainWorkbench {
 			}
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
+		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
 		this.mainMenuState = this.loadMainMenuState();
 		appliedMainMenuState = this.mainMenuState;
 		if (Object.keys(this.mainMenuState).length) notifyMainMenuChanged(Object.keys(this.mainMenuState));
@@ -1362,6 +1386,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolbar', () => this.toggleToolbar()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.mergeMainMenu', () =>
+			this.saveMainMenuPlacement(this.mainMenuPlacement === 'merge' ? 'hamburger' : 'merge')));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showMainMenuAbove', () =>
+			this.saveMainMenuPlacement(this.mainMenuPlacement === 'above' ? 'hamburger' : 'above')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStatusBar', () => this.toggleStatusBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchViewMode', () => this.quickSwitchViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleDistractionFreeMode', () => this.toggleFocusViewMode('distraction')));
@@ -1383,6 +1411,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
+			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectTrustDialog',
 			(_, request: { path: string }) => this.projectTrustDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
@@ -1529,6 +1559,98 @@ class RocketbrainWorkbench {
 		const onWindowFocus = () => { void this.refreshHeaderWidgets(); };
 		window.addEventListener('focus', onWindowFocus);
 		this.disposables.add({ dispose: () => window.removeEventListener('focus', onWindowFocus) });
+	}
+
+	private confirmDropDialog(request: ConfirmDropRequest): Promise<ConfirmDropResponse> {
+		if (this.disposed || this.closeDialog || !request || !['table', 'view'].includes(request.kind) ||
+			typeof request.schema !== 'string' || typeof request.name !== 'string' ||
+			!request.schema || !request.name || request.schema.length > 64 || request.name.length > 64 ||
+			typeof request.sql !== 'string' || request.sql.length > 4096) {
+			throw new Error('The Confirm Drop request is invalid or another dialog is open.');
+		}
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-confirm-drop-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-confirm-drop-dialog');
+		dialog.setAttribute('role', 'dialog');
+		dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Confirm Drop');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title');
+		title.textContent = 'Confirm Drop';
+		const close = this.element('button', 'rb-clone-close');
+		close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
+		header.append(title, close);
+		const body = this.element('div', 'rb-confirm-drop-body');
+		const object = this.element('p', 'rb-confirm-drop-object');
+		object.textContent = `${request.kind === 'view' ? 'View' : 'Table'}: ${request.schema}.${request.name}`;
+		body.append(object);
+		const qualification = this.element('label', 'rb-confirm-drop-option');
+		const qualificationLabel = this.element('span', '');
+		qualificationLabel.textContent = 'Qualify objects with schema names';
+		const qualify = this.element('select', 'rb-dialog-input');
+		qualify.setAttribute('aria-label', 'Qualify objects with schema names');
+		for (const [value, label] of [['auto', 'Auto'], ['never', 'Never'], ['always', 'Always']]) {
+			const option = this.element('option', ''); option.value = value; option.textContent = label;
+			qualify.append(option);
+		}
+		qualify.value = 'auto'; qualification.append(qualificationLabel, qualify); body.append(qualification);
+		const existsLabel = this.element('label', 'rb-confirm-drop-checkbox');
+		const ifExists = this.element('input', ''); ifExists.type = 'checkbox';
+		ifExists.setAttribute('aria-label', 'Use IF EXISTS syntax');
+		const existsText = this.element('span', ''); existsText.textContent = 'Use IF EXISTS syntax';
+		existsLabel.append(ifExists, existsText); body.append(existsLabel);
+		const previewHeading = this.element('div', 'rb-confirm-drop-preview-heading');
+		const previewLabel = this.element('span', ''); previewLabel.textContent = 'Preview';
+		const openConsole = this.element('button', 'rb-confirm-drop-console');
+		openConsole.type = 'button'; openConsole.textContent = 'Open query in console';
+		openConsole.setAttribute('aria-label', 'Open query in console');
+		previewHeading.append(previewLabel, openConsole); body.append(previewHeading);
+		const preview = this.element('textarea', 'rb-confirm-drop-preview');
+		preview.setAttribute('aria-label', 'Preview SQL');
+		preview.setAttribute('spellcheck', 'false'); preview.maxLength = 4096; preview.value = request.sql;
+		body.append(preview);
+		const note = this.element('p', 'rb-confirm-drop-note');
+		note.textContent = 'MySQL and MariaDB DROP commits on the server. Review the statement before clicking OK.';
+		body.append(note);
+		const footer = this.element('div', 'rb-clone-footer');
+		const actions = this.element('div', 'rb-clone-actions');
+		const cancel = this.element('button', 'rb-dialog-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const ok = this.element('button', 'rb-dialog-button rb-dialog-primary'); ok.type = 'button'; ok.textContent = 'OK';
+		actions.append(cancel, ok); footer.append(actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		const quote = (value: string) => '`' + value.replaceAll('`', '``') + '`';
+		const regenerate = () => {
+			const name = qualify.value === 'always' ? `${quote(request.schema)}.${quote(request.name)}` : quote(request.name);
+			preview.value = `DROP ${request.kind.toUpperCase()}${ifExists.checked ? ' IF EXISTS' : ''} ${name};`;
+		};
+		qualify.addEventListener('change', regenerate);
+		ifExists.addEventListener('change', regenerate);
+		return new Promise(resolve => {
+			let finished = false;
+			const finish = (action: ConfirmDropResponse['action']) => {
+				if (finished) return;
+				finished = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+				resolve({ action, sql: preview.value });
+			};
+			this.closeDialog = () => finish('cancel');
+			close.addEventListener('click', () => finish('cancel'));
+			cancel.addEventListener('click', () => finish('cancel'));
+			ok.addEventListener('click', () => finish('ok'));
+			openConsole.addEventListener('click', () => finish('console'));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish('cancel'); }
+				else if (event.key === 'Tab') {
+					const focusable = [close, qualify, ifExists, openConsole, preview, cancel, ok];
+					if (event.shiftKey && document.activeElement === focusable[0]) {
+						event.preventDefault(); focusable.at(-1)?.focus();
+					} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
+						event.preventDefault(); focusable[0].focus();
+					}
+				}
+			});
+			preview.focus();
+		});
 	}
 
 	private promptForm(request: DialogRequest): Promise<DialogResult | undefined> {
@@ -3891,6 +4013,9 @@ class RocketbrainWorkbench {
 			accountServers: {} as Partial<Record<CloneProvider, string>>,
 			repositories: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
 			repositoryListTruncated: {} as Partial<Record<CloneProvider, boolean>>,
+			repositoryNextPage: {} as Partial<Record<CloneProvider, number>>,
+			repositoryPageBusy: {} as Partial<Record<CloneProvider, boolean>>,
+			repositoryPageError: {} as Partial<Record<CloneProvider, string>>,
 			repositorySearchQuery: {} as Partial<Record<CloneProvider, string>>,
 			repositorySearchResults: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
 			repositorySearchTruncated: {} as Partial<Record<CloneProvider, boolean>>,
@@ -3912,6 +4037,7 @@ class RocketbrainWorkbench {
 			Boolean(state.accountLabels[provider] && state.accountServers[provider] === accountServer(provider));
 		const invalidateAccountRequest = () => {
 			accountRequestGeneration++;
+			state.repositoryPageBusy = {};
 			if (state.authenticating) {
 				void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			}
@@ -4074,6 +4200,9 @@ class RocketbrainWorkbench {
 			const generation = ++accountRequestGeneration;
 			state.repositories[provider] = [];
 			state.repositoryListTruncated[provider] = false;
+			state.repositoryNextPage[provider] = undefined;
+			state.repositoryPageBusy[provider] = false;
+			state.repositoryPageError[provider] = '';
 			state.busy = true;
 			state.error = '';
 			state.info = 'Loading repositories…';
@@ -4086,6 +4215,7 @@ class RocketbrainWorkbench {
 			if (listed.status === 'listed') {
 				state.repositories[provider] = listed.repositories ?? [];
 				state.repositoryListTruncated[provider] = listed.truncated === true;
+				state.repositoryNextPage[provider] = listed.nextPage;
 				const known = state.knownAccounts.find(account => account.provider === provider && account.server === server);
 				if (known) {
 					state.accountLabels[provider] = known.accountLabel;
@@ -4099,6 +4229,30 @@ class RocketbrainWorkbench {
 					state.accountLabels[provider] = undefined;
 					state.accountServers[provider] = undefined;
 				}
+			}
+			render();
+		};
+		const loadMoreRepositories = async (provider: CloneProvider) => {
+			const page = state.repositoryNextPage[provider];
+			if (!page || state.repositoryPageBusy[provider] || !connectedAccount(provider)) return;
+			const server = accountServer(provider);
+			const generation = accountRequestGeneration;
+			state.repositoryPageBusy[provider] = true;
+			state.repositoryPageError[provider] = '';
+			render();
+			const listed = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined, page });
+			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
+				accountServer(provider) !== server || state.repositoryNextPage[provider] !== page) return;
+			state.repositoryPageBusy[provider] = false;
+			if (listed.status === 'listed' && listed.page === page) {
+				const existing = new Set((state.repositories[provider] ?? []).map(item => item.url));
+				const additions = (listed.repositories ?? []).filter(item => !existing.has(item.url) && existing.add(item.url));
+				state.repositories[provider] = [...(state.repositories[provider] ?? []), ...additions];
+				state.repositoryListTruncated[provider] = listed.truncated === true;
+				state.repositoryNextPage[provider] = listed.nextPage;
+			} else {
+				state.repositoryPageError[provider] = listed.status === 'cancelled' ?
+					'Repository loading was cancelled.' : cloneFailureText(listed, 'More repositories could not be loaded.');
 			}
 			render();
 		};
@@ -4546,7 +4700,7 @@ class RocketbrainWorkbench {
 					content.append(search);
 					if (state.repositoryListTruncated[state.provider]) {
 						const warning = this.element('p', 'rb-clone-hint rb-clone-repository-truncated');
-						warning.textContent = 'The repository list is incomplete. Type at least two characters to search this server, or use Repository URL.';
+						warning.textContent = 'More repositories are available. Load more, type at least two characters to search this server, or use Repository URL.';
 						content.append(warning);
 					}
 					const searchInfo = this.element('p', 'rb-clone-hint rb-clone-repository-search-info');
@@ -4577,6 +4731,17 @@ class RocketbrainWorkbench {
 							empty.textContent = state.busy ? 'Loading repositories…' :
 								serverResults ? 'No accessible repositories found.' : 'No repositories found.';
 							list.append(empty);
+						}
+						if (query.trim().length < 2 && state.repositoryNextPage[provider]) {
+							const loadMore = makeButton(state.repositoryPageBusy[provider] ? 'Loading more…' : 'Load more',
+								() => { void loadMoreRepositories(provider); }, false, state.repositoryPageBusy[provider] === true);
+							loadMore.classList.add('rb-clone-load-more');
+							list.append(loadMore);
+						}
+						if (state.repositoryPageError[provider] && query.trim().length < 2) {
+							const error = this.element('p', 'rb-clone-hint rb-clone-error');
+							error.textContent = state.repositoryPageError[provider]!;
+							list.append(error);
 						}
 					};
 					renderRepositories(search.value);
@@ -4792,6 +4957,7 @@ class RocketbrainWorkbench {
 			throw error;
 		}
 		this.mainMenuPlacement = value;
+		this.mainMenuPlacementContext.set(value);
 		this.applyMainMenuPlacementVisuals();
 		this.layout.layout();
 		this.root.ownerDocument.defaultView?.requestAnimationFrame(() => this.syncCompactMenubar());
