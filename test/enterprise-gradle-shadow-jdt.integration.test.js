@@ -133,6 +133,7 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
     const lsp = new StdioLsp(resolveLaunch({ javaHome, serverPath,
       storagePath: path.join(scratch, 'jdt') }));
     let stage = 'initialize';
+    let discoveryPolls = 0, lastProjectCount = null;
     try {
       await lsp.request('initialize', { processId: process.pid, rootUri: shadowUri,
         workspaceFolders: [{ uri: shadowUri, name: 'Java source index' }],
@@ -145,8 +146,10 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
       } });
       stage = 'project discovery';
       await until(async () => {
+        discoveryPolls++;
         const all = await lsp.request('workspace/executeCommand',
           { command: 'java.project.getAll', arguments: [] }, 30000);
+        lastProjectCount = Array.isArray(all) ? all.length : -1;
         return all?.some(uri => path.resolve(fileURLToPath(uri)) === path.resolve(record.projectRoot));
       }, 180000);
       stage = 'source roots';
@@ -186,7 +189,13 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
         lexicalCandidates: candidates.length, attemptedDefinitions: attempted,
         definitionResolved: true, crossSourceRootDefinition: resolved.crossSourceRoot,
         originalCheckoutUnchanged: true }));
-    } catch {
-      throw Error(`Enterprise source-only JDT check did not finish at ${stage}.`);
+    } catch (error) {
+      const message = String(error?.message || '');
+      const category = message.startsWith('LSP timeout:') ? 'lsp-request-timeout' :
+        message.includes('Timed out waiting') ? 'poll-timeout' :
+          message.startsWith('JDT LS exited:') ? 'server-exit' : 'other';
+      throw Error(`Enterprise source-only JDT check did not finish at ${stage} ` +
+        `(${category}; discoveryPolls=${discoveryPolls}; lastProjectCount=${lastProjectCount}; ` +
+        `stderrBytes=${Buffer.byteLength(lsp.stderr)}).`);
     } finally { await lsp.close(); }
   });
