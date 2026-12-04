@@ -107,7 +107,8 @@
         "IDEA-WF-MODEL-IMPORT-001",
         "IDEA-WF-SOURCE-IMPORT-001",
         "IDEA-WF-NEW-PROJECT-001",
-        "IDEA-WF-VCS-CLONE-001"
+        "IDEA-WF-VCS-CLONE-001",
+        "IDEA-WF-PROJECT-ANALYSIS-001"
       ],
       "provenance": [
         "docs/idea-official-gap-triage-20261202.json",

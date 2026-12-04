@@ -1,22 +1,23 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-03",
+  "asOf": "2026-12-04",
   "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
   "sourceSha256": {
-    "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "cc718dc013d9938b29827d1fbac8663cba8036f89f1230f37c5bbd1fd4eff3b7",
-    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "507f024ddb9872f369a500d1d0072f949ed5fc5bd887caf664b3ea368599e8c4",
+    "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "acb8b5c0b7bcc278980fdefb3354aaa31b5f1fe7aa9d7fa3780b1dd06445d205",
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "0a90097eeaf2b00c786491e8303e843004fb2b7335bbbb78c4cd74a21618df2c",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0001.json": "e95f76cc4990d01fd06d2d71f2a1896885016999bcce1d348727930421a956e6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
-    "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64"
+    "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
+    "docs/workflow-screen-candidates-068.json": "421fae944d915fab75e60a87c7baa1cf605aa341ec2cde47f924b606a7c108d0"
   },
   "counts": {
-    "workflowGroups": 181,
+    "workflowGroups": 183,
     "selectedScreenContracts": 45,
-    "screenCovered": 20,
+    "screenCovered": 21,
     "sourceOnly": 2,
-    "missingOrUncertain": 159,
-    "p0ScreenCovered": 19,
-    "proposedScreenContracts": 3,
+    "missingOrUncertain": 160,
+    "p0ScreenCovered": 20,
+    "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
     "pairedInstalledAcceptedSelectedScreenGates": 0
   },
@@ -122,7 +123,9 @@
       ],
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/run-for-the-first-time.html",
-        "https://www.jetbrains.com/help/idea/2026.3/how-to-move-to-intellij-idea-from-vs-code.html"
+        "https://www.jetbrains.com/help/idea/2026.3/how-to-move-to-intellij-idea-from-vs-code.html",
+        "https://www.jetbrains.com/help/idea/2026.3/migrate-from-cursor.html.md",
+        "https://www.jetbrains.com/help/idea/2026.3/migrate-from-windsurf.html.md"
       ],
       "pairedInstalledAcceptedGateCount": 0
     },
@@ -157,6 +160,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/gradle.html",
         "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
         "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+        "https://www.jetbrains.com/help/idea/2026.3/netbeans.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
@@ -191,6 +195,7 @@
         "docs/reference-requirements-20261201.json"
       ],
       "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/import-project-from-eclipse-page-1.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
         "https://www.jetbrains.com/help/idea/2026.3/project-security.html"
       ],
@@ -283,6 +288,7 @@
         "docs/reference-requirements-20261201.json"
       ],
       "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/clone-gitlab-project.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/project-security.html",
         "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
         "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html"
@@ -3718,6 +3724,7 @@
       ],
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
@@ -3795,6 +3802,9 @@
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
       "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
       ],
@@ -3991,6 +4001,7 @@
       ],
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html"
@@ -4012,6 +4023,9 @@
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
       "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
@@ -4031,7 +4045,8 @@
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
       "officialUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
     },
@@ -4130,6 +4145,13 @@
       ],
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
@@ -4265,6 +4287,55 @@
       ],
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "IDEA-WF-PROJECT-ANALYSIS-001",
+      "product": "IntelliJ IDEA",
+      "priority": "P1",
+      "title": "프로젝트 분석 단계와 스마트 기능 준비 상태",
+      "classification": "missing-or-uncertain",
+      "selectedScreenIds": [],
+      "proposedScreenIds": [
+        "P1-SCREEN-CAND-IDEA-PROJECT-ANALYSIS-068"
+      ],
+      "relatedBaselineFeatureIds": [
+        "IDEA-071"
+      ],
+      "relatedOtherRequirementIds": [],
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/workflow-discoveries-068.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/project-analysis.html.md"
+      ],
+      "pairedInstalledAcceptedGateCount": 0
+    },
+    {
+      "id": "DG-WF-DRIVER-LIBRARIES-001",
+      "product": "DataGrip",
+      "priority": "P0",
+      "title": "사용자 JDBC 드라이버 JAR·Class·버전·추가 라이브러리 관리",
+      "classification": "screen-covered",
+      "selectedScreenIds": [
+        "P0-SCREEN-030"
+      ],
+      "proposedScreenIds": [],
+      "relatedBaselineFeatureIds": [
+        "DG-004",
+        "DG-005"
+      ],
+      "relatedOtherRequirementIds": [],
+      "directWorkflowSourcePaths": [],
+      "provenancePaths": [
+        "docs/workflow-discoveries-068.json"
+      ],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/datagrip/2026.3/data-sources-and-drivers-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html"
       ],
       "pairedInstalledAcceptedGateCount": 0
     }

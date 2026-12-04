@@ -8,22 +8,25 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '..');
 const read = pathname => JSON.parse(readFileSync(path.join(root, pathname), 'utf8'));
 const matrix = read('docs/workflow-screen-traceability-050.json');
-const proposals = read('docs/workflow-screen-proposals-050.json').proposals;
+const proposals = [
+  ...read('docs/workflow-screen-proposals-050.json').proposals,
+  ...read('docs/workflow-screen-candidates-068.json').proposals,
+];
 const workflows = read('docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json').items;
 const screens = read('docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json').items;
 const byId = new Map(matrix.rows.map(row => [row.id, row]));
 
 test('all canonical workflows have a bounded screen or direct source disposition', () => {
-  assert.equal(matrix.rows.length, 181);
-  assert.equal(new Set(matrix.rows.map(row => row.id)).size, 181);
+  assert.equal(matrix.rows.length, 183);
+  assert.equal(new Set(matrix.rows.map(row => row.id)).size, 183);
   assert.deepEqual(matrix.counts, {
-    workflowGroups: 181,
+    workflowGroups: 183,
     selectedScreenContracts: 45,
-    screenCovered: 20,
+    screenCovered: 21,
     sourceOnly: 2,
-    missingOrUncertain: 159,
-    p0ScreenCovered: 19,
-    proposedScreenContracts: 3,
+    missingOrUncertain: 160,
+    p0ScreenCovered: 20,
+    proposedScreenContracts: 4,
     pairedInstalledAcceptedWorkflowGates: 0,
     pairedInstalledAcceptedSelectedScreenGates: 0,
   });
@@ -57,7 +60,8 @@ test('new screen candidates are seven-gate proposals without installed claims', 
   const gates = ['entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
     'errorOutcome', 'successOutcome', 'restartOrPersistence'];
   assert.deepEqual(proposals.map(item => item.workflowId).sort(),
-    ['BOTH-WF-BOOKMARKS-001', 'IDEA-OFFICIAL-GAP-052', 'IDEA-OFFICIAL-GAP-122']);
+    ['BOTH-WF-BOOKMARKS-001', 'IDEA-OFFICIAL-GAP-052', 'IDEA-OFFICIAL-GAP-122',
+      'IDEA-WF-PROJECT-ANALYSIS-001']);
   for (const proposal of proposals) {
     assert.deepEqual(Object.keys(proposal.acceptance).sort(), [...gates].sort());
     assert.ok(proposal.officialUrls.every(url => /\/2026\.3\//.test(url)));

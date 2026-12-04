@@ -444,7 +444,8 @@
       "surface": "application-ui",
       "sourceUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html"
       ],
       "officialBodyConfirmed": true,
       "originalUIVerified": false,
@@ -564,7 +565,10 @@
       "surface": "application-ui",
       "sourceUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html"
       ],
       "officialBodyConfirmed": true,
       "originalUIVerified": false,
@@ -875,7 +879,8 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/install-plugins-from-the-command-line.html"
       ],
       "entryPoint": "Settings | Plugins; Settings | Appearance & Behavior | Required Plugins",
       "result": "Marketplace/local/custom plugin installed or enabled after required restart; project requirement validates plugin/version",
@@ -910,7 +915,10 @@
       "title": "Editor Smart Keys behavior and settings",
       "surface": "editor-and-settings",
       "sourceUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html"
       ],
       "entryPoint": "Settings | Editor | General | Smart Keys",
       "result": "Configured caret, selection, pair, paste and reformat key behavior applies in editor",
@@ -941,7 +949,8 @@
       "title": "Accessibility setup, navigation and feedback",
       "surface": "first-launch-and-settings",
       "sourceUrls": [
-        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html"
       ],
       "entryPoint": "First-launch screen reader prompt; Settings | Appearance & Behavior | Accessibility; keyboard focus commands",
       "result": "Screen reader, auditory, contrast, zoom and keyboard navigation preferences take effect",
@@ -1096,7 +1105,14 @@
       "surface": "application-ui",
       "sourceUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/getting-help.html",
-        "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html"
+        "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-cpu-usage.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-high-memory-consumption.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-project-analysis.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/performance-issues-slow-startup.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+        "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html"
       ],
       "officialBodyConfirmed": true,
       "originalUIVerified": false,

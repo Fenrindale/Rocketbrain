@@ -26,8 +26,8 @@ test('new candidates are traceable to unresolved workflow IDs without changing c
     workflowGroups: 181, selectedScreenContracts: 45, selectedScreenGates: 315,
     pairedInstalledAcceptedSelectedScreenGates: 0
   });
-  assert.equal(trace.counts.screenCovered, 20);
-  assert.equal(trace.counts.missingOrUncertain, 159);
+  assert.equal(trace.counts.screenCovered, 21);
+  assert.equal(trace.counts.missingOrUncertain, 160);
 });
 
 test('every proposed screen has seven concrete gates and zero installed acceptance', () => {

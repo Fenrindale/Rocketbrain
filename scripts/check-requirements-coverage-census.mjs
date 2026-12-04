@@ -50,14 +50,14 @@ assert.deepEqual(ledger.gateKeys, gateKeys);
 assert.equal(ledger.baselineFeatures.length, 216);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'existing-supplemental-workflow-group').length, 15);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'new-workflow-group'
-  && row.product === 'IntelliJ IDEA').length, 124);
+  && row.product === 'IntelliJ IDEA').length, 125);
 assert.equal(ledger.workflowGroups.filter((row) => row.unit === 'new-workflow-group'
-  && row.product === 'DataGrip').length, 42);
-assert.equal(ledger.workflowGroups.length, 181);
+  && row.product === 'DataGrip').length, 43);
+assert.equal(ledger.workflowGroups.length, 183);
 assert.equal(ledger.mergedAliases.length, 10);
 assert.equal(ledger.p0ScreenContracts.length, 45);
 assert.equal(ledger.counts.p0ScreenGateContracts, 315);
-assert.equal(ledger.counts.heterogeneousRequirementUnits, 442);
+assert.equal(ledger.counts.heterogeneousRequirementUnits, 444);
 assert.equal(ledger.counts.baselineDetailedContractsDocumented
   + ledger.counts.baselineDetailedContractsPending, 216);
 assert.equal(ledger.counts.supplementalDetailedContractsDocumented
@@ -194,7 +194,18 @@ assert.deepEqual(screen(28).relatedWorkflowGroupIds,
     'IDEA-WF-VCS-CLONE-001']);
 assert.deepEqual(screen(29).relatedWorkflowGroupIds, ['IDEA-WF-VCS-CLONE-001']);
 assert.deepEqual(screen(30).relatedWorkflowGroupIds,
-  ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001']);
+  ['DG-WF-DATASOURCES-001', 'DG-WF-DATA-SOURCE-TEMPLATES-001',
+    'DG-WF-DRIVER-LIBRARIES-001']);
+assert.ok(screen(30).relatedBaselineFeatureIds.includes('DG-004'));
+assert.ok(screen(30).relatedBaselineFeatureIds.includes('DG-005'));
+for (const id of ['IDEA-WF-PROJECT-ANALYSIS-001', 'DG-WF-DRIVER-LIBRARIES-001']) {
+  const row = ledger.workflowGroups.find((item) => item.id === id);
+  assert.ok(row, `${id}: missing audited workflow`);
+  assert.ok(row.provenance.officialUrls.length, `${id}: missing official source`);
+  assert.deepEqual(Object.keys(row.acceptance).sort(), [...gateKeys].sort(), `${id}: seven gates`);
+  assert.equal(gateKeys.filter((key) => row.currentVerification.pairedSameConditions[key]
+    === 'observed').length, 0, `${id}: installed acceptance`);
+}
 assert.deepEqual([31, 32].map((number) => screen(number).relatedWorkflowGroupIds),
   [['BOTH-WF-FIRST-RUN-001'], ['BOTH-WF-FIRST-RUN-001']]);
 assert.deepEqual(screen(33).relatedWorkflowGroupIds, ['DG-WF-PROJECT-001']);
@@ -212,7 +223,7 @@ assert.equal(ledger.counts.p0WorkflowGroupsWithSelectedScreenContract,
   p0WorkflowGroups.filter((row) => selectedScreenWorkflowIds.has(row.id)).length);
 assert.equal(ledger.counts.p0WorkflowGroupsWithoutSelectedScreenContract,
   p0WorkflowGroups.filter((row) => !selectedScreenWorkflowIds.has(row.id)).length);
-assert.equal(ledger.counts.p0WorkflowGroupsWithSelectedScreenContract, 19);
+assert.equal(ledger.counts.p0WorkflowGroupsWithSelectedScreenContract, 20);
 assert.equal(ledger.counts.p0WorkflowGroupsWithoutSelectedScreenContract, 0);
 
 const candidateSource = JSON.parse(fs.readFileSync(path.join(root,
@@ -803,8 +814,8 @@ assert.equal(ledger.counts.appliedProviderObservationRecords, overlay.providerOb
 assert.equal(ledger.counts.appliedProviderConnectionObservationRecords,
   overlay.providerConnectionObservations.length);
 
-console.log('Requirements census valid: 216 baseline features; 181 distinct workflow groups; '
+console.log('Requirements census valid: 216 baseline features; 183 distinct workflow groups; '
   + '45 P0 screen overlays; 0 P0 workflows without selected screen contracts; '
   + '10 merged aliases; 51 providers × 4 stages; '
-  + '51 provider connection contracts × 7 gates (separate from 442 heterogeneous units). '
+  + '51 provider connection contracts × 7 gates (separate from 444 heterogeneous units). '
   + `Current installed paired gate observations: ${observedCount('pairedSameConditions')}.`);
