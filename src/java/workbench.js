@@ -25,7 +25,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  const config=()=>vscode.workspace.getConfiguration('rocketbrain.java'),roots=()=>M.workspaceRoots(vscode.workspace.workspaceFolders||[]),storage=path.join((context.storageUri||context.globalStorageUri).fsPath,'java-workbench');
  const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:p=>{
   const engineJavaHome=java.getState().javaHome;
-  const gradle=p.tool==='gradle' ? resolveGradleImportJdk({workspaceFolders:roots(),engineJavaHome,
+  const gradle=p.tool==='gradle' ? resolveGradleImportJdk({workspaceFolders:config().get('gradleDistribution','wrapper')==='local'?[]:roots(),engineJavaHome,
    configuredGradleJavaHome:config().get('gradleJavaHome')}) : undefined;
   const projectJdk=inspectJdk(p.jdk);
   if(gradle?.issue&&(gradle.javaHome||!projectJdk||gradle.findings.some(item=>projectJdk.major>item.maxJava)))throw M.fail(gradle.issue);

@@ -124,6 +124,167 @@ test('reviews Eclipse workspace Java source, test, local library and project ref
   assert.throws(() => verifyEclipseWorkspaceReview(reviewed), /changed/);
 });
 
+test('Maven first-import settings stay staged when the final review is cancelled', async t => {
+  const root = fixture(t), userSettings = path.join(root, 'settings.xml');
+  fs.writeFileSync(userSettings, '<settings/>');
+  const selected = fakeVscode(root, { executeCommand: (id, request) => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      assert.equal(request.model, 'maven');
+      return { status: 'continue', userSettings };
+    }
+  }, warning: text => text === 'Review Java project import' ? undefined : 'Continue' });
+  selected.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) =>
+    key === 'maven.showSettingsDialogForNewProjects' ? true : fallback });
+  let writes = 0;
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'stopped' }),
+      configureImportSettings: async () => { writes++; } },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root });
+  assert.deepEqual({ status: result.status, step: result.step }, { status: 'cancelled', step: 'review' });
+  assert.equal(writes, 0);
+});
+
+test('Maven first-import settings reach the JDT sync only after approval', async t => {
+  const root = fixture(t), userSettings = path.join(root, 'settings.xml');
+  fs.writeFileSync(userSettings, '<settings/>');
+  const selected = fakeVscode(root, { executeCommand: (id, request) => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      assert.equal(request.model, 'maven');
+      return { status: 'continue', userSettings };
+    }
+  } });
+  const settings = new Map([['maven.showSettingsDialogForNewProjects', true], ['maven.userSettings', '']]);
+  selected.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) => settings.has(key) ? settings.get(key) : fallback });
+  const sequence = [];
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }),
+      configureImportSettings: async values => {
+        sequence.push('configure');
+        assert.deepEqual(values, { 'maven.userSettings': userSettings });
+        for (const [key, value] of Object.entries(values)) settings.set(key, value);
+      } },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+    resyncProject: async options => {
+      sequence.push('sync');
+      assert.equal(settings.get('maven.userSettings'), userSettings);
+      assert.equal(options.expectedModel, 'maven');
+      return { projects: [selected.project] };
+    }, chooseProject: async () => selected.project,
+    getSnapshot: () => ({ projects: [selected.project] }), refresh: async () => {}
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root });
+  assert.equal(result.status, 'imported');
+  assert.deepEqual(sequence, ['configure', 'sync']);
+});
+
+test('Back from Gradle settings returns to model choice before any import settings are saved', async t => {
+  const root = fixture(t, ['pom.xml', 'build.gradle']);
+  let modelPicks = 0, settingsCalls = 0, writes = 0;
+  const selected = fakeVscode(root, { quickPick: items => {
+    modelPicks++;
+    return items.find(item => item.item?.model === (modelPicks === 1 ? 'gradle' : 'maven'));
+  }, executeCommand: (id, request) => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      settingsCalls++;
+      assert.equal(request.model, 'gradle');
+      return { status: 'back' };
+    }
+  } });
+  selected.vscode.workspace.getConfiguration = () => ({ get: (_key, fallback) => fallback });
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }),
+      configureImportSettings: async () => { writes++; } },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+    resyncProject: async options => {
+      assert.equal(options.expectedModel, 'maven');
+      return { projects: [selected.project] };
+    }, chooseProject: async () => selected.project,
+    getSnapshot: () => ({ projects: [selected.project] }), refresh: async () => {}
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root });
+  assert.equal(result.status, 'imported');
+  assert.equal(modelPicks, 2);
+  assert.equal(settingsCalls, 1);
+  assert.equal(writes, 0);
+});
+
+test('Gradle first-import distribution and JVM are applied before JDT synchronizes', async t => {
+  const root = fixture(t, ['build.gradle']);
+  const gradleHome = path.join(root, 'tools', 'gradle-8.14');
+  const javaHome = path.join(root, 'tools', 'jdk-21');
+  fs.mkdirSync(path.join(gradleHome, 'lib'), { recursive: true });
+  fs.writeFileSync(path.join(gradleHome, 'lib', 'gradle-launcher-8.14.jar'), 'fixture');
+  fs.mkdirSync(path.join(javaHome, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'), 'fixture');
+  fs.writeFileSync(path.join(javaHome, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac'), 'fixture');
+  fs.writeFileSync(path.join(javaHome, 'release'), 'JAVA_VERSION="21.0.5"\n');
+  const selected = fakeVscode(root, { executeCommand: id => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      return { status: 'continue', distribution: 'local', gradleHome, javaHome };
+    }
+  } });
+  selected.project.tool = 'gradle';
+  selected.project.natures = ['org.eclipse.buildship.core.gradleprojectnature'];
+  const settings = new Map(), sequence = [];
+  selected.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) => settings.has(key) ? settings.get(key) : fallback });
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'configured' }),
+      configureImportSettings: async values => {
+        sequence.push('configure');
+        for (const [key, value] of Object.entries(values)) settings.set(key, value);
+      } },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+    resyncProject: async options => {
+      sequence.push('sync');
+      assert.equal(settings.get('gradleDistribution'), 'local');
+      assert.equal(settings.get('gradleImportHome'), gradleHome);
+      assert.equal(settings.get('gradleJavaHome'), javaHome);
+      assert.equal(options.expectedModel, 'gradle');
+      return { projects: [selected.project] };
+    }, chooseProject: async () => selected.project,
+    getSnapshot: () => ({ projects: [selected.project] }), refresh: async () => {}
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root });
+  assert.equal(result.status, 'imported');
+  assert.deepEqual(sequence, ['configure', 'sync']);
+});
+
+test('Invalid Gradle distribution path returns to settings without changing the Java engine', async t => {
+  const root = fixture(t, ['build.gradle']);
+  let settingsPrompts = 0, writes = 0;
+  const selected = fakeVscode(root, { executeCommand: id => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      settingsPrompts++;
+      return settingsPrompts === 1
+        ? { status: 'continue', distribution: 'local', gradleHome: path.join(root, 'missing'), javaHome: '' }
+        : { status: 'cancelled' };
+    }
+  } });
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'stopped' }),
+      configureImportSettings: async () => { writes++; } },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root });
+  assert.deepEqual({ status: result.status, step: result.step },
+    { status: 'cancelled', step: 'build-settings' });
+  assert.equal(settingsPrompts, 2);
+  assert.equal(writes, 0);
+  assert.ok(selected.calls.some(call => call[0] === 'error' && /Build import settings/.test(call[1])));
+});
+
 test('rejects unsupported Eclipse classpath variables and incomplete project metadata', t => {
   const root = eclipseWorkspaceFixture(t);
   fs.appendFileSync(path.join(root, 'alpha', '.classpath'), '\n');
@@ -463,6 +624,10 @@ test('Project from Existing Sources opens a reviewed external model and retains 
       },
       executeCommand: (id, request) => {
         if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+          assert.equal(request.model, 'gradle');
+          return { status: 'continue', distribution: 'wrapper', gradleHome: '', javaHome: '' };
+        }
         if (id === 'vscode.openFolder') return true;
         assert.equal(id, EXISTING_SOURCES_CHOICE_COMMAND);
         assert.equal(request.path, root);
@@ -480,7 +645,7 @@ test('Project from Existing Sources opens a reviewed external model and retains 
     });
     t.after(() => controller.dispose());
     const result = await commands.get(EXISTING_SOURCES_COMMAND)();
-    assert.equal(result.status, expected === 'sources' ? 'awaiting-configuration' : 'opened');
+    assert.equal(result.status, expected === 'sources' ? 'awaiting-configuration' : 'opened', JSON.stringify(result));
     assert.equal(result.root, root);
     assert.equal(result.branch, expected === 'sources' ? 'sources' : 'external');
     if (expected === 'sources') {
@@ -507,6 +672,10 @@ test('Project from Existing Sources imports the selected Gradle model when Maven
         return { status: 'selected', branch: 'external', file: 'build.gradle', model: 'gradle' };
       }
       if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+      if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+        assert.equal(request.model, 'gradle');
+        return { status: 'continue', distribution: 'wrapper', gradleHome: '', javaHome: '' };
+      }
       throw Error('Unexpected project command: ' + id);
     }
   });
@@ -524,7 +693,7 @@ test('Project from Existing Sources imports the selected Gradle model when Maven
   });
   t.after(() => controller.dispose());
   const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
-  assert.equal(result.status, 'imported');
+  assert.equal(result.status, 'imported', JSON.stringify(result));
   assert.equal(result.branch, 'external');
   assert.equal(result.model, 'gradle');
   assert.ok(calls.some(call => call[0] === 'warning' && call[1] === 'Review Java project import'));

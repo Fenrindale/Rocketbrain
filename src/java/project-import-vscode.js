@@ -13,6 +13,7 @@ const { inspectJdk } = require('./new-project-core');
 const { existingSourceLibraries, prepareExistingSourcesProject,
   createExistingSourcesProject } = require('./existing-sources-create');
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
+const { reviewBuildImportSettings } = require('./build-import-settings');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
 const REVIEW_PENDING_MODEL_COMMAND = 'rocketbrain.java.reviewPendingImportModel';
@@ -679,10 +680,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     return choice;
   }
 
-  async function chooseProjectModel(review) {
+  async function chooseProjectModel(review, force = false) {
     const candidates = review.available;
-    if (candidates.length === 1) return candidates[0];
-    if (typeof vscode.commands.executeCommand === 'function') {
+    if (candidates.length === 1 && !force) return candidates[0];
+    if (candidates.length > 1 && typeof vscode.commands.executeCommand === 'function') {
       try {
         const choice = await vscode.commands.executeCommand('rocketbrain.desktop.projectModelDialog', {
           path: review.root,
@@ -780,7 +781,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         item.model === reviewedModel.model && item.digest === reviewedModel.digest);
       if (!reviewedSelection) throw Error('The selected external model changed. Review the project again.');
     }
-    const selectedModel = pending
+    let selectedModel = pending
       ? [sourceModel, ...review.available].filter(Boolean).find(item => item.model === pending.model.model &&
         item.file === pending.model.file && item.digest === pending.model.digest)
       : reviewedSelection || sourceModel || await chooseProjectModel(review);
@@ -814,6 +815,52 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       verifyReviewedProject(review, pending, selectedModel);
     }
 
+    let buildImportSettings;
+    if (!pending && (selectedModel.model === 'gradle' ||
+        selectedModel.model === 'maven' && vscode.workspace.getConfiguration?.('rocketbrain.java')
+          ?.get('maven.showSettingsDialogForNewProjects', false) === true)) {
+      for (;;) {
+        const config = vscode.workspace.getConfiguration?.('rocketbrain.java');
+        let choice;
+        try {
+          choice = await vscode.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', {
+            path: review.root, model: selectedModel.model,
+            userSettings: config?.get('maven.userSettings', ''),
+            distribution: config?.get('gradleDistribution', 'wrapper'),
+            gradleHome: config?.get('gradleImportHome', '') || config?.get('gradleHome', ''),
+            javaHome: config?.get('gradleJavaHome', '')
+          });
+        } catch (error) {
+          if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
+          break; // The extension also runs without the standalone Desktop shell.
+        }
+        if (choice === undefined) break;
+        if (choice?.status === 'cancelled') return { status: 'cancelled', step: 'build-settings' };
+        if (choice?.status === 'back') {
+          const previous = await chooseProjectModel(review, true);
+          if (!previous) return { status: 'cancelled', step: 'model' };
+          selectedModel = previous;
+          if (reviewProjectSelection(review.root).available
+            .filter(item => item.model === selectedModel.model).length > 1) {
+            await window.showWarningMessage('Choose a project with one Gradle build script before importing it.');
+            return { status: 'descriptor-ambiguous', root: review.root };
+          }
+          if (selectedModel.model !== 'maven' && selectedModel.model !== 'gradle') break;
+          if (selectedModel.model === 'maven' && config?.get('maven.showSettingsDialogForNewProjects', false) !== true) break;
+          continue;
+        }
+        let values;
+        try { values = await reviewBuildImportSettings(selectedModel.model, choice); }
+        catch (error) {
+          await window.showErrorMessage('Build import settings: ' + error.message);
+          continue;
+        }
+        verifyReviewedProject(review, pending, selectedModel);
+        buildImportSettings = values;
+        break;
+      }
+    }
+
     const engineJdk = java.getState().javaHome || null;
     const jdks = configuredJdks();
     const candidateSources = selectedModel.model === 'gradle' && selectedModel.moduleReview
@@ -836,6 +883,10 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           ? 'The NetBeans Ant build and .nbproject metadata remain in place. Java source discovery does not execute the Ant build or install its optional integration.'
           : 'Opening the Java file asks the language engine to discover unmanaged sources. No build file was found in this bounded source review. Starting the engine may also load other open workspace projects and their build configurations.'
         : 'Maven/Gradle import may execute project build scripts. This review does not run scripts.',
+      buildImportSettings ? `Build import settings staged: ${selectedModel.model === 'gradle'
+        ? `${buildImportSettings.gradleDistribution === 'local' ? 'local Gradle' : 'wrapper'}, ${
+          buildImportSettings.gradleJavaHome ? 'selected Gradle JVM' : 'automatic Gradle JVM'}`
+        : buildImportSettings['maven.userSettings'] ? 'selected Maven user settings' : 'default Maven user settings'}.` : '',
       review.ambiguous && selectedModel.model !== 'eclipse' && !existingSources
         ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
         : ''
@@ -850,6 +901,15 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (approved !== 'Continue') return { status: 'cancelled', step: 'review' };
     }
     verifyReviewedProject(review, pending, selectedModel);
+    const applyBuildImportSettings = async () => {
+      if (!buildImportSettings) return;
+      const config = vscode.workspace.getConfiguration?.('rocketbrain.java');
+      const defaults = { gradleDistribution: 'wrapper', gradleImportHome: '', gradleJavaHome: '', 'maven.userSettings': '' };
+      if (Object.entries(buildImportSettings).some(([key, value]) => config?.get(key, defaults[key]) !== value)) {
+        if (!java.configureImportSettings) throw Error('The Java engine cannot apply build import settings.');
+        await java.configureImportSettings(buildImportSettings);
+      }
+    };
 
     const roots = workspaceRoots();
     if (!roots.some(root => inside(root, openRoot))) {
@@ -859,6 +919,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       verifyReviewedProject(review, pending, selectedModel);
       projectWorkspaceRoot(argument, review.root);
       if (!pendingState) throw Error('Import continuation storage is unavailable. The project was not opened.');
+      await applyBuildImportSettings();
       await pendingState.update(pendingKey(openRoot), {
         version: 1, root: openRoot,
          ...(origin === 'clone' && { origin: 'clone' }),
@@ -892,6 +953,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (trust === 'Manage Trust') await vscode.commands.executeCommand('workbench.trust.manage');
       return { status: 'trust-needed', root: review.root };
     }
+    await applyBuildImportSettings();
     let state = java.getState().state === 'running' ? java.getState() : await java.start();
     if (state?.message === 'Switch to Java mode to start the Java engine.') {
       const admissionDeadline = Date.now() + 30_000;

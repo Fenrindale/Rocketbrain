@@ -7226,6 +7226,68 @@ test('Open or Import Project shows the observed Maven and Eclipse radio choices'
   assert.deepEqual(JSON.parse(JSON.stringify(await cancelled)), { status: 'cancelled' });
 });
 
+test('Maven and Gradle first-import settings keep Back, Cancel, and selected values distinct', async () => {
+  const workbench = createWorkbench('intellij', false, 0);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(item => item.className === 'rb-project-model-dialog');
+  const field = name => descendants(dialog()).find(item => item.attributes.get('aria-label') === name);
+  const button = label => descendants(dialog()).find(item => item.tag === 'button' && item.textContent === label);
+  const gradle = { path: 'C:\\Projects\\service', model: 'gradle', distribution: 'wrapper',
+    gradleHome: '', javaHome: '' };
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', gradle);
+  await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Gradle Settings');
+  assert.equal(field('Gradle home').disabled, true);
+  field('Distribution').value = 'local'; field('Distribution').listeners.get('change')();
+  assert.equal(field('Gradle home').disabled, false);
+  field('Gradle home').value = 'C:\\Gradle\\gradle-8.14';
+  field('Gradle JVM').value = 'C:\\JDK\\jdk-21';
+  button('Back').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), { status: 'back' });
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', gradle);
+  await flush();
+  button('Cancel').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), { status: 'cancelled' });
+  const maven = { path: 'C:\\Projects\\service', model: 'maven', userSettings: '' };
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', maven);
+  await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Maven Settings');
+  field('User settings file').value = 'C:\\Config\\settings.xml';
+  button('Continue').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)),
+    { status: 'continue', userSettings: 'C:\\Config\\settings.xml' });
+  assert.equal(dialog(), undefined);
+});
+
+test('Build Tools settings stages Maven preference and Gradle distribution at their expected routes', async () => {
+  const mavenToggle = 'rocketbrain.java.maven.showSettingsDialogForNewProjects';
+  const gradleDistribution = 'rocketbrain.java.gradleDistribution';
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: [mavenToggle, gradleDistribution] }),
+    inspect: key => ({ defaultValue: key === mavenToggle ? false : 'wrapper',
+      userValue: undefined, workspaceValue: undefined }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsForNewProjects');
+  const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const all = () => descendants(dialog);
+  assert.ok(all().some(item => item.attributes.get('aria-label') === 'Build, Execution, Deployment > Build Tools > Maven'));
+  const toggle = all().find(item => item.attributes.get('aria-label') === 'Show settings dialog for new Maven projects');
+  toggle.checked = true; toggle.listeners.get('change')();
+  all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes, [[mavenToggle, true, 2]]);
+  all().find(item => item.attributes.get('aria-label') === 'Build, Execution, Deployment > Build Tools > Gradle').click();
+  const select = all().find(item => item.attributes.get('aria-label') === 'Distribution');
+  select.value = 'local'; select.listeners.get('change')();
+  all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes.at(-1), [gradleDistribution, 'local', 2]);
+});
+
 test('Open Project trust dialog keeps cancel free of trust changes and supports Safe Mode', async () => {
   const calls = [];
   const workbench = createWorkbench('intellij', false, 0, [], {

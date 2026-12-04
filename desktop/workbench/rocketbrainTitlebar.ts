@@ -407,9 +407,9 @@ interface ProjectStructureDialogState {
 }
 
 interface SettingField {
-	key: string; label: string; kind: 'checkbox' | 'number' | 'select';
+	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
-	source?: 'layout'; valueType?: 'boolean' | 'number';
+	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number';
 }
 interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'database';
@@ -518,6 +518,22 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',
 			description: 'Start the Java language engine in trusted projects.' },
 	] },
+	{ id: 'build-tools-maven', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven'], fields: [
+		{ key: 'rocketbrain.java.maven.showSettingsDialogForNewProjects', label: 'Show settings dialog for new Maven projects',
+			kind: 'checkbox', source: 'application',
+			description: 'Review Maven user settings before each new Maven project import.' },
+		{ key: 'rocketbrain.java.maven.userSettings', label: 'User settings file', kind: 'text',
+			description: 'Absolute path to settings.xml used by the JDT Maven importer.' },
+	], note: 'Maven distribution, local repository and a separate importer JDK are not configurable through JDT here.' },
+	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], fields: [
+		{ key: 'rocketbrain.java.gradleDistribution', label: 'Distribution', kind: 'select',
+			description: 'Use the project wrapper or a configured local Gradle distribution for Java import.',
+			options: [{ value: 'wrapper', label: 'Wrapper properties' }, { value: 'local', label: 'Specified location' }] },
+		{ key: 'rocketbrain.java.gradleImportHome', label: 'Gradle import home', kind: 'text',
+			description: 'Absolute path to the installed Gradle distribution when specified location is selected.' },
+		{ key: 'rocketbrain.java.gradleJavaHome', label: 'Gradle JVM', kind: 'text',
+			description: 'Absolute JDK path for Gradle import. Leave blank for automatic compatible JDK selection.' },
+	], note: 'Wrapper task distribution and automatic external project reload are not available in this import flow.' },
 	{ id: 'database', path: ['Database', 'Query Execution'], fields: [
 		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
 			description: 'Keep each query result in a separate tab.' },
@@ -623,6 +639,7 @@ const dbServicesContainer = 'workbench.view.extension.rocketbrain-db-services-pa
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
+const fileNewProjectsSetupMenu = MenuId.for('RocketbrainFileNewProjectsSetupMenu');
 const fileManageIdeSettingsMenu = MenuId.for('RocketbrainFileManageIdeSettingsMenu');
 const cacheRecoveryMenu = MenuId.for('RocketbrainCacheRecoveryMenu');
 const codeMenu = MenuId.for('RocketbrainCodeMenu');
@@ -982,6 +999,11 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.recovery.invalidateCaches', title: 'Invalidate Caches…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0.5,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		submenu: fileNewProjectsSetupMenu, title: 'New Projects Setup' } },
+	{ id: fileNewProjectsSetupMenu, item: { group: 'settings', order: 0,
+		command: { id: 'rocketbrain.desktop.settingsForNewProjects', title: 'Settings for New Projects…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 1,
 		submenu: fileManageIdeSettingsMenu, title: 'Manage IDE Settings' } },
 	{ id: fileManageIdeSettingsMenu, item: { group: 'import', order: 0,
@@ -1776,6 +1798,10 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
 			(_, request: { path: string; models: { file: string; model: string; label: string }[] }) =>
 				this.projectModelDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.buildImportSettingsDialog',
+			(_, request: { path: string; model: 'maven' | 'gradle'; userSettings?: string;
+				distribution?: string; gradleHome?: string; javaHome?: string }) =>
+				this.buildImportSettingsDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createTestDialog',
 			(_, request: { session: string; sourceClass: string; sourcePackage: string; className: string;
 				destinationPackage: string; library: string; methods: { id: string; label: string }[] }) =>
@@ -1808,6 +1834,8 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsForNewProjects', () =>
+			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'build-tools-maven' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importSettingsDialog', () =>
 			this.openManualSettingsImport()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.invalidateCachesDialog', () =>
@@ -3714,6 +3742,108 @@ class RocketbrainWorkbench {
 			});
 			void updatePreview();
 			document.defaultView?.requestAnimationFrame(() => classField.input.focus());
+		});
+	}
+
+	private buildImportSettingsDialog(request: { path: string; model: 'maven' | 'gradle'; userSettings?: string;
+		distribution?: string; gradleHome?: string; javaHome?: string }): Promise<
+		{ status: 'continue'; userSettings?: string; distribution?: string; gradleHome?: string; javaHome?: string } |
+		{ status: 'back' | 'cancelled' }> {
+		if (!request || typeof request.path !== 'string' || request.path.length > 4096 ||
+			!['maven', 'gradle'].includes(request.model) ||
+			(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(request.path) : !request.path.startsWith('/'))) {
+			throw new Error('Review a local Maven or Gradle project before opening build import settings.');
+		}
+		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before reviewing build import settings.');
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-project-model-backdrop');
+		const dialog = this.element('div', 'rb-project-model-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', request.model === 'maven' ? 'Maven Settings' : 'Gradle Settings');
+		const heading = this.element('div', 'rb-project-model-heading');
+		const title = this.element('h2', 'rb-project-model-title');
+		title.textContent = request.model === 'maven' ? 'Maven Settings' : 'Gradle Settings';
+		heading.append(title);
+		const body = this.element('div', 'rb-project-model-body');
+		const projectName = request.path.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || 'Project';
+		const description = this.element('p', 'rb-project-model-description');
+		description.textContent = `${projectName} · Review settings before importing the project model.`;
+		body.append(description);
+		const addText = (labelText: string, value: string, detail: string) => {
+			const row = this.element('label', 'rb-settings-field');
+			const label = this.element('span', 'rb-settings-field-name'); label.textContent = labelText;
+			const input = this.element('input', 'rb-settings-input'); input.type = 'text';
+			input.value = value; input.setAttribute('aria-label', labelText);
+			const note = this.element('small', 'rb-settings-field-description'); note.textContent = detail;
+			row.append(label, input, note); body.append(row); return input;
+		};
+		let userSettings: HTMLInputElement | undefined;
+		let distribution: HTMLSelectElement | undefined;
+		let gradleHome: HTMLInputElement | undefined;
+		let javaHome: HTMLInputElement | undefined;
+		if (request.model === 'maven') {
+			userSettings = addText('User settings file', request.userSettings || '',
+				'Optional absolute path to settings.xml. Leave blank for Maven defaults.');
+			const note = this.element('p', 'rb-project-model-description');
+			note.textContent = 'A separate importer JDK, Maven distribution and local repository cannot be selected in this JDT import flow.';
+			body.append(note);
+		} else {
+			const row = this.element('label', 'rb-settings-field');
+			const label = this.element('span', 'rb-settings-field-name'); label.textContent = 'Distribution';
+			distribution = this.element('select', 'rb-clone-select');
+			distribution.setAttribute('aria-label', 'Distribution');
+			for (const [value, text] of [['wrapper', 'Wrapper properties'], ['local', 'Specified location']]) {
+				const option = this.element('option', ''); option.value = value; option.textContent = text;
+				distribution.append(option);
+			}
+			distribution.value = request.distribution === 'local' ? 'local' : 'wrapper';
+			const note = this.element('small', 'rb-settings-field-description');
+			note.textContent = 'The wrapper is used when the project provides it; JDT otherwise uses its available Gradle fallback.';
+			row.append(label, distribution, note); body.append(row);
+			gradleHome = addText('Gradle home', request.gradleHome || '',
+				'Absolute path to a local Gradle distribution when Specified location is selected.');
+			javaHome = addText('Gradle JVM', request.javaHome || '',
+				'Absolute path to a JDK. Leave blank for automatic compatible JDK selection.');
+			const sync = () => { gradleHome!.disabled = distribution!.value !== 'local'; };
+			distribution.addEventListener('change', sync); sync();
+		}
+		const footer = this.element('div', 'rb-project-model-footer');
+		const status = this.element('span', 'rb-project-model-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-project-model-actions');
+		const back = this.element('button', 'rb-clone-button'); back.type = 'button'; back.textContent = 'Back';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const next = this.element('button', 'rb-clone-button rb-clone-primary'); next.type = 'button'; next.textContent = 'Continue';
+		actions.append(back, cancel, next); footer.append(status, actions);
+		dialog.append(heading, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let done = false;
+			const finish = (result: { status: 'continue'; userSettings?: string; distribution?: string;
+				gradleHome?: string; javaHome?: string } | { status: 'back' | 'cancelled' }) => {
+				if (done) return;
+				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
+			};
+			this.closeDialog = () => finish({ status: 'cancelled' });
+			back.addEventListener('click', () => finish({ status: 'back' }));
+			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
+			next.addEventListener('click', () => finish(request.model === 'maven'
+				? { status: 'continue', userSettings: userSettings!.value }
+				: { status: 'continue', distribution: distribution!.value,
+					gradleHome: gradleHome!.value, javaHome: javaHome!.value }));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
+				if (event.key === 'Enter' && document.activeElement !== back && document.activeElement !== cancel) {
+					event.preventDefault(); next.click();
+				}
+				if (event.key === 'Tab') {
+					const focusable = [...dialog.querySelectorAll<HTMLElement>('input:not(:disabled), select:not(:disabled), button:not(:disabled)')];
+					const first = focusable[0], last = focusable.at(-1);
+					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+					else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+				}
+			});
+			(document.defaultView?.requestAnimationFrame || ((callback: FrameRequestCallback) => callback(0)))(
+				() => (userSettings || distribution)?.focus());
 		});
 	}
 
@@ -12701,8 +12831,9 @@ class RocketbrainWorkbench {
 			if (fields.some(field => field.source !== 'layout')) content.append(scope);
 			for (const field of fields) {
 				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
-				const fieldTarget = field.source === 'layout' ? ConfigurationTarget.USER : target;
-				const value = field.source === 'layout' ? layoutValue(field.key) : target === ConfigurationTarget.USER
+				const fieldTarget = field.source === 'layout' || field.source === 'application'
+					? ConfigurationTarget.USER : target;
+				const value = field.source === 'layout' ? layoutValue(field.key) : fieldTarget === ConfigurationTarget.USER
 					? inspected?.userValue ?? inspected?.defaultValue
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
 				const draftKey = `${fieldTarget}:${field.key}`;
@@ -12735,7 +12866,7 @@ class RocketbrainWorkbench {
 					const next = field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
 					drafts.set(draftKey, { field, value: next, target: fieldTarget }); message = ''; updateFooter();
 				};
-				control.addEventListener(field.kind === 'number' ? 'input' : 'change', saveDraft);
+				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
 				const description = this.element('small', 'rb-settings-field-description');
 				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : field.description;
 				row.append(label, control, description); content.append(row);

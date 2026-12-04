@@ -268,7 +268,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const gradleAnnotationProcessing = config.get('annotationProcessing.gradleEnabled',false) === true;
       const bundle = desktop ? await updateManagedDebugger(managedEngine, { javaHome, serverPath, debugBundlePath },
         message => output.appendLine(message)) : debugBundlePath;
-      const gradleImport = resolveGradleImportJdk({ workspaceFolders: vscode.workspace.workspaceFolders || [],
+      const gradleImport = resolveGradleImportJdk({ workspaceFolders: config.get('gradleDistribution','wrapper') === 'local'
+        ? [] : vscode.workspace.workspaceFolders || [],
         engineJavaHome: javaHome, configuredGradleJavaHome: config.get('gradleJavaHome') });
       const gradleJavaHome = gradleImport.javaHome;
       if (gradleImport.selectedAutomatically) {
@@ -281,11 +282,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         serverPath,javaHome,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
-        cacheContext:{projectJdks:config.get('projectJdks',[]),gradleHome:config.get('gradleHome',''),gradleJavaHome:gradleJavaHome || ''}
+        cacheContext:{projectJdks:config.get('projectJdks',[]),
+          gradleHome:config.get('gradleDistribution','wrapper') === 'local'
+            ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
+          gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome:gradleJavaHome || '',
+          mavenUserSettings:config.get('maven.userSettings','')}
       });
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
-        gradleJavaHome,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
+        gradleImportHome:config.get('gradleImportHome',''),
+        gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
+        mavenUserSettings:config.get('maven.userSettings',''),extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
       if (sourceFallbackRecord) {
         settings.java.import.gradle.enabled = false;
@@ -504,6 +511,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       await stopNow();
       return startNow();
     }),
+    configureImportSettings: async values => {
+      const allowed = new Set(['gradleDistribution', 'gradleImportHome', 'gradleJavaHome', 'maven.userSettings']);
+      if (!values || Object.keys(values).some(key => !allowed.has(key))) {
+        throw Error('Unexpected build import setting.');
+      }
+      await writeEngineSettings(values);
+      return reloadSetup();
+    },
     setWorkspaceMode(mode) {
       workspaceMode = mode;
       if (desktop) {
@@ -923,7 +938,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleJavaHome',
+    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'maven.userSettings',
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
     if (configuring || !restartSettings.some(key => event.affectsConfiguration(`rocketbrain.java.${key}`))) return;
     setup?.refresh();

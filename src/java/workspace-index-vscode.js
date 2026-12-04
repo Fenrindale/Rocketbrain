@@ -4,8 +4,8 @@ const { createWorkspaceIndex, hash, indexScope } = require('./workspace-index');
 const { collectProjects, cancelled } = require('./workbench-model');
 
 const command = 'rocketbrain.java.rebuildWorkspaceIndex';
-const settings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleJavaHome',
-  'mavenHome', 'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled',
+const settings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome',
+  'mavenHome', 'maven.userSettings', 'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled',
   'annotationProcessing.lombokJar', 'nullChecks'];
 
 function indexConfiguration(vscode, folders) {

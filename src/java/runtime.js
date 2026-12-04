@@ -97,10 +97,23 @@ function serverSettings(projectJdks = [], options = {}) {
     return { name, path: absoluteDirectory(runtime.path, 'Project JDK'), default: Boolean(runtime.default) };
   });
   if (runtimes.filter(runtime => runtime.default).length > 1) throw new Error('Only one project JDK can be the default.');
-  const gradle = { enabled: true, wrapper: { enabled: true },
+  const distribution = options.gradleDistribution || 'wrapper';
+  if (!['wrapper', 'local'].includes(distribution)) throw Error('Choose a supported Gradle distribution.');
+  const gradleHome = distribution === 'local' ? options.gradleImportHome || options.gradleHome : options.gradleHome;
+  if (distribution === 'local' && !gradleHome) throw Error('A local Gradle distribution needs a Gradle home.');
+  const gradle = { enabled: true, wrapper: { enabled: distribution === 'wrapper' },
     annotationProcessing: {enabled:options.gradleAnnotationProcessing === true} };
-  if (options.gradleHome) gradle.home = absoluteDirectory(options.gradleHome, 'rocketbrain.java.gradleHome');
+  if (gradleHome) gradle.home = absoluteDirectory(gradleHome, 'rocketbrain.java.gradleImportHome');
   if (options.gradleJavaHome) gradle.java = { home: absoluteDirectory(options.gradleJavaHome, 'rocketbrain.java.gradleJavaHome') };
+  let mavenUserSettings;
+  if (options.mavenUserSettings) {
+    if (typeof options.mavenUserSettings !== 'string' || !path.isAbsolute(options.mavenUserSettings)) {
+      throw Error('Maven user settings need an absolute local file.');
+    }
+    const stat = fs.lstatSync(options.mavenUserSettings);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Maven user settings need a physical XML file.');
+    mavenUserSettings = fs.realpathSync.native(options.mavenUserSettings);
+  }
   const {profile,...nullAnalysis}=resolveNullChecks(options.nullChecks);
   const favorites=options.favoriteStaticMembers;
   const qualifiedMember=/^(?:[\p{L}_$][\p{L}\p{N}_$]*\.){2,}(?:[\p{L}_$][\p{L}\p{N}_$]*|\*)$/u;
@@ -110,7 +123,8 @@ function serverSettings(projectJdks = [], options = {}) {
     java: {
       // Initial trusted import remains enabled; later build-file changes require
       // the explicit Java Projects resync action instead of executing automatically.
-      configuration: { updateBuildConfiguration: 'disabled', runtimes },
+      configuration: { updateBuildConfiguration: 'disabled', runtimes,
+        ...(mavenUserSettings && { maven: { userSettings: mavenUserSettings } }) },
       import: { maven: { enabled: true }, gradle },
       autobuild: { enabled: true },
       completion: { enabled: true, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },

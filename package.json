@@ -3691,6 +3691,19 @@
           "scope": "machine",
           "description": "Optional absolute path to an independently installed Gradle distribution for project import."
         },
+        "rocketbrain.java.gradleDistribution": {
+          "type": "string",
+          "enum": ["wrapper", "local"],
+          "default": "wrapper",
+          "scope": "machine-overridable",
+          "description": "Use the project's Gradle wrapper or the configured local Gradle distribution for Java model import."
+        },
+        "rocketbrain.java.gradleImportHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Optional absolute path to a local Gradle distribution used for Java model import. Build tasks keep their separate Gradle home."
+        },
         "rocketbrain.java.gradleJavaHome": {
           "type": "string",
           "default": "",
@@ -4073,6 +4086,18 @@
           "default": "",
           "scope": "machine-overridable",
           "description": "Optional Apache Maven home for explicit Java project tasks. Maven is not bundled."
+        },
+        "rocketbrain.java.maven.showSettingsDialogForNewProjects": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Show Maven user settings for review before opening a new Maven project."
+        },
+        "rocketbrain.java.maven.userSettings": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Optional absolute path to Maven user settings.xml for the JDT Maven importer."
         },
         "rocketbrain.kotlinEditor.serverHome": {
           "type": "string",
