@@ -564,7 +564,7 @@ test('single-model Maven Open and Import ask project trust before review or Java
       resyncProject() { throw Error('Trust decision must precede project import.'); },
     });
     try {
-      const result = await importer.openProject({ uri: { fsPath: root } });
+      const result = await importer.openProject({ uri: { scheme: 'file', fsPath: root } });
       assert.equal(events[0][0], 'rocketbrain.desktop.projectTrustDialog');
       assert.equal(events[0][1].path, root);
       if (status === 'cancelled') {
@@ -618,7 +618,7 @@ test('plain folder Open asks trust before opening and preserves Safe Mode withou
     workspaceRoots: () => [], configuredJdks: () => [], java: { getState: () => ({}) },
   });
   try {
-    const result = await importer.openProject({ uri: { fsPath: root } });
+    const result = await importer.openProject({ uri: { scheme: 'file', fsPath: root } });
     assert.equal(result.status, 'opened');
     assert.equal(result.safeMode, true);
     assert.deepEqual(events.slice(0, 2).map(item => item[0]),
@@ -650,7 +650,7 @@ test('project trust bridge refuses a choice for a different folder', async () =>
     java: { getState: () => ({}) }, workspaceRoots: () => [], configuredJdks: () => [],
   });
   try {
-    await assert.rejects(importer.openProject({ uri: { fsPath: root } }),
+    await assert.rejects(importer.openProject({ uri: { scheme: 'file', fsPath: root } }),
       /trust choice does not match/);
     assert.equal(opened, false);
   } finally { importer.dispose(); }

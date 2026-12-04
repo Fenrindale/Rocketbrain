@@ -46,6 +46,7 @@
     "extensionVersion": "0.243.0",
     "combinedFocusedSourceTestsPassed": 399,
     "mysqlMariaDbServicesLiveTestPassed": true,
+    "enterpriseLargeGradleHeadlessJdtTestPassed": true,
     "ideaImportFlowsReviewed": 26,
     "ideaImportFlowsSourcePresent": 4,
     "ideaImportFlowsPartial": 22,
@@ -60,6 +61,7 @@
       "docs/idea-pom-open-as-project-source-092.md",
       "docs/view-popup-route-census-092.md",
       "docs/datagrip-in-editor-results-source-099.md",
+      "test/enterprise-gradle-shadow-jdt.integration.test.js",
       "docs/desktop-0920-source-status-20261205.md",
       "docs/desktop-0920-package-candidate-20261205.md"
     ]
