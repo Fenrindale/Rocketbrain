@@ -4,14 +4,16 @@ param(
     [Parameter(Mandatory)][string]$RequestPath,
     [switch]$ValidateOnly,
     [switch]$CompileOnly,
+    [switch]$SelfTestRecovery,
     [switch]$AllowInput
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if ($ValidateOnly -and $CompileOnly -or $ValidateOnly -and $AllowInput -or
-    $CompileOnly -and $AllowInput) {
-    throw 'CompileOnly, ValidateOnly, and AllowInput are separate modes.'
+$modeCount = [int][bool]$ValidateOnly + [int][bool]$CompileOnly +
+    [int][bool]$SelfTestRecovery + [int][bool]$AllowInput
+if ($modeCount -gt 1) {
+    throw 'Validation, recovery self-test, and input are separate modes.'
 }
 $request = Get-Content -Raw -Encoding UTF8 -LiteralPath (Resolve-Path -LiteralPath $RequestPath).Path | ConvertFrom-Json
 function Field([string]$name) {
@@ -37,11 +39,27 @@ $rawNotBefore = Field 'notBeforeUtc'
 $notBefore = if ($rawNotBefore -is [DateTime]) { $rawNotBefore.ToUniversalTime() } else {
     [DateTimeOffset]::Parse([string]$rawNotBefore).UtcDateTime
 }
+$rawStart = Field 'expectedProcessStartUtc'
+$expectedStart = if ($rawStart -is [DateTime]) { $rawStart.ToUniversalTime() } else {
+    [DateTimeOffset]::Parse([string]$rawStart).UtcDateTime
+}
 $rect = Field 'expectedWindowRect'
 $x = [int]$rect.x; $y = [int]$rect.y; $width = [int]$rect.width; $height = [int]$rect.height
 $action = Field 'action'
 $kind = [string]$action.kind
 if ([string]::IsNullOrWhiteSpace([string]$action.intent)) { throw 'Action intent is required.' }
+. (Join-Path $PSScriptRoot 'private-observation-path.ps1')
+$outputDirectory = Assert-PrivateObservationDirectory -Directory ([string](Field 'outputDirectory'))
+$fixtureConfirmation = Field 'publicFixtureConfirmed'
+if ($fixtureConfirmation -isnot [bool] -or -not $fixtureConfirmation) {
+    throw 'Input requires an explicitly confirmed public test fixture.'
+}
+$fixturePath = Assert-PrivateObservationDirectory -Directory ([string](Field 'fixturePath')) -MustExist
+$fixtureId = [string](Field 'fixtureId')
+if (-not [string]::Equals([IO.Path]::GetFileName([IO.Path]::GetDirectoryName($fixturePath)),
+        $fixtureId, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Fixture path must be inside its named private fixture directory.'
+}
 $modifiers = @($action.modifiers)
 if ($kind -cnotin @('keyChord','move','click') -or
     $modifiers.Count -ne @($modifiers | Select-Object -Unique).Count -or
@@ -74,15 +92,26 @@ if ($width -lt 50 -or $height -lt 50 -or $width -gt 10000 -or $height -gt 10000)
     $invalid += 'bounds'
 }
 if ($notBefore -gt [DateTime]::UtcNow.AddSeconds(5) -or
-    $notBefore -lt [DateTime]::UtcNow.AddMinutes(-10)) { $invalid += 'start threshold' }
+    $notBefore -lt [DateTime]::UtcNow.AddMinutes(-10) -or
+    $expectedStart -lt $notBefore -or
+    $expectedStart -gt [DateTime]::UtcNow.AddSeconds(5)) { $invalid += 'start threshold' }
 if ($invalid.Count) { throw ('Invalid exact target: ' + ($invalid -join ', ')) }
 if ($ValidateOnly) {
     [pscustomobject]@{ valid=$true; product=$product; kind=$kind; inputEventsSent=0 } | ConvertTo-Json -Compress
     return
 }
-if (-not $AllowInput -and -not $CompileOnly) { throw 'Input requires the explicit -AllowInput switch.' }
-if (-not $CompileOnly -and -not (Test-Path -LiteralPath $expectedPath -PathType Leaf)) {
+if (-not $AllowInput -and -not $CompileOnly -and -not $SelfTestRecovery) {
+    throw 'Input requires the explicit -AllowInput switch.'
+}
+if (-not $CompileOnly -and -not $SelfTestRecovery -and
+    -not (Test-Path -LiteralPath $expectedPath -PathType Leaf)) {
     throw 'Expected executable is missing.'
+}
+if ($AllowInput -and -not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
+    throw 'Before capture must create the private observation directory first.'
+}
+if ($AllowInput -and (Test-Path -LiteralPath (Join-Path $outputDirectory 'input.json'))) {
+    throw 'Input log already exists; choose a fresh observation.'
 }
 
 Add-Type -TypeDefinition @'
@@ -154,9 +183,29 @@ public static class ExactObservationInput {
         Point point; return GetCursorPos(out point) && Math.Abs(point.X-x) <= 2 && Math.Abs(point.Y-y) <= 2;
     }
     public static bool OtherInputDown() {
-        foreach (var key in new[] { 0x01, 0x02, 0x10, 0x11, 0x12, 0x5B, 0x5C })
+        for (int key=1; key<=0xFE; key++)
             if ((GetAsyncKeyState(key) & 0x8000) != 0) return true;
         return false;
+    }
+    public static uint ForegroundOwnerPid() {
+        uint pid=0;
+        var foreground=GetForegroundWindow();
+        if (foreground != IntPtr.Zero) GetWindowThreadProcessId(foreground, out pid);
+        return pid;
+    }
+    public static bool ExactWindowMatches(long handle, uint pid, string title, string className,
+        int x, int y, int width, int height) {
+        var hwnd=new IntPtr(handle);
+        if (!IsWindow(hwnd) || !IsWindowVisible(hwnd)) return false;
+        uint owner; GetWindowThreadProcessId(hwnd, out owner);
+        if (owner != pid) return false;
+        Rect bounds; if (!GetWindowRect(hwnd, out bounds)) return false;
+        var currentTitle=new StringBuilder(512); var currentClass=new StringBuilder(128);
+        GetWindowText(hwnd, currentTitle, currentTitle.Capacity);
+        GetClassName(hwnd, currentClass, currentClass.Capacity);
+        return currentTitle.ToString()==title && currentClass.ToString()==className &&
+            bounds.Left==x && bounds.Top==y &&
+            bounds.Right-bounds.Left==width && bounds.Bottom-bounds.Top==height;
     }
     static Input KeyEvent(ushort key, bool release) {
         return new Input { Type=1, Value=new Value { Key=new Key {
@@ -180,14 +229,16 @@ public static class ExactObservationInput {
     static int Submit(List<Input> inputs) {
         return (int)SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<Input>());
     }
-    public static int Chord(ushort key, bool control, bool alt, bool shift) {
+    public static List<Input> ChordPlan(ushort key, bool control, bool alt, bool shift) {
         var inputs=new List<Input>();
         Modifiers(inputs, control, alt, shift, false);
         inputs.Add(KeyEvent(key, false)); inputs.Add(KeyEvent(key, true));
         Modifiers(inputs, control, alt, shift, true);
-        return Submit(inputs);
+        return inputs;
     }
-    public static int Move(int x, int y) { return Submit(new List<Input> { Position(x, y) }); }
+    public static List<Input> MovePlan(int x, int y) {
+        return new List<Input> { Position(x, y) };
+    }
     static Input Position(int x, int y) {
         int left=GetSystemMetrics(76), top=GetSystemMetrics(77);
         int width=GetSystemMetrics(78), height=GetSystemMetrics(79);
@@ -197,20 +248,77 @@ public static class ExactObservationInput {
         int py=(int)Math.Round((y-top)*65535.0/(height-1));
         return MouseEvent(px, py, 0x8000|0x4000|0x0001);
     }
-    public static int Click(int x, int y, bool control, bool alt, bool shift, bool requireHover) {
+    public static List<Input> ClickPlan(int x, int y, bool control, bool alt, bool shift,
+        bool requireHover) {
         var inputs=new List<Input>();
         if (!requireHover) inputs.Add(Position(x, y));
         Modifiers(inputs, control, alt, shift, false);
         inputs.Add(MouseEvent(0, 0, 0x0002));
         inputs.Add(MouseEvent(0, 0, 0x0004));
         Modifiers(inputs, control, alt, shift, true);
-        return Submit(inputs);
+        return inputs;
     }
-    public static int Expected(string kind, bool control, bool alt, bool shift, bool requireHover) {
-        int modifiers=2*((control ? 1 : 0)+(alt ? 1 : 0)+(shift ? 1 : 0));
-        if (kind=="move") return 1;
-        if (kind=="keyChord") return 2+modifiers;
-        return 2+modifiers+(requireHover ? 0 : 1);
+    public static List<Input> RecoveryForPrefix(IList<Input> plan, int accepted) {
+        var heldKeys=new List<ushort>(); bool leftDown=false;
+        for (int i=0; i<Math.Min(accepted, plan.Count); i++) {
+            var item=plan[i];
+            if (item.Type==1) {
+                var key=item.Value.Key.VKey;
+                if ((item.Value.Key.Flags & 2)!=0) heldKeys.Remove(key);
+                else if (!heldKeys.Contains(key)) heldKeys.Add(key);
+            } else if (item.Type==0) {
+                if ((item.Value.Mouse.Flags & 0x0002)!=0) leftDown=true;
+                if ((item.Value.Mouse.Flags & 0x0004)!=0) leftDown=false;
+            }
+        }
+        var cleanup=new List<Input>();
+        if (leftDown) cleanup.Add(MouseEvent(0, 0, 0x0004));
+        for (int i=heldKeys.Count-1; i>=0; i--) cleanup.Add(KeyEvent(heldKeys[i], true));
+        return cleanup;
+    }
+    public sealed class DispatchResult {
+        public int Sent, Expected, RecoverySent, RecoveryExpected;
+        public uint ForegroundPidAfter;
+        public bool TargetMatchedBefore;
+    }
+    public static DispatchResult Dispatch(List<Input> plan, long handle, uint pid, string title,
+        string className, int x, int y, int width, int height) {
+        var result=new DispatchResult { Expected=plan.Count };
+        result.TargetMatchedBefore=ExactWindowMatches(handle,pid,title,className,x,y,width,height) &&
+            ForegroundIs(handle);
+        if (!result.TargetMatchedBefore) return result;
+        result.Sent=Submit(plan);
+        if (result.Sent != result.Expected) {
+            var cleanup=RecoveryForPrefix(plan,result.Sent);
+            result.RecoveryExpected=cleanup.Count;
+            if (cleanup.Count>0) result.RecoverySent=Submit(cleanup);
+        }
+        result.ForegroundPidAfter=ForegroundOwnerPid();
+        return result;
+    }
+    public static string RecoverySelfTest() {
+        if (IntPtr.Size!=8 || Marshal.SizeOf<Input>()!=40 ||
+            Marshal.SizeOf<Mouse>()!=32 || Marshal.SizeOf<Key>()!=24)
+            throw new InvalidOperationException("Unexpected Win32 SendInput layout.");
+        var plans=new[] {
+            ChordPlan(0x53,true,true,false),
+            ClickPlan(0,0,true,false,false,true),
+            ClickPlan(0,0,true,true,true,true)
+        };
+        int prefixes=0, nonempty=0;
+        foreach (var plan in plans) {
+            for (int accepted=0; accepted<=plan.Count; accepted++) {
+                var recovery=RecoveryForPrefix(plan,accepted);
+                if (recovery.Count>0) nonempty++;
+                var combined=new List<Input>();
+                for (int i=0;i<accepted;i++) combined.Add(plan[i]);
+                combined.AddRange(recovery);
+                if (RecoveryForPrefix(combined,combined.Count).Count!=0)
+                    throw new InvalidOperationException("Recovery leaves an injected key or button down.");
+                prefixes++;
+            }
+        }
+        return plans.Length+":"+prefixes+":"+nonempty;
     }
 }
 '@
@@ -219,10 +327,24 @@ if ($CompileOnly) {
     [pscustomobject]@{ compiled=$true; product=$product; inputEventsSent=0 } | ConvertTo-Json -Compress
     return
 }
+if ($SelfTestRecovery) {
+    $probePlan = [ExactObservationInput]::ChordPlan([ushort]0x53, $true, $true, $false)
+    if ($probePlan.GetType().FullName -notlike 'System.Collections.Generic.List*') {
+        throw 'PowerShell did not retain the exact input event plan type.'
+    }
+    $refusal = [ExactObservationInput]::Dispatch($probePlan, [long]0, [uint32]0,
+        '', '', 0, 0, 100, 100)
+    if ($refusal.TargetMatchedBefore -or $refusal.Sent -ne 0) {
+        throw 'A nonexistent exact window unexpectedly accepted input.'
+    }
+    [pscustomobject]@{ recoverySelfTest=[ExactObservationInput]::RecoverySelfTest();
+        noTargetRefused=$true; inputEventsSent=0 } | ConvertTo-Json -Compress
+    return
+}
 $process = Get-Process -Id $expectedPid -ErrorAction Stop
 if (-not [string]::Equals([IO.Path]::GetFullPath($process.MainModule.FileName), $expectedPath,
         [StringComparison]::OrdinalIgnoreCase) -or
-    $process.StartTime.ToUniversalTime() -lt $notBefore) {
+    $process.StartTime.ToUniversalTime().Ticks -ne $expectedStart.Ticks) {
     throw 'Process path or start time differs from the isolated target; no input.'
 }
 $windows = @([ExactObservationInput]::WindowsFor([uint32]$expectedPid))
@@ -251,18 +373,34 @@ if ($requireHover -and -not [ExactObservationInput]::CursorIs($pointX, $pointY))
 $control = $modifiers -ccontains 'Control'
 $alt = $modifiers -ccontains 'Alt'
 $shift = $modifiers -ccontains 'Shift'
-$expected = [ExactObservationInput]::Expected($kind, $control, $alt, $shift, $requireHover)
-$sent = if ($kind -eq 'keyChord') {
-    [ExactObservationInput]::Chord([ushort]$code, $control, $alt, $shift)
+if ($kind -eq 'keyChord') {
+    $plan = [ExactObservationInput]::ChordPlan([ushort]$code, $control, $alt, $shift)
 } elseif ($kind -eq 'move') {
-    [ExactObservationInput]::Move($pointX, $pointY)
+    $plan = [ExactObservationInput]::MovePlan($pointX, $pointY)
 } else {
-    [ExactObservationInput]::Click($pointX, $pointY, $control, $alt, $shift, $requireHover)
+    $plan = [ExactObservationInput]::ClickPlan($pointX, $pointY, $control, $alt, $shift, $requireHover)
 }
-if ($sent -ne $expected) {
-    throw "SendInput accepted $sent of $expected events; the action outcome is unknown."
+$result = [ExactObservationInput]::Dispatch($plan, $expectedHwnd, [uint32]$expectedPid,
+    $expectedTitle, $expectedClass, $x, $y, $width, $height)
+$fullySent = $result.Sent -eq $result.Expected -and $result.TargetMatchedBefore
+$stayedInProduct = $result.ForegroundPidAfter -eq $expectedPid
+$recoveryComplete = $result.RecoverySent -eq $result.RecoveryExpected
+$outcome = if ($fullySent -and $stayedInProduct) { 'unreviewed' } else { 'unknown' }
+$record = [pscustomobject]@{ schemaVersion=1; product=$product; expectedProcessPath=$expectedPath;
+    expectedPid=$expectedPid; expectedProcessStartUtc=$expectedStart.ToString('o')
+    fixtureId=$fixtureId; fixturePath=$fixturePath
+    expectedWindowHandle=$expectedHwnd; kind=$kind; action=$action; modifiers=$modifiers
+    inputEventsSent=$result.Sent; inputEventsExpected=$result.Expected
+    recoveryEventsSent=$result.RecoverySent; recoveryEventsExpected=$result.RecoveryExpected
+    targetMatchedImmediatelyBefore=$result.TargetMatchedBefore
+    foregroundPidAfter=$result.ForegroundPidAfter; actionOutcome=$outcome }
+$null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
+$inputLog = Join-Path $outputDirectory 'input.json'
+$bytes = [Text.UTF8Encoding]::new($false).GetBytes(($record | ConvertTo-Json -Compress -Depth 8) + [Environment]::NewLine)
+$stream = [IO.FileStream]::new($inputLog, [IO.FileMode]::CreateNew,
+    [IO.FileAccess]::Write, [IO.FileShare]::None)
+try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+$record | ConvertTo-Json -Compress -Depth 8
+if (-not $fullySent -or -not $stayedInProduct -or -not $recoveryComplete) {
+    throw "Input delivery is unknown; accepted $($result.Sent)/$($result.Expected), cleanup $($result.RecoverySent)/$($result.RecoveryExpected), foreground PID $($result.ForegroundPidAfter)."
 }
-[pscustomobject]@{ schemaVersion=1; product=$product; expectedProcessPath=$expectedPath; expectedPid=$expectedPid;
-    expectedWindowHandle=$expectedHwnd; kind=$kind; action=$action; modifiers=$modifiers;
-    inputEventsSent=$sent; inputEventsExpected=$expected; actionOutcome='unreviewed' } |
-    ConvertTo-Json -Compress

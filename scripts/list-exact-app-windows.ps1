@@ -75,6 +75,7 @@ foreach ($process in @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension
                     x=$window.X; y=$window.Y; width=$window.Width; height=$window.Height
                 }
                 notBeforeUtc=$process.StartTime.ToUniversalTime().ToString('o')
+                expectedProcessStartUtc=$process.StartTime.ToUniversalTime().ToString('o')
                 observedAtUtc=[DateTime]::UtcNow.ToString('o')
                 foreground=$window.Foreground
             }

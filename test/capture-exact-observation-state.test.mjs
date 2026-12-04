@@ -1,30 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scripts/capture-exact-observation-state.ps1');
+const privateRoot = path.resolve(path.dirname(script), '../research/captures/paired');
 const windows = process.platform === 'win32';
 function request(folder) {
   return {
     schemaVersion: 1, product: 'idea', channel: 'referenceInstalled',
-    version: 'synthetic-probe-only', mode: 'java', fixtureId: 'synthetic-probe-only',
+    version: 'synthetic-probe-only', mode: 'java', fixtureId: path.basename(folder),
+    fixturePath: path.join(folder, 'idea-project'), publicFixtureConfirmed: true,
     requirementId: 'IDEA-WF-LOCAL-OPEN-001', gate: 'dialogOrPopup',
     recordPath: 'docs/synthetic-probe-only.md',
     expectedProcessPath: 'C:\\Synthetic\\idea64.exe', expectedPid: 999999,
     expectedWindowHandle: 123456, expectedWindowTitle: 'Synthetic Probe',
     expectedWindowClass: 'SyntheticFrame', notBeforeUtc: new Date().toISOString(),
+    expectedProcessStartUtc: new Date().toISOString(),
     expectedWindowRect: { x: 100, y: 100, width: 400, height: 400 },
     outputDirectory: path.join(folder, 'capture'),
     action: { kind: 'keyChord', intent: 'open synthetic dialog', key: 'S', modifiers: ['Control', 'Alt'] }
   };
 }
 function run(transform, mode) {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-exact-capture-'));
+  fs.mkdirSync(privateRoot, { recursive: true });
+  const folder = fs.mkdtempSync(path.join(privateRoot, 'synthetic-capture-'));
   try {
+    fs.mkdirSync(path.join(folder, 'idea-project'));
     const data = request(folder);
     if (transform) transform(data);
     const file = path.join(folder, 'request.json');
@@ -50,6 +54,9 @@ test('capture rejects stale target, product/channel mismatch and absent executab
   assert.notEqual(run(data => { data.notBeforeUtc = new Date(Date.now() - 11 * 60_000).toISOString(); },
     ['-ValidateOnly']).status, 0);
   assert.notEqual(run(data => { data.channel = 'rocketbrainInstalled'; }, ['-ValidateOnly']).status, 0);
+  assert.notEqual(run(data => { data.publicFixtureConfirmed = false; }, ['-ValidateOnly']).status, 0);
+  assert.notEqual(run(data => { data.outputDirectory = path.resolve(path.dirname(script), '../docs/leak'); },
+    ['-ValidateOnly']).status, 0);
   const absent = run(null, []);
   assert.notEqual(absent.status, 0);
   assert.match(absent.stderr, /executable is missing/);

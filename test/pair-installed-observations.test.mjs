@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scripts/pair-installed-observations.mjs');
+const privateRoot = path.resolve(path.dirname(script), '../research/captures/paired');
 function fixture() {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-observation-pair-'));
+  fs.mkdirSync(privateRoot, { recursive: true });
+  const folder = fs.mkdtempSync(path.join(privateRoot, 'synthetic-pair-'));
+  const fixtureId = path.basename(folder);
+  fs.mkdirSync(path.join(folder, 'idea-project'));
+  fs.mkdirSync(path.join(folder, 'rocketbrain-project'));
   const image = Buffer.from('synthetic captured pixels');
   fs.writeFileSync(path.join(folder, 'before.png'), image);
   fs.writeFileSync(path.join(folder, 'after.png'), image);
@@ -18,7 +22,7 @@ function fixture() {
   const hash = createHash('sha256').update(image).digest('hex');
   const treeHash = createHash('sha256').update('{}').digest('hex');
   const base = { schemaVersion: 1, assessment: 'unreviewed', requirementId: 'P0-SCREEN-046',
-    gate: 'successOutcome', fixtureId: 'synthetic-java-method-001', mode: 'java',
+    gate: 'successOutcome', fixtureId, mode: 'java', publicFixtureConfirmed: true,
     recordPath: 'docs/java-navigation-paired-review.md',
     version: 'IntelliJ IDEA 2026.3', viewport: { width: 1379, height: 982 },
     action: { kind: 'click', intent: 'Go to declaration', modifiers: ['Control'] },
@@ -28,12 +32,14 @@ function fixture() {
       after: { path: 'after-craft-ui.json', sha256: treeHash } } };
   const reference = path.join(folder, 'reference.json');
   const rocketbrain = path.join(folder, 'rocketbrain.json');
-  fs.writeFileSync(reference, JSON.stringify({ ...base, channel: 'referenceInstalled', product: 'idea' }));
+  fs.writeFileSync(reference, JSON.stringify({ ...base, channel: 'referenceInstalled', product: 'idea',
+    fixturePath: path.join(folder, 'idea-project') }));
   fs.writeFileSync(rocketbrain, JSON.stringify({ ...base, channel: 'rocketbrainInstalled',
-    product: 'rocketbrain', version: 'Rocketbrain 0.88.0' }));
+    product: 'rocketbrain', version: 'Rocketbrain 0.88.0',
+    fixturePath: path.join(folder, 'rocketbrain-project') }));
   const run = () => spawnSync(process.execPath, [script, reference, rocketbrain,
     path.join(folder, 'pair.json'), 'docs/java-navigation-paired-review.md'], { encoding: 'utf8' });
-  return { folder, reference, rocketbrain, run };
+  return { folder, fixtureId, reference, rocketbrain, run };
 }
 test('same-fixture captures become an unreviewed pair, never an accepted gate', t => {
   const item = fixture();
@@ -44,7 +50,7 @@ test('same-fixture captures become an unreviewed pair, never an accepted gate', 
   assert.equal(pair.assessment, 'unreviewed');
   assert.equal(pair.pairedSameConditionsAccepted, false);
   assert.equal(pair.requirementId, 'P0-SCREEN-046');
-  assert.equal(pair.fixtureId, 'synthetic-java-method-001');
+  assert.equal(pair.fixtureId, item.fixtureId);
 });
 test('different fixture and viewport cannot be paired', t => {
   const item = fixture();
@@ -66,6 +72,21 @@ test('a changed image or partial input dispatch cannot become a pair', t => {
   fs.writeFileSync(path.join(item.folder, 'after.png'), image);
   const changed = JSON.parse(fs.readFileSync(item.reference, 'utf8'));
   changed.inputEventsSent = 2;
+  fs.writeFileSync(item.reference, JSON.stringify(changed));
+  assert.notEqual(item.run().status, 0);
+  assert.equal(fs.existsSync(path.join(item.folder, 'pair.json')), false);
+});
+
+test('a public output path or unconfirmed fixture cannot become evidence', t => {
+  const item = fixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const leakedOutput = path.resolve(path.dirname(script), '../docs/synthetic-pair-leak.json');
+  const outside = spawnSync(process.execPath, [script, item.reference, item.rocketbrain,
+    leakedOutput, 'docs/java-navigation-paired-review.md'], { encoding: 'utf8' });
+  assert.notEqual(outside.status, 0);
+  assert.equal(fs.existsSync(leakedOutput), false);
+  const changed = JSON.parse(fs.readFileSync(item.reference, 'utf8'));
+  changed.publicFixtureConfirmed = false;
   fs.writeFileSync(item.reference, JSON.stringify(changed));
   assert.notEqual(item.run().status, 0);
   assert.equal(fs.existsSync(path.join(item.folder, 'pair.json')), false);

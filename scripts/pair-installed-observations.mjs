@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 // This packages two private, same-fixture recordings for review. It never
 // accepts a requirement gate or edits the public observations ledger.
@@ -11,15 +12,62 @@ if (!referencePath || !rocketbrainPath || !outputPath || !publicRecordPath) {
 if (!/^docs\/[a-zA-Z0-9._/-]+\.md$/.test(publicRecordPath) || publicRecordPath.includes('..')) {
   throw Error('Choose a future public docs/*.md review record.');
 }
-const target = path.resolve(outputPath);
+const privateRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../research/captures/paired');
+if (!fs.existsSync(privateRoot) || fs.lstatSync(privateRoot).isSymbolicLink()) {
+  throw Error('Create a real private research/captures/paired directory first.');
+}
+const realRoot = fs.realpathSync(privateRoot);
+function assertNoLinks(absolute) {
+  let cursor = privateRoot;
+  for (const part of path.relative(privateRoot, absolute).split(path.sep).filter(Boolean)) {
+    cursor = path.join(cursor, part);
+    if (fs.existsSync(cursor) && fs.lstatSync(cursor).isSymbolicLink()) {
+      throw Error('Observation evidence path contains a symbolic link or junction.');
+    }
+  }
+}
+function privatePath(file, mustExist) {
+  const absolute = path.resolve(file);
+  const relative = path.relative(privateRoot, absolute);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    throw Error('Observation files must stay under this worktree private research/captures/paired directory.');
+  }
+  assertNoLinks(absolute);
+  const realParent = fs.realpathSync(path.dirname(absolute));
+  const realRelative = path.relative(realRoot, realParent);
+  if (realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) {
+    throw Error('Observation parent resolves outside private evidence.');
+  }
+  if (mustExist && (!fs.existsSync(absolute) || !fs.lstatSync(absolute).isFile() ||
+      fs.lstatSync(absolute).isSymbolicLink())) {
+    throw Error('Observation evidence must be a private regular file.');
+  }
+  return absolute;
+}
+function privateDirectory(directory) {
+  const absolute = path.resolve(directory);
+  const relative = path.relative(privateRoot, absolute);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) ||
+      !fs.existsSync(absolute) || !fs.statSync(absolute).isDirectory()) {
+    throw Error('Fixture must be an existing private directory.');
+  }
+  assertNoLinks(absolute);
+  const realRelative = path.relative(realRoot, fs.realpathSync(absolute));
+  if (realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) {
+    throw Error('Fixture resolves outside private evidence.');
+  }
+  return absolute;
+}
+const target = privatePath(outputPath, false);
 if (fs.existsSync(target) || !fs.existsSync(path.dirname(target))) {
   throw Error('Choose an unused output file in an existing private evidence folder.');
 }
 function load(file, channel) {
-  const absolute = path.resolve(file);
+  const absolute = privatePath(file, true);
   const data = JSON.parse(fs.readFileSync(absolute, 'utf8'));
   if (data.schemaVersion !== 1 || data.channel !== channel || data.assessment !== 'unreviewed' ||
       !data.requirementId || !data.gate || !data.fixtureId || !data.version ||
+      data.publicFixtureConfirmed !== true || !data.fixturePath ||
       !data.action?.kind || !data.capture?.before || !data.capture?.after ||
       !data.craftUi?.before || !data.craftUi?.after ||
       !Number.isInteger(data.viewport?.width) || !Number.isInteger(data.viewport?.height) ||
@@ -30,12 +78,17 @@ function load(file, channel) {
       channel === 'rocketbrainInstalled' && data.product !== 'rocketbrain') {
     throw Error('Recording product does not match its evidence channel.');
   }
+  const fixture = privateDirectory(data.fixturePath);
+  if (path.basename(path.dirname(fixture)).toLowerCase() !== data.fixtureId.toLowerCase()) {
+    throw Error('Fixture directory differs from its recorded ID.');
+  }
   function verifyHash(item, label) {
     if (!item?.path || !/^[a-zA-Z0-9._-]+$/.test(item.path) ||
         !/^[a-f0-9]{64}$/.test(item.sha256)) {
       throw Error('Recording lacks a private file hash: ' + label);
     }
-    const actual = createHash('sha256').update(fs.readFileSync(path.join(path.dirname(absolute), item.path)))
+    const actual = createHash('sha256').update(fs.readFileSync(privatePath(
+      path.join(path.dirname(absolute), item.path), true)))
       .digest('hex');
     if (actual !== item.sha256) throw Error('Recorded evidence changed: ' + label);
   }

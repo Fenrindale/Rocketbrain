@@ -14,6 +14,12 @@
 
 사용자가 Windows 잠금 해제를 알린 뒤 시작한다. 제품을 설정·캐시가 분리된 시험 프로필과 공개 시험 프로젝트로 새로 시작한다. 비밀값이 있는 화면은 캡처하지 않는다. 제품 버전, fixture ID, 화면 크기, 언어, 확대율, 선택된 파일·기호·DB 노드와 실행 전 상태를 맞춘다. 한 번에 대상 제품 하나만 켠다. 대상 프로세스 시작 시각은 실행 시점에서 10분 이내여야 한다.
 
+캡처를 실행할 작업트리에서 `research/captures/paired` 폴더를 만든다. 하네스는 이 폴더 밖이나 심볼릭 링크·정션 아래에 화면·UIA 기록을 저장하지 않는다. 요청의 `fixturePath`도 이 폴더 안의 실재하는 공개 시험 프로젝트 복사본이어야 하고 `publicFixtureConfirmed`를 명시적으로 `true`로 둔다. 이 확인은 자동 비밀 탐지가 아니므로 화면에 개인/기업 정보가 없는지 사람이 먼저 봐야 한다. 현재 준비된 공개 Maven 표본은 `D:\Workspace\Rocketbrain-source-081\research\captures\paired\java-navigation-sample-001\idea-project` 및 `rocketbrain-project`이며, 두 `App.java`의 SHA-256은 `CD4EFA6EBCBF87D0307D8ABD36ECFB877549068A89E1073F7F73DAFF3843794B`다. 스크립트가 있는 작업트리에서 실행할 때는 그 작업트리의 비공개 폴더에 같은 표본을 둔다.
+
+```powershell
+New-Item -ItemType Directory -Force -Path .\research\captures\paired | Out-Null
+```
+
 대상 창을 전면에 둔 뒤 정확한 경로로 창 목록을 읽는다. 하네스는 창을 활성화하지 않는다.
 
 ```powershell
@@ -22,7 +28,7 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   -ExpectedProcessPath 'C:\Program Files\JetBrains\IntelliJ IDEA 2026.3\bin\idea64.exe'
 ```
 
-`idea`, `datagrip`, `rocketbrain` 중 하나를 쓰고 실제 설치 경로를 지정한다. 반환된 정확한 `expectedProcessPath`, `expectedPid`, `expectedWindowHandle`, `expectedWindowTitle`, `expectedWindowClass`, `expectedWindowRect`, `notBeforeUtc`를 요청 JSON에 복사한다. 창이 없거나 여러 개이거나 `foreground=false`면 입력하지 않는다.
+`idea`, `datagrip`, `rocketbrain` 중 하나를 쓰고 실제 설치 경로를 지정한다. 반환된 정확한 `expectedProcessPath`, `expectedPid`, `expectedProcessStartUtc`, `expectedWindowHandle`, `expectedWindowTitle`, `expectedWindowClass`, `expectedWindowRect`, `notBeforeUtc`를 요청 JSON에 복사한다. 창이 없거나 여러 개이거나 `foreground=false`면 입력하지 않는다.
 
 ## 한 동작의 기록
 
@@ -36,6 +42,8 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   "version": "IntelliJ IDEA 2026.3",
   "mode": "java",
   "fixtureId": "java-navigation-sample-001",
+  "fixturePath": "D:\\Workspace\\Rocketbrain\\research\\captures\\paired\\java-navigation-sample-001\\idea-project",
+  "publicFixtureConfirmed": true,
   "requirementId": "P0-SCREEN-046",
   "gate": "successOutcome",
   "recordPath": "docs/java-navigation-paired-review.md",
@@ -46,6 +54,7 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   "expectedWindowClass": "SunAwtFrame",
   "expectedWindowRect": {"x": 100, "y": 100, "width": 1400, "height": 900},
   "notBeforeUtc": "2026-12-05T00:00:00.0000000Z",
+  "expectedProcessStartUtc": "2026-12-05T00:00:00.0000000Z",
   "outputDirectory": "D:\\Workspace\\Rocketbrain\\research\\captures\\paired\\idea-nav-001",
   "action": {
     "kind": "click",
@@ -60,14 +69,13 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
 
 `requirementId`와 `gate`는 요구사항 원장의 실제 항목을 쓴다. `keyChord`에는 `key`와 `modifiers`, `move`에는 좌표와 빈 `modifiers`, `click`에는 좌표와 수정키를 넣는다. 입력이 없는 상태 비교는 `kind: "none"`으로 캡처만 한다.
 
-같은 요청 JSON을 세 명령에 쓴다. 입력 명령은 정확한 실행 파일 경로, 새 PID, HWND 소유권, 창 제목·클래스·크기, 전면 창, 클릭 위치, 눌린 다른 키를 확인한 뒤 `SendInput`을 보낸다. `-AllowInput` 없이 실행하면 전송하지 않는다. 이벤트 전송 기록은 앱의 동작 성공 판정이 아니다.
+같은 요청 JSON을 세 명령에 쓴다. 입력 명령은 정확한 실행 파일 경로, 새 PID와 **정확한 생성 시각**, HWND 소유권, 창 제목·클래스·크기, 전면 창, 클릭 위치, 눌린 다른 키를 확인한 뒤 `SendInput`을 보낸다. `-AllowInput` 없이 실행하면 전송하지 않는다. 입력 스크립트가 비공개 출력 폴더에 `input.json`을 직접 만든다. 부분 전송이면 자신이 누른 키·마우스 버튼의 해제 이벤트를 시도하고 결과를 기록한다. 대상 전면 창이 바뀌거나 복구가 불완전하면 결과는 `unknown`이며 관문 수락에 쓰지 않는다. 이벤트 전송 기록만으로 앱 동작을 판정하지 않는다.
 
 ```powershell
 pwsh -NoProfile -File scripts/capture-exact-observation-state.ps1 `
   -RequestPath .\idea-nav-request.json -Phase Before
 pwsh -NoProfile -File scripts/invoke-exact-window-input.ps1 `
-  -RequestPath .\idea-nav-request.json -AllowInput > `
-  'D:\Workspace\Rocketbrain\research\captures\paired\idea-nav-001\input.json'
+  -RequestPath .\idea-nav-request.json -AllowInput
 pwsh -NoProfile -File scripts/capture-exact-observation-state.ps1 `
   -RequestPath .\idea-nav-request.json -Phase After
 ```
@@ -75,6 +83,10 @@ pwsh -NoProfile -File scripts/capture-exact-observation-state.ps1 `
 `Before`와 `After`는 주 창 PNG와 SHA-256, Craft `runtime-ui-read` JSON을 저장한다. 별도 모달 HWND가 예상되면 요청에 `"expectedDialog":{"title":"정확한 제목","class":"정확한 클래스"}`를 넣는다. `After`는 같은 PID의 그 창이 정확히 하나일 때만 `dialog.png`를 저장한다. Craft의 Windows UIA가 Swing 내부를 노출하지 않을 수 있으므로 PNG도 직접 검토해야 한다.
 
 Ctrl+클릭은 별도 `move` 요청으로 포인터가 기호 위에 놓인 상태를 캡처한다. 다음 `click` 요청의 `requireHover:true`는 커서가 정확히 그 좌표에 있을 때만 허용하고, Control을 누른 클릭을 보낸다. **Control을 누른 채 기다릴 때의 링크 밑줄·미리보기는 현재 하네스로 캡처하지 못한다.** 이 관문은 별도 실제 관찰 전까지 수락하지 않는다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
+
+### Ctrl을 유지한 호버의 다음 시험
+
+링크 밑줄·미리보기 픽셀을 얻으려면 별도 단일 CLI 동작으로 **정확한 창·전면·좌표 확인 → Control down + 포인터 이동 → 최대 700ms 대기 → 같은 창을 다시 확인하고 화면 캡처 → `finally`에서 Control up**을 수행해야 한다. 캡처가 지연되거나 전면 PID가 바뀌면 즉시 키를 해제하고 PNG를 버리며 결과를 `unknown`으로 남긴다. 프로세스가 강제 종료돼 `finally`가 실행되지 않는 경우에 대비한 짧은 외부 해제 감시도 필요하다. 이 절차는 아직 구현·검증되지 않았다. 먼저 자체 WinForms 시험 앱에서 정상·부분 전송·타임아웃·전면 변경 경로를 시험한 뒤 원본 설치본에 적용해야 한다. 현재 `move` 캡처를 Control 호버 증거로 대체하지 않는다.
 
 ## 쌍 비교와 원장
 
