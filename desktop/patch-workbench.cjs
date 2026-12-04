@@ -12,6 +12,8 @@ const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter } = require('./java-gutter-breakpoints.cjs');
 const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
 const javaDefinitionPreviewSha256 = 'cbaefd41550a066fe7b88908bbbf855645290bd5cd4941f7790dc4cd3d43099f';
+const javaLinkGesturePath = 'src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts';
+const javaLinkGestureSha256 = '382393020ac114bd001cb47b356751074a9ea3e19661d43ab2e237e15b2ca55a';
 
 const sourceEntry = 'src/vs/workbench/workbench.desktop.main.ts';
 const compiledEntry = 'out/vs/workbench/workbench.desktop.main.js';
@@ -138,6 +140,34 @@ function patchJavaDefinitionFailureMessage(source, compiled = false) {
     "new DefinitionAction({ openToSide, openInPeek: canPeek, muteMessage: this.editor.getModel()?.getLanguageId() !== 'java' }");
 }
 
+function patchJavaDefinitionGesture(source, compiled = false) {
+  // The Code OSS link gesture swaps Ctrl+click and Alt+click when the user sets
+  // editor.multiCursorModifier to ctrlCmd. Java navigation keeps the IDEA
+  // gesture on Windows; SQL and every other editor retain their own setting.
+  if (compiled) {
+    const modifier = 'this._editor.getModel()?.getLanguageId()==="java"&&!vt?"altKey":this._editor.getOption(86)';
+    source = replaceOriginal(source,
+      'this._opts=CJo(this._editor.getOption(86),this._editor.getOption(87))',
+      `this._opts=CJo(${modifier},this._editor.getOption(87))`);
+    source = replaceOriginal(source,
+      'let n=CJo(this._editor.getOption(86),this._editor.getOption(87))',
+      `let n=CJo(${modifier},this._editor.getOption(87))`);
+    return replaceOriginal(source,
+      'this._register(this._editor.onDidChangeModel(i=>this._resetHandler()))',
+      `this._register(this._editor.onDidChangeModel(i=>{this._opts=CJo(${modifier},this._editor.getOption(87)),this._resetHandler()}))`);
+  }
+  const modifier = "!platform.isMacintosh && this._editor.getModel()?.getLanguageId() === 'java' ? 'altKey' : this._editor.getOption(EditorOption.multiCursorModifier)";
+  source = replaceOriginal(source,
+    'this._opts = createOptions(this._editor.getOption(EditorOption.multiCursorModifier), this._editor.getOption(EditorOption.mouseMiddleClickAction));',
+    `this._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));`);
+  source = replaceOriginal(source,
+    'const newOpts = createOptions(this._editor.getOption(EditorOption.multiCursorModifier), this._editor.getOption(EditorOption.mouseMiddleClickAction));',
+    `const newOpts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));`);
+  return replaceOriginal(source,
+    'this._register(this._editor.onDidChangeModel((e) => this._resetHandler()));',
+    `this._register(this._editor.onDidChangeModel((e) => {\n\t\t\tthis._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));\n\t\t\tthis._resetHandler();\n\t\t}));`);
+}
+
 function installSourcePatch(checkout) {
   const entry = path.join(checkout, sourceEntry);
   const original = fs.readFileSync(entry, 'utf8').replaceAll('\r\n', '\n');
@@ -154,6 +184,7 @@ function installSourcePatch(checkout) {
   const debugEditorFile = path.join(checkout, debugEditorActionsPath);
   const breakpointGutterFile = path.join(checkout, breakpointGutterPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
+  const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
@@ -165,6 +196,7 @@ function installSourcePatch(checkout) {
   const debugEditor = fs.readFileSync(debugEditorFile, 'utf8').replaceAll('\r\n', '\n');
   const breakpointGutter = fs.readFileSync(breakpointGutterFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
+  const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
@@ -176,6 +208,7 @@ function installSourcePatch(checkout) {
   verify(debugEditorActionsPath, digest(debugEditor), debugEditorActionsSha256);
   verify(breakpointGutterPath, digest(breakpointGutter), breakpointGutterSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
+  verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom',
     `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}; }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
@@ -199,6 +232,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(debugEditorFile, debugEditorPatched);
   fs.writeFileSync(breakpointGutterFile, breakpointGutterPatched);
   fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition)));
+  fs.writeFileSync(javaLinkGestureFile, patchJavaDefinitionGesture(javaLinkGesture));
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -235,17 +269,18 @@ function patchCompiledWorkbench(appRoot) {
   const patched = patchDebugEditorActions(
     removeWelcomeRegistration(patchKeyboardDefaults(gesturesPatched, { compiled: true }), true), true);
   const javaHoverPatched = patchBreakpointGutter(patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(patched, true), true), true);
-  fs.writeFileSync(entry, javaHoverPatched);
+  const javaGesturePatched = patchJavaDefinitionGesture(javaHoverPatched, true);
+  fs.writeFileSync(entry, javaGesturePatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(javaHoverPatched),
-    productChecksum: digest(javaHoverPatched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(javaGesturePatched),
+    productChecksum: digest(javaGesturePatched, 'base64').replace(/=+$/, ''),
   };
 }
 
-module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage };
+module.exports = { base, installSourcePatch, patchCompiledWorkbench, compiledRegistration, patchListContextMenu, patchInitialPersistentHover, patchSourceLists, patchJavaDefinitionPreview, patchJavaDefinitionFailureMessage, patchJavaDefinitionGesture };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
