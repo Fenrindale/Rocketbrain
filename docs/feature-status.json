@@ -3,6 +3,18 @@
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "featureEvidenceAudit092": {
+    "date": "2026-12-05",
+    "method": "all 216 public evidence paths checked for presence and classified as source, test, or historical installed claims; path presence is not behavior validation",
+    "crosswalk": "docs/feature-evidence-crosswalk-092.json",
+    "review": "docs/feature-evidence-audit-092.md",
+    "implementedWithDeliveryNone": 36,
+    "noDirectSourceFileCited": 19,
+    "noDirectTestFileCited": 19,
+    "missingPublicEvidencePaths": 0,
+    "historicalInstalledStateRows": 178,
+    "currentPairedOriginalAndDesktopScreenGates": 0
+  },
   "desktop086SourceRound": {
     "date": "2026-12-05",
     "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
@@ -3810,6 +3822,7 @@
         },
         "testedScope": "실제 명명 모듈에서 두 엔진의 선택 실행을 확인했다. TestNG의 동일 인자 행을 구분하고 JaCoCo 결과 및 별도 실제 JDI 중단·재개를 대조했다.",
         "publicEvidence": [
+          "src/java/testing-vscode.js",
           "test/java-testing-named-testng-host.js",
           "test/java-testing-module-path-host.js",
           "test/workflows-v108-host.js"
@@ -4165,6 +4178,7 @@
         },
         "testedScope": "소유 HTTP 시험 서버에서 정확한 커밋과 노트 승인, 수정된 원본과 불확정 응답의 재전송 거부를 확인했다.",
         "publicEvidence": [
+          "src/vcs/code-review-vscode.js",
           "test/code-review-actions-host.js",
           "test/workflows-v106-host.js"
         ],
@@ -4372,6 +4386,7 @@
         },
         "testedScope": "실제 Spring JDBC 값을 두 번째 요청에 전달했다. 검토가 바뀌거나 필요한 값이 빠지면 이후 요청을 멈췄다.",
         "publicEvidence": [
+          "src/http/vscode.js",
           "test/http-workflow-host.js",
           "test/workflows-v102-host.js"
         ],
@@ -4628,6 +4643,7 @@
         },
         "testedScope": "실제 세 서버에서 두쪽 변경과 충돌을 대조했다. FTPS의 암호화 데이터 연결과 새 이름을 확인했고, 검토한 파일만 게시했다.",
         "publicEvidence": [
+          "src/remote/remote-deployment-vscode.js",
           "test/sftp-deployment-host.js",
           "test/ftps-deployment-host.js",
           "test/deployment-watch-host.js",
@@ -4787,6 +4803,7 @@
         },
         "testedScope": "실제 OpenCode와 Qwen이 두 Java 파일의 변경을 제안했다. 컴파일 후 Spring에서 실행했고 새 OpenCode 프로세스가 암호화한 이력을 복구했다.",
         "publicEvidence": [
+          "src/ai/acp-workspace-edit-vscode.js",
           "test/acp-workspace-edit-host.js",
           "test/acp-recovery-host.js",
           "test/workflows-v106-host.js"
@@ -5042,6 +5059,8 @@
         },
         "testedScope": "실제 SQLite에서 64비트 한계, 실수, 유니코드, BLOB과 NULL을 원본에 반영했다. 다른 행, 잠금 및 파일·스키마·행 변경에 대한 검토를 확인했다.",
         "publicEvidence": [
+          "src/db/connection-profiles-vscode.js",
+          "src/db/data-source-provider-catalog.js",
           "test/sqlite-cell-edit-host.js",
           "test/workflows-v106-host.js"
         ],
@@ -5175,6 +5194,7 @@
         },
         "testedScope": "OpenBao 2.7.3에서 일회 권한, 실제 DB 암호 회전, 승인 취소와 잘못된 CA 거부, 내보낸 프로필과 저장소에 민감값이 없는 것을 확인했다.",
         "publicEvidence": [
+          "src/db/connection-profiles-vscode.js",
           "test/openbao-profile-host.js",
           "test/workflows-v102-host.js"
         ],
@@ -5256,6 +5276,7 @@
         },
         "testedScope": "두 DB에서 정상 비밀번호·암호화 Ed25519 키, 불일치 지문 시 인증 차단, 내보내기 비밀 제외 및 소유 포워드 정리를 검증했다.",
         "publicEvidence": [
+          "src/db/connection-ssh-agent.js",
           "test/ssh-credential-host.js",
           "test/workflows-v98-host.js"
         ],
@@ -7883,6 +7904,7 @@
         },
         "testedScope": "실제 OpenCode·로컬 Qwen으로 독립 작업 두 개를 실행했다. 결과를 실제 양쪽 엔진에서 비교하고 변경된 복합 FK를 거부했다.",
         "publicEvidence": [
+          "src/db/acp-database-vscode.js",
           "test/acp-database-host.js",
           "test/workflows-v104-host.js"
         ],
