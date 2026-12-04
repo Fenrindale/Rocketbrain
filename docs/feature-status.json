@@ -1,8 +1,31 @@
 {
-  "version": "0.236.0",
+  "version": "0.237.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop086SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.86.0",
+    "extensionVersion": "0.237.0",
+    "sourceTestsPassed": 316,
+    "sourceTestsSkippedForMissingPrivateFixture": 1,
+    "sourceTestsFailed": 0,
+    "privateEnterpriseJdtFixtureRun": "1/1 passed; same source root method definition only",
+    "projectOptionsObservedTopLevelRowsImplemented": "10/11",
+    "dataGripDemoEntriesImplemented": "SQLite only",
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-0860-source-status-20261205.md",
+      "docs/desktop-0860-package-candidate-20261205.md",
+      "docs/idea-project-options-source-090.md",
+      "docs/datagrip-demo-sqlite-090-source.md",
+      "docs/database-output-follow-editor-source-086.md",
+      "docs/enterprise-gradle-real-jdt-source-090.md"
+    ]
+  },
   "desktop085SourceRound": {
     "date": "2026-12-05",
     "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
@@ -460,8 +483,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.85.0",
-    "extensionVersion": "0.236.0",
+    "desktopVersion": "0.86.0",
+    "extensionVersion": "0.237.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
@@ -599,8 +622,19 @@
       "docs/desktop-0830-source-status-20261204.md",
       "docs/desktop-0830-package-candidate-20261204.md",
       "docs/desktop-0840-source-status-20261205.md",
-      "docs/data-sources-separate-window-084.md"
-    ]
+      "docs/data-sources-separate-window-084.md",
+      "docs/desktop-0850-source-status-20261205.md",
+      "docs/desktop-0850-package-candidate-20261205.md",
+      "docs/desktop-0860-source-status-20261205.md",
+      "docs/desktop-0860-package-candidate-20261205.md"
+    ],
+    "ideaProjectOptionsTenOfElevenRowsSourceTested": true,
+    "ideaProjectEditScopesSourceTested": false,
+    "dataGripDemoSqliteOneClickSourceTested": true,
+    "dataGripCloudAndOtherDemoEntriesSourceTested": false,
+    "databaseOutputFollowEditorSourceTested": true,
+    "enterpriseGradleSameSourceRootRealJdtDefinitionTested": true,
+    "enterpriseGradleCrossSourceRootDefinitionTested": false
   },
   "sourceAudit056RepairIde": {
     "date": "2026-12-04",
@@ -1128,6 +1162,12 @@
         "scope": "0.28.0 격리 설치본에서 Java Home의 Import 버튼이 네이티브 프로젝트 선택창을 열었다. 원본 IntelliJ의 전체 가져오기 흐름은 대조하지 않았다.",
         "evidence": "docs/desktop-0280-installed-verification-20261202.md",
         "originalProductParityVerified": false
+      },
+      "desktop086Source": {
+        "scope": "Project Options 10/11 top-level rows source-tested; Edit Scopes and native layout parity pending.",
+        "evidence": "docs/idea-project-options-source-090.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
       }
     },
     {
@@ -1169,6 +1209,12 @@
       "installedObservation0280": {
         "scope": "0.28.0 격리 설치본에서 Project 트리 우클릭 Import 뒤 Maven Spring 4개 구성요소와 Gradle Spring 2개 구성요소를 JDT가 보고했다.",
         "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
+      },
+      "desktop086Source": {
+        "scope": "Project Options Speed Search, Resize, Remove from Sidebar, Help source-tested.",
+        "evidence": "docs/idea-project-options-source-090.md",
+        "installedInputVerified": false,
         "originalProductParityVerified": false
       }
     },
@@ -3337,6 +3383,12 @@
         "status": "partial-source-wired-installed-flow-unverified",
         "basis": "Clone→신뢰→모델 선택→첫 JDT 가져오기·재개 경로가 소스에 있지만 Enterprise 인증과 다중 모듈 완료·Ctrl+클릭까지 같은 설치본에서 연속 수락하지 않았다.",
         "checklist": "docs/idea-project-import-audit-20261201.md"
+      },
+      "desktop086Source": {
+        "scope": "Owned Enterprise Gradle source index: 16/16 JDT source roots and one same-root method definition; full Gradle model pending.",
+        "evidence": "docs/enterprise-gradle-real-jdt-source-090.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
       }
     },
     {
@@ -4993,6 +5045,12 @@
           "test/workflows-v106-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "desktop086Source": {
+        "scope": "One-click independent Demo SQLite source-tested; other demos, cloud entries and provider-specific routes remain incomplete.",
+        "evidence": "docs/datagrip-demo-sqlite-090-source.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
       }
     },
     {
@@ -6542,6 +6600,12 @@
         "version": "0.5.0-preview.1",
         "scope": "Alt+8로 Database Output을 열어 SQL, 결과 요약, 오류와 서버가 알려준 경고 수를 확인한다. Results에서 그리드로 돌아간다.",
         "evidence": "docs/desktop-keymap-050-verification.json"
+      },
+      "desktop086Source": {
+        "scope": "Database Output follows active SQL editor and non-result statement source-tested.",
+        "evidence": "docs/database-output-follow-editor-source-086.md",
+        "installedInputVerified": false,
+        "originalProductParityVerified": false
       }
     },
     {
@@ -6609,6 +6673,12 @@
           "src/ui/results.js",
           "test/db-results-v33-host.js"
         ],
+        "originalProductParityVerified": false
+      },
+      "desktop086Source": {
+        "scope": "Result tab selection follows a completed query in active SQL console source-tested.",
+        "evidence": "docs/database-output-follow-editor-source-086.md",
+        "installedInputVerified": false,
         "originalProductParityVerified": false
       }
     },
@@ -8039,6 +8109,12 @@
       "installedObservation0280": {
         "scope": "0.28.0 격리 설치본에서 SQL Ctrl+Enter와 DB 전체 행 검색 Ctrl+Alt+Shift+F의 화면 전환·결과 표시를 확인했다.",
         "evidence": "docs/desktop-0280-installed-verification-20261202.md",
+        "originalProductParityVerified": false
+      },
+      "desktop086Source": {
+        "scope": "Active SQL console Output/Result flow source-tested; installed key and UI parity pending.",
+        "evidence": "docs/database-output-follow-editor-source-086.md",
+        "installedInputVerified": false,
         "originalProductParityVerified": false
       }
     }
