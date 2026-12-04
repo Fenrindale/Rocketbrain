@@ -95,6 +95,96 @@
         { "path": "src/bookmarks-vscode.js", "symbol": "function registerBookmarks" },
         { "path": "test/desktop-bookmarks.test.js", "symbol": "file and folder bookmarks appear in lists" }
       ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-021",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Java debugger can request a DAP frame restart for a reviewed active frame; arbitrary execution flow changes and original debugger controls remain unpaired.",
+      "evidence": [
+        { "path": "src/java/debug-frames.js", "symbol": "customRequest('restartFrame'" },
+        { "path": "test/java-debug-frames.test.js", "symbol": "command: 'restartFrame'" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-098",
+      "sourceStatus": "partial",
+      "boundedClaim": "A guarded Java Introduce Parameter command reviews selected callers and source edits; Functional Parameter extraction and complete overload behavior remain unpaired.",
+      "evidence": [
+        { "path": "src/java/introduce-parameter.js", "symbol": "rocketbrain.java.introduceParameter" },
+        { "path": "test/java-introduce-parameter.test.js", "symbol": "introduceParameterEdits" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-099",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Java inspection scan finds duplicate method bodies and reveals a selected occurrence; replacing duplicate call sites remains absent.",
+      "evidence": [
+        { "path": "src/java/inspections-vscode.js", "symbol": "findJavaDuplicates" },
+        { "path": "test/java-inspections-host.js", "symbol": "exact.duplicateGroups.find" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-103",
+      "sourceStatus": "partial",
+      "boundedClaim": "Quick Documentation reads JDT Javadoc for a Java symbol and opens a read-only panel; Javadoc authoring and API document generation remain absent.",
+      "evidence": [
+        { "path": "src/java/code-information-vscode.js", "symbol": "rocketbrain.editor.quickDocumentation" },
+        { "path": "test/code-information-host.js", "symbol": "documentation.parts.map" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-113",
+      "sourceStatus": "partial",
+      "boundedClaim": "A guarded Surround With picker and editor action wrap selected Java source in supported forms; the full IntelliJ action set and original popup remain unpaired.",
+      "evidence": [
+        { "path": "src/desktop-surround-selection.js", "symbol": "function registerDesktopSurround" },
+        { "path": "test/desktop-surround-selection.test.js", "symbol": "the surround picker and per-caret intentions" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-115",
+      "sourceStatus": "partial",
+      "boundedClaim": "Managed Compose Dev Containers and a reviewed Java attach route exist; general Docker or Compose Spring run/debug configurations remain unpaired.",
+      "evidence": [
+        { "path": "src/devcontainer/vscode.js", "symbol": "'compose'" },
+        { "path": "test/devcontainer-attach.test.js", "symbol": "Managed Java attach binds the exact native session" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-127",
+      "sourceStatus": "partial",
+      "boundedClaim": "A Maven WAR module can be built through the Jakarta workbench; the general JAR/WAR artifact editor and other artifact targets remain absent.",
+      "evidence": [
+        { "path": "src/java/jakarta-vscode.js", "symbol": "async function buildWar" },
+        { "path": "test/jakarta-host.js", "symbol": "service.buildWar({projectUri,allowProjectExecution:true})" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-133",
+      "sourceStatus": "partial",
+      "boundedClaim": "Database profiles offer bounded password retention policies during Test and Apply; VCS credential storage choices are not supplied by this route.",
+      "evidence": [
+        { "path": "src/db/data-source-dialog-session.js", "symbol": "if(action==='passwordPolicy')" },
+        { "path": "test/data-source-dialog-session.test.js", "symbol": "passwordPolicy,'forSession'" }
+      ]
+    },
+    {
+      "id": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+      "sourceStatus": "partial",
+      "boundedClaim": "A MySQL table can produce a reviewed JPA entity source file; generic Java POJO generation and all DataGrip providers remain absent.",
+      "evidence": [
+        { "path": "src/jpa/entity-scaffold-vscode.js", "symbol": "rocketbrain.jpa.generateEntity" },
+        { "path": "test/jpa-entity-scaffold-host.js", "symbol": "generator.apply(review.id)" }
+      ]
+    },
+    {
+      "id": "DG-NEW-SQL-EXTRACT-REFACTOR",
+      "sourceStatus": "partial",
+      "boundedClaim": "A selected SQL query can be wrapped as a CTE through a guarded editor action; extracting a routine and the full DataGrip refactoring flow remain absent.",
+      "evidence": [
+        { "path": "src/db/sql-surround-selection.js", "symbol": "function sqlChoices" },
+        { "path": "test/desktop-surround-selection.test.js", "symbol": "Surround with Common table expression (CTE)" }
+      ]
     }
   ]
 }

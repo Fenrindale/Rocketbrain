@@ -1,8 +1,27 @@
 {
-  "version": "0.231.0",
+  "version": "0.232.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop081SourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-and-isolated-package-verified-awaiting-input-comparison",
+    "desktopVersion": "0.81.0",
+    "extensionVersion": "0.232.0",
+    "datagripSourceSchemaCountButtonSourceTested": true,
+    "originalSchemaCountClickOutcomeObserved": false,
+    "installedSchemaCountClickVerified": false,
+    "newBoundedP1WorkflowSourceEvidenceRows": 15,
+    "focusedTestsPassed": 258,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/saved-ui-observation-boundary-081.md",
+      "docs/datagrip-source-schema-count-081-source.md",
+      "docs/workflow-screen-traceability-050.json",
+      "docs/desktop-0810-package-candidate-20261204.md"
+    ]
+  },
   "desktop076ObservedUiSourceRound": {
     "date": "2026-12-04",
     "status": "source-tested-and-isolated-package-awaiting-input-comparison",
@@ -514,8 +533,8 @@
     "p0WorkflowGroupsWithSelectedScreenContract": 21,
     "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
     "workflowsWithSelectedScreenContract": 22,
-    "workflowsWithBoundedDirectSourceOnly": 12,
-    "workflowsWithoutScreenOrDirectSourceEvidence": 150,
+    "workflowsWithBoundedDirectSourceOnly": 22,
+    "workflowsWithoutScreenOrDirectSourceEvidence": 140,
     "heterogeneousRequirementUnits": 446,
     "currentPairedInstalledScreenGates": 0,
     "providerConnectionContracts": 51,
@@ -5260,7 +5279,7 @@
       "scope": "현재 계정이 볼 수 있는 스키마를 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다.",
       "remaining": [
         "카탈로그 스키마 선택은 최초 500개로 제한한다. SQL 콘솔의 기본 스키마는 연결 프로필에서 관리한다.",
-        "0.80 소스에서 데이터 소스 행 클릭과 별도 스키마 선택 아이콘을 분리했다. N of M 텍스트 자체의 클릭, 팝업 위치·입력, 설치본의 원본 동등성은 확인되지 않았다."
+        "0.81 소스에서 N of M 배지를 데이터 소스 이름 바로 옆의 독립 버튼으로 연결했다. 원본 배지 클릭 후 팝업과 설치본의 동일 입력 결과는 확인되지 않았다."
       ],
       "verification": {
         "state": "v0.59-installed-coverage",

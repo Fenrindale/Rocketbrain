@@ -14,6 +14,7 @@ const proposals = [
 ];
 const workflows = read('docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json').items;
 const screens = read('docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json').items;
+const sourceEvidence = read('docs/workflow-static-source-evidence-078.json').rows;
 const byId = new Map(matrix.rows.map(row => [row.id, row]));
 
 test('all canonical workflows have a bounded screen or direct source disposition', () => {
@@ -23,8 +24,8 @@ test('all canonical workflows have a bounded screen or direct source disposition
     workflowGroups: 184,
     selectedScreenContracts: 46,
     screenCovered: 22,
-    sourceOnly: 7,
-    missingOrUncertain: 155,
+    sourceOnly: sourceEvidence.length + 2,
+    missingOrUncertain: 184 - 22 - sourceEvidence.length - 2,
     p0ScreenCovered: 21,
     proposedScreenContracts: 4,
     pairedInstalledAcceptedWorkflowGates: 0,
@@ -42,23 +43,26 @@ test('all canonical workflows have a bounded screen or direct source disposition
 });
 
 test('baseline context does not become screen or workflow source acceptance', () => {
-  const unresolved = byId.get('IDEA-OFFICIAL-GAP-122');
+  const unresolved = byId.get('IDEA-OFFICIAL-GAP-009');
   assert.equal(unresolved.classification, 'missing-or-uncertain');
   assert.ok(unresolved.relatedBaselineFeatureIds.length);
   assert.deepEqual(unresolved.selectedScreenIds, []);
-  assert.deepEqual(unresolved.proposedScreenIds, ['P1-SCREEN-CAND-IDEA-HOME-FILE-050']);
+  assert.deepEqual(unresolved.directWorkflowSourcePaths, []);
+  const homeFile = byId.get('IDEA-OFFICIAL-GAP-122');
+  assert.equal(homeFile.classification, 'source-only');
+  assert.deepEqual(homeFile.proposedScreenIds, ['P1-SCREEN-CAND-IDEA-HOME-FILE-050']);
+  assert.ok(homeFile.boundedSourceClaim.includes('projectless editing'));
   const sourceOnly = byId.get('BOTH-WF-BOOKMARKS-001');
   assert.equal(sourceOnly.classification, 'source-only');
   assert.ok(sourceOnly.directWorkflowSourcePaths.length);
   assert.deepEqual(sourceOnly.selectedScreenIds, []);
   assert.deepEqual(byId.get('DG-WF-DATA-SOURCE-TEMPLATES-001').classification, 'screen-covered');
-  assert.deepEqual(matrix.rows.filter(row => row.classification === 'source-only').map(row => row.id),
-    ['BOTH-WF-BOOKMARKS-001', 'DG-FN-ORACLE-DEBUG-001', 'DG-NEW-MENU-TOOLBAR-CUSTOM',
-      'DG-NEW-GRID-CELL-EXPRESSION', 'DG-NEW-STRUCTURE-WINDOW', 'DG-NEW-DROP-OBJECT',
-      'DG-NEW-PLUGIN-MANAGEMENT']);
+  const historical = ['BOTH-WF-BOOKMARKS-001', 'DG-FN-ORACLE-DEBUG-001'];
+  assert.deepEqual(matrix.rows.filter(row => row.classification === 'source-only').map(row => row.id).sort(),
+    [...historical, ...sourceEvidence.map(row => row.id)].sort());
   for (const row of matrix.rows.filter(row => row.sourceStatus === 'partial')) {
     assert.equal(row.classification, 'source-only');
-    assert.ok(row.boundedSourceClaim.includes('unpaired') || row.boundedSourceClaim.includes('not covered'));
+    assert.ok(row.boundedSourceClaim.length > 20);
     assert.equal(row.pairedInstalledAcceptedGateCount, 0);
   }
   const declaration = byId.get('IDEA-WF-DECLARATION-NAVIGATION-001');

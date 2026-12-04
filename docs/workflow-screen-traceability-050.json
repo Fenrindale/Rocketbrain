@@ -9,14 +9,14 @@
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
     "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
     "docs/workflow-screen-candidates-068.json": "a696f1858886a34f436bc2a6168d8cf14e206239d4de58e0091faf5eb3e04546",
-    "docs/workflow-static-source-evidence-078.json": "7400a8ae66a6b671d24f733bcc4a9cb0d522e67296371dd6e0049aad410556dc"
+    "docs/workflow-static-source-evidence-078.json": "dfe4d133dd60642bdfe95cb37dbbf779a59b5f963f85b6f7587194aa4dbbd29b"
   },
   "counts": {
     "workflowGroups": 184,
     "selectedScreenContracts": 46,
     "screenCovered": 22,
-    "sourceOnly": 12,
-    "missingOrUncertain": 150,
+    "sourceOnly": 22,
+    "missingOrUncertain": 140,
     "p0ScreenCovered": 21,
     "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
@@ -975,7 +975,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "디버그 중 실행 흐름 변경",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -984,7 +984,12 @@
         "IDEA-080"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/debug-frames.js",
+        "test/java-debug-frames.test.js"
+      ],
+      "boundedSourceClaim": "The Java debugger can request a DAP frame restart for a reviewed active frame; arbitrary execution flow changes and original debugger controls remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-a-20261202.json"
@@ -2576,7 +2581,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "Extract Parameter·Functional Parameter",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2584,7 +2589,12 @@
         "IDEA-033"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/introduce-parameter.js",
+        "test/java-introduce-parameter.test.js"
+      ],
+      "boundedSourceClaim": "A guarded Java Introduce Parameter command reviews selected callers and source edits; Functional Parameter extraction and complete overload behavior remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2599,7 +2609,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "중복 코드 검색 후 호출부 치환",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2607,7 +2617,12 @@
         "IDEA-039"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/inspections-vscode.js",
+        "test/java-inspections-host.js"
+      ],
+      "boundedSourceClaim": "The Java inspection scan finds duplicate method bodies and reveals a selected occurrence; replacing duplicate call sites remains absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2699,7 +2714,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "Javadoc 작성·렌더링·API 문서 생성",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2707,7 +2722,12 @@
         "IDEA-035"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/code-information-vscode.js",
+        "test/code-information-host.js"
+      ],
+      "boundedSourceClaim": "Quick Documentation reads JDT Javadoc for a Java symbol and opens a read-only panel; Javadoc authoring and API document generation remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2933,7 +2953,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "선택 코드 Surround With",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2941,7 +2961,12 @@
         "IDEA-037"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/desktop-surround-selection.js",
+        "test/desktop-surround-selection.test.js"
+      ],
+      "boundedSourceClaim": "A guarded Surround With picker and editor action wrap selected Java source in supported forms; the full IntelliJ action set and original popup remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -2979,7 +3004,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "Docker·Compose의 Java/Spring 실행·디버깅",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2988,7 +3013,12 @@
         "IDEA-099"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/devcontainer/vscode.js",
+        "test/devcontainer-attach.test.js"
+      ],
+      "boundedSourceClaim": "Managed Compose Dev Containers and a reviewed Java attach route exist; general Docker or Compose Spring run/debug configurations remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3278,7 +3308,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "JAR·WAR 등 Artifact 구성과 빌드",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -3287,7 +3317,12 @@
         "IDEA-073"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/jakarta-vscode.js",
+        "test/jakarta-host.js"
+      ],
+      "boundedSourceClaim": "A Maven WAR module can be built through the Jakarta workbench; the general JAR/WAR artifact editor and other artifact targets remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3429,7 +3464,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "버전 관리·DB 인증 정보 저장 방식 선택",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -3438,7 +3473,12 @@
         "IDEA-112"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/data-source-dialog-session.js",
+        "test/data-source-dialog-session.test.js"
+      ],
+      "boundedSourceClaim": "Database profiles offer bounded password retention policies during Test and Apply; VCS credential storage choices are not supplied by this route.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -4104,12 +4144,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Generate database entities and Java POJO classes",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/jpa/entity-scaffold-vscode.js",
+        "test/jpa-entity-scaffold-host.js"
+      ],
+      "boundedSourceClaim": "A MySQL table can produce a reviewed JPA entity source file; generic Java POJO generation and all DataGrip providers remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -4123,12 +4168,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Extract SQL subquery as CTE or routine",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/sql-surround-selection.js",
+        "test/desktop-surround-selection.test.js"
+      ],
+      "boundedSourceClaim": "A selected SQL query can be wrapped as a CTE through a guarded editor action; extracting a routine and the full DataGrip refactoring flow remain absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
