@@ -1748,6 +1748,67 @@
         "src/vs/workbench/services/workingCopy/common/storedFileWorkingCopy.ts"
       ],
       "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-046",
+      "sourceStatus": "partial",
+      "priority": 1,
+      "currentSource": {
+        "entry": {
+          "path": "desktop/patch-workbench.cjs",
+          "symbol": "patchJavaDefinitionGesture",
+          "behavior": "Keeps the Java Ctrl+click definition gesture on Windows in the patched workbench."
+        },
+        "surface": {
+          "path": "desktop/patch-workbench.cjs",
+          "symbol": "patchJavaDefinitionPreview",
+          "behavior": "Preserves a definition link while avoiding a duplicate generic hover preview when Java hover exists."
+        },
+        "result": {
+          "path": "src/java/startup.js",
+          "symbol": "registerJavaDefinitionStartup",
+          "behavior": "Forwards a fresh definition request to the ready Java provider after startup and source checks."
+        }
+      },
+      "largestGap": "The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. The isolated source path has not been compared with the original for multiple targets, library sources, popup placement or restart.",
+      "nextTask": "After Windows unlock, compare the same Java calls in original IntelliJ, the registered installation and a fresh isolated candidate; record the modifier, provider result, popup, destination and Back action.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "A patched Java workbench keeps Ctrl+click and a Java/SQL-aware Ctrl+B binding; the registered 0.59 installation does not contain the gesture patch."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Trust, model and JDT readiness have source guards, but all project and library conditions are not paired in installed apps."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Java hover and definition link are source wired; the reference multiple-target chooser and exact preview geometry are not observed."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "The Code OSS definition action handles click and Back, but Ctrl release, multiple-choice cancellation and original tab behavior remain unpaired."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Java no-result input shows a message and startup has failure status; reference recovery and the reported all-file failure remain unresolved."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Managed JDT returned an exact Java method and JDK source in a headless test; candidate source forwards a fresh definition request."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "The compiled patch survives candidate packaging, but the reported user profile and same-project restart behavior are unverified."
+        }
+      },
+      "hostEvidence": [],
+      "pairedInstalled": "not-observed",
+      "referenceRequired": {
+        "entry": "Java editor Ctrl+hover/click, Ctrl+B and Navigate > Declaration or Usages",
+        "surface": "Definition link and preview, single target editor and multiple target chooser when applicable",
+        "result": "Exact declaration destination and Back navigation without changing the source text"
+      }
     }
   ],
   "round9SourceRevision": "0c535fd59d0334659327f6f2d4a7a1c27316734e",

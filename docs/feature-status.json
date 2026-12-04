@@ -9,7 +9,7 @@
     "workflowId": "IDEA-WF-DECLARATION-NAVIGATION-001",
     "screenId": "P0-SCREEN-046",
     "sevenGateContractRecorded": true,
-    "currentSourceGateAudit": "not-assessed-for-new-screen",
+    "currentSourceGateAudit": "partial-source-wired",
     "pairedInstalledAcceptedGateCount": 0,
     "evidence": ["docs/p0-screen-contracts-round9-20261204.md", "docs/workflow-screen-traceability-050.json"]
   },
@@ -91,8 +91,8 @@
     "historicalCtrlClickLogInstrumentation": "absent-in-0.33-bundle",
     "selectedP0Screens": 46,
     "sourcePresentBounded": 13,
-    "sourcePartial": 32,
-    "sourceUnassessed": 1,
+    "sourcePartial": 33,
+    "sourceUnassessed": 0,
     "installedPairedScreenGates": 0,
     "installedPairedProviderConnectionGates": 0,
     "evidence": [

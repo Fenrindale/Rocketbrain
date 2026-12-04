@@ -23,7 +23,7 @@ for (const row of audit.screens) {
   seen.add(row.id);
   assert.ok(Object.hasOwn(counts, row.sourceStatus), `Invalid source status: ${row.id}`);
   counts[row.sourceStatus]++;
-  if (/^P0-SCREEN-0(?:3[1-9]|4[0-5])$/.test(row.id)) {
+  if (/^P0-SCREEN-0(?:3[1-9]|4[0-6])$/.test(row.id)) {
     round9Count++;
     assert.ok(Number.isInteger(row.priority) && row.priority >= 1 && row.priority <= 3,
       `${row.id} lacks bounded priority`);
@@ -64,8 +64,8 @@ for (const row of audit.screens) {
   }
 }
 assert.deepEqual(seen, expected);
-assert.equal(round9Count, 15);
-assert.equal(counts['not-assessed'], 0, 'All 15 new screens should now have a source disposition');
+assert.equal(round9Count, 16);
+assert.equal(counts['not-assessed'], 0, 'All 46 selected screens should have a source disposition');
 console.log(`P0 source audit valid: ${expected.size} screens; ${counts['not-assessed']} not assessed, ` +
   `${counts.absent} absent, ${counts.partial} partial, ${counts['present-bounded']} present-bounded. ` +
   'This is not an installed UI comparison.');
