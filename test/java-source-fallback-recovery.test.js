@@ -27,7 +27,7 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
   fs.writeFileSync(path.join(javaRoot, 'App.java'), 'package example; class App {}\n');
   const plan = sourceFallback.reviewGradleSourceFallback(path.join(root, 'build.gradle'));
   const imports = [], outputLines = [], saved = new Map();
-  let fallbackStarts = 0;
+  let fallbackStarts = 0, failFallbackStart = true, fallbackDefinitions = 0, mainMiddleware;
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false,
     hasActiveRunsOrTasks: () => false });
@@ -54,6 +54,7 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
   };
   class MainLanguageClient {
     constructor(_id, _name, _server, options) {
+      mainMiddleware = options.middleware;
       imports.push({ gradle: options.initializationOptions.settings.java.import.gradle.enabled,
         maven: options.initializationOptions.settings.java.import.maven.enabled });
     }
@@ -84,7 +85,12 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
       javaHome: 'C:\\fixture-jdk', selectedAutomatically: false }) }],
     ['./gradle-source-fallback', sourceFallback],
     ['./gradle-source-fallback-client', { createGradleSourceFallbackClient: () => ({
-      async start() { fallbackStarts++; throw Error('Fixture shadow JDT startup failed'); },
+      async start() {
+        fallbackStarts++;
+        if (failFallbackStart) throw Error('Fixture shadow JDT startup failed');
+        return { status: 'ready' };
+      },
+      async definition() { fallbackDefinitions++; return [{ kind: 'source-index-definition' }]; },
       async stop() {}
     }) }],
     ['vscode-languageclient/node', { LanguageClient: MainLanguageClient,
@@ -113,5 +119,17 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
     assert.equal(java.getSourceFallback(), null);
     assert.equal(saved.size, 0);
     assert.ok(outputLines.some(line => line.includes('normal Gradle/Maven project import restored')));
+    if (process.platform === 'win32') {
+      failFallbackStart = false;
+      assert.equal((await java.activateSourceFallback(plan)).status, 'source-indexed');
+      const alias = path.toNamespacedPath(path.join(javaRoot, 'App.java'));
+      assert.notEqual(alias, path.join(javaRoot, 'App.java'));
+      const document = { uri: uri(alias), languageId: 'java', version: 1, isClosed: false };
+      const result = await mainMiddleware.provideDefinition(document,
+        { line: 0, character: 20 }, { isCancellationRequested: false }, async () => []);
+      assert.equal(result[0].kind, 'source-index-definition');
+      assert.equal(fallbackDefinitions, 1,
+        'an alias path must reach the physical source index before the main JDT provider');
+    }
   } finally { await java.dispose(); }
 });

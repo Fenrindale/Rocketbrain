@@ -88,6 +88,15 @@ test('source client initializes JDT only with the cache shadow and manually sync
   const resolved = await service.definition(f.document, { line: 0, character: 16 });
   assert.deepEqual(resolved, [{ kind: 'converted', uri: pathToFileURL(f.target).href }]);
   assert.equal(f.requests.at(-1).method, 'textDocument/definition');
+  if (process.platform === 'win32') {
+    const aliasedPath = path.toNamespacedPath(f.caller);
+    const aliasDocument = { ...f.document, uri: { ...f.document.uri, fsPath: aliasedPath,
+      toString: () => pathToFileURL(aliasedPath).href } };
+    assert.notEqual(aliasDocument.uri.fsPath, f.caller);
+    assert.deepEqual(await service.definition(aliasDocument, { line: 0, character: 16 }),
+      [{ kind: 'converted', uri: pathToFileURL(f.target).href }]);
+    assert.equal(f.requests.at(-1).method, 'textDocument/definition');
+  }
   f.setDefinitions([{ targetUri: pathToFileURL(f.target).href,
     targetRange: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } },
     targetSelectionRange: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } } },

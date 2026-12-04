@@ -37,11 +37,6 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const sourceFallbackKey = 'rocketbrain.gradleSourceFallback';
   let sourceFallbackRecord = context.workspaceState?.get?.(sourceFallbackKey);
   const workspacePaths = () => (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
-  const sourceContains = (root, file) => {
-    const relative = path.relative(root, file);
-    return relative === '' || relative !== '..' &&
-      !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
-  };
   const managedEngine = path.join(localStorage.globalPath, 'java-engine');
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const detectJdk = () => discoverDesktopJdk(managedEngine);
@@ -308,9 +303,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           async provideDefinition(document, position, token, provide) {
             reportDefinitionPhase('jdt-request');
             const version = document.version;
-            if (sourceFallbackClient && sourceFallbackRecord &&
-                document.uri.scheme === 'file' &&
-                sourceContains(sourceFallbackRecord.root, document.uri.fsPath)) {
+            if (sourceFallbackClient && sourceFallbackRecord && document.uri.scheme === 'file') {
               try {
                 const sourceResult = await sourceFallbackClient.definition(document, position, token);
                 if (sourceResult && (!Array.isArray(sourceResult) || sourceResult.length)) {
