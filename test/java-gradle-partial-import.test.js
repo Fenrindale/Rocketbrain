@@ -202,13 +202,13 @@ test('import UI shows partial observation and passes exact module review fingerp
   t.after(() => importer.dispose());
   const result = await importer.importProject({ uri: { fsPath: fixture.root } });
   assert.equal(calls[0].expectedModuleReviewFingerprint, fixture.model.moduleReview.fingerprint);
-  assert.equal(result.status, 'imported');
+  assert.equal(result.status, 'review-required');
+  assert.equal(result.reason, 'modules-unobserved');
   assert.equal(result.completeness, 'partial');
   assert.equal(result.unresolvedDeclarations, 1);
   assert.equal(result.observedModules, 1);
   assert.equal(result.unobservedReviewedModules, 1);
   assert.equal(result.unavailableDeclarations, 1);
-  assert.deepEqual(result.components, [fixture.modules[0].root]);
   assert.ok(warnings.some(message => /1 of 2 existing statically reviewed Gradle modules/u.test(message)));
   assert.ok(warnings.some(message => /1 existing modules are not yet observed/u.test(message)));
   assert.ok(warnings.some(message => /1 declarations lack a directory or build file/u.test(message)));

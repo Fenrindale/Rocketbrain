@@ -1001,23 +1001,6 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     }
     const existingObservation = Boolean(partialReview && result.importObservation &&
       result.importObservation.newlyObservedRoots.length === 0);
-    if (partialReview) {
-      const counts = partialGradleCounts(selectedModel.moduleReview, components);
-      if (counts.unobservedReviewedModules) {
-        if (!pending && !onBeforeConfiguration && pendingState) {
-          await persistPending(indeterminateRecord(existingObservation
-            ? result.importObservation.preexistingRoots : undefined), 'indeterminate', 'review-required');
-        }
-        void window.showWarningMessage(`${review.name}: JDT reports ${counts.observedModules} of ` +
-          `${counts.reviewedModules} existing statically reviewed Gradle modules. ` +
-          `${counts.unobservedReviewedModules} modules have not appeared yet. ` +
-          'Java navigation across the project is not confirmed. Check Java output and project status before retrying.')
-          .catch(error => output?.appendLine('Project import review: ' + error.message));
-        return { status: 'review-required', root: review.root, tool: selectedModel.model,
-          reason: 'modules-unobserved', completeness: 'partial', ...counts,
-          ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }) };
-      }
-    }
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const expectedJavaRoots = reviewedJavaSourceCount(review, selectedModel);
     if (expectedJavaRoots && !actualRoots.length) {
@@ -1032,6 +1015,26 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         root: review.root, tool: selectedModel.model, reason: 'source-roots-unobserved', expectedJavaRoots,
         ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }),
         ...(partialReview && { completeness: 'partial', ...counts }) };
+    }
+    if (partialReview) {
+      const counts = partialGradleCounts(selectedModel.moduleReview, components);
+      if (counts.unobservedReviewedModules) {
+        if (!pending && !onBeforeConfiguration && pendingState) {
+          await persistPending(indeterminateRecord(existingObservation
+            ? result.importObservation.preexistingRoots : undefined), 'indeterminate', 'review-required');
+        }
+        void window.showWarningMessage(`${review.name}: JDT reports ${counts.observedModules} of ` +
+          `${counts.reviewedModules} existing statically reviewed Gradle modules and ` +
+          `${actualRoots.length} source roots. ${counts.unobservedReviewedModules} existing modules are not yet observed; ` +
+          `${counts.unavailableDeclarations} declarations lack a directory or build file; ` +
+          `${counts.unverifiedReviewEntries} settings entries or module paths could not be verified statically. ` +
+          'The full module graph remains unverified. Java navigation across the project is not confirmed. ' +
+          'Check Java output and project status before retrying.')
+          .catch(error => output?.appendLine('Project import review: ' + error.message));
+        return { status: 'review-required', root: review.root, tool: selectedModel.model,
+          reason: 'modules-unobserved', completeness: 'partial', ...counts,
+          ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }) };
+      }
     }
     if (existingObservation && !pending && !onBeforeConfiguration && pendingState) {
       await persistPending(indeterminateRecord(result.importObservation.preexistingRoots),
