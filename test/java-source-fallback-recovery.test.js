@@ -1,0 +1,117 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const { pathToFileURL } = require('node:url');
+const startup = require('../src/java/startup');
+const projectAnalysis = require('../src/java/project-analysis-core');
+const sourceFallback = require('../src/java/gradle-source-fallback');
+
+test('failed source-only JDT start restores the main Gradle and Maven import session', async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-source-recovery-'));
+  t.after(() => {
+    assert.equal(path.dirname(fs.realpathSync.native(base)), fs.realpathSync.native(os.tmpdir()));
+    assert.ok(path.basename(base).startsWith('rb-source-recovery-'));
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  const root = path.join(base, 'project');
+  const javaRoot = path.join(root, 'app/src/main/java/example');
+  fs.mkdirSync(javaRoot, { recursive: true });
+  fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "java" }\n');
+  fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app'\n");
+  fs.writeFileSync(path.join(root, 'app/build.gradle'), 'plugins { id "java" }\n');
+  fs.writeFileSync(path.join(javaRoot, 'App.java'), 'package example; class App {}\n');
+  const plan = sourceFallback.reviewGradleSourceFallback(path.join(root, 'build.gradle'));
+  const imports = [], outputLines = [], saved = new Map();
+  let fallbackStarts = 0;
+  const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
+    async stopSessions() {}, hasActiveSessions: () => false,
+    hasActiveRunsOrTasks: () => false });
+  const uri = fsPath => ({ scheme: 'file', fsPath,
+    toString: () => pathToFileURL(fsPath).href });
+  const output = { appendLine: line => outputLines.push(String(line)), dispose() {} };
+  const vscode = {
+    Uri: { file: uri }, StatusBarAlignment: { Left: 1, Right: 2 }, env: {},
+    debug: { activeDebugSession: undefined },
+    window: { createOutputChannel: () => output,
+      createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }) },
+    workspace: { isTrusted: true, workspaceFolders: [{ uri: uri(root), name: 'fixture', index: 0 }],
+      textDocuments: [], getConfiguration: () => ({ get(key, fallback) {
+        if (key === 'enabled') return true;
+        if (key === 'javaHome') return 'C:\\fixture-jdk';
+        if (key === 'serverPath') return 'C:\\fixture-jdt';
+        return fallback;
+      } }),
+      createFileSystemWatcher: disposable, onDidChangeWorkspaceFolders: disposable,
+      onDidOpenTextDocument: disposable, onDidGrantWorkspaceTrust: disposable,
+      onDidChangeConfiguration: disposable, onDidCloseTextDocument: disposable },
+    commands: { executeCommand: async () => {}, registerCommand: disposable },
+    languages: { registerDefinitionProvider: disposable }
+  };
+  class MainLanguageClient {
+    constructor(_id, _name, _server, options) {
+      imports.push({ gradle: options.initializationOptions.settings.java.import.gradle.enabled,
+        maven: options.initializationOptions.settings.java.import.maven.enabled });
+    }
+    getFeature() { return { getProvider: () => ({ provideDefinition: async () => [] }) }; }
+    onNotification() {}
+    async start() {}
+    async sendNotification() {}
+    async stop() {}
+    isRunning() { return true; }
+  }
+  const importsMap = new Map([
+    ['node:path', path],
+    ['node:worker_threads', { Worker: class {} }],
+    ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
+      workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],
+    ['./runtime', { resolveLaunch: () => ({ command: 'java', args: [], options: {},
+      bundles: [], serverPath: 'C:\\fixture-jdt', javaHome: 'C:\\fixture-jdk',
+      identity: 'fixture', data: 'fixture', annotationProcessing: { gradle: false } }),
+    serverSettings: () => ({ java: { import: { gradle: { enabled: true },
+      maven: { enabled: true } }, compile: {} } }) }],
+    ['../workspace-mode', { isRocketbrainDesktop: () => false }],
+    ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
+    ['./debug', { registerJavaDebugger: disposable }],
+    ['./null-checks', { resolveNullChecks: () => ({ profile: 'default' }) }],
+    ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
+    ['./project-analysis-core', projectAnalysis],
+    ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({
+      javaHome: 'C:\\fixture-jdk', selectedAutomatically: false }) }],
+    ['./gradle-source-fallback', sourceFallback],
+    ['./gradle-source-fallback-client', { createGradleSourceFallbackClient: () => ({
+      async start() { fallbackStarts++; throw Error('Fixture shadow JDT startup failed'); },
+      async stop() {}
+    }) }],
+    ['vscode-languageclient/node', { LanguageClient: MainLanguageClient,
+      ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 } }]
+  ]);
+  const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');
+  const loaded = { exports: {} };
+  const generic = new Proxy({}, { get(_target, name) {
+    return String(name).startsWith('register') ? () => disposable() : undefined;
+  } });
+  vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {})(
+    name => importsMap.get(name) || generic, loaded, loaded.exports);
+  const context = { workspaceState: { get: key => saved.get(key),
+    update: async (key, value) => { if (value === undefined) saved.delete(key); else saved.set(key, value); } } };
+  const java = loaded.exports.registerJavaFeatures(context, vscode);
+  try {
+    assert.equal((await java.start()).state, 'running');
+    await assert.rejects(java.activateSourceFallback(plan), /Fixture shadow JDT startup failed/);
+    assert.equal(fallbackStarts, 1);
+    assert.deepEqual(imports, [
+      { gradle: true, maven: true },
+      { gradle: false, maven: false },
+      { gradle: true, maven: true }
+    ]);
+    assert.equal(java.getState().state, 'running');
+    assert.equal(java.getSourceFallback(), null);
+    assert.equal(saved.size, 0);
+    assert.ok(outputLines.some(line => line.includes('normal Gradle/Maven project import restored')));
+  } finally { await java.dispose(); }
+});
