@@ -99,14 +99,15 @@ test('driver reset discards a version draft and stale version catalogs block App
   await dialog.dispatch({ action: 'driverSelectVersion', versionId: version2 });
 
   const stored = env.records.get('rocketbrain.jdbc.profiles.v1');
-  stored.profiles[0].versions[1].name = 'Changed in another window';
+  stored.profiles[0].versions[1].jar = path.resolve(__dirname, 'same-digest-other-location.jar');
   await env.state.update('rocketbrain.jdbc.profiles.v1', stored);
   state = await dialog.dispatch({ action: 'apply' });
   assert.equal(state.lastApply.failed, true);
   assert.equal(state.lastApply.applied, 0);
   assert.match(state.problem.message, /changed/);
   assert.equal(env.adapter.list()[0].selectedVersion, version1);
-  assert.equal(env.adapter.list()[0].versions[1].name, 'Changed in another window');
+  assert.equal(env.adapter.list()[0].versions[1].jar,
+    path.resolve(__dirname, 'same-digest-other-location.jar'));
 });
 
 test('a documented but unimplemented provider does not inherit custom JDBC version actions', async () => {

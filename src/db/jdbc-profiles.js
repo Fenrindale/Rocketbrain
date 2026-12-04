@@ -19,7 +19,8 @@ const validUrlTemplate = value => typeof value === 'string' && value.length <= 2
   (!value || /^jdbc:[a-z][a-z0-9_-]{0,63}:/i.test(value)) && !/[\x00-\x1f\x7f]/.test(value) &&
   credentialFreeJdbcUrl(value);
 const customDriverRevision = item => JSON.stringify([item.name, item.user || '', item.urlTemplate || '',
-  item.selectedVersion, item.versions.map(version => [version.id, version.name, version.classpathFingerprint])]);
+  item.selectedVersion, item.versions.map(version => [version.id, version.name, version.driverClass,
+    version.jar, version.libraries.map(library => library.jar), version.classpathFingerprint])]);
 
 function artifact(value) {
   if (typeof value?.jar !== 'string' || !path.isAbsolute(value.jar) || !/^[a-f0-9]{64}$/.test(value.sha256) ||
