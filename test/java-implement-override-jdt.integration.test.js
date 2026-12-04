@@ -74,9 +74,13 @@ test('JDT generates actual overload, generic inheritance and superclass override
         return projects?.some(uri => path.resolve(fileURLToPath(uri)).toLowerCase() ===
           path.resolve(root).toLowerCase());
       }, 180000);
-      async function generate(file, kind, wanted) {
-        const uri = pathToFileURL(file).href, text = fs.readFileSync(file, 'utf8');
-        lsp.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'java', version: 1, text } });
+      async function generate(file, kind, wanted, { unsavedPrefix = '' } = {}) {
+        const uri = pathToFileURL(file).href, diskText = fs.readFileSync(file, 'utf8');
+        const text = unsavedPrefix + diskText;
+        lsp.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'java', version: 1, text: diskText } });
+        if (unsavedPrefix) lsp.notify('textDocument/didChange', {
+          textDocument: { uri, version: 2 }, contentChanges: [{ text }]
+        });
         const name = path.basename(file, '.java');
         const position = positionOf(text, name, 2);
         const context = { textDocument: { uri }, range: { start: position, end: position },
@@ -95,8 +99,8 @@ test('JDT generates actual overload, generic inheritance and superclass override
           scheme: 'file', fsPath: filePath, authority: '', query: '', fragment: '',
           toString: () => pathToFileURL(filePath).href
         }; };
-        const document = { uri: parse(uri), languageId: 'java', version: 1,
-          isDirty: false, isClosed: false, getText: () => text };
+        const document = { uri: parse(uri), languageId: 'java', version: unsavedPrefix ? 2 : 1,
+          isDirty: Boolean(unsavedPrefix), isClosed: false, getText: () => text };
         const vscode = { Uri: { parse }, workspace: { isTrusted: true, textDocuments: [document],
           getWorkspaceFolder: value => {
             const relative = path.relative(root, value.fsPath);
@@ -116,10 +120,13 @@ test('JDT generates actual overload, generic inheritance and superclass override
           assert.equal(preview.documents[0].after, result);
         } finally { await refactoring.dispose(); }
         assert.notEqual(result, text);
+        assert.equal(fs.readFileSync(file, 'utf8'), diskText, 'Review must not save the dirty buffer.');
         fs.writeFileSync(file, result);
         return { methods, result };
       }
-      const implemented = await generate(implementation, 'implement', ['convert', 'convert']);
+      const implemented = await generate(implementation, 'implement', ['convert', 'convert'],
+        { unsavedPrefix: '// unsaved user note\n' });
+      assert.ok(implemented.result.startsWith('// unsaved user note\n'));
       assert.equal((implemented.result.match(/@Override/g) || []).length, 2);
       assert.match(implemented.result, /String convert\(String/);
       assert.match(implemented.result, /String convert\(String [^,]+, int/);

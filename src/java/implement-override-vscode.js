@@ -83,19 +83,20 @@ function registerJavaImplementOverride(context, vscode, { java }) {
   function snapshot(document) {
     const uri = document?.uri;
     if (document?.languageId !== 'java' || uri?.scheme !== 'file' || uri.authority || uri.query || uri.fragment ||
-        !vscode.workspace.getWorkspaceFolder(uri) || document.isDirty) {
-      throw Error('Open a saved local Java source file in the workspace.');
+        !vscode.workspace.getWorkspaceFolder(uri)) {
+      throw Error('Open a local Java source file in the workspace.');
     }
     const file = uri.fsPath;
     const stat = fs.lstatSync(file);
     if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 512 * 1024 ||
         path.relative(file, fs.realpathSync(file))) throw Error('Select a bounded physical Java source path.');
-    const text = document.getText(), version = document.version, diskHash = hash(fs.readFileSync(file));
+    const text = document.getText(), version = document.version, dirty = document.isDirty,
+      diskHash = hash(fs.readFileSync(file));
     if (Buffer.byteLength(text) > 512 * 1024) throw Error('Java source must be below 512 KiB.');
     return {
       verify(token) {
         trusted(token);
-        if (document.isClosed || document.isDirty || document.version !== version || document.getText() !== text ||
+        if (document.isClosed || document.isDirty !== dirty || document.version !== version || document.getText() !== text ||
             !vscode.workspace.getWorkspaceFolder(uri) || path.relative(file, fs.realpathSync(file)) ||
             hash(fs.readFileSync(file)) !== diskHash) {
           throw Error('The Java source changed during method generation. Start again.');

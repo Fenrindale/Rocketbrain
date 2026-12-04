@@ -43,8 +43,11 @@ function fixture() {
       if (method === 'java/listOverridableMethods') return { type: 'Child', methods };
       const selected = params.overridableMethods;
       const newText = selected.map(item => `\n    @Override public String ${item.name}(${item.parameters.join(', ')}) { return null; }`).join('');
-      return { changes: { [uri.toString()]: [{ range: { start: { line: 0, character: source.indexOf('}') },
-        end: { line: 0, character: source.indexOf('}') } }, newText }] } };
+      const lines = document.getText().split('\n');
+      const line = lines.findIndex(value => value.includes('}'));
+      const character = lines[line].indexOf('}');
+      return { changes: { [uri.toString()]: [{ range: { start: { line, character },
+        end: { line, character } }, newText }] } };
     },
     refactoring: {
       previewWorkspaceEdit: async (edit, options) => {
@@ -65,6 +68,7 @@ function fixture() {
   const api = registerJavaImplementOverride({}, vscode, { java });
   return { root, file, source, document, handlers, calls, messages, methods,
     select(method) { chosen = [{ method }]; },
+    makeDirty(text) { document.text = text; document.version++; document.isDirty = true; },
     cancelPicker() { chosen = undefined; },
     cancelReview() { review = 'cancel'; },
     changeBeforeReview() { modifyBeforeReview = true; },
@@ -96,6 +100,20 @@ test('Ctrl+O command selects inherited concrete method and picker cancellation w
   } finally { f.close(); }
 });
 
+test('Implement Methods preserves unsaved Java edits in the active buffer and leaves disk untouched', async () => {
+  const f = fixture();
+  try {
+    const unsaved = '// unsaved user note\n' + f.source;
+    f.makeDirty(unsaved);
+    f.select(abstract);
+    assert.equal((await f.handlers.get('rocketbrain.java.implementMethods')()).state, 'applied');
+    assert.ok(f.document.text.startsWith('// unsaved user note\n'));
+    assert.match(f.document.text, /@Override public String run\(String\)/);
+    assert.equal(f.document.isDirty, true);
+    assert.equal(fs.readFileSync(f.file, 'utf8'), f.source);
+  } finally { f.close(); }
+});
+
 test('review cancellation and late source changes cannot apply generated methods', async () => {
   const first = fixture();
   try {
@@ -105,9 +123,12 @@ test('review cancellation and late source changes cannot apply generated methods
   } finally { first.close(); }
   const second = fixture();
   try {
+    second.makeDirty('// unsaved user note\n' + second.source);
     second.select(abstract); second.changeBeforeReview();
     assert.equal(await second.handlers.get('rocketbrain.java.implementMethods')(), null);
     assert.doesNotMatch(second.document.text, /@Override/);
+    assert.ok(second.document.text.startsWith('// unsaved user note\n'));
+    assert.equal(fs.readFileSync(second.file, 'utf8'), second.source);
     assert.match(second.messages.at(-1), /source changed/);
   } finally { second.close(); }
 });
