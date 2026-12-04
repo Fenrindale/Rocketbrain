@@ -447,6 +447,7 @@ interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number';
+	toggleValues?: { enabled: string; disabled: string };
 }
 interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: WorkspaceMode;
@@ -522,6 +523,17 @@ const settingsPages: SettingsPage[] = [
 			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
 				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
 	] },
+	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], mode: 'database', fields: [
+		{ key: 'editor.autoClosingBrackets', label: 'Insert pair brackets (), [], {}', kind: 'checkbox',
+			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
+			description: 'Use the SQL language configuration to close supported brackets. Angle brackets are not included.' },
+		{ key: 'editor.autoClosingQuotes', label: 'Insert pair quote', kind: 'checkbox',
+			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
+			description: 'Use the language configuration to close single and double quotes where allowed.' },
+		{ key: 'editor.autoSurround', label: 'Surround selection on typing quote or brace', kind: 'checkbox',
+			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
+			description: 'Use the language configuration to wrap a selection with supported quotes or brackets.' },
+	], note: 'Other DataGrip Smart Keys behaviors are not available on this page yet.' },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: [
 		{ key: 'editor.lineNumbers', label: 'Show line numbers', kind: 'select',
 			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',
@@ -13461,7 +13473,7 @@ class RocketbrainWorkbench {
 				select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
 				scope.append(caption, select);
 			}
-			if (fields.some(field => field.source !== 'layout')) content.append(scope);
+			if (forNewProjects || fields.some(field => field.source !== 'layout' && field.source !== 'application')) content.append(scope);
 			for (const field of fields) {
 				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
 				const fieldTarget = field.source === 'layout' || field.source === 'application'
@@ -13484,7 +13496,8 @@ class RocketbrainWorkbench {
 					input.value = String(current ?? ''); control = input;
 				} else {
 					const input = this.element('input', 'rb-settings-input'); input.type = field.kind;
-					if (field.kind === 'checkbox') input.checked = Boolean(current);
+					if (field.kind === 'checkbox') input.checked = field.toggleValues
+						? current !== field.toggleValues.disabled : Boolean(current);
 					else {
 						input.value = String(current ?? '');
 						if (field.min !== undefined) input.min = String(field.min);
@@ -13554,7 +13567,9 @@ class RocketbrainWorkbench {
 			let applied = 0, failed = 0, pluginApplied = 0;
 			for (const [id, draft] of [...drafts]) {
 				try {
-					const value = draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
+					const value = draft.field.toggleValues
+						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
+						: draft.field.kind === 'number' || draft.field.valueType === 'number' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true' : draft.value;
 					if (draft.field.key === 'rocketbrain.database.showResultsIn') {
 						let allowed: boolean | undefined;

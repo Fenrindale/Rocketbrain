@@ -826,6 +826,69 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
 });
 
+test('DataGrip Smart Keys stages host editor behavior and applies only selected application settings', async () => {
+  const defaults = new Map([
+    ['editor.autoClosingBrackets', 'languageDefined'],
+    ['editor.autoClosingQuotes', 'languageDefined'],
+    ['editor.autoSurround', 'languageDefined'],
+  ]);
+  const user = new Map([['editor.autoClosingQuotes', 'always']]);
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); user.set(key, value); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = host => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = (host, predicate) => descendants(dialog(host)).find(predicate);
+  const button = (host, label) => find(host, element => element.tag === 'button' && element.textContent === label);
+  const field = (host, label) => find(host, element => element.attributes.get('aria-label') === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
+  assert.ok(find(workbench, element => element.attributes.get('aria-label') === 'Editor > General > Smart Keys'));
+  assert.ok(find(workbench, element => element.textContent === 'Editor › General › Smart Keys'));
+  assert.equal(field(workbench, 'Settings scope'), undefined, 'Smart Keys are application settings');
+  assert.equal(field(workbench, 'Insert pair brackets (), [], {}').checked, true);
+  assert.equal(field(workbench, 'Insert pair quote').checked, true,
+    'an existing always mode is preserved as an enabled option');
+  assert.equal(field(workbench, 'Surround selection on typing quote or brace').checked, true);
+  field(workbench, 'Insert pair brackets (), [], {}').checked = false;
+  field(workbench, 'Insert pair brackets (), [], {}').listeners.get('change')();
+  button(workbench, 'Cancel').click();
+  assert.deepEqual(writes, []);
+  assert.equal(user.has('editor.autoClosingBrackets'), false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
+  field(workbench, 'Insert pair brackets (), [], {}').checked = false;
+  field(workbench, 'Insert pair brackets (), [], {}').listeners.get('change')();
+  field(workbench, 'Surround selection on typing quote or brace').checked = false;
+  field(workbench, 'Surround selection on typing quote or brace').listeners.get('change')();
+  button(workbench, 'Apply').click(); await flush();
+  assert.deepEqual(writes, [
+    ['editor.autoClosingBrackets', 'never', 2],
+    ['editor.autoSurround', 'never', 2],
+  ]);
+  assert.equal(user.get('editor.autoClosingQuotes'), 'always',
+    'applying another Smart Key must not reset a pre-existing editor strategy');
+  assert.equal(field(workbench, 'Insert pair brackets (), [], {}').checked, false);
+  button(workbench, 'OK').click(); await flush();
+
+  const reopened = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-smart-keys' });
+  assert.equal(field(reopened, 'Insert pair brackets (), [], {}').checked, false);
+  assert.equal(field(reopened, 'Surround selection on typing quote or brace').checked, false);
+  field(reopened, 'Insert pair brackets (), [], {}').checked = true;
+  field(reopened, 'Insert pair brackets (), [], {}').listeners.get('change')();
+  button(reopened, 'OK').click(); await flush();
+  assert.deepEqual(writes.at(-1), ['editor.autoClosingBrackets', 'languageDefined', 2]);
+
+  const java = createWorkbench('intellij', false, 1, [], { configurationService });
+  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
+  assert.equal(button(java, 'Smart Keys'), undefined, 'the DataGrip page is not shown in Java mode');
+});
+
 test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced lists its remaining limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
