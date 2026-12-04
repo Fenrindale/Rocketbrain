@@ -6,6 +6,7 @@ const { ResultsView } = require('./results');
 const { statementAt } = require('./sql');
 const { inspectDmlScope } = require('./db/sql-dml-scope');
 const { completeSql } = require('./db/completion');
+const { normalizeDatabaseOutputOption, shouldOpenDatabaseOutput } = require('./db/output-open-policy');
 const { TableEditor } = require('./table-editor');
 const { relatedRowsFromObservation } = require('./db/related-rows');
 const { crossLogicalKey } = require('./db/cross-schema-logical');
@@ -1161,7 +1162,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (saved && session && !session.readOnly) throw new Error('Run the saved query in a read-only console.');
     state.running.add(binding.id); updateStatus();
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
-    let id;
+    const outputOpenOption = normalizeDatabaseOutputOption(vscode.workspace.getConfiguration('rocketbrain.database')
+      .get('openToolWindowAfterQueryExecution', 'allOutput'));
+    let id, finished = false;
     try {
       const scope = session && !session.readOnly ? inspectDmlScope(sql) : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
@@ -1175,9 +1178,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (accepted !== action) return;
       }
       const editor = vscode.window.activeTextEditor;
-      await results.show();
-      if (editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
-        await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
+      if (outputOpenOption === 'allOutput') {
+        await results.show();
+        if (editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
+          await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
+        }
       }
       if (saved && (!vscode.workspace.isTrusted || document.isClosed || document.getText() !== sql)) throw new Error('The saved SQL changed or the workspace is unavailable.');
       beforeRun?.();
@@ -1216,11 +1221,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       }
       results.finish(id, result);
+      finished = true;
+      if (outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { result })) {
+        await results.show();
+      }
       if (historyTarget?.key && vscode.workspace.isTrusted && binding.epoch===state.epoch && db===state.db) {
         completedUserSql.fire({ sql, target:historyTarget });
       }
     } catch (error) {
-      if (id) results.finish(id, undefined, error instanceof Error ? error.message : String(error), error.state); else throw error;
+      if (id && !finished) {
+        results.finish(id, undefined, error instanceof Error ? error.message : String(error), error.state);
+        if (outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) {
+          await results.show();
+        }
+      } else throw error;
     } finally { state.running.delete(binding.id); updateStatus(); }
     return id;
   }

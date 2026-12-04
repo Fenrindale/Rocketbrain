@@ -515,7 +515,16 @@ const settingsPages: SettingsPage[] = [
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output',
 			kind: 'checkbox', description: 'Show the local date and time in the Database Output log.' },
-	], note: 'Results location and automatic tool window opening are not available yet.' },
+		{ key: 'rocketbrain.database.openToolWindowAfterQueryExecution', label: 'Open tool window after query execution',
+			kind: 'select', description: 'Choose which completed SQL executions automatically reveal Database Output.',
+			options: [
+				{ value: 'allOutput', label: 'All output' },
+				{ value: 'queryOutputErrorsAndResultSets', label: 'Query output, errors, and result sets' },
+				{ value: 'errorsAndResultSets', label: 'Errors and result sets' },
+				{ value: 'resultSets', label: 'Result sets' },
+				{ value: 'never', label: 'Never' },
+			] },
+	], note: 'Results location and advanced output settings are not available yet.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [] },

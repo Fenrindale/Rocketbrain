@@ -1480,6 +1480,38 @@ test('DataGrip Output and Results stages output timestamps at the nested Setting
   button('Cancel').click();
 });
 
+test('DataGrip Output auto-open choice applies and reopens while Cancel keeps the stored policy', async () => {
+  const key = 'rocketbrain.database.openToolWindowAfterQueryExecution', writes = [];
+  let value = 'allOutput';
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    inspect: () => ({ defaultValue: 'allOutput', userValue: value }),
+    async updateValue(changed, next, target) { writes.push([changed, next, target]); value = next; },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const field = () => find(element => element.attributes.get('aria-label') === 'Open tool window after query execution');
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.deepEqual(field().children.map(option => option.textContent), [
+    'All output', 'Query output, errors, and result sets', 'Errors and result sets', 'Result sets', 'Never'
+  ]);
+  field().value = 'never'; field().listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.equal(field().value, 'allOutput');
+  field().value = 'resultSets'; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, 'resultSets', 2]]);
+  button('OK').click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.equal(field().value, 'resultSets');
+  button('Cancel').click();
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;
