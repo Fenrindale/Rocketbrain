@@ -853,8 +853,8 @@
         "result": "Selected settings or defaults lead to a usable Home"
       },
       "sourceStatus": "partial",
-      "largestGap": "Detected IntelliJ IDEA and DataGrip profiles, exported settings ZIP and EditorConfig can preview a few global indentation preferences. Full item selection, keymap, theme, plugin, account and data source import remain absent.",
-      "nextTask": "Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.",
+      "largestGap": "Detected IntelliJ IDEA and DataGrip profiles, exported settings ZIP and EditorConfig can preview a few global indentation preferences. VS Code editor values now have individual selection and cancellation, but the manual ZIP/component flow and full JetBrains keymap, theme, plugin, account and data source import remain absent.",
+      "nextTask": "Observe fresh IDEA profiles and manual ZIP/component selection in the original, then implement the remaining import and Home transitions before claiming this screen.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -884,11 +884,11 @@
         },
         "surface": {
           "status": "partial",
-          "finding": "The JetBrains choice previews supported global indentation from detected IDE-level profiles or exported ZIP, and supported global values from a user-selected EditorConfig. Other settings are not previewed."
+        "finding": "The JetBrains choice previews supported global indentation from detected IDE-level profiles or exported ZIP, and supported global values from a user-selected EditorConfig. VS Code editor values can be selected individually. Other settings are not previewed."
         },
         "inputCancel": {
           "status": "bounded",
-          "finding": "Back, Escape, Skip Import and Continue without Import have source handlers."
+        "finding": "Back, Escape, Skip Import and Continue without Import have source handlers; they discard a pending VS Code settings preview."
         },
         "error": {
           "status": "partial",
@@ -896,7 +896,7 @@
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Home, and selected VS Code or limited profile, ZIP and EditorConfig code-style values can apply; full JetBrains settings cannot."
+        "finding": "Skip reveals Home, selected VS Code editor values can apply individually, and limited profile, ZIP and EditorConfig code-style values can apply; full JetBrains settings cannot."
         },
         "restart": {
           "status": "bounded",
@@ -914,7 +914,7 @@
         "result": "Selected settings or defaults lead to a usable default project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata exist. Detected DataGrip profiles and exported ZIP support only limited default indentation; full prior settings import and default project lifecycle remain absent.",
+      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata exist. VS Code editor values have individual selection and cancellation. Detected DataGrip profiles and exported ZIP support only limited default indentation; manual ZIP/component flow, full prior settings import and default project lifecycle remain absent.",
       "nextTask": "Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.",
       "priority": 1,
       "currentSource": {
@@ -949,7 +949,7 @@
         },
         "inputCancel": {
           "status": "bounded",
-          "finding": "Back, Escape and Skip Import close or navigate the shared overlay."
+        "finding": "Back, Escape and Skip Import close or navigate the shared overlay and discard a pending VS Code settings preview."
         },
         "error": {
           "status": "partial",
