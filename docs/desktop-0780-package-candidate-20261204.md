@@ -1,5 +1,7 @@
 # Desktop 0.78.0 격리 설치 후보
 
+이 후보는 Windows CI 경로 별칭 수정 후 다시 만든 [0.78.0 CI 수정 후보](desktop-0780-ci-fixed-candidate-20261204.md)로 대체됐다. 아래는 이전 후보의 검증 기록이다.
+
 2026-12-04. 소스 커밋 `9aa80d03e8e8a82e6e56b7d1dcfc2bab84c5d6c8`에서 Desktop `0.78.0`과 확장 `0.229.0`을 묶었다. 고정 Code OSS 베이스 ZIP의 SHA-256은 잠금 파일과 같은 `a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d`다. GitHub Release에는 게시하지 않았다.
 
 | 산출물 | 경로와 SHA-256 |
