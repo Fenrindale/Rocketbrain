@@ -35,10 +35,10 @@ const assertGates = (row, label) => {
     row.acceptance[gate].trim(), label + ' empty ' + gate);
 };
 
-assert.equal(workflows.length, 183);
+assert.equal(workflows.length, 184);
 assert.equal(screens.length, 45);
 assert.equal(baselines.length, 216);
-assert.equal(proposals.length, 4);
+assert.equal(proposals.length, 5);
 assertUniqueIds(workflows, 'workflow');
 assertUniqueIds(screens, 'screen');
 assertUniqueIds(baselines, 'baseline');

@@ -5689,6 +5689,69 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(stored.size, 1);
 });
 
+test('Drivers tab edits and tests a custom JDBC driver before Apply and opens the saved connection', async () => {
+  const saved = new Map(), calls = [];
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const driverAdapter = {
+    list: () => [...saved.values()].map(row => structuredClone(row)),
+    normalize: profile => structuredClone(profile),
+    async test(request) {
+      calls.push(['test', request.profile.driverClass, request.url, request.user, request.password]);
+      return { database: 'TEST', serverVersion: '2.2', product: 'H2', objects: 1 };
+    },
+    async save({ profile }) {
+      calls.push(['save', profile.name]);
+      const row = { id: profile.id, profile: structuredClone(profile), revision: 'r1' };
+      saved.set(row.id, row); return row;
+    },
+    async remove({ id }) { saved.delete(id); return { removed: true }; }
+  };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { driverAdapter });
+      return { sessionId: 'custom-driver-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.jdbc.dialogPickCustomDriverJars'() {
+      calls.push(['pick']); return ['C:\\drivers\\h2.jar', 'C:\\drivers\\helper.jar'];
+    },
+    'rocketbrain.jdbc.openProfile'(request) { calls.push(['open', request.profileId]); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const labeled = label => descendants(dialog()).filter(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
+  button('Drivers').click(); await flush();
+  assert.equal(labeled('Add driver').length, 1);
+  labeled('Add driver')[0].click(); await flush();
+  assert.equal(labeled('Class').length, 1);
+  for (const [label, value] of [['Name', 'H2 local'], ['Class', 'org.h2.Driver'],
+    ['URL template', 'jdbc:h2:file:{database}'], ['User', 'sa']]) {
+    const field = labeled(label)[0]; field.value = value; field.listeners.get('input')();
+  }
+  button('Choose JARs…').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selectedDriver.profile.jar, 'C:\\drivers\\h2.jar');
+  assert.deepEqual(session.snapshot().selectedDriver.profile.libraries, ['C:\\drivers\\helper.jar']);
+  const testUrl = labeled('JDBC URL')[0]; testUrl.value = 'jdbc:h2:file:C:/owned/test';
+  testUrl.listeners.get('input')();
+  const testUser = labeled('User').at(-1); testUser.value = 'sa'; testUser.listeners.get('input')();
+  const password = labeled('Password')[0]; password.value = 'secret-for-test'; password.listeners.get('input')();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.deepEqual(calls.find(call => call[0] === 'test'),
+    ['test', 'org.h2.Driver', 'jdbc:h2:file:C:/owned/test', 'sa', 'secret-for-test']);
+  assert.equal(saved.size, 0);
+  assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('secret-for-test')), false);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(saved.size, 1);
+  assert.ok(button('Open Connection'));
+  const id = [...saved.keys()][0];
+  button('Open Connection').click(); await flush(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(calls.find(call => call[0] === 'open'), ['open', id]);
+});
+
 test('Explorer duplicate opens a numbered central draft and saves it only after Apply', async () => {
   const sourceId = '11111111-1111-4111-8111-111111111111';
   const source = { id: sourceId, profile: { id: sourceId, name: 'Local dev', group: '', color: 'none',

@@ -14,10 +14,30 @@
         "entryPoint": "큰 프로젝트를 열거나 가져온 뒤 상태바의 분석 진행 항목과 Processes 창을 각각 연다.",
         "enabledConditions": "파일 스캔과 프로젝트 분석 단계, 분석 대상 제외, 읽기 전용 위치, 분석 전후 스마트 기능 상태를 나눈다.",
         "dialogOrPopup": "상태바 진행 표시와 Processes 창의 단계·일시 정지·재개·제외·상세 결과 위치를 원본에서 기록한다.",
-        "inputAndCancel": "허용되는 단계에서 일시 정지·재개와 제외 설정을 적용하고, 취소 또는 창 닫기 뒤 분석이 계속되는지 확인한다.",
+        "inputAndCancel": "파일 스캔에는 일시 정지·취소가 없고 분석 단계에는 일시 정지·재개만 가능하며 취소가 없는지 확인한다. Processes 창을 닫아도 분석이 계속되는지, Project에서 파일·폴더를 제외한 설정이 다음 분석에 적용되는지 확인한다.",
         "errorOutcome": "읽기 실패나 분석 실패 때 메시지·재시도 경로·코드 탐색 및 완성 기능의 상태를 기록한다.",
         "successOutcome": "분석이 완료된 뒤 프로젝트 모델과 코드 탐색·완성의 준비 상태를 같은 파일에서 확인한다.",
         "restartOrPersistence": "프로젝트와 앱을 다시 열어 제외 설정·분석 재사용·필요한 재분석 범위를 확인한다."
+      }
+    },
+    {
+      "id": "IDEA-WF-DECLARATION-NAVIGATION-001",
+      "product": "IntelliJ IDEA",
+      "title": "Java 사용처에서 선언으로 Ctrl+클릭·Ctrl+B 이동",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": ["IDEA-015", "IDEA-071"],
+      "officialUrls": [
+        "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html",
+        "https://www.jetbrains.com/help/idea/2026.3/mastering-keyboard-shortcuts.html"
+      ],
+      "acceptance": {
+        "entryPoint": "Java 편집기의 메서드 호출·필드·타입 사용처에서 Ctrl+호버→클릭과 Ctrl+B를 각각 실행한다.",
+        "enabledConditions": "Java 엔진 시작 전·프로젝트 분석 중·준비 완료, 같은 파일·다른 모듈·라이브러리 소스·해결 불가 기호를 구분한다.",
+        "dialogOrPopup": "호버 링크 표시와 단일 선언의 편집기 이동, 여러 선언 후보 선택 팝업, 소스가 없을 때의 결과 위치와 배치를 기록한다.",
+        "inputAndCancel": "Ctrl을 누른 채 호버·클릭하고 Ctrl+B를 반복한다. 여러 후보에서 선택·Escape를, 이동 뒤 Navigate Back/Ctrl+Alt+Left를 시험한다.",
+        "errorOutcome": "엔진 미준비·모델 실패·해결 불가 기호에서 무반응인지, 대기·진단·재시도 표시가 있는지와 원래 커서·탭 보존을 기록한다.",
+        "successOutcome": "클릭/키 입력이 실제 Java 선언의 파일·줄·기호로 이동하고, 단일·복수 후보와 모듈 간 이동 후 뒤로 가기를 확인한다.",
+        "restartOrPersistence": "같은 프로젝트를 다시 열어 첫 입력과 준비 완료 뒤 입력, 파일 변경 후 재분석과 이동 결과를 다시 확인한다."
       }
     },
     {

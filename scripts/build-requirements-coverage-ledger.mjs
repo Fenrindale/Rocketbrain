@@ -507,8 +507,8 @@ export function buildRequirementsLedger() {
   const dgCandidates = readJson(dgCandidateFile);
   const discoverySource = readJson(discoveryFile);
   if (discoverySource.schemaVersion !== 1 || !Array.isArray(discoverySource.items)
-    || discoverySource.items.length !== 2) {
-    throw new Error(`${discoveryFile}: expected two audited workflow candidates`);
+    || discoverySource.items.length !== 3) {
+    throw new Error(`${discoveryFile}: expected three audited workflow candidates`);
   }
   const supersession = baseline.supersededRequirements?.[0];
   if (baseline.supersededRequirements?.length !== 1

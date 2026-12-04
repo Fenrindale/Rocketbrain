@@ -23,7 +23,7 @@ const idea = loaded.idea.value, datagrip = loaded.datagrip.value,
   mixed = loaded.mixed.value;
 if (idea.pageCount !== 4 || idea.controlRows !== 226 || datagrip.pageCount !== 141 ||
     datagrip.tableRows !== 1462 || requirements.sections.baselineFeatures.count !== 216 ||
-    requirements.sections.workflowGroups.count !== 183 || requirements.sections.p0ScreenContracts.count !== 45) {
+    requirements.sections.workflowGroups.count !== 184 || requirements.sections.p0ScreenContracts.count !== 45) {
   throw new Error('The reviewed source census changed; inspect it before relinking UI rows.');
 }
 

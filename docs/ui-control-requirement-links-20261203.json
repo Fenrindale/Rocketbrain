@@ -13,7 +13,7 @@
     },
     "requirements": {
       "path": "docs/requirements-coverage-ledger-20261202.json",
-      "sha256": "847ec71495ac01e49b591b5e4ee8681ec98173c28abd103809652d22a26798b0"
+      "sha256": "2d448727823bf6f124f1d47c818e855d0e515e61b596d57f7edc1a8f766a835b"
     },
     "review": {
       "path": "docs/ui-control-review-decisions-20261203.json",

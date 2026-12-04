@@ -69,20 +69,20 @@
     "evidence": "docs/idea-external-model-import-source-055.md"
   },
   "requirementsCensusCurrent": {
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "ledger": "docs/requirements-coverage-ledger-20261202.json",
     "baselineFeatureTopics": 216,
-    "distinctAdditionalWorkflowGroups": 181,
+    "distinctAdditionalWorkflowGroups": 184,
     "selectedP0ScreenContracts": 45,
     "selectedP0ScreenGates": 315,
-    "p0WorkflowGroupsWithSelectedScreenContract": 19,
-    "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
-    "heterogeneousRequirementUnits": 442,
+    "p0WorkflowGroupsWithSelectedScreenContract": 20,
+    "p0WorkflowGroupsWithoutSelectedScreenContract": 1,
+    "heterogeneousRequirementUnits": 445,
     "currentPairedInstalledScreenGates": 0,
     "providerConnectionContracts": 51,
     "providerConnectionGates": 357,
     "currentPairedInstalledProviderConnectionGates": 0,
-    "evidence": "docs/p0-screen-contracts-round8-20261203.md"
+    "evidence": "docs/workflow-screen-traceability-050.json"
   },
   "sourceAudit049": {
     "date": "2026-12-03",

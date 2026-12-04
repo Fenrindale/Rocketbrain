@@ -1,4 +1,6 @@
-# 작업 흐름 183개와 선택 화면 계약 45개의 연결
+# 작업 흐름 184개와 선택 화면 계약 45개의 연결
+
+0.70 `IDEA-WF-DECLARATION-NAVIGATION-001`을 P0 작업 흐름으로 추가했다. [호버 링크·후보 팝업 화면 후보](workflow-screen-candidates-068.json)는 아직 선택 화면 계약이 아니다. [기계 판독 연결표](workflow-screen-traceability-050.json)는 184개 중 선택 화면 연결 21개, 직접 소스만 있는 흐름 2개, 화면/소스 연결 미정리 161개다. P0 흐름 중 화면 미연결 1개가 남는다. 동일 조건 설치본 완료는 화면 0/315다.
 
 0.68 [역대조](requirements-crosswalk-068.md)에서 작업 흐름 2개를 추가하고 [기계 판독 원장](workflow-screen-traceability-050.json)을 다시 생성했다. 현재 연결 판정은 선택 화면 21개, 직접 소스 근거만 있는 것 2개, 화면/소스 연결 불확실 160개다. 신규 IntelliJ 프로젝트 분석은 [화면 후보](workflow-screen-candidates-068.json)에, DataGrip 사용자 드라이버 관리는 `P0-SCREEN-030`에 연결했다. 선택 화면은 45개·315관문 그대로이며 동일 조건 설치본 완료는 0/315다. 아래의 20/2/159는 0.50 당시 분모 181개에 대한 기록이다.
 

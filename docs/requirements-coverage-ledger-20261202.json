@@ -63,15 +63,15 @@
     "counts": {
       "baselineFeatureRows": 216,
       "existingSupplementalWorkflowGroups": 15,
-      "independentIdeaNewWorkflowGroups": 125,
+      "independentIdeaNewWorkflowGroups": 126,
       "independentDataGripNewWorkflowGroups": 43,
-      "totalDistinctWorkflowGroups": 183,
+      "totalDistinctWorkflowGroups": 184,
       "mergedIdeaCandidateAliasRecords": 10,
       "p0ScreenAcceptanceOverlays": 45,
       "p0ScreenGateContracts": 315,
       "p0WorkflowGroupsWithSelectedScreenContract": 20,
-      "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
-      "heterogeneousRequirementUnits": 444,
+      "p0WorkflowGroupsWithoutSelectedScreenContract": 1,
+      "heterogeneousRequirementUnits": 445,
       "baselineDetailedContractsDocumented": 216,
       "baselineDetailedContractsPending": 0,
       "supplementalDetailedContractsDocumented": 15,
@@ -117,14 +117,14 @@
     },
     "workflowGroups": {
       "kind": "array",
-      "count": 183,
+      "count": 184,
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json",
           "start": 0,
-          "count": 183,
-          "bytes": 413802,
-          "sha256": "acb8b5c0b7bcc278980fdefb3354aaa31b5f1fe7aa9d7fa3780b1dd06445d205"
+          "count": 184,
+          "bytes": 416124,
+          "sha256": "d35900617d14fc30e9e9b950b0529136d92d11a71e44d6c653e453749fdd933f"
         }
       ]
     },

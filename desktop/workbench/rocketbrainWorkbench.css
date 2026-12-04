@@ -2312,6 +2312,17 @@
 	font: inherit;
 }
 
+.monaco-workbench.rb-workbench .rb-datasources-driver-files,
+.monaco-workbench.rb-workbench .rb-datasources-driver-libraries,
+.monaco-workbench.rb-workbench .rb-datasources-driver-test-heading {
+	grid-column: 1 / -1;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-library-input {
+	min-height: 64px;
+	resize: vertical;
+}
+
 .monaco-workbench.rb-workbench .rb-datasources-note {
 	grid-column: 1 / -1;
 	margin: 8px 0;
