@@ -193,7 +193,10 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
  async function run(fn){trusted();if(busy)throw fail('Finish the current connection operation first.');busy=true;const ticket=revision,controller=new AbortController();controllers.add(controller);const operation=(async()=>{try{await runReady;return await fn(ticket,controller.signal);}catch(error){throw sanitized(error);}finally{busy=false;controllers.delete(controller);events.emit('change');}})();operations.add(operation);try{return await operation;}finally{operations.delete(operation);}}
  const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&&
   left.host===right.host&&left.port===right.port&&
-  JSON.stringify(transportKey(left.transport))===JSON.stringify(transportKey(right.transport));
+   JSON.stringify(transportKey(left.transport))===JSON.stringify(transportKey(right.transport))&&
+   JSON.stringify(left.ssh)===JSON.stringify(right.ssh)&&
+   JSON.stringify(left.tls)===JSON.stringify(right.tls)&&
+   JSON.stringify(left.auth)===JSON.stringify(right.auth);
  async function credentials(profile,value,{openBaoToken,signal}={}){
   if(usesOpenBao(profile)){
    if(!profile.auth.origin)throw fail('Configure the local OpenBao credential reference in the profile editor.');
@@ -394,6 +397,11 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
      const opened = await openProfileConsole(prepared.config, { fileUri: input.fileUri });
      transferred = true;
      guard(ticket);
+      if (record.passwordPolicy === 'forSession') sessionPasswords.set(record.profile.id, pass);
+      if (record.passwordPolicy === 'untilRestart') {
+       await secrets.store(runKey(record.profile.id), JSON.stringify({sessionId:appSession,password:pass}));
+       runPasswords.set(record.profile.id, pass);
+      }
      return opened;
     } finally { if (!transferred) await prepared.dispose(); }
    });
@@ -485,7 +493,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
    });
   },
   disconnect(){return run(async()=>{const id=getActiveProfile()?.id;await disconnect();if(id)sessionPasswords.delete(id);return{disconnected:true};});},
-  expireSessionPassword(id){trusted();if(!records.has(id))return false;const cleared=sessionPasswords.delete(id);if(cleared)events.emit('change');return cleared;},
+   expireSessionPassword(id){if(disposed||!records.has(id))return false;const cleared=sessionPasswords.delete(id);if(cleared)events.emit('change');return cleared;},
   remove(request){const input=clone(request);return run(async(ticket)=>{const record=records.get(input.id);if(!record)throw fail('The connection profile no longer exists.');if(input.expectedRevision!==record.revision)throw fail('This profile edit is stale. Reopen it.');requireClosedProfileConsoles(input.id);if(getActiveProfile()?.id===input.id){if(input.disconnect!==true)throw fail('Disconnect the active profile before removing it.');await disconnect();}guard(ticket);const next=new Map(records);next.delete(input.id);await persist(next,[{id:input.id,value:undefined}],[{id:input.id,value:undefined}]);sessionPasswords.delete(input.id);runPasswords.delete(input.id);return{removed:true};});},
   exportProfiles(){
    trusted();
