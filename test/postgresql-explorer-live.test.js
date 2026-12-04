@@ -9,6 +9,7 @@ const { registerJdbc } = require('../src/db/jdbc-vscode');
 
 const { ROCKETBRAIN_POSTGRES_TEST_BIN: bin, ROCKETBRAIN_POSTGRES_TEST_JAR: jar,
   ROCKETBRAIN_POSTGRES_JAVA_HOME: javaHome } = process.env;
+const profileKey = 'rocketbrain.jdbc.profiles.v1';
 
 test('owned PostgreSQL server: central Test and Apply lead to explorer, console and result rows',
   { skip: !bin || !jar || !javaHome, timeout: 180000 }, async t => {
@@ -55,7 +56,11 @@ test('owned PostgreSQL server: central Test and Apply lead to explorer, console 
       ThemeIcon: class {},
       TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
     };
-    const context = { workspaceState: { get: () => stored, async update(_key, value) { stored = structuredClone(value); } },
+    const context = { workspaceState: { get(key) { return key === profileKey ? stored : undefined; },
+      async update(key, value) {
+        assert.equal(key, profileKey);
+        stored = structuredClone(value);
+      } },
       subscriptions: [] };
     const api = registerJdbc(vscode, context, { attachJdbcSource(value) { explorer = value; },
       refreshDatabaseExplorer() {}, async publishJdbcResult(value) { results.push(value); } });
