@@ -154,7 +154,8 @@ function patchJavaDefinitionGesture(source, compiled = false) {
       `let n=CJo(${modifier},this._editor.getOption(87))`);
     return replaceOriginal(source,
       'this._register(this._editor.onDidChangeModel(i=>this._resetHandler()))',
-      `this._register(this._editor.onDidChangeModel(i=>{this._opts=CJo(${modifier},this._editor.getOption(87)),this._resetHandler()}))`);
+      `this._register(this._editor.onDidChangeModel(i=>{this._opts=CJo(${modifier},this._editor.getOption(87)),this._resetHandler()})),` +
+      `this._register(this._editor.onDidChangeModelLanguage(i=>{this._opts=CJo(${modifier},this._editor.getOption(87)),this._resetHandler()}))`);
   }
   const modifier = "!platform.isMacintosh && this._editor.getModel()?.getLanguageId() === 'java' ? 'altKey' : this._editor.getOption(EditorOption.multiCursorModifier)";
   source = replaceOriginal(source,
@@ -165,7 +166,7 @@ function patchJavaDefinitionGesture(source, compiled = false) {
     `const newOpts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));`);
   return replaceOriginal(source,
     'this._register(this._editor.onDidChangeModel((e) => this._resetHandler()));',
-    `this._register(this._editor.onDidChangeModel((e) => {\n\t\t\tthis._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));\n\t\t\tthis._resetHandler();\n\t\t}));`);
+    `this._register(this._editor.onDidChangeModel((e) => {\n\t\t\tthis._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));\n\t\t\tthis._resetHandler();\n\t\t}));\n\t\tthis._register(this._editor.onDidChangeModelLanguage((e) => {\n\t\t\tthis._opts = createOptions(${modifier}, this._editor.getOption(EditorOption.mouseMiddleClickAction));\n\t\t\tthis._resetHandler();\n\t\t}));`);
 }
 
 function installSourcePatch(checkout) {

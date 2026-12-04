@@ -31,6 +31,7 @@ function makeGesture(language, modifier, isMacintosh = false) {
     getOption(key) { return key === 'multiCursorModifier' ? this.modifier : 'default'; },
     onDidChangeConfiguration(callback) { this.changeConfiguration = callback; },
     onDidChangeModel(callback) { this.changeModel = callback; },
+    onDidChangeModelLanguage(callback) { this.changeModelLanguage = callback; },
   };
   const createOptions = value => ({ modifier: value, equals(other) { return this.modifier === other.modifier; } });
   const patched = patchJavaDefinitionGesture(source);
@@ -55,6 +56,12 @@ test('Java Ctrl+click keeps the Windows definition modifier after user setting a
   editor.language = 'java';
   editor.changeModel({});
   assert.equal(gesture._opts.modifier, 'altKey', 'a reused Java editor restores Ctrl+click');
+  editor.language = 'sql';
+  editor.changeModelLanguage({});
+  assert.equal(gesture._opts.modifier, 'ctrlKey', 'changing language on the same model restores SQL input');
+  editor.language = 'java';
+  editor.changeModelLanguage({});
+  assert.equal(gesture._opts.modifier, 'altKey', 'changing language on the same model restores Java Ctrl+click');
   assert.throws(() => patchJavaDefinitionGesture(patched), /insertion point/);
 });
 
@@ -76,11 +83,15 @@ test('compiled pinned gesture patch changes only the model-sensitive option read
   const editor = { language: 'java', modifier: 'ctrlKey',
     getModel() { return { getLanguageId: () => this.language }; },
     getOption(key) { return key === 86 ? this.modifier : 'default'; },
-    onDidChangeModel(handler) { this.changeModel = handler; } };
+    onDidChangeModel(handler) { this.changeModel = handler; },
+    onDidChangeModelLanguage(handler) { this.changeModelLanguage = handler; } };
   const host = { _editor: editor, _register(value) { return value; }, _resetHandler() {} };
   assert.equal(callback.call(host, false, value => ({ modifier: value })), 'altKey');
   editor.language = 'sql';
   editor.changeModel({});
   assert.equal(host._opts.modifier, 'ctrlKey');
+  editor.language = 'java';
+  editor.changeModelLanguage({});
+  assert.equal(host._opts.modifier, 'altKey');
   assert.throws(() => patchJavaDefinitionGesture(patched, true), /insertion point/);
 });
