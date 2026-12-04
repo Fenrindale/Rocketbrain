@@ -263,7 +263,7 @@ const newBindings = [
   ['ctrl+f5', 'rocketbrain.java.findUsages.rerun', javaWorkspace + ' && !inQuickInput && focusedView == rocketbrain.java.findResults'],
   ['alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(editorLangId == java || editorLangId == kotlin)'],
   ['ctrl+alt+f7', 'rocketbrain.java.showUsagesPopup', editorJava + ' && isWorkspaceTrusted && workspaceFolderCount > 0 && !rocketbrain.java.usagePopupVisible'],
-  ['ctrl+alt+f7', 'rocketbrain.java.showUsagesPopup', 'inQuickInput && rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0'],
+  ['ctrl+alt+f7', 'rocketbrain.java.showUsagesPopup', 'rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+alt+f7', 'editor.action.referenceSearch.trigger', editor + ' && editorHasReferenceProvider && !(rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && (editorLangId == java || editorLangId == kotlin))'],
   ['ctrl+shift+f7', 'rocketbrain.editor.highlightUsages', editor + ' && editorHasReferenceProvider'],
   ['ctrl+f1', 'rocketbrain.editor.showDiagnostic', editor],

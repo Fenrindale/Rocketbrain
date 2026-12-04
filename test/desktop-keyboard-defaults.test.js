@@ -218,7 +218,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.java.showUsagesPopup'), ['ctrl+alt+f7', 'ctrl+alt+f7']);
   const popupRoutes = source.filter(row => row[1] === 'rocketbrain.java.showUsagesPopup');
   assert.match(popupRoutes[0][2], /editorTextFocus.*!inQuickInput.*rocketbrain.workspaceMode == intellij.*\(editorLangId == java \|\| editorLangId == kotlin\).*isWorkspaceTrusted.*!rocketbrain.java.usagePopupVisible/);
-  assert.match(popupRoutes[1][2], /inQuickInput && rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted/);
+  assert.match(popupRoutes[1][2], /^rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted/);
   assert.match(source.find(row => row[0] === 'ctrl+alt+f7' && row[1] === 'editor.action.referenceSearch.trigger')[2],
     /editorHasReferenceProvider && !\(rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && \(editorLangId == java \|\| editorLangId == kotlin\)\)/);
   assert.deepEqual(keys('editor.action.triggerParameterHints'), ['ctrl+p']);

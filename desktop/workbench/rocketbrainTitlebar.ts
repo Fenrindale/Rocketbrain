@@ -99,6 +99,22 @@ interface ProjectSpacePreview {
 	close: (notifyExtension: boolean) => void;
 	focus: () => void;
 }
+interface JavaUsagesPopup {
+	id: number;
+	revision: number;
+	root: HTMLElement;
+	close: (notifyExtension: boolean) => void;
+	update: (payload: JavaUsagesPopupUpdate) => boolean;
+}
+interface JavaUsagesPopupUpdate {
+	id: number;
+	revision: number;
+	busy: boolean;
+	title: string;
+	placeholder: string;
+	buttons: { id: string; label: string; hidden: boolean }[];
+	items: { kind: 'usage' | 'more' | 'empty'; label: string; description: string; detail: string }[];
+}
 interface RunDetachedSnapshot {
 	revision: number;
 	unchanged?: boolean;
@@ -1021,6 +1037,7 @@ class RocketbrainWorkbench {
 	private projectDetachedTransition: Promise<void> = Promise.resolve();
 	private projectDetachedOpening: Promise<void> | undefined;
 	private projectSpacePreview: ProjectSpacePreview | undefined;
+	private javaUsagesPopup: JavaUsagesPopup | undefined;
 	private databaseToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private databaseDetachedHost: ProjectDetachedHost | undefined;
 	private databaseDetachedOpen = false;
@@ -1574,6 +1591,17 @@ class RocketbrainWorkbench {
 			return true;
 		}));
 		this.disposables.add({ dispose: () => this.projectSpacePreview?.close(false) });
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showJavaUsagesPopup',
+			(_, payload: { id: number }) => this.showJavaUsagesPopup(payload)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.updateJavaUsagesPopup',
+			(_, payload: JavaUsagesPopupUpdate) => this.javaUsagesPopup?.update(payload) ?? false));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.hideJavaUsagesPopup',
+			(_, payload: { id: number }) => {
+				if (!this.javaUsagesPopup || this.javaUsagesPopup.id !== payload?.id) return false;
+				this.javaUsagesPopup.close(false);
+				return true;
+			}));
+		this.disposables.add({ dispose: () => this.javaUsagesPopup?.close(false) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusRunToolWindow', async () => {
 			if (this.currentMode() !== 'java' || !this.isRunDetachedMode()) return false;
 			await this.openRunDetachedHost();
@@ -6846,7 +6874,10 @@ class RocketbrainWorkbench {
 				return;
 			}
 			await this.exitFocusViewMode();
-			if (mode === 'database') this.projectSpacePreview?.close(true);
+			if (mode === 'database') {
+				this.projectSpacePreview?.close(true);
+				this.javaUsagesPopup?.close(true);
+			}
 			this.restoreToolWindows(false);
 			if (mode === 'database' && this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
 			if (mode === 'database' && this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
@@ -8233,6 +8264,174 @@ class RocketbrainWorkbench {
 		state = { key: payload.key, text: payload.text, token: payload.token, root: popup, close, focus: () => content.focus() };
 		this.projectSpacePreview = state;
 		content.focus();
+		return true;
+	}
+
+	private showJavaUsagesPopup(payload: { id: number }): boolean {
+		if (this.currentMode() !== 'java' || !Number.isSafeInteger(payload?.id) || payload.id < 1) return false;
+		const document = this.root.ownerDocument;
+		const viewport = document.defaultView;
+		if (!viewport) return false;
+		this.javaUsagesPopup?.close(true);
+		this.projectSpacePreview?.close(true);
+		const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
+			const element = document.createElement(tag);
+			element.className = className;
+			return element;
+		};
+		const popup = make('section', 'rb-java-usages-popup');
+		popup.setAttribute('role', 'dialog');
+		popup.setAttribute('aria-modal', 'false');
+		popup.setAttribute('aria-label', 'Show Usages');
+		popup.setAttribute('tabindex', '0');
+		const header = make('header', 'rb-java-usages-header');
+		const title = make('span', 'rb-java-usages-title'); title.textContent = 'Show Usages';
+		const dismiss = make('button', 'rb-java-usages-close'); dismiss.type = 'button'; dismiss.textContent = 'Close';
+		const toolbar = make('div', 'rb-java-usages-toolbar');
+		const list = make('div', 'rb-java-usages-list'); list.setAttribute('role', 'listbox');
+		const note = make('div', 'rb-java-usages-note');
+		header.append(title, dismiss);
+		popup.append(header, toolbar, list, note);
+		this.root.append(popup);
+		const editor = this.root.querySelector('.monaco-editor.focused') ||
+			this.root.querySelector('.monaco-editor') || this.root;
+		const rect = editor.getBoundingClientRect();
+		const width = Math.min(640, Math.max(340, viewport.innerWidth - 24));
+		const height = Math.min(520, Math.max(220, viewport.innerHeight - 56));
+		let left = Math.max(8, Math.min(rect.left + 80, viewport.innerWidth - width - 8));
+		let top = Math.max(8, Math.min(rect.top + 48, viewport.innerHeight - height - 8));
+		const place = () => {
+			left = Math.max(8, Math.min(left, viewport.innerWidth - width - 8));
+			top = Math.max(8, Math.min(top, viewport.innerHeight - height - 8));
+			popup.style.left = `${left}px`; popup.style.top = `${top}px`;
+			popup.style.width = `${width}px`; popup.style.height = `${height}px`;
+		};
+		place();
+		let closed = false;
+		let selected = -1;
+		let rows: HTMLButtonElement[] = [];
+		let drag: { x: number; y: number; left: number; top: number } | undefined;
+		const previousFocus = document.activeElement as HTMLElement | null;
+		let state: JavaUsagesPopup;
+		const send = (action: 'hide' | 'button' | 'accept', extra: Record<string, unknown> = {}) =>
+			void this.commands.executeCommand('rocketbrain.java.usagePopupInput',
+				{ id: state.id, revision: state.revision, action, ...extra }).catch(() => {});
+		const close = (notifyExtension: boolean) => {
+			if (closed) return;
+			closed = true;
+			document.removeEventListener('keydown', onKeyDown, true);
+			document.removeEventListener('pointerdown', onPointerDown, true);
+			document.removeEventListener('pointermove', onPointerMove, true);
+			document.removeEventListener('pointerup', onPointerUp, true);
+			viewport.removeEventListener('resize', place);
+			popup.remove();
+			if (this.javaUsagesPopup?.root === popup) this.javaUsagesPopup = undefined;
+			previousFocus?.focus?.();
+			if (notifyExtension) send('hide');
+		};
+		const select = (index: number, focus: boolean) => {
+			if (index < 0 || index >= rows.length) return;
+			selected = index;
+			for (const [rowIndex, row] of rows.entries()) {
+				row.setAttribute('aria-selected', String(rowIndex === index));
+			}
+			if (focus) rows[index].focus();
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation(); close(true);
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				if (!rows.length) return;
+				event.preventDefault(); event.stopPropagation();
+				select((selected + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length, true);
+			} else if (event.key === 'Enter' && selected >= 0) {
+				event.preventDefault(); event.stopPropagation();
+				rows[selected].click();
+			}
+		};
+		const onPointerDown = (event: PointerEvent) => {
+			if (!popup.contains(event.target as Node)) close(true);
+		};
+		const onPointerMove = (event: PointerEvent) => {
+			if (!drag) return;
+			left = drag.left + event.clientX - drag.x;
+			top = drag.top + event.clientY - drag.y;
+			place();
+		};
+		const onPointerUp = () => { drag = undefined; };
+		header.addEventListener('pointerdown', (event: PointerEvent) => {
+			if (event.button !== 0 || event.target === dismiss) return;
+			drag = { x: event.clientX, y: event.clientY, left, top };
+			event.preventDefault();
+		});
+		dismiss.addEventListener('click', () => close(true));
+		document.addEventListener('keydown', onKeyDown, true);
+		document.addEventListener('pointerdown', onPointerDown, true);
+		document.addEventListener('pointermove', onPointerMove, true);
+		document.addEventListener('pointerup', onPointerUp, true);
+		viewport.addEventListener('resize', place);
+		state = { id: payload.id, revision: 0, root: popup, close, update: updatePayload => {
+			if (closed || updatePayload?.id !== state.id ||
+				!Number.isSafeInteger(updatePayload.revision) || updatePayload.revision <= state.revision ||
+				typeof updatePayload.title !== 'string' || updatePayload.title.length > 300 ||
+				typeof updatePayload.placeholder !== 'string' || updatePayload.placeholder.length > 1000 ||
+				typeof updatePayload.busy !== 'boolean' ||
+				!Array.isArray(updatePayload.buttons) || updatePayload.buttons.length > 12 ||
+				!Array.isArray(updatePayload.items) || updatePayload.items.length > 10000 ||
+				!updatePayload.buttons.every(button => button && typeof button.id === 'string' &&
+					button.id.length <= 80 && typeof button.label === 'string' &&
+					button.label.length <= 200 && typeof button.hidden === 'boolean') ||
+				!updatePayload.items.every(item => item && ['usage', 'more', 'empty'].includes(item.kind) &&
+					typeof item.label === 'string' && item.label.length <= 300 &&
+					typeof item.description === 'string' && item.description.length <= 500 &&
+					typeof item.detail === 'string' && item.detail.length <= 500)) return false;
+			state.revision = updatePayload.revision;
+			const previousSelection = selected;
+			const previousFocus = document.activeElement as HTMLElement | null;
+			const focusWasOnRow = rows.includes(previousFocus as HTMLButtonElement);
+			const focusWasInside = popup.contains(previousFocus as Node);
+			title.textContent = updatePayload.title;
+			note.textContent = updatePayload.placeholder;
+			toolbar.replaceChildren();
+			for (const button of updatePayload.buttons) {
+				const action = make('button', 'rb-java-usages-filter');
+				action.type = 'button';
+				action.textContent = button.id === 'scope' ? 'Scope' : button.id === 'find' ? 'Find' :
+					button.label.replace(/^(Show|Hide) /, '').replace(/ usages$/, '');
+				action.setAttribute('aria-label', button.label);
+				action.setAttribute('aria-pressed', String(!button.hidden));
+				const revision = state.revision;
+				action.addEventListener('click', () => send('button', { buttonId: button.id, revision }));
+				toolbar.append(action);
+			}
+			list.replaceChildren();
+			rows = [];
+			for (const [index, item] of updatePayload.items.entries()) {
+				if (item.kind === 'empty') {
+					const empty = make('div', 'rb-java-usages-empty'); empty.textContent = item.label;
+					list.append(empty); continue;
+				}
+				const row = make('button', 'rb-java-usages-row'); row.type = 'button';
+				row.setAttribute('role', 'option');
+				const main = make('span', 'rb-java-usages-row-main'); main.textContent = item.label;
+				const description = make('span', 'rb-java-usages-row-description'); description.textContent = item.description;
+				const detail = make('span', 'rb-java-usages-row-detail'); detail.textContent = item.detail;
+				row.append(main, description, detail);
+				const revision = state.revision;
+				row.addEventListener('click', () => send('accept', { index, revision }));
+				list.append(row); rows.push(row);
+			}
+			selected = -1;
+			if (rows.length) select(Math.min(Math.max(previousSelection, 0), rows.length - 1), focusWasOnRow);
+			else if (updatePayload.busy) {
+				const waiting = make('div', 'rb-java-usages-empty'); waiting.textContent = 'Searching…';
+				list.append(waiting);
+			}
+			if (focusWasInside && !focusWasOnRow) popup.focus();
+			return true;
+		} };
+		this.javaUsagesPopup = state;
+		popup.focus();
 		return true;
 	}
 

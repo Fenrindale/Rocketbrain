@@ -3575,6 +3575,79 @@ test('Project Space preview closes on outside click and when Java mode ends', as
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), { key: request.key, token: 7 });
 });
 
+test('Java Show Usages uses a movable Workbench popup with scoped rows and exact action input', async () => {
+  const inputs = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { rejectRawHtml: true,
+    externalCommands: { 'rocketbrain.java.usagePopupInput': payload => inputs.push(payload) } });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showJavaUsagesPopup', {id: 31}), true);
+  const popup = workbench.root.querySelector('.rb-java-usages-popup');
+  assert.ok(popup);
+  assert.equal(popup.attributes.get('role'), 'dialog');
+  const update = {
+    id: 31, revision: 1, busy: false, title: 'Usages of run · Found 2 usages',
+    placeholder: 'Project Files', buttons: [
+      {id: 'scope', label: 'Change search scope', hidden: false},
+      {id: 'filter:java', label: 'Hide Java usages', hidden: false},
+      {id: 'find', label: 'Show all results in Find', hidden: false}
+    ], items: [
+      {kind: 'usage', label: 'One.java', description: '4:3 · src/One.java', detail: '<script>call()</script>'},
+      {kind: 'more', label: 'Show 100 more usages…', description: '2 of 102 visible', detail: ''}
+    ]
+  };
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup', update), true);
+  assert.equal(popup.children[0].children[0].textContent, 'Usages of run · Found 2 usages');
+  assert.equal(popup.children[2].children[0].children[2].textContent, '<script>call()</script>');
+  assert.equal(popup.children[1].children[1].attributes.get('aria-pressed'), 'true');
+  popup.children[1].children[1].click();
+  popup.children[2].children[0].click();
+  await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(inputs.slice(0, 2))), [
+    {id: 31, revision: 1, action: 'button', buttonId: 'filter:java'},
+    {id: 31, revision: 1, action: 'accept', index: 0}
+  ]);
+  const before = popup.style.left;
+  popup.children[0].listeners.get('pointerdown')({button: 0, target: popup.children[0],
+    clientX: 100, clientY: 100, preventDefault() {}});
+  workbench.documentListeners.get('pointermove')({clientX: 180, clientY: 130});
+  workbench.documentListeners.get('pointerup')();
+  assert.notEqual(popup.style.left, before);
+  workbench.documentListeners.get('keydown')({key: 'ArrowDown', preventDefault() {}, stopPropagation() {}});
+  assert.equal(popup.children[2].children[1].attributes.get('aria-selected'), 'true');
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup',
+    {...update, revision: 2, items: update.items.map((item, index) =>
+      index === 0 ? {...item, detail: 'refreshed snippet'} : item)}), true);
+  assert.equal(popup.children[2].children[1].attributes.get('aria-selected'), 'true',
+    'a snippet refresh must not move keyboard selection to another usage');
+  workbench.documentListeners.get('keydown')({key: 'Enter', preventDefault() {}, stopPropagation() {}});
+  await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(inputs.at(-1))), {id: 31, revision: 2, action: 'accept', index: 1});
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.hideJavaUsagesPopup', {id: 31}), true);
+  assert.equal(workbench.root.querySelector('.rb-java-usages-popup'), undefined);
+  assert.equal(inputs.filter(input => input.action === 'hide').length, 0,
+    'extension-originated hide must not echo a close event');
+});
+
+test('Java Show Usages rejects stale or malformed data and closes when the mode changes', async () => {
+  const inputs = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.usagePopupInput': payload => inputs.push(payload)
+  } });
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showJavaUsagesPopup', {id: 6}), true);
+  const update = {id: 6, revision: 2, busy: true, title: 'Searching', placeholder: '',
+    buttons: [{id: 'scope', label: 'Change search scope', hidden: false}], items: []};
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup', update), true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup',
+    {...update, revision: 1, title: 'Old results'}), false);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup',
+    {...update, revision: 3, items: [{kind: 'usage', label: 'Bad', description: '', detail: 7}]}), false);
+  assert.equal(workbench.root.querySelector('.rb-java-usages-popup').children[0].children[0].textContent, 'Searching');
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-java-usages-popup'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(inputs)), [{id: 6, revision: 2, action: 'hide'}]);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showJavaUsagesPopup', {id: 7}), false);
+});
+
 test('Project Undock moves one tree into an editor overlay and returns it on focus loss', async () => {
   const workbench = createWorkbench('intellij');
   await flush();
