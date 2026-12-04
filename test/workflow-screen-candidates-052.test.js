@@ -20,7 +20,8 @@ test('earlier candidates remain traceable as the canonical workflow ledger grows
   assert.equal(new Set(workflowIds).size, workflowIds.length);
   assert.equal(workflowIds.length, 18);
   for (const id of workflowIds) {
-    assert.equal(workflowRows.get(id)?.classification, 'missing-or-uncertain', id);
+    assert.ok(['missing-or-uncertain', 'source-only'].includes(workflowRows.get(id)?.classification), id);
+    assert.deepEqual(workflowRows.get(id)?.selectedScreenIds, [], id);
     assert.equal(workflowRows.get(id)?.pairedInstalledAcceptedGateCount, 0, id);
   }
   assert.deepEqual(newCandidates.proposals.map(row => row.workflowId).sort(),
@@ -45,7 +46,8 @@ test('earlier candidates remain traceable as the canonical workflow ledger grows
   assert.equal(trace.counts.screenCovered, 22);
   assert.equal(trace.rows.length, 184);
   assert.equal(trace.counts.workflowGroups, 184);
-  assert.equal(trace.counts.missingOrUncertain, 160);
+  assert.equal(trace.counts.sourceOnly, 7);
+  assert.equal(trace.counts.missingOrUncertain, 155);
   assert.equal(trace.counts.proposedScreenContracts, 4);
 });
 

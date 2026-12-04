@@ -1,5 +1,5 @@
 {
-  "version": "0.228.0",
+  "version": "0.229.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
@@ -64,7 +64,12 @@
       "docs/datagrip-data-source-templates-077-source.md",
       "docs/datagrip-grid-sql-expression-077-source.md",
       "docs/idea-github-account-settings-gap-077.md",
-      "docs/java-ctrl-click-qa-isolation-077.md"
+      "docs/java-ctrl-click-qa-isolation-077.md",
+      "docs/desktop-0780-source-status-20261204.md",
+      "docs/datagrip-all-namespaces-078-source.md",
+      "docs/datagrip-schemas-tab-078-source.md",
+      "docs/gradle-source-index-078-source.md",
+      "docs/idea-datagrip-settings-import-gap-078.md"
     ]
   },
   "enterpriseLargeGradlePreflight079": {
@@ -277,9 +282,15 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.77.0",
-    "extensionVersion": "0.228.0",
-    "scope": "isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.78.0",
+    "extensionVersion": "0.229.0",
+    "scope": "source-tested-awaiting-isolated-package-and-installed-input-comparison",
+    "datagripAllNamespacesSourceTested": true,
+    "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
+    "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
+    "gradleSourceOnlyNavigationSyntheticJdtTested": true,
+    "gradleSourceOnlyEnterpriseSameModuleDefinitionTested": true,
+    "gradleSourceOnlyEnterpriseDefinitionTested": false,
     "ideaGithubSettingsAndMultipleAccountsSourceTested": true,
     "ideaGithubCloneAccountSelectionSourceTested": true,
     "datagripLocalTemplateSourceTested": true,
@@ -310,7 +321,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": true,
+    "isolatedQaPackageHashVerified": false,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,

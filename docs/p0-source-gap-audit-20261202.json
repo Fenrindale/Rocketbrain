@@ -399,8 +399,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row, View Options > All Namespaces, gray uninspected schemas and explicit Refresh/Ctrl+F5 selection. N of M is not a separate inline hit target; View Options uses a Quick Pick whose placement and input are unpaired. The Data Sources and Drivers > Schemas editor, other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
-      "nextTask": "Compare N of M, All Namespaces, gray-node Refresh and node actions in the installed original and Rocketbrain; connect the Schemas editor and remaining object dialogs."
+      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row, View Options > All Namespaces, gray uninspected schemas and explicit Refresh/Ctrl+F5 selection. The Schemas tab stages account-visible choices until Apply or OK. N of M is not a separate inline hit target; View Options uses a Quick Pick whose placement and input are unpaired. Other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
+      "nextTask": "Compare N of M, All Namespaces, gray-node Refresh, Schemas tab Apply/Cancel and node actions in the installed original and Rocketbrain; connect the remaining object dialogs."
     },
     {
       "id": "P0-SCREEN-015",
@@ -1770,7 +1770,7 @@
           "behavior": "Forwards a fresh definition request to the ready Java provider after startup and source checks."
         }
       },
-      "largestGap": "The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. Candidate source retries automatic Java admission after incomplete engine setup and isolates inherited credential variables in its navigation probe; neither change establishes the cause of the reported failure. The isolated source path has not been compared with the original for multiple targets, library sources, popup placement or restart.",
+      "largestGap": "The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. Candidate source retries automatic Java admission after incomplete engine setup and isolates inherited credential variables in its navigation probe; neither change establishes the cause of the reported failure. A separate cache-only JDT index returned a cross-module definition in a synthetic Gradle project and a same-module definition in the large Enterprise copy. Actual cross-module Enterprise navigation and installed Ctrl+click remain unverified. Multiple targets, library sources, popup placement and restart are unpaired.",
       "nextTask": "After Windows unlock, compare the same Java calls in original IntelliJ, the registered installation and a fresh isolated candidate; record the modifier, provider result, popup, destination and Back action.",
       "sourceGateAudit": {
         "entry": {
@@ -1779,7 +1779,7 @@
         },
         "enablement": {
           "status": "partial",
-          "finding": "Trust, model and JDT readiness have source guards; automatic admission now recovers after incomplete engine setup when Java context returns. Project and library conditions are not paired in installed apps."
+          "finding": "Trust, model and JDT readiness have source guards; automatic admission recovers after incomplete engine setup when Java context returns. A cache-only source index can be explicitly enabled after Gradle model import failure, but it does not reproduce the Gradle classpath. Project and library conditions are not paired in installed apps."
         },
         "surface": {
           "status": "partial",

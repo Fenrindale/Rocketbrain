@@ -86,7 +86,9 @@ test('63 legacy families retain seven-gate contracts in the 184-workflow census'
   assert.deepEqual(newProposalIds,
     ['IDEA-WF-DECLARATION-NAVIGATION-001', 'IDEA-WF-PROJECT-ANALYSIS-001']);
   assert.equal(new Set([...earlierIds, ...workflowIds, ...newProposalIds]).size, 161);
-  assert.deepEqual([...earlierIds, ...workflowIds, 'IDEA-WF-PROJECT-ANALYSIS-001'].sort(), unresolvedIds);
+  const assigned = new Set([...earlierIds, ...workflowIds, 'IDEA-WF-PROJECT-ANALYSIS-001']);
+  assert.equal(assigned.size, 160);
+  for (const id of unresolvedIds) assert.ok(assigned.has(id), id);
   assert.equal(screenProposals.length, 5);
   assert.equal(new Set(screenProposals.map(row => row.workflowId)).size, 5);
   assert.deepEqual(Object.fromEntries(screenProposals.map(row => [row.workflowId, row.id])), {
@@ -117,10 +119,10 @@ test('candidate detail does not change the installed screen baseline', () => {
     assert.ok(['IntelliJ IDEA', 'DataGrip'].includes(ledger.product));
   }
   assert.equal(trace.counts.screenCovered, 22);
-  assert.equal(trace.counts.sourceOnly, 2);
+  assert.equal(trace.counts.sourceOnly, 7);
   assert.equal(trace.rows.length, 184);
   assert.equal(trace.counts.workflowGroups, 184);
-  assert.equal(trace.counts.missingOrUncertain, 160);
+  assert.equal(trace.counts.missingOrUncertain, 155);
   assert.equal(trace.counts.proposedScreenContracts, 4);
   assert.equal(trace.counts.pairedInstalledAcceptedWorkflowGates, 0);
   assert.equal(trace.counts.pairedInstalledAcceptedSelectedScreenGates, 0);
