@@ -405,7 +405,7 @@ interface ProjectStructureDialogState {
 
 interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select';
-	description: string; options?: { value: string; label: string }[]; min?: number; max?: number;
+	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
 	source?: 'layout'; valueType?: 'boolean' | 'number';
 }
 interface SettingsPage {
@@ -514,10 +514,17 @@ const settingsPages: SettingsPage[] = [
 			description: 'Keep each query result in a separate tab.' },
 	] },
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in', kind: 'select',
+			description: 'Place query result tabs in Services or Database Output. Results inside the SQL editor require an inline grid renderer.',
+			options: [
+				{ value: 'editor', label: 'Editor (not available yet)', disabled: true },
+				{ value: 'services', label: 'Services tool window' },
+				{ value: 'databaseOutput', label: 'Database Output tool window' },
+			] },
 		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output',
 			kind: 'checkbox', description: 'Show the local date and time in the Database Output log.' },
 		{ key: 'rocketbrain.database.openToolWindowAfterQueryExecution', label: 'Open tool window after query execution',
-			kind: 'select', description: 'Choose which completed SQL executions automatically reveal Database Output.',
+			kind: 'select', description: 'Choose which SQL executions automatically reveal the selected results tool window.',
 			options: [
 				{ value: 'allOutput', label: 'All output' },
 				{ value: 'queryOutputErrorsAndResultSets', label: 'Query output, errors, and result sets' },
@@ -527,7 +534,7 @@ const settingsPages: SettingsPage[] = [
 			] },
 		{ key: 'rocketbrain.database.activateOutputOnlyForSelectedFile', label: 'Activate the output pane only for the selected file',
 			kind: 'checkbox', description: 'Keep the selected SQL console in Database Output while another query finishes.' },
-	], note: 'Results location and advanced output settings are not available yet.' },
+	], note: 'Editor results inside the SQL editor and advanced output settings are not available yet.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [] },
@@ -603,6 +610,7 @@ const nativeFilesContainer = 'workbench.view.explorer';
 const databaseFilesView = 'rocketbrain.dbFiles';
 const debugContainer = 'workbench.view.debug';
 const resultsContainer = 'workbench.view.extension.rocketbrain-query-panel';
+const dbServicesContainer = 'workbench.view.extension.rocketbrain-db-services-panel';
 const sourceControlContainer = 'workbench.view.scm';
 const toolWindowsMenu = MenuId.for('RocketbrainToolWindowsMenu');
 const fileNewMenu = MenuId.for('RocketbrainFileNewMenu');
@@ -1482,6 +1490,18 @@ class RocketbrainWorkbench {
 			this.toolWindow('Files', 'folder', filesContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			this.toolWindow('Agent Sessions', 'comment-discussion', 'rocketbrain.agentSessions.view', Parts.PANEL_PART),
 		];
+		const databaseOutputTool = this.databaseToolActions[1];
+		const outputRun = databaseOutputTool.run;
+		const outputPressed = databaseOutputTool.pressed;
+		databaseOutputTool.pressed = () => this.configuredQueryResultsLocation() === 'services'
+			? this.layout.isVisible(Parts.PANEL_PART) && this.views.isViewVisible('rocketbrain.results')
+			: outputPressed?.() === true;
+		databaseOutputTool.run = async () => {
+			if (this.configuredQueryResultsLocation() !== 'services') return outputRun?.();
+			if (databaseOutputTool.pressed?.()) this.layout.setPartHidden(true, Parts.PANEL_PART);
+			else await this.views.openView('rocketbrain.results', true);
+			this.updateToolButtons();
+		};
 		const databaseToolIds = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
 		if (this.layoutStorage?.getItem('rocketbrain.workbench.databasePinnedTools') == null) {
 			for (const id of databaseToolIds) this.pinnedDatabaseTools.add(id);
@@ -1622,6 +1642,8 @@ class RocketbrainWorkbench {
 		this.updateNamedLayoutMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearNamedLayoutMenu() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
+			(_, location: unknown) => this.placeQueryResults(location)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindowBars', () => this.toggleToolWindowBars()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleSingleToolWindowBar', () => this.toggleSingleToolWindowBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolbar', () => this.toggleToolbar()));
@@ -1841,6 +1863,12 @@ class RocketbrainWorkbench {
 				this.scheduleLayout();
 			}
 		}));
+		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
+			if (event.affectsConfiguration('rocketbrain.database.showResultsIn')) {
+				this.placeQueryResults(this.configuredQueryResultsLocation());
+			}
+		});
+		if (resultsLocationChanged) this.disposables.add(resultsLocationChanged);
 		this.scheduleLayout();
 		void this.refreshHeaderWidgets();
 		this.disposables.add({ dispose: () => {
@@ -7608,9 +7636,27 @@ class RocketbrainWorkbench {
 		this.scheduleLayout();
 	}
 
+	private configuredQueryResultsLocation(): string {
+		return this.configuration.getValue?.<string>('rocketbrain.database.showResultsIn') === 'services'
+			? 'services' : 'databaseOutput';
+	}
+
+	private placeQueryResults(location: unknown): boolean {
+		if (location !== 'services' && location !== 'databaseOutput') return false;
+		if (this.disposed) return false;
+		const result = this.descriptors.getViewDescriptorById('rocketbrain.results');
+		const target = this.descriptors.getViewContainerById(location === 'services' ? dbServicesContainer : resultsContainer);
+		if (!result || !target) return false;
+		if (this.descriptors.getViewContainerByViewId(result.id)?.id !== target.id) {
+			this.descriptors.moveViewsToContainer([result], target, undefined, 'rocketbrain-results-location');
+		}
+		return this.descriptors.getViewContainerByViewId(result.id)?.id === target.id;
+	}
+
 	private scheduleLayout(): void {
 		this.pending = this.pending.then(async () => {
 			await this.extensions.whenInstalledExtensionsRegistered();
+			this.placeQueryResults(this.configuredQueryResultsLocation());
 			const mode = this.currentMode();
 			if (this.disposed || this.appliedMode === mode) {
 				return;
@@ -12372,6 +12418,7 @@ class RocketbrainWorkbench {
 					const input = this.element('select', 'rb-clone-select');
 					for (const item of field.options || []) {
 						const option = this.element('option', ''); option.value = item.value; option.textContent = item.label;
+						option.disabled = item.disabled === true;
 						input.append(option);
 					}
 					input.value = String(current ?? ''); control = input;
@@ -12430,7 +12477,10 @@ class RocketbrainWorkbench {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}
-					else await configuration.updateValue(draft.field.key, value, draft.target);
+					else {
+						await configuration.updateValue(draft.field.key, value, draft.target);
+						if (draft.field.key === 'rocketbrain.database.showResultsIn') this.placeQueryResults(value);
+					}
 					drafts.delete(id); applied++;
 				} catch (error) { failed++; message = `${draft.field.label}: ${String(error)}`; }
 			}

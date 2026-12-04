@@ -1622,6 +1622,77 @@ test('DataGrip selected-file Output policy cancels, applies, and survives a fres
   form.button('Cancel').click();
 });
 
+test('DataGrip Show results in moves the live result view between Services and Database Output', async () => {
+  const key = 'rocketbrain.database.showResultsIn', writes = [];
+  let value = 'databaseOutput';
+  let changed;
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    getValue: requested => requested === key ? value : undefined,
+    inspect: () => ({ defaultValue: 'databaseOutput', userValue: value }),
+    onDidChangeConfiguration(listener) { changed = listener; return { dispose() {} }; },
+    async updateValue(changed, next, target) { writes.push([changed, next, target]); value = next; },
+  };
+  const output = 'workbench.view.extension.rocketbrain-query-panel';
+  const services = 'workbench.view.extension.rocketbrain-db-services-panel';
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const open = async workbench => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+    const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+    const elements = descendants(dialog);
+    return {
+      field: elements.find(element => element.attributes.get('aria-label') === 'Show results in'),
+      button: label => elements.find(element => element.tag === 'button' && element.textContent === label),
+    };
+  };
+  const first = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await flush();
+  assert.equal(first.viewContainers.get('rocketbrain.results'), output);
+  let form = await open(first);
+  assert.deepEqual(form.field.children.map(option => option.value), ['editor', 'services', 'databaseOutput']);
+  assert.equal(form.field.children[0].disabled, true, 'the inline Editor renderer is not implemented');
+  assert.equal(form.field.value, 'databaseOutput');
+  form.field.value = 'services'; form.field.listeners.get('change')();
+  form.button('Cancel').click();
+  assert.deepEqual(writes, []);
+  assert.equal(first.viewContainers.get('rocketbrain.results'), output);
+  form = await open(first);
+  form.field.value = 'services'; form.field.listeners.get('change')();
+  form.button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, 'services', 2]]);
+  assert.equal(first.viewContainers.get('rocketbrain.results'), services);
+  assert.ok(first.moveCalls.some(call => call[0] === 'view-container' && call[1] === 'rocketbrain.results' && call[2] === services));
+  await first.openView('rocketbrain.results');
+  assert.equal(first.visible.get(1), services, 'reopening the result tabs reveals Services');
+  assert.equal(await first.commands.executeCommand('rocketbrain.desktop.placeQueryResults', 'editor'), false);
+  assert.equal(first.viewContainers.get('rocketbrain.results'), services);
+  form.button('OK').click(); await flush();
+
+  const restarted = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await flush();
+  assert.equal(restarted.viewContainers.get('rocketbrain.results'), services,
+    'startup reads the saved setting and moves the registered result view');
+  restarted.button('Database Output').click(); await flush();
+  assert.equal(restarted.visible.get(1), services);
+  assert.equal(restarted.visible.get(1) === output, false,
+    'the Database Output tool button does not open an empty output container');
+  form = await open(restarted);
+  assert.equal(form.field.value, 'services');
+  form.field.value = 'databaseOutput'; form.field.listeners.get('change')();
+  form.button('Apply').click(); await flush();
+  assert.equal(restarted.viewContainers.get('rocketbrain.results'), output);
+  await restarted.openView('rocketbrain.results');
+  assert.equal(restarted.visible.get(1), output, 'reopening the result tabs reveals Database Output');
+  assert.deepEqual(writes.at(-1), [key, 'databaseOutput', 2]);
+  form.button('OK').click(); await flush();
+  value = 'services'; changed({ affectsConfiguration: changedKey => changedKey === key });
+  assert.equal(restarted.viewContainers.get('rocketbrain.results'), services,
+    'changing the setting outside the Rocketbrain dialog relocates the live view');
+  value = 'editor'; changed({ affectsConfiguration: changedKey => changedKey === key });
+  assert.equal(restarted.viewContainers.get('rocketbrain.results'), output,
+    'an unsupported raw setting falls back to Database Output');
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;
@@ -2029,6 +2100,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['rocketbrain.dbFiles', settings.initialFilesLocation ?? 0],
     ['workbench.view.debug', settings.initialDebugLocation ?? 0],
     ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
+    ['workbench.view.extension.rocketbrain-db-services-panel', 1], ['rocketbrain.results', 1],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
@@ -2040,6 +2112,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['rocketbrain.project', 'workbench.view.extension.rocketbrain'],
     ['rocketbrain.databases', 'workbench.view.extension.rocketbrain-database'],
     ['rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run']]);
+  viewContainers.set('rocketbrain.results', 'workbench.view.extension.rocketbrain-query-panel');
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
     ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
     ['rocketbrain.databases', !settings.databaseTreeInitiallyUnrendered]]);
@@ -2668,6 +2741,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);
   return { button, events, menus, kinds, viewContainers, moveCalls, root, updateContext,
+    openView: id => instance.views.openView(id),
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
     projectTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,
     javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems,
