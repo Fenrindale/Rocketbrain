@@ -4,7 +4,7 @@
 
 ## 연결한 경로
 
-- IntelliJ Settings의 `Version Control → GitHub` 페이지에 Add의 브라우저·토큰·Enterprise 세 경로, 계정 목록, 프로젝트 기본 계정과 제거를 연결했다. 같은 Enterprise 서버의 여러 계정을 별도 ID와 비밀 저장 항목으로 관리하며, 기존 단일 계정 저장소를 계속 읽는다. CLI 임시 계정도 목록에 표시한다. 공식 절차와 현재 소스의 차이는 [계정 설정 기록](idea-github-account-settings-gap-077.md)에 적었다. Clone 창의 복수 계정 선택 ID 전달은 후속 소스 연결 대상으로 남아 있다.
+- IntelliJ Settings의 `Version Control → GitHub` 페이지에 Add의 브라우저·토큰·Enterprise 세 경로, 계정 목록, 프로젝트 기본 계정과 제거를 연결했다. 같은 Enterprise 서버의 여러 계정을 별도 ID와 비밀 저장 항목으로 관리하며, 기존 단일 계정 저장소를 계속 읽는다. CLI 임시 계정도 목록에 표시한다. Clone 창에서 같은 서버의 계정을 ID로 선택하면 저장소 목록·검색·추가 페이지·복제에 그 ID를 전달한다. 공식 절차와 현재 소스의 차이는 [계정 설정 기록](idea-github-account-settings-gap-077.md)에 적었다.
 - DataGrip `Data Sources and Drivers`의 `Save as Template`에서 로컬 이름 창, 템플릿 목록과 새 데이터 소스 생성을 연결했다. User·Password를 복사하지 않는다. JetBrains Account 동기화와 원본 창의 실제 클릭 결과는 [템플릿 범위](datagrip-data-source-templates-077-source.md)대로 남아 있다.
 - MySQL·MariaDB 결과 그리드에 셀 SQL 표현식 메뉴, Value Editor 모드, 같은 타입 셀 다중 선택, 검토·제출을 연결했다. 서버가 값을 평가한 제한된 시험과 남은 SQL 표현식 범위는 [그리드 기록](datagrip-grid-sql-expression-077-source.md)에 구분했다.
 - Java 정의 공급자가 요청을 거절하는 준비 조건을 출력하도록 했다. 격리 설치 도구가 기존 시작 메뉴와 제거 등록을 바꾸지 않는지도 이전 0.76 설치 파일로 검사했다. [Ctrl+클릭 조사](java-ctrl-click-qa-isolation-077.md)
@@ -14,7 +14,7 @@
 | 경로 | 소스·서버 시험 | 원본·설치본 같은 입력 |
 | --- | --- | --- |
 | GitHub 계정 백엔드 | 53/53 | 미확인 |
-| GitHub Settings 화면 | Workbench 217/217, 새 경로 3건 포함 | 미확인 |
+| GitHub Settings·Clone 화면 | Workbench 222/222, 계정 설정과 동일 서버 복수 계정 시험 포함 | 미확인 |
 | 데이터 소스 템플릿 | 세션·템플릿 32/32 | 미확인 |
 | SQL 표현식 셀 | 단위·UI 14/14, 소유 MySQL·MariaDB 서버 각각 1/1 | 미확인 |
 | Java 시작·정의 진단 | 23/23 | 미확인 |
