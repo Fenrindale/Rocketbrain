@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { SaxesParser } = require('saxes');
-const { LIMITS, buildFingerprint, fail, hash, local, verifiedModuleGraph } = require('./workbench-model');
+const { LIMITS, buildFingerprint, fail, hash, local, gradleStaticReview,
+  verifiedModuleGraph } = require('./workbench-model');
 
 const descriptors = Object.freeze([
   { file: 'pom.xml', model: 'maven', label: 'Maven' },
@@ -248,8 +249,33 @@ function rootCandidates(root) {
   return descriptors.flatMap(item => {
     const file = regularDescriptor(root, item.file);
     return file ? [{ ...item, path: file, digest: hash(fs.readFileSync(file, 'utf8')),
-      moduleGraph: verifiedModuleGraph(root, item.model, [root]) }] : [];
+      moduleGraph: verifiedModuleGraph(root, item.model, [root]),
+      ...(item.model === 'gradle' && { moduleReview: gradleImportReview(root) }) }] : [];
   });
+}
+
+function gradleImportReview(root) {
+  const review = gradleStaticReview(root, [root]);
+  if (!review) return undefined;
+  let sourceRootCount = 0;
+  const members = review.members.map(member => {
+    const relative = path.relative(root, member).split(path.sep).join('/');
+    const sourceRoots = sourceCandidates(member).map(source => ({
+      relative: path.posix.join(relative, source.relative),
+      role: source.role, moduleRoot: relative
+    }));
+    sourceRootCount += sourceRoots.length;
+    if (sourceRootCount > LIMITS.sourceRoots) {
+      throw fail('Review at most 100 source roots across the Gradle modules.');
+    }
+    return Object.freeze({ root: member, relative,
+      sourceRoots: Object.freeze(sourceRoots.map(source => Object.freeze(source))) });
+  });
+  return Object.freeze({ declaredCount: review.declaredCount,
+    members: Object.freeze(members), missing: review.missing,
+    unsupportedCount: review.unsupportedCount, complete: review.complete,
+    sourceRootCount,
+    fingerprint: hash([review.fingerprint, members.map(member => [member.root, member.sourceRoots])]) });
 }
 
 function reviewNestedBuilds(selection) {
@@ -269,7 +295,7 @@ function reviewNestedBuilds(selection) {
       if (child.isSymbolicLink()) continue;
       const file = path.join(directory, child.name);
       if (child.isDirectory()) {
-        if (excludedSourceFolders.has(child.name)) continue;
+        if (excludedSourceFolders.has(child.name) || child.name === 'src') continue;
         if (depth < NESTED_BUILD_LIMITS.depth) pending.push({ directory: file, depth: depth + 1 });
         else truncated = true;
       } else if (depth > 0 && child.isFile() && nestedModelNames.has(child.name)) {
@@ -417,7 +443,7 @@ function reviewProjectSelection(selection) {
     netBeansAnt,
     fingerprint,
     reviewId: hash([root, chosenFile, identityModels.map(item => [item.file, item.digest,
-      item.moduleGraph?.fingerprint]),
+      item.moduleGraph?.fingerprint, item.moduleReview?.fingerprint]),
       sourceRoots, existingSources, netBeansAnt, fingerprint])
   });
 }

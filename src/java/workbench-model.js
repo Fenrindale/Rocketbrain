@@ -78,13 +78,15 @@ function mavenReactorMembers(root,roots) {
  }
  return visit(root,0)?[...members]:undefined;
 }
-function gradleStaticMembers(root,roots) {
+function gradleStaticReview(root,roots) {
  const choices=['settings.gradle','settings.gradle.kts'].filter(name=>fs.existsSync(path.join(root,name)));
  if(choices.length!==1)return;
  const file=path.join(root,choices[0]),stat=fs.lstatSync(file);
  if(!stat.isFile()||stat.isSymbolicLink()||stat.size>LIMITS.fileBytes)return;
- const members=new Set();
- for(const original of fs.readFileSync(file,'utf8').split(/\r?\n/)){
+  const contents=fs.readFileSync(file,'utf8');
+  const members=[],missing=[],declared=new Set();
+  let declaredCount=0,unsupportedCount=0;
+  for(const original of contents.split(/\r?\n/)){
   let quote=null,escaped=false,comment=original.length;
   for(let i=0;i<original.length;i++){
    const c=original[i];
@@ -94,31 +96,58 @@ function gradleStaticMembers(root,roots) {
    if(!quote&&(c==='"'||c==="'")){quote=c;continue;}
    if(!quote&&c==='/'&&original[i+1]==='/'){comment=i;break;}
   }
-  if(quote)return;
+   if(quote){unsupportedCount++;continue;}
   const line=original.slice(0,comment).trim();
   if(!line||/^rootProject\.name\s*=\s*(['"]).*\1\s*;?$/.test(line))continue;
   const declaration=/^include\s*(?:\((.*)\)|(.*))\s*;?$/.exec(line);
-  if(!declaration)return;
+   if(!declaration){unsupportedCount++;continue;}
   const args=(declaration[1]??declaration[2]).replace(/;\s*$/,'').trim();
-  if(!args)return;
+   if(!args){unsupportedCount++;continue;}
   const values=args.match(/(?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))*/)?.[0];
-  if(values!==args)return;
+   if(values!==args){unsupportedCount++;continue;}
   for(const token of args.split(/\s*,\s*/)){
+    declaredCount++;
    const name=token.slice(1,-1),segments=name.replace(/^:/,'').split(':');
    if(!segments.length||segments.length>8||segments.some(segment=>
-     !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(segment)))return;
+      !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(segment))){unsupportedCount++;continue;}
    const candidate=path.resolve(root,...segments);
+    const relative=segments.join('/');
+    if(declared.has(relative)){unsupportedCount++;continue;}
+    declared.add(relative);
+    let candidateStat;
+    try{candidateStat=fs.lstatSync(candidate);}catch(error){
+     if(error.code==='ENOENT')missing.push({relative,reason:'missing'});
+     else unsupportedCount++;
+     continue;
+    }
+    if(!candidateStat.isDirectory()||candidateStat.isSymbolicLink()){
+     unsupportedCount++;continue;
+    }
    let member;
-   try { member=physicalWorkspacePath(candidate,roots); } catch { return; }
-   if(member!==candidate||member===root||members.has(member)||members.size>=16)return;
+    try { member=physicalWorkspacePath(candidate,roots); } catch {unsupportedCount++;continue;}
+    if(member!==candidate||member===root||members.includes(member)||members.length>=LIMITS.projects){
+     unsupportedCount++;continue;
+    }
    const builds=['build.gradle','build.gradle.kts'].filter(build=>fs.existsSync(path.join(member,build)));
-   if(builds.length!==1)return;
+    if(builds.length===0){missing.push({relative,reason:'missing-build'});continue;}
+    if(builds.length!==1){unsupportedCount++;continue;}
    const buildStat=fs.lstatSync(path.join(member,builds[0]));
-   if(!buildStat.isFile()||buildStat.isSymbolicLink()||buildStat.size>LIMITS.fileBytes)return;
-   members.add(member);
+    if(!buildStat.isFile()||buildStat.isSymbolicLink()||buildStat.size>LIMITS.fileBytes){
+     unsupportedCount++;continue;
+    }
+    members.push(member);
   }
  }
- return members.size?[...members]:undefined;
+  const complete=declaredCount>0&&missing.length===0&&unsupportedCount===0&&
+   members.length===declaredCount&&members.length<=16;
+  return Object.freeze({declaredCount,members:Object.freeze(members),
+   missing:Object.freeze(missing.map(item=>Object.freeze(item))),unsupportedCount,complete,
+   fingerprint:hash([root,hash(contents),members.map(member=>[member,buildFingerprint(member)]),
+    missing,unsupportedCount,declaredCount])});
+ }
+function gradleStaticMembers(root,roots) {
+ const review=gradleStaticReview(root,roots);
+ return review?.complete?[...review.members]:undefined;
 }
 function verifiedModuleGraph(root,tool,roots){
  const members=tool==='maven'?mavenReactorMembers(root,roots):
@@ -179,4 +208,4 @@ async function collectProjects({request,folders,cancellation}={}){const roots=wo
 function argumentsList(value=[]){if(!Array.isArray(value)||value.length>LIMITS.arguments||value.some(v=>typeof v!=='string'||v.includes('\0'))||Buffer.byteLength(JSON.stringify(value))>LIMITS.argumentBytes)throw fail('Use at most 64 arguments totaling 8 KiB.');return [...value];}
 function environment(value={}){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>LIMITS.environment||Buffer.byteLength(JSON.stringify(value))>LIMITS.environmentBytes)throw fail('Use at most 64 environment variables totaling 64 KiB.');for(const [k,v]of Object.entries(value))if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)||typeof v!=='string'||v.includes('\0'))throw fail('Invalid environment variable.');return{...value};}
 function splitArguments(text){const result=[];let value='',quote=null,active=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='\\'&&['"',"'",'\\'].includes(text[i+1])){value+=text[++i];active=true;}else if(quote){if(c===quote)quote=null;else value+=c;}else if(c==='"'||c==="'"){quote=c;active=true;}else if(/\s/.test(c)){if(active){result.push(value);value='';active=false;}}else{value+=c;active=true;}}if(quote)throw fail('Close the quoted argument.');if(active)result.push(value);return argumentsList(result);}
-module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};
+module.exports={LIMITS,fail,hash,id,inside,local,workspacePath,workspaceRoots,buildFingerprint,projectToolFromNatures,packageName,collectProjects,argumentsList,environment,splitArguments,cancelled,physicalWorkspacePath,mavenBuildOnlyPackaging,mavenReactorMembers,gradleStaticReview,gradleStaticMembers,verifiedModuleGraph,observedProjectRoots,includeNonJavaProjects};
