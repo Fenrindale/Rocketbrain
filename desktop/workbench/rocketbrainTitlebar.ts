@@ -227,7 +227,9 @@ interface ConfirmDropResponse {
 type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
-	accounts?: { provider: CloneProvider; server: string; accountLabel: string }[];
+	accountId?: string;
+	accounts?: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string;
+		id?: string; defaultForProject?: boolean }[];
 	phase?: string; percent?: number; truncated?: boolean; searched?: boolean; requiresContinuation?: boolean;
 	page?: number; nextPage?: number;
 	model?: string; safeMode?: boolean;
@@ -4380,10 +4382,12 @@ class RocketbrainWorkbench {
 			urlByProvider: {} as Partial<Record<CloneProvider, string>>,
 			shallow: false, depth: 1, server: '', token: '', rememberToken: true,
 			serverByProvider: {} as Partial<Record<CloneProvider, string>>,
-			knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string }[],
+			knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }[],
 			pendingTrust: 'trust' as 'trust' | 'safeMode',
 			accountLabels: {} as Partial<Record<CloneProvider, string>>,
 			accountServers: {} as Partial<Record<CloneProvider, string>>,
+			selectedAccountIds: {} as Partial<Record<CloneProvider, string>>,
+			connectedAccountIds: {} as Partial<Record<CloneProvider, string>>,
 			repositories: {} as Partial<Record<CloneProvider, { name: string; url: string }[]>>,
 			repositoryListTruncated: {} as Partial<Record<CloneProvider, boolean>>,
 			repositoryNextPage: {} as Partial<Record<CloneProvider, number>>,
@@ -4403,11 +4407,21 @@ class RocketbrainWorkbench {
 		let repositorySearchTimer: number | undefined;
 		let repositorySearchGeneration = 0;
 		let accountRequestGeneration = 0;
+		const accountSelectionTouched = new Set<CloneProvider>();
 		const win = document.defaultView;
 		const accountServer = (provider: CloneProvider) =>
 			provider === 'github' ? 'https://github.com' : state.server.trim();
 		const connectedAccount = (provider: CloneProvider) =>
-			Boolean(state.accountLabels[provider] && state.accountServers[provider] === accountServer(provider));
+			Boolean(state.accountLabels[provider] && state.accountServers[provider] === accountServer(provider) &&
+				state.connectedAccountIds[provider] === state.selectedAccountIds[provider]);
+		const sameKnownAccount = (left: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string },
+			right: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }) =>
+			left.provider === right.provider && left.server === right.server &&
+				(left.accountId && right.accountId ? left.accountId === right.accountId :
+					left.accountLabel === right.accountLabel);
+		const knownAccountFor = (provider: CloneProvider, server: string, accountId?: string) =>
+			state.knownAccounts.find(account => account.provider === provider && account.server === server &&
+				(accountId ? account.accountId === accountId : !account.accountId));
 		const invalidateAccountRequest = () => {
 			accountRequestGeneration++;
 			state.repositoryPageBusy = {};
@@ -4544,7 +4558,8 @@ class RocketbrainWorkbench {
 				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
 				shallow: state.shallow, depth: state.depth,
 				server: state.server.trim() || undefined,
-				...(state.provider !== 'url' && { credentialMode: 'account' }),
+				...(state.provider !== 'url' && { credentialMode: 'account',
+					accountId: state.selectedAccountIds[state.provider] }),
 				openAfterClone: false
 			});
 			stopPolling();
@@ -4570,6 +4585,7 @@ class RocketbrainWorkbench {
 			if (state.busy) return;
 			clearRepositorySearch(provider);
 			const server = accountServer(provider);
+			const accountId = state.selectedAccountIds[provider];
 			const generation = ++accountRequestGeneration;
 			state.repositories[provider] = [];
 			state.repositoryListTruncated[provider] = false;
@@ -4580,19 +4596,21 @@ class RocketbrainWorkbench {
 			state.error = '';
 			state.info = 'Loading repositories…';
 			render();
-			const listed = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined });
+			const listed = await command('rocketbrain.cloneListRepositories',
+				{ provider, server: server || undefined, accountId });
 			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
-				accountServer(provider) !== server) return;
+				accountServer(provider) !== server || state.selectedAccountIds[provider] !== accountId) return;
 			state.busy = false;
 			state.info = '';
 			if (listed.status === 'listed') {
 				state.repositories[provider] = listed.repositories ?? [];
 				state.repositoryListTruncated[provider] = listed.truncated === true;
 				state.repositoryNextPage[provider] = listed.nextPage;
-				const known = state.knownAccounts.find(account => account.provider === provider && account.server === server);
+				const known = knownAccountFor(provider, server, accountId);
 				if (known) {
 					state.accountLabels[provider] = known.accountLabel;
 					state.accountServers[provider] = server;
+					state.connectedAccountIds[provider] = accountId;
 				}
 			}
 			else if (listed.status === 'cancelled') state.info = 'Repository listing cancelled.';
@@ -4601,6 +4619,7 @@ class RocketbrainWorkbench {
 				if (listed.code === 'authentication-required' || listed.code === 'authentication-failed') {
 					state.accountLabels[provider] = undefined;
 					state.accountServers[provider] = undefined;
+					state.connectedAccountIds[provider] = undefined;
 				}
 			}
 			render();
@@ -4609,13 +4628,16 @@ class RocketbrainWorkbench {
 			const page = state.repositoryNextPage[provider];
 			if (!page || state.repositoryPageBusy[provider] || !connectedAccount(provider)) return;
 			const server = accountServer(provider);
+			const accountId = state.selectedAccountIds[provider];
 			const generation = accountRequestGeneration;
 			state.repositoryPageBusy[provider] = true;
 			state.repositoryPageError[provider] = '';
 			render();
-			const listed = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined, page });
+			const listed = await command('rocketbrain.cloneListRepositories',
+				{ provider, server: server || undefined, accountId, page });
 			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
-				accountServer(provider) !== server || state.repositoryNextPage[provider] !== page) return;
+				accountServer(provider) !== server || state.selectedAccountIds[provider] !== accountId ||
+				state.repositoryNextPage[provider] !== page) return;
 			state.repositoryPageBusy[provider] = false;
 			if (listed.status === 'listed' && listed.page === page) {
 				const existing = new Set((state.repositories[provider] ?? []).map(item => item.url));
@@ -4629,10 +4651,13 @@ class RocketbrainWorkbench {
 			}
 			render();
 		};
-		const searchRepositories = async (provider: CloneProvider, server: string, query: string, generation: number) => {
-			const result = await command('rocketbrain.cloneListRepositories', { provider, server: server || undefined, query });
+		const searchRepositories = async (provider: CloneProvider, server: string, accountId: string | undefined,
+			query: string, generation: number) => {
+			const result = await command('rocketbrain.cloneListRepositories',
+				{ provider, server: server || undefined, accountId, query });
 			if (closed || generation !== repositorySearchGeneration || state.provider !== provider ||
-				state.server.trim() !== server || state.repositorySearchQuery[provider]?.trim() !== query) return;
+				accountServer(provider) !== server || state.selectedAccountIds[provider] !== accountId ||
+				state.repositorySearchQuery[provider]?.trim() !== query) return;
 			state.repositorySearchBusy[provider] = false;
 			if (result.status === 'listed') {
 				state.repositorySearchResults[provider] = result.repositories ?? [];
@@ -4646,14 +4671,33 @@ class RocketbrainWorkbench {
 			render();
 			if (activeSearch) content.querySelector<HTMLInputElement>('.rb-clone-repository-search')?.focus();
 		};
+		const selectSavedAccount = (provider: CloneProvider,
+			account: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }) => {
+			accountSelectionTouched.add(provider);
+			invalidateAccountRequest();
+			clearRepositorySearch(provider);
+			state.selectedAccountIds[provider] = account.accountId;
+			state.connectedAccountIds[provider] = undefined;
+			state.accountLabels[provider] = undefined;
+			state.accountServers[provider] = undefined;
+			state.server = account.server;
+			state.serverByProvider[provider] = account.server;
+			state.selectedRepository[provider] = undefined;
+			state.url = '';
+			updateDestination();
+			void reloadRepositories(provider);
+		};
 		const switchProvider = (provider: CloneProvider) => {
 			invalidateAccountRequest();
 			clearRepositorySearch(state.provider);
 			state.urlByProvider[state.provider] = state.url;
 			state.serverByProvider[state.provider] = state.server;
 			state.provider = provider;
-			const known = state.knownAccounts.find(saved => saved.provider === provider);
-			state.server = state.serverByProvider[provider] ?? known?.server ??
+			const known = state.knownAccounts.find(saved => saved.provider === provider &&
+				saved.accountId === state.selectedAccountIds[provider]) ??
+				state.knownAccounts.find(saved => saved.provider === provider);
+			state.selectedAccountIds[provider] = known?.accountId;
+			state.server = known?.server ?? state.serverByProvider[provider] ??
 				(provider === 'gitlab' ? 'https://gitlab.com' : '');
 			state.url = state.urlByProvider[provider] ?? state.selectedRepository[provider] ?? '';
 			if (provider !== 'url' && !connectedAccount(provider)) {
@@ -4689,19 +4733,36 @@ class RocketbrainWorkbench {
 			});
 			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
 				accountServer(provider) !== server) return;
-			state.authenticating = false;
-			state.busy = false;
 			if (result.status === 'connected') {
-				state.accountLabels[provider] = result.accountLabel || 'Connected';
+				accountSelectionTouched.add(provider);
+				const knownResult = await command('rocketbrain.cloneKnownAccounts');
+				if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
+					accountServer(provider) !== server) return;
+				if (knownResult.status === 'listed' && Array.isArray(knownResult.accounts) && knownResult.accounts.length) {
+					state.knownAccounts = knownResult.accounts.filter(account => account &&
+						['github', 'githubEnterprise', 'gitlab'].includes(account.provider) &&
+						typeof account.server === 'string' && /^https:\/\//i.test(account.server) &&
+						typeof account.accountLabel === 'string' && account.accountLabel.length > 0 &&
+						(account.accountId === undefined || /^[a-f0-9]{64}$/.test(account.accountId)));
+				}
+				const accountLabel = result.accountLabel || 'Connected';
+				const found = state.knownAccounts.find(account => account.provider === provider &&
+					account.server === server && account.accountLabel === accountLabel);
+				const accountId = result.accountId ?? found?.accountId;
+				state.selectedAccountIds[provider] = accountId;
+				state.connectedAccountIds[provider] = accountId;
+				state.accountLabels[provider] = accountLabel;
 				state.accountServers[provider] = server;
-				state.knownAccounts = state.knownAccounts.filter(account =>
-					account.provider !== provider || account.server !== server);
-				state.knownAccounts.push({ provider, server, accountLabel: state.accountLabels[provider]! });
+				if (!found) state.knownAccounts.push({ provider, server, accountLabel, accountId });
+				state.authenticating = false;
+				state.busy = false;
 				state.info = '';
 				state.error = '';
 				await reloadRepositories(provider);
 				return;
 			} else {
+				state.authenticating = false;
+				state.busy = false;
 				if (result.status === 'cancelled') state.info = 'Account sign-in cancelled.';
 				else state.error = cloneFailureText(result, 'Account connection failed.');
 				if (result.code === 'browser-auth-unavailable') state.authMode = 'token';
@@ -4914,21 +4975,22 @@ class RocketbrainWorkbench {
 					const savedAccounts = state.knownAccounts.filter(account => account.provider === state.provider);
 					if (savedAccounts.length) {
 						const saved = this.element('select', 'rb-clone-select rb-clone-saved-account');
-						for (const account of savedAccounts) {
+						for (const [index, account] of savedAccounts.entries()) {
 							const option = this.element('option', '');
-							option.value = account.server;
+							option.value = account.accountId ?? `legacy-${index}`;
 							option.textContent = `${account.accountLabel} · ${account.server}`;
 							saved.append(option);
 						}
-						saved.value = savedAccounts.some(account => account.server === state.server) ? state.server : savedAccounts[0].server;
+						const selectedSaved = savedAccounts.find(account => account.accountId &&
+							account.accountId === state.selectedAccountIds[state.provider]) ??
+							savedAccounts.find(account => account.server === state.server) ?? savedAccounts[0];
+						saved.value = selectedSaved.accountId ?? `legacy-${savedAccounts.indexOf(selectedSaved)}`;
+						saved.setAttribute('aria-label', 'Account');
 						const useSaved = makeButton('Use saved account', () => {
-							invalidateAccountRequest();
-							state.server = saved.value;
-							state.serverByProvider[state.provider] = state.server;
-							state.selectedRepository[state.provider] = undefined;
-							state.url = '';
-							void reloadRepositories(state.provider);
-						}, false, state.busy);
+							const selected = savedAccounts.find((account, index) =>
+								(account.accountId ?? `legacy-${index}`) === saved.value);
+							if (selected) selectSavedAccount(state.provider, selected);
+						});
 						const savedRow = this.element('div', 'rb-clone-saved-accounts');
 						savedRow.append(saved, useSaved);
 						content.append(savedRow);
@@ -4938,9 +5000,12 @@ class RocketbrainWorkbench {
 							if (state.server !== value) {
 								invalidateAccountRequest();
 								state.server = value;
+								accountSelectionTouched.add(state.provider);
 								state.token = '';
 								state.accountLabels[state.provider] = undefined;
 								state.accountServers[state.provider] = undefined;
+								state.selectedAccountIds[state.provider] = undefined;
+								state.connectedAccountIds[state.provider] = undefined;
 								state.selectedRepository[state.provider] = undefined;
 								state.url = '';
 								tokenInput.value = '';
@@ -5016,31 +5081,32 @@ class RocketbrainWorkbench {
 					const accounts = state.knownAccounts.filter(account => account.provider === state.provider);
 					if (accounts.length > 1) {
 						const accountSelect = this.element('select', 'rb-clone-select rb-clone-saved-account');
-						for (const account of accounts) {
+						for (const [index, account] of accounts.entries()) {
 							const option = this.element('option', '');
-							option.value = account.server;
+							option.value = account.accountId ?? `legacy-${index}`;
 							option.textContent = `${account.accountLabel} · ${account.server}`;
 							accountSelect.append(option);
 						}
-						accountSelect.value = state.server;
-						accountSelect.setAttribute('aria-label', 'Account server');
+						const selectedSaved = accounts.find(account => account.accountId &&
+							account.accountId === state.selectedAccountIds[state.provider]) ??
+							accounts.find(account => account.server === state.server) ?? accounts[0];
+						accountSelect.value = selectedSaved.accountId ?? `legacy-${accounts.indexOf(selectedSaved)}`;
+						accountSelect.setAttribute('aria-label', 'Account');
 						accountSelect.addEventListener('change', () => {
-							invalidateAccountRequest();
-							state.server = accountSelect.value;
-							state.serverByProvider[state.provider] = state.server;
-							state.selectedRepository[state.provider] = undefined;
-							state.url = '';
-							state.accountLabels[state.provider] = undefined;
-							state.accountServers[state.provider] = undefined;
-							void reloadRepositories(state.provider);
+							const selected = accounts.find((account, index) =>
+								(account.accountId ?? `legacy-${index}`) === accountSelect.value);
+							if (selected) selectSavedAccount(state.provider, selected);
 						});
 						content.append(accountSelect);
 					}
 					const addAccount = makeButton('Add account…', () => {
+						accountSelectionTouched.add(state.provider);
 						invalidateAccountRequest();
 						clearRepositorySearch(state.provider);
 						state.accountLabels[state.provider] = undefined;
 						state.accountServers[state.provider] = undefined;
+						state.selectedAccountIds[state.provider] = undefined;
+						state.connectedAccountIds[state.provider] = undefined;
 						state.server = state.provider === 'gitlab' ? 'https://gitlab.com' : '';
 						state.token = '';
 						state.selectedRepository[state.provider] = undefined;
@@ -5070,10 +5136,11 @@ class RocketbrainWorkbench {
 						state.repositorySearchBusy[provider] = query.length >= 2;
 						renderRepositories(value);
 						if (query.length >= 2) {
-							const server = state.server.trim();
+							const server = accountServer(provider);
+							const accountId = state.selectedAccountIds[provider];
 							repositorySearchTimer = win?.setTimeout(() => {
 								repositorySearchTimer = undefined;
-								void searchRepositories(provider, server, query, generation);
+								void searchRepositories(provider, server, accountId, query, generation);
 							}, 350);
 						}
 					});
@@ -5166,18 +5233,34 @@ class RocketbrainWorkbench {
 			}
 		});
 		render();
-		void command('rocketbrain.cloneKnownAccounts').then(result => {
+		void Promise.all([command('rocketbrain.cloneKnownAccounts'),
+			command('rocketbrain.cloneAccountsDetailed')]).then(([result, detailed]) => {
 			if (closed || result.status !== 'listed' || !Array.isArray(result.accounts)) return;
 			const accounts = result.accounts.filter(account =>
 				account && ['github', 'githubEnterprise', 'gitlab'].includes(account.provider) &&
 				typeof account.server === 'string' && /^https:\/\//i.test(account.server) &&
-				typeof account.accountLabel === 'string' && account.accountLabel.length > 0);
+				typeof account.accountLabel === 'string' && account.accountLabel.length > 0 &&
+				(account.accountId === undefined || /^[a-f0-9]{64}$/.test(account.accountId)));
 			for (const account of accounts) {
-				if (!state.knownAccounts.some(existing =>
-					existing.provider === account.provider && existing.server === account.server)) {
+				const existingIndex = state.knownAccounts.findIndex(existing => sameKnownAccount(existing, account));
+				if (existingIndex < 0) {
 					state.knownAccounts.push(account);
+				} else if (!state.knownAccounts[existingIndex].accountId && account.accountId) {
+					state.knownAccounts[existingIndex] = account;
 				}
 				state.serverByProvider[account.provider] ??= account.server;
+				state.selectedAccountIds[account.provider] ??= account.accountId;
+			}
+			const preferred = detailed.status === 'listed' && Array.isArray(detailed.accounts) ?
+				detailed.accounts.find(account => account.defaultForProject === true &&
+					typeof account.id === 'string' && /^[a-f0-9]{64}$/.test(account.id)) : undefined;
+			if (preferred && !accountSelectionTouched.has(preferred.provider)) {
+				const known = state.knownAccounts.find(account => account.provider === preferred.provider &&
+					account.server === preferred.server && account.accountId === preferred.id);
+				if (known) {
+					state.selectedAccountIds[known.provider] = known.accountId;
+					state.serverByProvider[known.provider] = known.server;
+				}
 			}
 			if (state.provider !== 'url' && (!state.server || state.server === 'https://gitlab.com') &&
 				state.serverByProvider[state.provider] && !state.token)

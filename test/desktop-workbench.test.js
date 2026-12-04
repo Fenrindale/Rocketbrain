@@ -4906,6 +4906,191 @@ test('Enterprise repository dialog loads later pages without duplicating earlier
   assert.equal(action('Load more'), undefined);
 });
 
+test('Enterprise clone keeps two users on one server distinct through list, search, page, and clone', async () => {
+  const server = 'https://ghe.example.invalid';
+  const firstId = 'a'.repeat(64), secondId = 'b'.repeat(64);
+  const requests = [], clones = [];
+  const first = { name: 'team/first', url: `${server}/team/first.git` };
+  const second = { name: 'team/second', url: `${server}/team/second.git` };
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server, accountLabel: 'First', accountId: firstId },
+      { provider: 'githubEnterprise', server, accountLabel: 'Second', accountId: secondId }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => {
+      requests.push(request);
+      if (request.query) return { status: 'listed', searched: true, repositories: [second] };
+      if (request.page === 2) return { status: 'listed', page: 2, repositories: [second] };
+      return { status: 'listed', page: 1, nextPage: 2, truncated: true,
+        repositories: [request.accountId === firstId ? first : second] };
+    },
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  assert.equal(requests[0].accountId, firstId);
+  let accountSelect = field('Account');
+  assert.deepEqual(accountSelect.children.map(option => option.value), [firstId, secondId]);
+  accountSelect.value = secondId; accountSelect.listeners.get('change')();
+  await flush(); await flush();
+  assert.equal(requests.at(-1).accountId, secondId);
+  assert.ok(action('team/second'));
+  assert.equal(action('team/first'), undefined);
+  field('Search repositories').value = 'second'; field('Search repositories').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 380)); await flush();
+  assert.equal(requests.at(-1).accountId, secondId);
+  assert.equal(requests.at(-1).query, 'second');
+  field('Search repositories').value = ''; field('Search repositories').listeners.get('input')();
+  action('Load more').click(); await flush(); await flush();
+  assert.equal(requests.at(-1).accountId, secondId);
+  assert.equal(requests.at(-1).page, 2);
+  action('team/second').click();
+  field('Clone into').value = 'C:\\Projects\\second'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(clones.length, 1);
+  assert.equal(clones[0].accountId, secondId);
+  assert.equal(clones[0].server, server);
+});
+
+test('Enterprise clone starts with the project default identity when two users share a server', async () => {
+  const server = 'https://ghe.example.invalid';
+  const firstId = 'a'.repeat(64), defaultId = 'b'.repeat(64);
+  const listings = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server, accountLabel: 'First', accountId: firstId },
+      { provider: 'githubEnterprise', server, accountLabel: 'Default', accountId: defaultId }
+    ] }),
+    'rocketbrain.cloneAccountsDetailed': () => ({ status: 'listed', accounts: [
+      { id: firstId, provider: 'githubEnterprise', server, accountLabel: 'First', defaultForProject: false },
+      { id: defaultId, provider: 'githubEnterprise', server, accountLabel: 'Default', defaultForProject: true }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => {
+      listings.push(request); return { status: 'listed', repositories: [] };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  assert.equal(listings.length, 1);
+  assert.equal(listings[0].accountId, defaultId);
+  const accountSelect = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Account');
+  assert.equal(accountSelect.value, defaultId);
+});
+
+test('Enterprise clone pairs the project default server with its account ID', async () => {
+  const firstServer = 'https://first.example.invalid', defaultServer = 'https://default.example.invalid';
+  const firstId = 'a'.repeat(64), defaultId = 'b'.repeat(64);
+  const listings = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server: firstServer, accountLabel: 'First', accountId: firstId },
+      { provider: 'githubEnterprise', server: defaultServer, accountLabel: 'Default', accountId: defaultId }
+    ] }),
+    'rocketbrain.cloneAccountsDetailed': () => ({ status: 'listed', accounts: [
+      { id: firstId, provider: 'githubEnterprise', server: firstServer, accountLabel: 'First', defaultForProject: false },
+      { id: defaultId, provider: 'githubEnterprise', server: defaultServer,
+        accountLabel: 'Default', defaultForProject: true }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => {
+      listings.push(request); return { status: 'listed', repositories: [] };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  assert.equal(listings.length, 1);
+  assert.equal(listings[0].server, defaultServer);
+  assert.equal(listings[0].accountId, defaultId);
+});
+
+test('Enterprise clone ignores a late list after choosing another user on the same server', async () => {
+  const server = 'https://ghe.example.invalid';
+  const firstId = 'a'.repeat(64), secondId = 'b'.repeat(64);
+  let finishFirst;
+  const firstList = new Promise(resolve => { finishFirst = resolve; });
+  const requests = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server, accountLabel: 'First', accountId: firstId },
+      { provider: 'githubEnterprise', server, accountLabel: 'Second', accountId: secondId }
+    ] }),
+    'rocketbrain.cloneListRepositories': request => {
+      requests.push(request);
+      return request.accountId === firstId ? firstList : { status: 'listed', repositories: [
+        { name: 'team/current', url: `${server}/team/current.git` }
+      ] };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush();
+  assert.equal(requests[0].accountId, firstId);
+  field('Account').value = secondId; action('Use saved account').click();
+  await flush(); await flush();
+  assert.equal(requests[1].accountId, secondId);
+  assert.ok(action('team/current'));
+  finishFirst({ status: 'listed', repositories: [{ name: 'team/stale', url: `${server}/team/stale.git` }] });
+  await flush();
+  assert.ok(action('team/current'));
+  assert.equal(action('team/stale'), undefined);
+});
+
+test('Enterprise login selects the newly authenticated user ID when another user shares its server', async () => {
+  const server = 'https://ghe.example.invalid';
+  const firstId = 'a'.repeat(64), secondId = 'b'.repeat(64);
+  let accounts = [{ provider: 'githubEnterprise', server, accountLabel: 'First', accountId: firstId }];
+  const listings = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts }),
+    'rocketbrain.cloneAuthenticate': () => {
+      accounts = [...accounts, { provider: 'githubEnterprise', server, accountLabel: 'Second', accountId: secondId }];
+      return { status: 'connected', accountLabel: 'Second' };
+    },
+    'rocketbrain.cloneListRepositories': request => {
+      listings.push(request);
+      return { status: 'listed', repositories: [{ name: 'team/repo', url: `${server}/team/repo.git` }] };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  assert.equal(listings[0].accountId, firstId);
+  action('Add account…').click();
+  field('Server').value = server; field('Server').listeners.get('input')();
+  field('Token').value = 'second-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush(); await flush();
+  assert.equal(listings.at(-1).accountId, secondId);
+  assert.equal(field('Account').value, secondId);
+});
+
 test('Enterprise repository search ignores a late result from the prior query', async () => {
   let completeOld;
   const oldSearch = new Promise(resolve => { completeOld = resolve; });
