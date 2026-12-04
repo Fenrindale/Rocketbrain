@@ -154,3 +154,19 @@ test('an opened JDBC connection closes if workspace trust disappears after the d
   sample.trust(true);
   assert.equal(adapter.active(), null);
 });
+
+test('a cancelled JDBC attempt stays a cancellation without exposing driver errors', async () => {
+  const sample = fixture(), { adapter, driverApi } = sample;
+  const saved = await adapter.save({ profile: draft });
+  driverApi.testSaved = async () => { throw Error('password=private-pass'); };
+  driverApi.open = async () => { throw Error('password=private-pass'); };
+  const controller = new AbortController();
+  controller.abort();
+  for (const action of [
+    () => adapter.test({ profile: saved.profile, password: 'private-pass', signal: controller.signal }),
+    () => adapter.open({ id: saved.id, password: 'private-pass', signal: controller.signal })
+  ]) {
+    await assert.rejects(action(), error => error.code === 'ROCKETBRAIN_JDBC_CANCELLED' &&
+      !error.message.includes('private-pass'));
+  }
+});

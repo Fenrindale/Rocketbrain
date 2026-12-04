@@ -8,6 +8,8 @@ const idPattern = /^[a-f0-9-]{36}$/iu;
 const hashPattern = /^[a-f0-9]{64}$/u;
 const jdbcPattern = /^jdbc:[a-z][a-z0-9_-]{0,63}:/iu;
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_SOURCE' });
+const cancelled = () => Object.assign(Error('The JDBC source operation was cancelled.'),
+  { code: 'ROCKETBRAIN_JDBC_CANCELLED' });
 
 function validSourceJdbcUrl(value) {
   if (typeof value !== 'string' || !value.length || value.length > 2048 ||
@@ -150,7 +152,8 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     let result;
     try {
       result = await driverApi.testSaved(normalized.driverId, credentials(normalized, password), { signal });
-    } catch {
+    } catch (error) {
+      if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
       throw fail('The JDBC source connection test failed. Review the driver, URL, user, and password.');
     }
     trusted();
@@ -166,7 +169,8 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     let catalog;
     try {
       catalog = await driverApi.open(row.driverId, credentials(row, password), { signal });
-    } catch {
+    } catch (error) {
+      if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
       throw fail('The JDBC source connection failed. Review the driver, URL, user, and password.');
     }
     try {
