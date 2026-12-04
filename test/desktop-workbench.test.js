@@ -5230,7 +5230,7 @@ test('Enterprise account login stays separate from URL cloning and preserves the
   assert.equal(requests.length, 1);
   assert.equal(requests[0].provider, 'url');
   assert.equal(requests[0].credentialMode, undefined);
-  assert.equal(requests[0].recurseSubmodules, undefined);
+  assert.equal(requests[0].recurseSubmodules, true);
   assert.equal(requests[0].token, undefined);
   assert.equal(requests[0].server, undefined);
 });
@@ -5370,13 +5370,18 @@ test('Enterprise GCM selection stays separate from a saved account and restores 
   assert.equal(field('Enterprise repository URL'), undefined);
   assert.ok(action('team/project'));
   assert.equal(action('Clone').disabled, false);
+  const submodules = field('Clone submodules');
+  assert.equal(submodules.checked, true);
+  submodules.checked = false;
+  submodules.listeners.get('change')();
   action('Clone').click();
   await flush(); await flush();
   assert.equal(clones[1].credentialMode, 'account');
   assert.equal(clones[1].accountId, accountId);
+  assert.equal(clones[1].recurseSubmodules, false);
 });
 
-test('Clone dialog keeps automatic submodules out of the primary form', async () => {
+test('Clone dialog defaults to submodules and can send an explicit opt-out', async () => {
   const requests = [];
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
     'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
@@ -5389,13 +5394,21 @@ test('Clone dialog keeps automatic submodules out of the primary form', async ()
   const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
   const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
   const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
-  assert.equal(descendants(dialog).find(element => element.className === 'rb-clone-submodules'), undefined);
+  const submodules = field('Clone submodules');
+  assert.ok(submodules);
+  assert.equal(submodules.checked, true);
   field('URL').value = 'https://example.invalid/team/repo.git'; field('URL').listeners.get('input')();
   field('Clone into').value = 'C:\\Projects\\repo'; field('Clone into').listeners.get('input')();
   action('Clone').click();
   await flush(); await flush();
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].recurseSubmodules, undefined);
+  assert.equal(requests[0].recurseSubmodules, true);
+  field('Clone submodules').checked = false;
+  field('Clone submodules').listeners.get('change')();
+  action('Clone').click();
+  await flush(); await flush();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].recurseSubmodules, false);
 });
 
 test('Enterprise GitHub CLI login enables repository clone without an entered token', async () => {
@@ -5526,7 +5539,7 @@ test('Enterprise login makes token persistence explicit and warns when repositor
   assert.equal(clones[0].provider, 'githubEnterprise');
   assert.equal(clones[0].url, 'https://git.example.invalid/team/late-project.git');
   assert.equal(clones[0].credentialMode, 'account');
-  assert.equal(clones[0].recurseSubmodules, undefined);
+  assert.equal(clones[0].recurseSubmodules, true);
   assert.equal(clones[0].token, undefined, 'The token stays in the backend account session');
   action('Use Repository URL…').click();
   assert.equal(field('URL').value, 'https://git.example.invalid/team/previous.git',

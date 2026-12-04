@@ -4702,7 +4702,7 @@ class RocketbrainWorkbench {
 			stage: 'form' as 'form' | 'cloning' | 'confirmOpen' | 'trust' | 'windowChoice' | 'opening',
 			url: '', destination: '', parent: '', destinationEdited: false,
 			urlByProvider: {} as Partial<Record<CloneProvider, string>>,
-			shallow: false, depth: 1, server: '', token: '', rememberToken: true,
+			shallow: false, depth: 1, recurseSubmodules: true, server: '', token: '', rememberToken: true,
 			serverByProvider: {} as Partial<Record<CloneProvider, string>>,
 			knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }[],
 			pendingTrust: 'trust' as 'trust' | 'safeMode',
@@ -4857,6 +4857,18 @@ class RocketbrainWorkbench {
 			row.append(caption, control);
 			return row;
 		};
+		const makeSubmoduleOption = () => {
+			const option = this.element('label', 'rb-clone-submodules');
+			const checkbox = this.element('input', '');
+			checkbox.type = 'checkbox';
+			checkbox.setAttribute('aria-label', 'Clone submodules');
+			checkbox.checked = state.recurseSubmodules;
+			checkbox.addEventListener('change', () => { state.recurseSubmodules = checkbox.checked; });
+			const caption = this.element('span', '');
+			caption.textContent = 'Clone submodules';
+			option.append(checkbox, caption);
+			return option;
+		};
 		const renderStatus = () => {
 			status.classList.toggle('rb-clone-error', Boolean(state.error));
 			status.textContent = state.error || state.info || state.progress;
@@ -4898,7 +4910,7 @@ class RocketbrainWorkbench {
 			void pollStatus();
 			const result = await command('rocketbrain.cloneRepository', {
 				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
-				shallow: state.shallow, depth: state.depth,
+				shallow: state.shallow, depth: state.depth, recurseSubmodules: state.recurseSubmodules,
 				server: state.server.trim() || undefined,
 				...(state.provider !== 'url' && { credentialMode: enterpriseGit() ? 'git' : 'account',
 					...(!enterpriseGit() && { accountId: state.selectedAccountIds[state.provider] }) }),
@@ -5360,6 +5372,7 @@ class RocketbrainWorkbench {
 					const commits = this.element('span', ''); commits.textContent = 'commits';
 					shallow.append(checkbox, shallowText, depth, commits);
 					content.append(shallow);
+					content.append(makeSubmoduleOption());
 					cloneButton.disabled = !validClone();
 					actions.append(cloneButton, makeButton('Cancel', finish));
 				} else if (!connectedAccount(state.provider)) {
@@ -5608,6 +5621,7 @@ class RocketbrainWorkbench {
 					const commits = this.element('span', ''); commits.textContent = 'commits';
 					shallow.append(checkbox, text, depth, commits);
 					content.append(shallow);
+					content.append(makeSubmoduleOption());
 					cloneButton.disabled = !validClone();
 					actions.append(cloneButton, makeButton('Cancel', finish));
 				}

@@ -2134,7 +2134,8 @@
 	border: 0;
 }
 
-.monaco-workbench.rb-workbench .rb-clone-shallow {
+.monaco-workbench.rb-workbench .rb-clone-shallow,
+.monaco-workbench.rb-workbench .rb-clone-submodules {
 	display: flex;
 	align-items: center;
 	gap: 7px;
@@ -2142,7 +2143,12 @@
 	font-size: 12px;
 }
 
-.monaco-workbench.rb-workbench .rb-clone-shallow > input[type='checkbox'] {
+.monaco-workbench.rb-workbench .rb-clone-submodules {
+	margin-top: 9px;
+}
+
+.monaco-workbench.rb-workbench .rb-clone-shallow > input[type='checkbox'],
+.monaco-workbench.rb-workbench .rb-clone-submodules > input[type='checkbox'] {
 	margin: 0;
 }
 

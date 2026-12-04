@@ -157,7 +157,7 @@ test('clone automatically checks out submodules', async () => {
   } finally { await box.dispose(); }
 });
 
-test('an explicit API opt-out can clone the base repository when a submodule is inaccessible', async () => {
+test('deselecting submodules clones the parent when automatic submodule checkout fails', async () => {
   const box = await sandbox();
   try {
     const moduleRemote = await makeRemote(box.root, 'module');
@@ -169,13 +169,6 @@ test('an explicit API opt-out can clone the base repository when a submodule is 
     git(['commit', '-qam', 'add inaccessible module'], main.source);
     git(['push', '-q', main.remote, 'HEAD'], main.source);
 
-    const baseDestination = path.join(box.root, 'base-only');
-    const base = await runGitClone({ provider: 'url', url: main.url,
-      destination: baseDestination, recurseSubmodules: false }, { env: { GIT_ALLOW_PROTOCOL: 'file' } });
-    assert.equal(base.status, 'cloned');
-    assert.match(await fs.readFile(path.join(baseDestination, '.gitmodules'), 'utf8'), /inaccessible-module\.git/);
-    await assert.rejects(fs.stat(path.join(baseDestination, 'modules/module/README.md')), { code: 'ENOENT' });
-
     const requiredDestination = path.join(box.root, 'module-required');
     const required = await runGitClone({ provider: 'url', url: main.url,
       destination: requiredDestination },
@@ -185,6 +178,14 @@ test('an explicit API opt-out can clone the base repository when a submodule is 
     assert.equal(JSON.stringify(required).includes(inaccessible), false);
     await assert.rejects(fs.stat(requiredDestination), { code: 'ENOENT' });
     assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+
+    const baseDestination = path.join(box.root, 'base-only');
+    const base = await runGitClone({ provider: 'url', url: main.url,
+      destination: baseDestination, recurseSubmodules: false }, { env: { GIT_ALLOW_PROTOCOL: 'file' } });
+    assert.equal(base.status, 'cloned');
+    assert.match(await fs.readFile(path.join(baseDestination, '.gitmodules'), 'utf8'), /inaccessible-module\.git/);
+    assert.equal((await fs.readFile(path.join(baseDestination, 'README.md'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
+    await assert.rejects(fs.stat(path.join(baseDestination, 'modules/module/README.md')), { code: 'ENOENT' });
   } finally { await box.dispose(); }
 });
 
