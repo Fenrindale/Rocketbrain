@@ -126,3 +126,95 @@ test('source client rejects engine storage inside the original project', t => {
   assert.throws(() => createGradleSourceFallbackClient({ ...f.options,
     storagePath: path.join(f.root, '.rocketbrain') }), /separate/);
 });
+
+test('source client restores each alias text before a definition request for the shared file', async t => {
+  const f = fixture(t);
+  const service = createGradleSourceFallbackClient(f.options);
+  await service.start();
+  const physicalUri = pathToFileURL(fs.realpathSync.native(f.caller)).href;
+  const aliasUri = physicalUri.replace('/Caller.java', '/./Caller.java');
+  assert.notEqual(aliasUri, f.document.uri.toString());
+  const aliasText = 'class Caller { Target fromAlias; }\n';
+  const aliasDocument = { ...f.document,
+    uri: { ...f.document.uri, toString: () => aliasUri },
+    getText: () => aliasText };
+  f.vscode.workspace.textDocuments.push(aliasDocument);
+  f.setDefinitions([{ uri: pathToFileURL(f.target).href,
+    range: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } } }]);
+  const changes = () => f.notifications.filter(item => item.method === 'textDocument/didChange')
+    .map(item => ({ uri: item.params.textDocument.uri,
+      text: item.params.contentChanges[0].text }));
+
+  assert.equal((await service.definition(aliasDocument, { line: 0, character: 16 })).length, 1);
+  assert.deepEqual(changes().at(-1), { uri: physicalUri, text: aliasText });
+  assert.equal((await service.definition(f.document, { line: 0, character: 16 })).length, 1);
+  assert.deepEqual(changes().at(-1), { uri: physicalUri, text: f.document.getText() },
+    'an unchanged editor version still replaces text left by another alias');
+  assert.equal((await service.definition(f.document, { line: 0, character: 16 })).length, 1);
+  assert.equal(changes().length, 2, 'repeated requests in one alias do not resend identical text');
+
+  await service.definition(aliasDocument, { line: 0, character: 16 });
+  aliasDocument.isClosed = true;
+  f.vscode.workspace.textDocuments.pop();
+  f.events.close.forEach(callback => callback(aliasDocument));
+  assert.equal((await service.definition(f.document, { line: 0, character: 16 })).length, 1);
+  assert.deepEqual(changes().at(-1), { uri: physicalUri, text: f.document.getText() });
+  await service.stop();
+});
+
+test('source client keeps another alias update behind an in-flight definition', async t => {
+  const f = fixture(t);
+  const service = createGradleSourceFallbackClient(f.options);
+  await service.start();
+  f.setDefinitions([{ uri: pathToFileURL(f.target).href,
+    range: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } } }]);
+  const client = f.clients[0];
+  const originalRequest = client.sendRequest.bind(client);
+  let enterFirst, releaseFirst, firstRequest = true;
+  const firstEntered = new Promise(resolve => { enterFirst = resolve; });
+  client.sendRequest = async (method, params) => {
+    if (method === 'textDocument/definition' && firstRequest) {
+      firstRequest = false;
+      await new Promise(resolve => { releaseFirst = resolve; enterFirst(); });
+    }
+    return originalRequest(method, params);
+  };
+  const aliasDocument = { ...f.document,
+    uri: { ...f.document.uri,
+      toString: () => f.document.uri.toString().replace('/Caller.java', '/./Caller.java') },
+    getText: () => 'class Caller { Target otherAlias; }\n' };
+  const position = { line: 0, character: 16 };
+  const first = service.definition(f.document, position);
+  await firstEntered;
+  const second = service.definition(aliasDocument, position);
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.notifications.filter(row => row.method === 'textDocument/didChange').length, 0,
+      'the shared JDT document must not change before the first request returns');
+  } finally { releaseFirst(); }
+  const results = await Promise.all([first, second]);
+  assert.deepEqual(results.map(rows => rows.length), [1, 1]);
+  assert.equal(f.notifications.filter(row => row.method === 'textDocument/didChange').length, 1);
+  await service.stop();
+});
+
+test('a timed-out definition releases the source document queue for another request', async t => {
+  const f = fixture(t);
+  const service = createGradleSourceFallbackClient({ ...f.options, definitionTimeoutMs: 10 });
+  await service.start();
+  f.setDefinitions([{ uri: pathToFileURL(f.target).href,
+    range: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } } }]);
+  const client = f.clients[0];
+  const originalRequest = client.sendRequest.bind(client);
+  let firstRequest = true;
+  client.sendRequest = (method, params, token) => {
+    if (method === 'textDocument/definition' && firstRequest) {
+      firstRequest = false;
+      return new Promise(() => {});
+    }
+    return originalRequest(method, params, token);
+  };
+  await assert.rejects(service.definition(f.document, { line: 0, character: 16 }), /timed out/);
+  assert.equal((await service.definition(f.document, { line: 0, character: 16 })).length, 1);
+  await service.stop();
+});

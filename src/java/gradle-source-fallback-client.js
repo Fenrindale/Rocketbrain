@@ -40,7 +40,7 @@ function filePath(uri) {
 
 function createGradleSourceFallbackClient({ vscode, record, output, javaHome, serverPath,
   storagePath, projectJdks = [], protocol = () => require('vscode-languageclient/node'),
-  launchFactory = resolveLaunch, readyTimeoutMs = 90000 }) {
+  launchFactory = resolveLaunch, readyTimeoutMs = 90000, definitionTimeoutMs = 45000 }) {
   if (!vscode?.Uri?.file || !vscode?.workspace || !record?.root || !record?.shadowRoot ||
       !record?.projectRoot || !Array.isArray(record.sourceRoots) || !record.sourceRoots.length) {
     throw Error('A reviewed Java source index is required.');
@@ -71,6 +71,9 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
   const opened = new Map();
   const documentUris = new Map();
   const documentVersions = new Map();
+  const syncedOwners = new Map();
+  const boundedDefinitionTimeout = Number.isInteger(definitionTimeoutMs) &&
+    definitionTimeoutMs > 0 && definitionTimeoutMs <= 120000 ? definitionTimeoutMs : 45000;
 
   const eligible = document => {
     if (!vscode.workspace.isTrusted || document?.isClosed || document?.languageId !== 'java' ||
@@ -89,7 +92,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
   const queue = task => {
     const result = pending.then(task, task);
     pending = result.catch(() => {
-      output?.appendLine('Java source index document synchronization failed.');
+      output?.appendLine('Java source index request or document synchronization failed.');
     });
     return result;
   };
@@ -98,7 +101,10 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     const originalUri = document.uri.toString();
     const uri = vscode.Uri.file(fs.realpathSync.native(document.uri.fsPath)).toString();
     const version = document.version;
-    if (documentVersions.get(originalUri) >= version) return;
+    // Distinct editor URIs can point to the same physical Java file. JDT sees
+    // one canonical URI, so a definition request must restore that editor's
+    // text after another alias last synchronized the shared server document.
+    if (documentVersions.get(originalUri) >= version && syncedOwners.get(uri) === originalUri) return;
     const previous = opened.get(uri);
     const serverVersion = previous === undefined ? version : Math.max(previous + 1, version);
     if (previous === undefined) {
@@ -111,6 +117,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     opened.set(uri, serverVersion);
     documentUris.set(originalUri, uri);
     documentVersions.set(originalUri, version);
+    syncedOwners.set(uri, originalUri);
   };
   const closeDocument = async document => {
     if (!client) return;
@@ -118,14 +125,15 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     const uri = documentUris.get(originalUri);
     documentUris.delete(originalUri);
     documentVersions.delete(originalUri);
+    if (syncedOwners.get(uri) === originalUri) syncedOwners.delete(uri);
     if (!opened.has(uri) || [...documentUris.values()].includes(uri)) return;
     opened.delete(uri);
     await client.sendNotification('textDocument/didClose', { textDocument: { uri } });
   };
   const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-  const timedRequest = (active, method, params, timeout) => new Promise((resolve, reject) => {
+  const timedRequest = (active, method, params, timeout, token) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Java source index request timed out.')), timeout);
-    active.sendRequest(method, params).then(value => {
+    Promise.resolve().then(() => active.sendRequest(method, params, token)).then(value => {
       clearTimeout(timer);
       resolve(value);
     }, error => {
@@ -176,6 +184,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
               opened.clear();
               documentUris.clear();
               documentVersions.clear();
+              syncedOwners.clear();
               disposeListeners();
             }
             return { action: CloseAction.DoNotRestart };
@@ -201,6 +210,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
       opened.clear();
       documentUris.clear();
       documentVersions.clear();
+      syncedOwners.clear();
       await active.stop(1000).catch(() => {});
       throw error;
     }
@@ -216,20 +226,26 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     if (startPromise) await startPromise;
     const active = client;
     if (!active || !eligible(document) || token?.isCancellationRequested) return [];
-    await queue(() => syncDocument(document));
-    if (client !== active || token?.isCancellationRequested || document.isClosed) return [];
-    const uri = documentUris.get(document.uri.toString());
-    if (!uri) return [];
-    const version = document.version;
-    const raw = await active.sendRequest('textDocument/definition', { textDocument: {
-      uri }, position: { line: position.line, character: position.character }
-    }, token);
+    const answer = await queue(async () => {
+      await syncDocument(document);
+      if (client !== active || !eligible(document) || token?.isCancellationRequested) return null;
+      const uri = documentUris.get(document.uri.toString());
+      if (!uri) return null;
+      const version = document.version;
+      const raw = await timedRequest(active, 'textDocument/definition', { textDocument: {
+        uri }, position: { line: position.line, character: position.character }
+      }, boundedDefinitionTimeout, token);
+      return { raw, version };
+    });
+    if (!answer) return [];
     if (client !== active || token?.isCancellationRequested || document.isClosed ||
-        document.version !== version) return [];
-    const accepted = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(item =>
+        document.version !== answer.version) return [];
+    const accepted = (Array.isArray(answer.raw) ? answer.raw : answer.raw ? [answer.raw] : []).filter(item =>
       targetAllowed(item?.targetUri || item?.uri));
     if (!accepted.length) return [];
     const converted = await active.protocol2CodeConverter.asDefinitionResult(accepted, token);
+    if (client !== active || token?.isCancellationRequested || document.isClosed ||
+        document.version !== answer.version) return [];
     return Array.isArray(converted) ? converted : converted ? [converted] : [];
   }
 
@@ -242,6 +258,7 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     opened.clear();
     documentUris.clear();
     documentVersions.clear();
+    syncedOwners.clear();
     if (active) await active.stop(3000).catch(() => {});
   }
 
