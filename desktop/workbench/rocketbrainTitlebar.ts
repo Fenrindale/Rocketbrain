@@ -4618,13 +4618,15 @@ class RocketbrainWorkbench {
 				openInNewWindow, safeMode: trust === 'safeMode',
 				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
 			if (closed) return;
-			if (result.status === 'opening' || result.status === 'imported') {
+			if (result.status === 'opening' || result.status === 'imported' || result.status === 'review-required') {
 				if (result.model === 'datagrip') {
 					this.notifications.info(result.safeMode ?
 						'DataGrip project opened in Safe Mode. Trust it before using Git and database tools.' :
 						'DataGrip project opened. Its Files and Git directory mapping can be reviewed in Settings.');
 				} else if (result.status === 'imported') {
 					this.notifications.info('Java project imported. Review its components in Java Projects.');
+				} else if (result.status === 'review-required') {
+					this.notifications.info('Repository cloned. Java import needs review in Java Projects; no new module was confirmed.');
 				} else if (result.requiresContinuation) {
 					this.notifications.info('Project folder opened. Java import continues in the opened window; check Java Projects for its result.');
 				} else if (result.model === 'folder') {

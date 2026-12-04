@@ -5905,6 +5905,7 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     { status: 'opening', requiresContinuation: true },
     { status: 'opening', model: 'folder', requiresContinuation: false },
     { status: 'imported' },
+    { status: 'review-required' },
   ]) {
     const workbench = createWorkbench('intellij', false, 0, [], {
       externalCommands: {
@@ -5925,6 +5926,7 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     assert.ok(notice);
     if (result.requiresContinuation) assert.match(notice, /Java import continues.*Java Projects/);
     else if (result.model === 'folder') assert.match(notice, /build file with Import Project/);
+    else if (result.status === 'review-required') assert.match(notice, /Java import needs review.*no new module was confirmed/);
     else assert.match(notice, /Java project imported/);
   }
 });

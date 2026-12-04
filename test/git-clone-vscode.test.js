@@ -861,6 +861,14 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       response = { status: 'not-discovered' };
       assert.equal((await app.execute('rocketbrain.openClonedProject', { path: root })).status,
         'not-discovered');
+      for (const status of ['existing-observation', 'review-required']) {
+        app.calls.length = 0;
+        response = { status, priorObservedRoots: [path.join(root, 'private-module')] };
+        assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+          { status: 'review-required', path: root });
+        assert.equal(app.calls.length, 1);
+        assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
+      }
       response = { status: 'error', message: `private-test-token ${root}` };
       const importFailure = await app.execute('rocketbrain.openClonedProject', { path: root });
       assert.deepEqual(importFailure, {
