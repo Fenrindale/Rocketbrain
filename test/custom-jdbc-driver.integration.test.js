@@ -32,6 +32,11 @@ test('custom driver dialog uses an approved independent H2 JDBC JAR for Test, Ap
     const seed = spawnSync(java, ['-cp', jar, 'org.h2.tools.RunScript', '-url', initUrl,
       '-user', 'sa', '-script', script], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
     assert.equal(seed.status, 0, 'The owned H2 fixture must initialize.');
+    const denied = spawnSync(java, ['-cp', privateJar, 'org.h2.tools.Shell', '-url', url,
+      '-user', 'sa', '-sql', "INSERT INTO BOOKS VALUES (2, 'rejected')"],
+    { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    assert.match(denied.stdout + denied.stderr, /read.only/i,
+      'The server must reject a write through the same read-only JDBC URL.');
     let stored;
     const state = { get: () => stored && structuredClone(stored),
       async update(_, value) { stored = structuredClone(value); } };
