@@ -97,6 +97,29 @@ test('Java Projects keeps a cloned project with a changed model visible for expl
  assert.equal(s.requests.some(request=>request.name==='java.project.changeImportedProjects'),false);
 });
 
+test('Java Projects labels a source-only clone index without offering another Gradle import', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const key='rocketbrain.java.pendingProjectImport.v1.'+
+  createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
+ const persisted=new Map([[key,{version:1,root:f.root,origin:'clone',selected:review.selected,reviewId:review.reviewId,
+  model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
+  state:'retry-required',reason:'source-indexed'}]]);
+ s.context.globalState={get:name=>persisted.get(name),async update(name,value){
+  if(value===undefined)persisted.delete(name);else persisted.set(name,value);
+ }};
+ s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ s.vscode.commands.executeCommand=async()=>{};
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ await new Promise(resolve=>setImmediate(resolve));
+ const status=api.getTreeChildren()[0];
+ assert.equal(status.state,'source-indexed');
+ assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java source index active');
+ assert.deepEqual(api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item).label),
+  ['Detach Source Index','Stop Java Import']);
+ assert.equal(persisted.size,1);
+});
+
 test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
  const requestWorkspaceCommand=s.java.requestWorkspaceCommand.bind(s.java);

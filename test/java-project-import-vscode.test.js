@@ -302,6 +302,28 @@ function pendingCloneFixture(t) {
   return { root, key, pending, pendingState };
 }
 
+test('source-only clone continuation remains incomplete and becomes retryable after detach', async t => {
+  const { root, key, pending, pendingState } = pendingCloneFixture(t);
+  pending.set(key, { ...pending.get(key), state: 'retry-required', reason: 'source-indexed' });
+  const states = [];
+  const importer = registerProjectImport({
+    workspace: { isTrusted: true },
+    window: {},
+    commands: { registerCommand() { return { dispose() {} }; } }
+  }, {
+    java: { getState: () => ({}) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], pendingState, autoResume: false,
+    onContinuationState: state => states.push(state)
+  });
+  try {
+    assert.equal((await importer.resumePendingImport()).status, 'retry-required');
+    assert.equal(states.at(-1).state, 'source-indexed');
+    assert.equal((await importer.sourceFallbackDetached()).status, 'retry-required');
+    assert.equal(pending.get(key).reason, 'import');
+    assert.equal(states.at(-1).state, 'retry-required');
+  } finally { importer.dispose(); }
+});
+
 test('clone folder opening persists Java continuation across a new window without claiming import success', async t => {
   const { root, key, pending, pendingState } = pendingCloneFixture(t);
   const openedFolders = [];

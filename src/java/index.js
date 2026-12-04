@@ -465,6 +465,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       showSourceFallback();
       try { removeGradleSourceShadow(record, sourceFallbackStorage, workspacePaths()); }
       catch (error) { output.appendLine('Detached source index; cache retained: ' + error.message); }
+      try { await api.workbench?.sourceFallbackDetached?.(); }
+      catch (error) { output.appendLine('Source index continuation: ' + error.message); }
       await api.restart();
       return { status: 'detached' };
     },

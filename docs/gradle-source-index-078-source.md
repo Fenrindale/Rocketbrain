@@ -4,6 +4,8 @@ Gradle 모델 가져오기가 실패하면, 사용자가 확인한 Java 소스 �
 
 원본 Gradle 루트를 작업공간으로 연 일반 JDT 세션은 Gradle import가 활성화된 경우 `.project`, `.settings`, `.gradle`을 원본에 만들 수 있었다. 따라서 복구 모드에서는 일반 JDT 세션의 Gradle/Maven 자동 import를 끄고, 소스 인덱스 전용 JDT 세션의 작업공간을 **캐시 프로젝트 하나**로 제한한다. 이미 사용자가 실행한 이전 Gradle import가 만든 파일을 이 경로가 되돌리지는 않는다. 인덱스를 분리하고 일반 Gradle import로 돌아가는 동작은 별도 확인을 받는다.
 
+복제로 열린 프로젝트에서 Gradle 동기화가 실패한 경우 Java Projects에는 `Java source index active`를 표시한다. 이 상태를 Gradle import 완료로 바꾸지 않으며, `Detach Source Index`를 누른 뒤에만 일반 모델 가져오기 재시도를 제시한다.
+
 ## 확인된 범위
 
 - 합성 Gradle `app`/`core` 두 모듈에서 단일 캐시 Eclipse 프로젝트의 링크된 Java 소스 루트 2개를 JDT가 인식했다.

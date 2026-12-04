@@ -113,6 +113,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           record.reason === 'discovery' ? 'not-discovered' :
           record.reason === 'model' ? 'model-review' :
           record.reason === 'trust' ? 'trust-needed' :
+          record.reason === 'source-indexed' ? 'source-indexed' :
           record.reason === 'indeterminate' ? 'review-required' : 'retry-required'
         : vscode.workspace.isTrusted ? 'pending' : 'trust-needed') };
   }
@@ -126,6 +127,13 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   async function clearPending(root) {
     if (pendingState) await pendingState.update(pendingKey(root), undefined);
     if (workspaceRoots().some(workspaceRoot => same(workspaceRoot, root))) publish(null);
+  }
+
+  async function sourceFallbackDetached() {
+    const record = await pendingForWorkspace();
+    if (!record || record.reason !== 'source-indexed') return { status: 'none' };
+    await persistPending(record, 'import', 'retry-required');
+    return { status: 'retry-required', root: record.root };
   }
 
   async function pendingForWorkspace() {
@@ -256,6 +264,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         } else if (result.status === 'existing-observation') {
           await persistPending({ ...record, priorObservedRoots: result.priorObservedRoots },
             'indeterminate', 'review-required');
+        } else if (result.status === 'source-indexed') {
+          await persistPending(record, 'source-indexed', 'source-indexed');
         } else {
           await persistPending(record, 'import', 'retry-required');
         }
@@ -347,6 +357,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       } else if (result.status === 'existing-observation') {
         await persistPending({ ...nextRecord, priorObservedRoots: result.priorObservedRoots },
           'indeterminate', 'review-required');
+      } else if (result.status === 'source-indexed') {
+        await persistPending(nextRecord, 'source-indexed', 'source-indexed');
       } else {
         await persistPending(nextRecord, 'import', 'retry-required');
       }
@@ -1502,6 +1514,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   return { openProject, importProject, projectFromExistingSources, resumePendingImport,
     resumeEclipseWorkspaceImport,
     reviewPendingModel, cancelPendingImport,
+    sourceFallbackDetached,
     reviewSourceRoots, editSourceRoots, reviewProjectModules,
     dispose() {
       disposed = true;
