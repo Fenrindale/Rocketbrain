@@ -253,8 +253,12 @@ test('pre-existing child alone leaves an indeterminate review state and does not
   t.after(() => importer.dispose());
   const outcome = await importer.importProject({ uri: { fsPath: fixture.root } });
   assert.equal(outcome.status, 'existing-observation');
+  assert.equal(outcome.reason, 'source-roots-unobserved');
+  assert.deepEqual(outcome.priorObservedRoots, [observed.root]);
   assert.equal(outcome.unobservedReviewedModules, 1);
   assert.equal([...saved.values()][0].reason, 'indeterminate');
+  assert.deepEqual([...saved.values()][0].priorObservedRoots, [observed.root]);
+  assert.ok(warnings.some(message => /none of \d+ reviewed Java source roots/u.test(message)));
   assert.ok(warnings.some(message => /no new component/u.test(message)));
   const again = await commands.get('rocketbrain.java.importProject')({ uri: { fsPath: fixture.root } });
   assert.equal(again.status, 'review-required');

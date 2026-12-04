@@ -965,18 +965,22 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');
     }
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
+    const existingObservation = Boolean(partialReview && result.importObservation &&
+      result.importObservation.newlyObservedRoots.length === 0);
     const expectedJavaRoots = reviewedGradleJavaSourceCount(review, selectedModel);
     if (expectedJavaRoots && !actualRoots.length) {
       if (!pending && !onBeforeConfiguration && pendingState) {
-        await persistPending(indeterminateRecord(), 'indeterminate', 'review-required');
+        await persistPending(indeterminateRecord(existingObservation
+          ? result.importObservation.preexistingRoots : undefined), 'indeterminate', 'review-required');
       }
-      void window.showWarningMessage(`${review.name}: JDT reports the Gradle component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed. Check Java output and project status before retrying.`)
+      const counts = partialReview ? partialGradleCounts(selectedModel.moduleReview, components) : null;
+      void window.showWarningMessage(`${review.name}: JDT reports a Gradle component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed.${existingObservation ? ' The root import was requested, but JDT has shown no new component.' : ''} Check Java output and project status before retrying.`)
         .catch(error => output?.appendLine('Project import review: ' + error.message));
-      return { status: 'review-required', root: review.root, tool: 'gradle',
-        reason: 'source-roots-unobserved', expectedJavaRoots };
+      return { status: existingObservation ? 'existing-observation' : 'review-required',
+        root: review.root, tool: 'gradle', reason: 'source-roots-unobserved', expectedJavaRoots,
+        ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }),
+        ...(partialReview && { completeness: 'partial', ...counts }) };
     }
-    const existingObservation = Boolean(partialReview && result.importObservation &&
-      result.importObservation.newlyObservedRoots.length === 0);
     if (existingObservation && !pending && !onBeforeConfiguration && pendingState) {
       await persistPending(indeterminateRecord(result.importObservation.preexistingRoots),
         'indeterminate', 'review-required');
