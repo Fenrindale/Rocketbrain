@@ -6,13 +6,14 @@ const test = require('node:test');
 
 const root = path.resolve(__dirname, '..');
 const candidates = require(path.join(root, 'docs/workflow-screen-candidates-052.json'));
+const newCandidates = require(path.join(root, 'docs/workflow-screen-candidates-068.json'));
 const trace = require(path.join(root, 'docs/workflow-screen-traceability-050.json'));
 const previous = require(path.join(root, 'docs/workflow-screen-proposals-050.json'));
 const selected = require(path.join(root, 'docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json'));
 const seven = ['entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
   'errorOutcome', 'successOutcome', 'restartOrPersistence'];
 
-test('new candidates are traceable to unresolved workflow IDs without changing canonical counts', () => {
+test('earlier candidates remain traceable as the canonical workflow ledger grows', () => {
   const workflowRows = new Map(trace.rows.map(row => [row.id, row]));
   const workflowIds = [...candidates.candidateLinks.map(row => row.workflowId),
     ...candidates.proposals.flatMap(row => row.workflowIds)];
@@ -22,12 +23,24 @@ test('new candidates are traceable to unresolved workflow IDs without changing c
     assert.equal(workflowRows.get(id)?.classification, 'missing-or-uncertain', id);
     assert.equal(workflowRows.get(id)?.pairedInstalledAcceptedGateCount, 0, id);
   }
+  assert.deepEqual(newCandidates.proposals.map(row => row.workflowId).sort(),
+    ['IDEA-WF-DECLARATION-NAVIGATION-001', 'IDEA-WF-PROJECT-ANALYSIS-001']);
+  for (const proposal of newCandidates.proposals) {
+    assert.ok(!workflowIds.includes(proposal.workflowId), proposal.workflowId);
+    const row = workflowRows.get(proposal.workflowId);
+    assert.equal(row?.classification, 'missing-or-uncertain', proposal.workflowId);
+    assert.deepEqual(row.proposedScreenIds, [proposal.id], proposal.workflowId);
+    assert.equal(row.pairedInstalledAcceptedGateCount, 0, proposal.workflowId);
+  }
   assert.deepEqual(candidates.canonicalCountsUnchanged, {
     workflowGroups: 181, selectedScreenContracts: 45, selectedScreenGates: 315,
     pairedInstalledAcceptedSelectedScreenGates: 0
   });
   assert.equal(trace.counts.screenCovered, 21);
-  assert.equal(trace.counts.missingOrUncertain, 160);
+  assert.equal(trace.rows.length, 184);
+  assert.equal(trace.counts.workflowGroups, 184);
+  assert.equal(trace.counts.missingOrUncertain, 161);
+  assert.equal(trace.counts.proposedScreenContracts, 5);
 });
 
 test('every proposed screen has seven concrete gates and zero installed acceptance', () => {
