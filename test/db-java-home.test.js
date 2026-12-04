@@ -18,6 +18,15 @@ function jdk(home) {
   return fs.realpathSync(home);
 }
 
+function assertSameDirectory(actual, expected, message) {
+  assert.ok(actual, message);
+  const selected = fs.statSync(actual, { bigint: true });
+  const intended = fs.statSync(expected, { bigint: true });
+  assert.ok(selected.isDirectory(), message);
+  assert.equal(selected.dev, intended.dev, message);
+  assert.equal(selected.ino, intended.ino, message);
+}
+
 test('first-run database JDBC resolves the same completed managed JDK as Java and follows reinstall', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-db-jdk-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -39,22 +48,22 @@ test('first-run database JDBC resolves the same completed managed JDK as Java an
   const first = jdk(path.join(managedFolder, 'jdk-25.0.5'));
   assert.equal(getJavaHome(), undefined, 'unfinished managed extraction must be ignored');
   fs.writeFileSync(path.join(managedFolder, '.rocketbrain-install-complete'), 'complete\n');
-  assert.equal(getJavaHome(), first);
-  assert.equal((await javaExecutable(getJavaHome())).root, first);
+  assertSameDirectory(getJavaHome(), first, 'completed managed JDK is selected');
+  assertSameDirectory((await javaExecutable(getJavaHome())).root, first, 'JDBC accepts the managed JDK');
 
   const newerFolder = path.join(engine, 'temurin-25.0.6');
   const newer = jdk(path.join(newerFolder, 'jdk-25.0.6'));
   fs.writeFileSync(path.join(newerFolder, '.rocketbrain-install-complete'), 'complete\n');
-  assert.equal(getJavaHome(), newer, 'an existing resolver must observe a later managed install');
+  assertSameDirectory(getJavaHome(), newer, 'an existing resolver must observe a later managed install');
 
   const explicit = jdk(path.join(root, 'selected'));
   values.set('javaHome', explicit);
-  assert.equal(getJavaHome(), explicit, 'the explicit JDK remains authoritative');
-  assert.equal((await javaExecutable(getJavaHome())).root, explicit);
+  assertSameDirectory(getJavaHome(), explicit, 'the explicit JDK remains authoritative');
+  assertSameDirectory((await javaExecutable(getJavaHome())).root, explicit, 'JDBC accepts the explicit JDK');
   values.set('javaHome', path.join(root, 'missing'));
   assert.equal(getJavaHome(), undefined, 'an invalid explicit JDK must not silently select managed Java');
   values.delete('javaHome');
-  assert.equal(getJavaHome(), newer);
+  assertSameDirectory(getJavaHome(), newer, 'removing an explicit setting restores the managed JDK');
 });
 
 test('non-desktop and remote hosts retain the existing explicit JDBC JDK setting', () => {
