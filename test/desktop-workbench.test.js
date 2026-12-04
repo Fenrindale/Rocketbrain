@@ -4142,6 +4142,46 @@ test('Project Options shows the observed View Mode order and restores dock modes
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
 });
 
+test('Project Options keyboard reaches View Mode, selects a mode, and returns focus on Escape', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const key = name => workbench.documentListeners.get('keydown')({key: name,
+    preventDefault() {}, stopPropagation() {}});
+  options.click();
+  const rows = popup().children;
+  assert.equal(workbench.activeElement, rows[0].children[0]);
+  for (let index = 0; index < 6; index++) key('ArrowDown');
+  const viewMode = rows.find(row => row.children[0]?.textContent === 'View Mode');
+  assert.equal(workbench.activeElement, viewMode.children[0]);
+  key('ArrowRight');
+  assert.equal(viewMode.children[1].hidden, false);
+  assert.equal(workbench.activeElement, viewMode.children[1].children[0]);
+  key('ArrowDown');
+  assert.equal(workbench.activeElement, viewMode.children[1].children[1]);
+  key('ArrowLeft');
+  assert.equal(viewMode.children[1].hidden, true);
+  assert.equal(workbench.activeElement, viewMode.children[0]);
+  key('ArrowRight'); key('ArrowDown'); key('Enter');
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-unpinned');
+  options.click();
+  key('End');
+  assert.equal(workbench.activeElement.textContent, 'Help');
+  key('ArrowDown');
+  assert.equal(workbench.activeElement.textContent, 'Behavior');
+  key('ArrowUp');
+  assert.equal(workbench.activeElement.textContent, 'Help');
+  key('Home');
+  assert.equal(workbench.activeElement.textContent, 'Behavior');
+  key('Escape');
+  assert.equal(popup(), undefined);
+  assert.equal(workbench.activeElement, options);
+});
+
 test('Project header routes observed option entries to their existing scoped controls', async () => {
   const workbench = createWorkbench('intellij');
   await flush();

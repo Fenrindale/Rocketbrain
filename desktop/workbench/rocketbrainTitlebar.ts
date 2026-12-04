@@ -14201,40 +14201,70 @@ class RocketbrainWorkbench {
 				resize.setAttribute('aria-expanded', String(selected === 'resize'));
 			}
 		};
+		const closeSubmenus = () => {
+			submenu.hidden = true;
+			move.setAttribute('aria-expanded', 'false');
+			if (viewMode && viewModeSubmenu) {
+				viewModeSubmenu.hidden = true;
+				viewMode.setAttribute('aria-expanded', 'false');
+			}
+			if (resize && resizeSubmenu) {
+				resizeSubmenu.hidden = true;
+				resize.setAttribute('aria-expanded', 'false');
+			}
+		};
+		const menuItems = (container: HTMLElement): HTMLElement[] => Array.from(container.children)
+			.map(child => child.getAttribute('role')?.startsWith('menuitem') ? child : child.firstElementChild)
+			.filter((item): item is HTMLElement => !!item &&
+				!!item.getAttribute('role')?.startsWith('menuitem') && !(item as HTMLButtonElement).disabled);
 		const outside = (event: PointerEvent) => {
 			if (!menu.contains(event.target as Node)) close();
 		};
 		const keydown = (event: KeyboardEvent) => {
+			const focused = document.activeElement;
 			if (event.key === 'Escape') {
 				event.preventDefault();
 				event.stopPropagation();
 				close();
 				button.focus();
-			} else if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') &&
-				(document.activeElement === move || document.activeElement === viewMode || document.activeElement === resize)) {
+			} else if (!focused || !menu.contains(focused)) {
+				return;
+			} else if (event.key === 'ArrowRight' &&
+				(focused === move || focused === viewMode || focused === resize)) {
 				event.preventDefault();
-				const selected = document.activeElement === viewMode ? 'viewMode'
-					: document.activeElement === resize ? 'resize' : 'move';
+				event.stopPropagation();
+				const selected = focused === viewMode ? 'viewMode'
+					: focused === resize ? 'resize' : 'move';
 				openSubmenu(selected);
-				((selected === 'viewMode' ? viewModeSubmenu : selected === 'resize' ? resizeSubmenu : submenu)
-					?.firstElementChild as HTMLElement | null)?.focus();
+				menuItems(selected === 'viewMode' ? viewModeSubmenu! : selected === 'resize' ? resizeSubmenu! : submenu)[0]?.focus();
 			} else if (event.key === 'ArrowLeft' &&
-				(submenu.contains(document.activeElement) || viewModeSubmenu?.contains(document.activeElement) ||
-					resizeSubmenu?.contains(document.activeElement))) {
+				(submenu.contains(focused) || viewModeSubmenu?.contains(focused) || resizeSubmenu?.contains(focused))) {
 				event.preventDefault();
-				const parent = submenu.contains(document.activeElement) ? move
-					: viewModeSubmenu?.contains(document.activeElement) ? viewMode : resize;
-				submenu.hidden = true;
-				move.setAttribute('aria-expanded', 'false');
-				if (viewModeSubmenu && viewMode) {
-					viewModeSubmenu.hidden = true;
-					viewMode.setAttribute('aria-expanded', 'false');
-				}
-				if (resizeSubmenu && resize) {
-					resizeSubmenu.hidden = true;
-					resize.setAttribute('aria-expanded', 'false');
-				}
+				event.stopPropagation();
+				const parent = submenu.contains(focused) ? move
+					: viewModeSubmenu?.contains(focused) ? viewMode : resize;
+				closeSubmenus();
 				parent?.focus();
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp' ||
+				event.key === 'Home' || event.key === 'End') {
+				const container = !submenu.hidden && submenu.contains(focused) ? submenu
+					: viewModeSubmenu && !viewModeSubmenu.hidden && viewModeSubmenu.contains(focused) ? viewModeSubmenu
+						: resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resizeSubmenu : menu;
+				const items = menuItems(container);
+				const index = items.indexOf(focused as HTMLElement);
+				if (index < 0 || !items.length) return;
+				event.preventDefault();
+				event.stopPropagation();
+				const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+					: (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+				if (container === menu) closeSubmenus();
+				items[next].focus();
+			} else if (event.key === 'Enter' || event.key === ' ') {
+				const item = focused as HTMLButtonElement;
+				if (!item.getAttribute('role')?.startsWith('menuitem') || item.disabled) return;
+				event.preventDefault();
+				event.stopPropagation();
+				item.click();
 			}
 		};
 		move.addEventListener('click', () => openSubmenu('move'));
