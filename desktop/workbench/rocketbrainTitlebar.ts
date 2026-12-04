@@ -1524,6 +1524,7 @@ class RocketbrainWorkbench {
 			{ label: 'Extract Variable', icon: 'edit', category: 'Refactor', command: 'rocketbrain.java.extractVariable', enabled: javaEditor },
 			{ label: 'Inline Method', icon: 'arrow-right', category: 'Refactor', command: 'rocketbrain.java.inlineMethod', enabled: javaEditor },
 			{ label: 'Change Signature', icon: 'edit', category: 'Refactor', command: 'rocketbrain.java.changeSignature', enabled: javaEditor },
+			{ label: 'Encapsulate Fields', icon: 'symbol-field', category: 'Refactor', command: 'rocketbrain.java.encapsulateFields', enabled: javaEditor },
 			{ label: 'Move Class', icon: 'go-to-file', category: 'Refactor', command: 'rocketbrain.java.move', enabled: javaEditor },
 			{ label: 'Safe Delete', icon: 'discard', category: 'Refactor', command: 'rocketbrain.java.safeDelete', enabled: javaEditor },
 			{ label: 'Generate Members', icon: 'wand', category: 'Code', command: 'rocketbrain.java.generateMembers', enabled: javaEditor },
@@ -8417,6 +8418,7 @@ class RocketbrainWorkbench {
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.java.refactor', 'Refactor This…');
 			action(refactorMenu, '1_refactor', 1, 'editor.action.rename', 'Rename…');
 			action(refactorMenu, '1_refactor', 2, 'rocketbrain.java.changeSignature', 'Change Signature…');
+			action(refactorMenu, '1_refactor', 3, 'rocketbrain.java.encapsulateFields', 'Encapsulate Fields…');
 			action(refactorMenu, '2_move', 0, 'rocketbrain.java.move', 'Move Class File…');
 			action(refactorMenu, '2_move', 1, 'rocketbrain.java.safeDelete', 'Safe Delete…');
 			this.jetBrainsMenuItems.push(MenuRegistry.appendMenuItem(refactorMenu, {

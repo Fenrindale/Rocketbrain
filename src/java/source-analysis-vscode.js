@@ -22,6 +22,7 @@ const { createTypedFileStructure } = require('./typed-file-structure');
 const { createJavaCleanup,COMMAND:cleanupCommand } = require('./java-cleanup-vscode');
 const { createExpectedCompletion,COMMAND:expectedCompletionCommand,REPEAT_COMMAND:expandExpectedCompletion } = require('./expected-completion-vscode');
 const { createJavaStatementCommands } = require('./editor-statements-vscode');
+const { createFieldEncapsulation, COMMAND:encapsulateFieldsCommand } = require('./encapsulate-fields-vscode');
 const { registerQualifierCompletion } = require('./qualifier-completion-vscode');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 
@@ -31,7 +32,8 @@ const COMMANDS = Object.freeze({
   pullUp:'rocketbrain.java.pullUpMembers', pushDown:'rocketbrain.java.pushDownMembers',
   convert:'rocketbrain.java.convertStructure', extractConstant:'rocketbrain.java.extractConstant',
   extractVariable:'rocketbrain.java.extractVariable', extractField:'rocketbrain.java.extractField',cleanup:cleanupCommand,
-  expectedCompletion:expectedCompletionCommand, innerClassMove:innerClassMoveCommand
+  expectedCompletion:expectedCompletionCommand, innerClassMove:innerClassMoveCommand,
+  encapsulateFields:encapsulateFieldsCommand
 });
 const EXCLUDE = '**/{.git,.gradle,.metadata,node_modules,build,target,out,bin,dist}/**';
 const MAX_UNITS = 240;
@@ -646,6 +648,9 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
   const extraction = createInterfaceExtraction(vscode,{
     java,assertReady,projects,findProject,classSources,classpaths,compile,snapshot,assertUnchangedSourceSnapshots,operation
   });
+  const encapsulation = createFieldEncapsulation(vscode,{
+    java,assertReady,projects,findProject,classSources,classpaths,compile,assertUnchangedSourceSnapshots,operation
+  });
   const innerClassMove = createInnerClassMove(vscode,{
     java,assertReady,projects,findProject,classSources,classpaths,compile,snapshot,assertUnchangedSourceSnapshots,operation
   });
@@ -699,7 +704,8 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     return constant.prepare(report,{cancellation:options.cancellation});
   });
   const commands = Object.entries({diagram:showProjectDiagram,flow:showTrace,callFlow:showCallTrace,structural:showStructuralSearch,
-    extractInterface:extraction.run,pullUp:hierarchy.pullUp,pushDown:hierarchy.pushDown,convert:conversion.run,
+    extractInterface:extraction.run,encapsulateFields:encapsulation.run,
+    pullUp:hierarchy.pullUp,pushDown:hierarchy.pushDown,convert:conversion.run,
     extractConstant:constant.run,extractVariable:anchor => values.run('local',anchor),extractField:anchor => values.run('field',anchor)}).map(([kind,run]) =>
     vscode.commands.registerCommand(COMMANDS[kind],async anchor => {
       try { assertReady(); return await run(kind.startsWith('extract') && kind !== 'extractInterface' ? anchor : undefined); }
@@ -733,6 +739,8 @@ function registerJavaSourceAnalysis(context,vscode,{java}) {
     prepareStructuralReplacement:(report,ids,options) => managed(() => prepareStructuralReplacement(report,ids,options)),
     inspectInterface:options => managed(() => extraction.inspect(options)),
     prepareInterfaceExtraction:(report,options) => managed(() => extraction.prepare(report,options)),
+    inspectEncapsulateFields:options => managed(() => encapsulation.inspect(options)),
+    prepareEncapsulateFields:(report,options) => managed(() => encapsulation.prepare(report,options)),
     prepareInnerClassMove:options => managed(() => innerClassMove.prepare(options)),
     inspectMemberHierarchy:options => managed(() => hierarchy.inspect(options)),
     prepareMemberHierarchyMove:(report,options) => managed(() => hierarchy.prepare(report,options)),

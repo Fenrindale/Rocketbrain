@@ -1296,6 +1296,7 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.ok(ids(code).includes('rocketbrain.java.implementMethods'));
   assert.ok(ids(code).includes('rocketbrain.java.overrideMethods'));
   assert.ok(ids(refactor).includes('rocketbrain.java.changeSignature'));
+  assert.ok(ids(refactor).includes('rocketbrain.java.encapsulateFields'));
   assert.ok(menu(refactor).some(item => item.submenu?.id === extract));
   assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
   assert.ok(ids(build).includes('rocketbrain.java.workbench.build'));
@@ -1303,6 +1304,9 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   const selectedBuild = menu(build).find(item => item.command?.id === 'rocketbrain.java.workbench.build');
   await workbench.commands.executeCommand(selectedBuild.command.id);
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.java.workbench.build'));
+  const selectedEncapsulate = menu(refactor).find(item => item.command?.id === 'rocketbrain.java.encapsulateFields');
+  await workbench.commands.executeCommand(selectedEncapsulate.command.id);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.java.encapsulateFields'));
 
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
   assert.equal(roots().includes(build), false);
@@ -1312,6 +1316,7 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.equal(ids(code).includes('rocketbrain.java.generateMembers'), false);
   assert.equal(ids(code).includes('rocketbrain.java.implementMethods'), false);
   assert.equal(ids(code).includes('rocketbrain.java.overrideMethods'), false);
+  assert.equal(ids(refactor).includes('rocketbrain.java.encapsulateFields'), false);
   assert.ok(ids(refactor).includes('rocketbrain.sql.refactorThis'));
   assert.ok(ids(tools).includes('rocketbrain.desktop.dataSourcesDialog'));
   const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');
