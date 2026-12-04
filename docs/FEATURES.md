@@ -32,7 +32,7 @@ Desktop 0.63.0·내장 확장 0.214.0은 격리 설치의 Workbench·확장 해�
 
 Desktop 0.62.0·내장 확장 0.213.0은 격리 설치에서 Workbench·확장 해시를 확인했다. GitHub CI는 Maven Central 429가 난 초기 실행 뒤 제한된 재실행에서 10개 작업 모두 통과했다. 원본·설치본의 동일 입력 수락은 여전히 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0620-package-candidate-20261204.md)
 
-0.62 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했지만 스키마 계층·공용 결과 그리드와 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [공급자 원장](datagrip-provider-source-matrix-062.md)
+0.62 당시 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했으며, 스키마 계층·공용 결과 탭은 뒤이은 0.63 소스에서 연결했다. 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [0.62 공급자 원장](datagrip-provider-source-matrix-062.md) · [0.63 공급자 원장](datagrip-provider-source-matrix-063.json)
 
 0.62 소스 후보는 JetBrains 설정 프로필 탐색과 내보낸 ZIP 선택을 첫 실행·수동 Import Settings에 연결했다. 기본 코드 스타일의 들여쓰기 두 항목만 미리보기와 선택 적용을 지원한다. 원본과 설치본의 같은 조건 화면 검증은 없으며, 전체 가져오기 동등성은 아직 아니다. [범위](first-run-jetbrains-settings-062-source.md)
 
@@ -118,7 +118,7 @@ DataGrip 공식 목록의 DBMS 공급자 51계열(Complete 29, Basic 22)을 연�
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. 현재 화면별 소스 판정은 [원장](p0-source-gap-audit-20261202.json)에 있다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB의 중앙 Test·Apply와 저장 프로필 쿼리는 읽기 전용이며, 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [0.62 공급자 원장](datagrip-provider-source-matrix-062.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB는 중앙 Test·Apply, 저장 프로필의 스키마→테이블·뷰→열 탐색, 한 번에 최대 500행의 읽기 전용 쿼리와 공용 결과 탭을 소스에 연결했다. 한 번에 활성 세션은 하나이고 셀 편집·쓰기는 지원하지 않는다. 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [현재 공급자 원장](datagrip-provider-source-matrix-063.json) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 
