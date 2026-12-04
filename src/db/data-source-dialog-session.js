@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomUUID}=require('node:crypto');
-const {normalizeProfile}=require('./connection-profiles');
+const {normalizeProfile,normalizeProfileComment}=require('./connection-profiles');
 const {providers,providerFor}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
@@ -11,7 +11,7 @@ const {h2Profile,h2JdbcUrl}=require('./h2-jdbc-route');
 const {safeJdbcError}=require('./jdbc-safe-error');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
-const editable=new Set(['name','group','color','host','port','user','database','tls','ssh',
+const editable=new Set(['name','group','color','comment','host','port','user','database','tls','ssh',
  'transport','auth','writeProtection','sessionLifecycle','connectionType','jdbcUrl','socketPath','authMode','provider']);
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
@@ -401,6 +401,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       current()?.engine==='custom-jdbc'?customJdbcEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry(),values=clone(request.values);
+   let clearComment=false;
+   if(Object.hasOwn(values,'comment')){
+    values.comment=normalizeProfileComment(values.comment);
+    if(!values.comment){delete values.comment;clearComment=true;}
+   }
    if(row.engine==='postgresql'){
     const connectionType=values.connectionType??row.profile.connectionType??'default';
     if(!['default','url-only'].includes(connectionType))throw dialogFail('Choose default or URL only PostgreSQL connection type.');
@@ -441,6 +446,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }
    row.profile=['postgresql','sqlite','duckdb','sqlserver','oracle','h2','custom-jdbc'].includes(row.engine)?
     {...row.profile,...values}:editMysqlProfile(row,values);
+   if(clearComment)delete row.profile.comment;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
    if(!['postgresql','sqlite','duckdb','sqlserver','h2'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;

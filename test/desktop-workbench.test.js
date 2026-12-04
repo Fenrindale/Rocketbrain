@@ -6702,6 +6702,11 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(input('Port').value, '3306');
   assert.equal(input('Save').value, 'forever');
   assert.equal(input('URL').value, 'jdbc:mysql://localhost:3306');
+  assert.equal(button('Add comment').disabled, false);
+  button('Add comment').click(); await flush(); await flush();
+  assert.equal(input('Add comment'), undefined);
+  const mysqlComment = input('Comment'); assert.ok(mysqlComment);
+  mysqlComment.value = 'Reporting source'; mysqlComment.listeners.get('input')();
   assert.ok(button('Unix Socket'));
   assert.ok(button('URL only'));
   const authentication = input('Authentication'); authentication.value = 'no-auth';
@@ -6733,6 +6738,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   const save = input('Save'); save.value = 'never'; save.listeners.get('change')();
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 1);
+  assert.equal([...stored.values()][0].profile.comment, 'Reporting source');
   assert.equal(operations.find(item => item[0] === 'save')[2], false);
   assert.equal(input('Password').value, '');
   button('SSH/SSL').click(); await flush();
@@ -6741,15 +6747,21 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.ok(input('Certificate DNS name'));
   button('General').click(); await flush();
   const unsavedName = input('Name'); unsavedName.value = 'Unapplied rename'; unsavedName.listeners.get('input')();
+  const unsavedComment = input('Comment'); unsavedComment.value = 'Unapplied comment'; unsavedComment.listeners.get('input')();
   assert.equal(button('Apply').disabled, false);
   button('Cancel').click(); await flush();
   assert.equal(dialog(), undefined);
   assert.equal(stored.size, 1);
   assert.equal([...stored.values()][0].profile.name, 'Local source');
+  assert.equal([...stored.values()][0].profile.comment, 'Reporting source');
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog'); await flush();
   button('MariaDB').click(); await flush();
   assert.equal(input('Driver').value, 'mariadb');
   assert.equal(input('URL').value, 'jdbc:mariadb://localhost:3306');
+  assert.equal(button('Add comment').disabled, false);
+  button('Add comment').click(); await flush(); await flush();
+  const mariadbComment = input('Comment'); assert.ok(mariadbComment);
+  mariadbComment.value = 'Staging source'; mariadbComment.listeners.get('input')();
   assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('bundled MySQL-compatible driver')), true);
   assert.deepEqual(input('Save').children.map(child => child.attributes.get('value')),
     ['never', 'forSession', 'untilRestart', 'forever']);
@@ -6761,6 +6773,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   const policy = input('Save'); policy.value = 'forSession'; policy.listeners.get('change')();
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 2);
+  assert.equal([...stored.values()].find(row => row.profile.name === 'Unapplied source')?.profile.comment, 'Staging source');
   assert.equal([...stored.values()].find(row => row.profile.name === 'Unapplied source')?.passwordPolicy, 'forSession');
   assert.equal(operations.at(-1)[2], false);
   assert.equal(JSON.stringify([...stored.values()]).includes('ephemeral-078'), false);

@@ -73,6 +73,60 @@ test('MySQL and MariaDB start with their observed default General values without
  }
 });
 
+test('MySQL and MariaDB comments stay in drafts until Apply and survive selection, reopen, duplicate and removal',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const profiles=manager();
+  const cancelled=createDataSourceDialogSession(profiles,{engine});
+  await cancelled.dispatch({action:'edit',values:{user:'dev',database:'app',comment:'Reporting source'}});
+  assert.equal(cancelled.snapshot().selected.profile.comment,'Reporting source');
+  await cancelled.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,0);
+
+  const dialog=createDataSourceDialogSession(profiles,{engine});
+  const id=dialog.snapshot().selectedId;
+  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app',comment:'  Reporting source  '}});
+  await dialog.dispatch({action:'passwordPolicy',value:'never'});
+  let state=await dialog.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(state.selected.profile.comment,'Reporting source');
+  assert.equal(profiles.list()[0].profile.comment,'Reporting source');
+  await dialog.dispatch({action:'cancel'});
+
+  const reopened=createDataSourceDialogSession(profiles,{selectedId:id});
+  assert.equal(reopened.snapshot().selected.profile.comment,'Reporting source');
+  state=await reopened.dispatch({action:'duplicate'});
+  assert.equal(state.selected.profile.comment,'Reporting source');
+  const copyId=state.selectedId;
+  await reopened.dispatch({action:'edit',values:{comment:'Staging source'}});
+  state=await reopened.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(profiles.list().find(row=>row.id===copyId).profile.comment,'Staging source');
+  assert.equal(profiles.list().find(row=>row.id===id).profile.comment,'Reporting source');
+  await reopened.dispatch({action:'select',id});
+  assert.equal(reopened.snapshot().selected.profile.comment,'Reporting source');
+  await reopened.dispatch({action:'remove'});
+  await reopened.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,2);
+
+  const cleanup=createDataSourceDialogSession(profiles,{selectedId:copyId});
+  await cleanup.dispatch({action:'remove'});
+  state=await cleanup.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(profiles.list().some(row=>row.id===copyId),false);
+  assert.equal(profiles.list()[0].profile.comment,'Reporting source');
+ }
+});
+
+test('MySQL comment edit rejects credentials and oversized or multiline text before a draft changes',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mysql'});
+ for(const comment of ['password=private','jdbc:mysql://user:private@localhost:3306/app',
+  '-----BEGIN PRIVATE KEY-----','x'.repeat(1025),'first\nsecond']){
+  await assert.rejects(dialog.dispatch({action:'edit',values:{comment}}));
+  assert.equal(dialog.snapshot().selected.profile.comment,undefined);
+ }
+ assert.equal(profiles.calls.length,0);
+});
+
 test('an explicit missing source never selects a different saved profile',async()=>{
  const saved=base(),profiles=manager([{id:saved.id,profile:saved,revision:1,hasSavedPassword:false}]);
  const missing='22222222-2222-4222-8222-222222222222';

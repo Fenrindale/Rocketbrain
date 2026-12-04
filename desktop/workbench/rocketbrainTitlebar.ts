@@ -2201,9 +2201,10 @@ class RocketbrainWorkbench {
 		let dialogRemoveButton: HTMLButtonElement | undefined;
 		let dialogGoToDriverButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
+		const openComments = new Set<string>();
 		const finish = () => {
 			if (closed) return;
-			closed = true; passwords.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
+			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
 			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
 		};
@@ -2520,9 +2521,21 @@ class RocketbrainWorkbench {
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
 				top.append(color);
-				const comment = makeButton('Add comment', () => {}, false, true);
-				comment.setAttribute('title', 'Comments are not stored by this data source dialog');
-				top.append(comment); content.append(top);
+				const commentSupported = ['mysql', 'mariadb', 'mysql-family'].includes(state.selected.engine);
+				const commentId = state.selectedId || '';
+				if (commentSupported && (profile.comment || openComments.has(commentId))) {
+					const comment = profileField('Comment', 'comment');
+					comment.style.gridColumn = '1 / -1';
+					top.append(comment);
+				} else {
+					const comment = makeButton('Add comment', () => { void (async () => {
+						if (!await flush()) return;
+						openComments.add(commentId); render();
+						content.querySelector<HTMLInputElement>('input[aria-label="Comment"]')?.focus();
+					})(); }, false, !commentSupported || state.restricted || busy);
+					top.append(comment);
+				}
+				content.append(top);
 				const tabsRow = this.element('div', 'rb-datasources-tabs-row');
 				const tabs = this.element('nav', 'rb-datasources-settings-tabs'); tabs.setAttribute('role', 'tablist');
 				for (const tab of ['General', 'Options', 'SSH/SSL', 'Schemas', 'Advanced']) {
