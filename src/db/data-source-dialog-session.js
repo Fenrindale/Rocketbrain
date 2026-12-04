@@ -361,7 +361,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!driverAdapter?.list().some(driver=>driver.id===row.profile.driverId))
     throw dialogFail('The approved JDBC driver is missing. Choose another driver.');
    const draft=editableEntry();draft.rebindDriver=true;draft.dirty=true;
-   draft.test=null;draft.problems=[];return snapshot();
+   draft.rebindProof=null;draft.test=null;draft.problems=[];return snapshot();
   }
   if(action==='add'){
    const provider=providerFor(request.provider||request.engine);
@@ -439,7 +439,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
    if(!['postgresql','sqlite','duckdb','sqlserver','h2'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
-   if(row.engine==='custom-jdbc')delete row.driverStatus;
+   if(row.engine==='custom-jdbc'){
+    delete row.driverStatus;
+    row.rebindProof=null;
+   }
    row.test=null;row.problems=[];
    return snapshot();
   }
@@ -456,6 +459,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
     throw dialogFail('No auth cannot retain a database password. Choose Never.');
    row.passwordPolicy=request.value;row.dirty=true;
+   if(row.engine==='custom-jdbc')row.rebindProof=null;
    row.test=null;return snapshot();
   }
   if(action==='duplicate'){
@@ -490,9 +494,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      if(!isTrusted())throw Error('Trust changed while testing the data source.');
      const writable=editableEntry();
      writable.test={ok:true,database:result.database,serverVersion:result.serverVersion};
+     if(customJdbc&&row.rebindDriver===true)writable.rebindProof=result.rebindProof||null;
      writable.problems=[];
     }catch(error){
-     const writable=editableEntry();writable.test={ok:false};writable.problems=[problem(error,'connection')];
+     const writable=editableEntry();writable.test={ok:false};writable.rebindProof=null;
+     writable.problems=[problem(error,'connection')];
     }
    }else{
     const credentials=request.credentialsById&&typeof request.credentialsById==='object'&&!Array.isArray(request.credentialsById)
@@ -533,6 +539,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       throw dialogFail('H2 passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.passwordPolicy!=='never')
       throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
+     if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&
+       (!row.test?.ok||typeof row.rebindProof!=='string'))
+      throw dialogFail('Test the changed JDBC driver connection before applying this data source.');
      if(!['postgresql','sqlite','duckdb','sqlserver','oracle','h2','custom-jdbc'].includes(row.engine)&&
        !['never','forever'].includes(row.passwordPolicy))
       throw dialogFail('The selected password lifetime is not implemented. Choose Never or Forever.');
@@ -572,6 +581,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       sqlserver?sqlServerAdapter:oracle?oracleAdapter:h2?h2Adapter:
       customJdbc?customJdbcAdapter:manager).save({profile,expectedRevision:row.revision,
       rebindDriver:customJdbc&&row.rebindDriver===true,
+      rebindProof:customJdbc&&row.rebindDriver===true?row.rebindProof:undefined,
       password:credential.password,openBaoToken:credential.openBaoToken,
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,

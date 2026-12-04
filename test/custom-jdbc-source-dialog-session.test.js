@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { createCustomJdbcSourceAdapter } = require('../src/db/custom-jdbc-source-adapter');
 
 const driverId = '33333333-3333-4333-8333-333333333333';
 const manager = () => ({ list: () => [], async test() {}, async save() {}, async remove() {} });
@@ -102,21 +103,81 @@ test('changed driver version requires an explicit source rebind before Test and 
   let tested = false, saved = false;
   sourceAdapter.test = async request => {
     assert.equal(request.rebindDriver, true); tested = true;
-    return { database: 'fixture', serverVersion: '2' };
+    return { database: 'fixture', serverVersion: '2', rebindProof: 'opaque-proof' };
   };
   const originalSave = sourceAdapter.save;
   sourceAdapter.save = async request => {
     assert.equal(request.rebindDriver, true); saved = true;
+    assert.equal(request.rebindProof, 'opaque-proof');
     return originalSave(request);
   };
   const dialog = createDataSourceDialogSession(manager(), { driverAdapter, customJdbcAdapter: sourceAdapter,
     selectedId: source.id });
   let state = await dialog.dispatch({ action: 'rebindCustomSource' });
   assert.equal(state.selected.rebindDriver, true);
+  state = await dialog.dispatch({ action: 'apply' });
+  assert.equal(state.lastApply.failed, true);
+  assert.match(state.problem.message, /Test the changed JDBC driver/);
+  assert.equal(saved, false);
   state = await dialog.dispatch({ action: 'test' });
   assert.equal(state.selected.test.ok, true);
+  assert.ok(!JSON.stringify(state).includes('opaque-proof'));
   state = await dialog.dispatch({ action: 'apply' });
   assert.equal(state.lastApply.failed, false);
   assert.equal(tested, true);
   assert.equal(saved, true);
+});
+
+test('dialog and source adapter require a successful exact-draft Test before rebind Apply', async () => {
+  const v1 = '66666666-6666-4666-8666-666666666666';
+  const v2 = '77777777-7777-4777-8777-777777777777';
+  const drivers = [{ id: driverId, selectedVersion: v1, versions: [
+    { id: v1, classpathFingerprint: 'a'.repeat(64) },
+    { id: v2, classpathFingerprint: 'b'.repeat(64) }
+  ] }];
+  const data = new Map();
+  const state = { get: key => structuredClone(data.get(key)),
+    async update(key, value) { data.set(key, structuredClone(value)); } };
+  let tests = 0;
+  const api = { list: () => structuredClone(drivers),
+    async testSaved(_id, credential) {
+      tests++;
+      assert.equal(credential.password, 'one-time-secret');
+      return { connection: { catalog: 'fixture', version: '2', product: 'Fixture SQL' }, objects: [] };
+    },
+    async open() {}, active: () => null, connectionId: () => null, close() {} };
+  const sourceAdapter = createCustomJdbcSourceAdapter({ state, driverApi: api });
+  const driverAdapter = { list: () => [{ id: driverId, revision: 'd1',
+    profile: { id: driverId, name: 'Fixture JDBC', user: 'reader', urlTemplate: 'jdbc:fixture:{database}' } }] };
+  const source = await sourceAdapter.save({ profile: { name: 'Reports', driverId,
+    jdbcUrl: 'jdbc:fixture://localhost/reports', user: 'reader' } });
+  drivers[0].selectedVersion = v2;
+  const dialog = createDataSourceDialogSession(manager(), { driverAdapter,
+    customJdbcAdapter: sourceAdapter, selectedId: source.id });
+  let view = await dialog.dispatch({ action: 'rebindCustomSource' });
+  assert.equal(view.selected.driverStatus, 'changed');
+  view = await dialog.dispatch({ action: 'ok' });
+  assert.equal(view.lastApply.failed, true);
+  assert.match(view.problem.message, /Test the changed JDBC driver/);
+  assert.equal(sourceAdapter.list()[0].profile.driverVersionId, v1);
+  view = await dialog.dispatch({ action: 'apply' });
+  assert.equal(view.lastApply.failed, true);
+  assert.match(view.problem.message, /Test the changed JDBC driver/);
+  assert.equal(sourceAdapter.list()[0].profile.driverVersionId, v1);
+  view = await dialog.dispatch({ action: 'test', password: 'one-time-secret' });
+  assert.equal(view.selected.test.ok, true);
+  assert.ok(!JSON.stringify(view).includes('one-time-secret'));
+  assert.ok(!JSON.stringify(view).includes('rebindProof'));
+  await dialog.dispatch({ action: 'edit', values: { name: 'Reports Edited' } });
+  view = await dialog.dispatch({ action: 'apply' });
+  assert.equal(view.lastApply.failed, true);
+  assert.equal(sourceAdapter.list()[0].profile.name, 'Reports');
+  await dialog.dispatch({ action: 'test', password: 'one-time-secret' });
+  view = await dialog.dispatch({ action: 'apply' });
+  assert.equal(view.lastApply.failed, false);
+  assert.equal(view.selected.driverStatus, 'ready');
+  assert.equal(view.selected.profile.name, 'Reports Edited');
+  assert.equal(view.selected.profile.driverVersionId, v2);
+  assert.equal(tests, 2);
+  assert.ok(!JSON.stringify(data.get('rocketbrain.jdbc.sources.v1')).includes('one-time-secret'));
 });
