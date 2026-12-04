@@ -11,6 +11,8 @@
     "sourcePresentBounded": 13,
     "sourcePartial": 33,
     "sourceUnassessed": 0,
+    "originalObservationLinkedScreens": 21,
+    "originalObservationUnlinkedScreens": 25,
     "installedPairedScreenGates": 0,
     "installedPairedProviderConnectionGates": 0,
     "evidence": "docs/p0-source-reaudit-076.md"
