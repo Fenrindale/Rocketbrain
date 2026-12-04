@@ -297,6 +297,8 @@
     "manualSettingsZipSupportedComponents": ["default-code-style-indentation"],
     "manualSettingsZipGlobalDataSourcesImported": false,
     "customJdbcApprovedDriverVersionSourceTested": true,
+    "customJdbcApprovedVersionTestReusesApprovalSourceTested": true,
+    "customJdbcVersionAndSourceRebindMixedApplyRejectedSourceTested": true,
     "customJdbcDriverVersionLiveConnectionVerified": false,
     "originalAndInstalledSameInputCompared": false,
     "installedPairedScreenGates": 0,
