@@ -175,6 +175,33 @@ test('one Apply cannot change a driver version and rebind its source using the o
   assert.equal(sourceTests, 1, 'the unchanged approved version retains the exact test proof');
 });
 
+test('testing a drafted approved version uses its existing approval without a new JAR review', async t => {
+  const env = fixture(); t.after(() => env.dispose());
+  const dialog = env.dialog();
+  await dialog.dispatch({ action: 'driverSelect', id: driverId });
+  const state = await dialog.dispatch({ action: 'driverSelectVersion', versionId: version2 });
+  const calls = [];
+  const originalTestApprovedVersion = env.api.testApprovedVersion;
+  env.api.testSaved = () => { throw Error('The saved active version is not the selected draft.'); };
+  env.api.testApprovedVersion = async (id, versionId, input, options) => {
+    calls.push({ id, versionId, input, options });
+    return { connection: { catalog: 'fixture', version: '1', product: 'JDBC' }, objects: [] };
+  };
+  const result = await env.adapter.test({ profile: state.selectedDriver.profile,
+    url: 'jdbc:fixture:reports', user: 'reader', password: 'secret' });
+  assert.equal(result.database, 'fixture');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].versionId, version2);
+  assert.equal(calls[0].id, driverId);
+  assert.equal(calls[0].input.url, 'jdbc:fixture:reports');
+  assert.equal(typeof calls[0].options.expectedRevision, 'string');
+  assert.equal(env.adapter.list()[0].selectedVersion, version1);
+  env.api.testApprovedVersion = originalTestApprovedVersion;
+  await assert.rejects(env.api.testApprovedVersion(driverId, version2,
+    { url: 'jdbc:fixture:reports', user: 'reader', password: 'secret' },
+    { expectedRevision: 'stale' }), /changed/);
+});
+
 test('a documented but unimplemented provider does not inherit custom JDBC version actions', async () => {
   const dialog = createDataSourceDialogSession(manager());
   const before = dialog.snapshot();

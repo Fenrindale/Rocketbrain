@@ -341,6 +341,20 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
           operation: 'catalog', signal: cancellation });
       }, signal);
     },
+    testApprovedVersion(id, versionId, input, { expectedRevision, signal } = {}) {
+      return run(async cancellation => {
+        const item = profiles().find(entry => entry.id === id && !entry.postgresql);
+        if (!item || customDriverRevision(item) !== expectedRevision) {
+          throw fail('The custom JDBC driver changed. Reopen its settings.');
+        }
+        if (!item.versions.some(entry => entry.id === versionId)) {
+          throw fail('Choose an approved JDBC driver version.');
+        }
+        const credential = credentials(input);
+        return runJdbc({ javaHome: getJavaHome(), profile: view({ ...item, selectedVersion: versionId }),
+          credential, operation: 'catalog', signal: cancellation });
+      }, signal);
+    },
     open(id, input, { signal } = {}) {
       return run(async cancellation => {
         const item = profiles().find(candidate => candidate.id === id);

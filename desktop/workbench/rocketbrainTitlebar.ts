@@ -327,6 +327,9 @@ interface DataSourceDialogState {
 	pendingTemplateRemovals?: string[];
 	selectedDriver?: { profile: { id: string; name: string; driverClass: string; jar: string;
 		libraries: string[]; urlTemplate: string; user: string }; revision: string | null; created: boolean;
+		versions?: { id: string; name: string; driverClass: string; jar: string;
+			libraries: string[]; sha256: string; classpathFingerprint: string }[];
+		selectedVersion?: string | null;
 		test: { ok: boolean; database?: string; serverVersion?: string; product?: string;
 			problem?: { kind: string; message: string } } | null } | null;
 	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
@@ -2511,6 +2514,41 @@ class RocketbrainWorkbench {
 					if (state.tab === 'General') {
 						fields.append(driverField('Name', 'name'));
 						fields.append(driverField('Class', 'driverClass'));
+						if (!driver.created && driver.versions?.length) {
+							const versionRow = this.element('label', 'rb-datasources-field rb-datasources-driver-version');
+							const versionLabel = this.element('span', 'rb-datasources-field-label');
+							versionLabel.textContent = 'Driver Files Version';
+							const versionSelect = this.element('select', 'rb-datasources-input') as HTMLSelectElement;
+							versionSelect.setAttribute('aria-label', 'Driver Files Version');
+							for (const version of driver.versions) {
+								const option = this.element('option', ''); option.value = version.id;
+								option.textContent = version.name; versionSelect.append(option);
+							}
+							versionSelect.value = driver.selectedVersion || '';
+							versionSelect.disabled = state.restricted || busy;
+							versionSelect.addEventListener('change', () => { void (async () => {
+								const versionId = versionSelect.value;
+								if (busy || closed) return;
+								busy = true;
+								try {
+									if (!await flush()) return;
+									driverTestPassword = '';
+									await command('driverSelectVersion', { versionId });
+								} finally { busy = false; if (!closed) render(Boolean(Object.keys(pendingPatch).length ||
+									Object.keys(pendingDriverPatch).length || pendingPolicy !== undefined)); }
+							})(); });
+							versionRow.append(versionLabel, versionSelect);
+							fields.append(versionRow);
+							fields.append(makeButton('Roll Back Changes', () => { void (async () => {
+								if (busy || closed) return;
+								busy = true;
+								try {
+									pendingDriverPatch = {};
+									await command('driverResetChanges');
+								} finally { busy = false; if (!closed) render(Boolean(Object.keys(pendingPatch).length ||
+									Object.keys(pendingDriverPatch).length || pendingPolicy !== undefined)); }
+							})(); }, false, state.restricted || busy));
+						}
 						const files = this.element('div', 'rb-datasources-general-row rb-datasources-driver-files');
 						files.append(driverField('Driver JAR', 'jar'));
 						files.append(makeButton('Choose JARs…', () => { void (async () => {

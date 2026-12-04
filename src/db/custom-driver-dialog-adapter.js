@@ -64,6 +64,10 @@ function createCustomDriverDialogAdapter(api, { approve } = {}) {
       let result;
       if (saved && matching(saved, draft)) {
         result = await api.testSaved(saved.id, { url, user, password }, { signal });
+      } else if (saved?.versions.some(version => matchingVersion(version, draft))) {
+        const version = saved.versions.find(entry => matchingVersion(entry, draft));
+        result = await api.testApprovedVersion(saved.id, version.id, { url, user, password },
+          { expectedRevision: customDriverRevision(saved), signal });
       } else {
         const plan = await approvePlan(saved
           ? await api.prepareVersion(saved.id, versionDraft(draft), { signal })

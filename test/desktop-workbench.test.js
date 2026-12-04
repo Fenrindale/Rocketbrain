@@ -7459,6 +7459,65 @@ test('a saved custom driver creates a central read-only data source with Test an
   assert.deepEqual(calls.find(call => call[0] === 'open'), ['open', id]);
 });
 
+test('Drivers version selector stages approved files and Roll Back Changes discards the draft', async () => {
+  const driverId = '33333333-3333-4333-8333-333333333333';
+  const version1 = '44444444-4444-4444-8444-444444444444';
+  const version2 = '55555555-5555-4555-8555-555555555555';
+  const versions = [
+    { id: version1, name: 'Initial driver', driverClass: 'fixture.Driver',
+      jar: 'C:\\drivers\\v1.jar', libraries: [] },
+    { id: version2, name: 'Driver 2', driverClass: 'fixture.DriverV2',
+      jar: 'C:\\drivers\\v2.jar', libraries: ['C:\\drivers\\helper.jar'] }
+  ];
+  let saved = { id: driverId, revision: 'r1', selectedVersion: version1, versions,
+    profile: { id: driverId, name: 'Fixture JDBC', driverClass: versions[0].driverClass,
+      jar: versions[0].jar, libraries: [], urlTemplate: 'jdbc:fixture:{database}', user: '' } };
+  const saves = [];
+  const driverAdapter = {
+    list: () => [structuredClone(saved)], normalize: profile => structuredClone(profile),
+    async save({ profile, selectedVersion }) {
+      saves.push(selectedVersion);
+      saved = { ...saved, profile: structuredClone(profile), selectedVersion, revision: 'r2' };
+      return structuredClone(saved);
+    }
+  };
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { driverAdapter });
+      return { sessionId: 'version-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
+  button('Drivers').click(); await flush();
+  input('Fixture JDBC custom driver').click(); await flush();
+  assert.equal(input('Driver Files Version').value, version1);
+  input('Driver Files Version').value = version2;
+  input('Driver Files Version').listeners.get('change')(); await flush(); await flush();
+  assert.equal(session.snapshot().selectedDriver.selectedVersion, version2);
+  assert.equal(input('Class').value, 'fixture.DriverV2');
+  assert.equal(input('Driver JAR').value, 'C:\\drivers\\v2.jar');
+  assert.equal(input('Additional JARs').value, 'C:\\drivers\\helper.jar');
+  assert.equal(saved.selectedVersion, version1, 'selection alone must not save the driver');
+  button('Roll Back Changes').click(); await flush(); await flush();
+  assert.equal(input('Driver Files Version').value, version1);
+  assert.equal(input('Class').value, 'fixture.Driver');
+  assert.equal(session.snapshot().actions.apply, false);
+  input('Driver Files Version').value = version2;
+  input('Driver Files Version').listeners.get('change')(); await flush(); await flush();
+  button('Apply').click(); await flush(); await flush();
+  assert.deepEqual(saves, [version2]);
+  assert.equal(saved.selectedVersion, version2);
+  assert.equal(saved.profile.jar, 'C:\\drivers\\v2.jar');
+  assert.equal(input('Driver Files Version').value, version2);
+});
+
 test('Explorer duplicate opens a numbered central draft and saves it only after Apply', async () => {
   const sourceId = '11111111-1111-4111-8111-111111111111';
   const source = { id: sourceId, profile: { id: sourceId, name: 'Local dev', group: '', color: 'none',
