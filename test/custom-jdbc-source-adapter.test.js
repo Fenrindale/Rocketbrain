@@ -1,0 +1,133 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createCustomJdbcSourceAdapter, validSourceJdbcUrl } =
+  require('../src/db/custom-jdbc-source-adapter');
+
+const driverId = '11111111-1111-4111-8111-111111111111';
+const secondId = '22222222-2222-4222-8222-222222222222';
+const versionId = '33333333-3333-4333-8333-333333333333';
+const secondVersionId = '44444444-4444-4444-8444-444444444444';
+const fingerprint = 'a'.repeat(64);
+
+function fixture() {
+  let saved, connected, connectionId, trusted = true, changed = 0;
+  const calls = [];
+  const drivers = [{ id: driverId, selectedVersion: versionId,
+    versions: [{ id: versionId, classpathFingerprint: fingerprint }] },
+  { id: secondId, selectedVersion: secondVersionId,
+    versions: [{ id: secondVersionId, classpathFingerprint: 'b'.repeat(64) }] }];
+  const state = { get: () => saved && structuredClone(saved),
+    async update(key, value) { assert.equal(key, 'rocketbrain.jdbc.sources.v1');
+      saved = structuredClone(value); } };
+  const driverApi = {
+    list: () => structuredClone(drivers),
+    async testSaved(id, credentials) {
+      calls.push({ kind: 'test', id, credentials });
+      if (credentials.url.includes('throw')) throw Error('password=private-pass in jdbc:fixture URL');
+      return { connection: { catalog: 'catalog', version: '1.0', product: 'Fixture' }, objects: [{ name: 'BOOKS' }] };
+    },
+    async open(id, credentials) {
+      calls.push({ kind: 'open', id, credentials });
+      if (credentials.url.includes('throw')) throw Error('password=private-pass in jdbc:fixture URL');
+      connected = id;
+      connectionId = String(calls.length);
+      return { connection: { product: 'Fixture' }, objects: [] };
+    },
+    active: () => connected && { id: connected },
+    connectionId: () => connectionId || null,
+    close() { connected = undefined; connectionId = undefined; }
+  };
+  const adapter = createCustomJdbcSourceAdapter({ state, driverApi, isTrusted: () => trusted,
+    changed: () => changed++ });
+  return { adapter, driverApi, drivers, calls,
+    get saved() { return saved; }, get changed() { return changed; },
+    trust(value) { trusted = value; } };
+}
+
+const draft = { name: 'Local fixture', driverId, jdbcUrl: 'jdbc:fixture://localhost/demo', user: 'reader' };
+
+test('source URLs reject embedded userinfo, credential properties and unresolved templates', () => {
+  assert.equal(validSourceJdbcUrl(draft.jdbcUrl), true);
+  assert.equal(validSourceJdbcUrl('jdbc:oracle:thin:@//localhost:1521/orcl'), true);
+  for (const url of ['jdbc:fixture://reader:private-pass@localhost/demo',
+    'jdbc:fixture://localhost/demo?password=private-pass',
+    'jdbc:fixture://localhost/demo;TrustStorePassword=private-pass',
+    'jdbc:fixture://localhost/demo?api_key=private-pass',
+    'jdbc:fixture://localhost/demo?USER=reader',
+    'jdbc:fixture://localhost/demo?%70assword=private-pass',
+    'jdbc:oracle:thin:@(DESCRIPTION=(SECURITY=(PASSWORD=private-pass)))',
+    'jdbc:oracle:thin:reader/private-pass@localhost:1521/orcl',
+    'jdbc:fixture://{host}/demo']) {
+    assert.equal(validSourceJdbcUrl(url), false, url);
+  }
+});
+
+test('saved source pins an approved driver and never persists connection password', async () => {
+  const fixtureState = fixture(), { adapter, calls } = fixtureState;
+  const tested = await adapter.test({ profile: draft, password: 'private-pass' });
+  assert.equal(tested.database, 'catalog');
+  assert.equal(adapter.list().length, 0);
+  const saved = await adapter.save({ profile: draft });
+  assert.equal(saved.engine, 'custom-jdbc');
+  assert.equal(saved.profile.driverVersionId, versionId);
+  assert.equal(saved.profile.driverFingerprint, fingerprint);
+  assert.equal(saved.driverStatus, 'ready');
+  assert.ok(!JSON.stringify(fixtureState.saved).includes('private-pass'));
+  assert.ok(!JSON.stringify(fixtureState.saved).includes('password'));
+  const catalog = await adapter.open({ id: saved.id, password: 'private-pass' });
+  assert.equal(catalog.connection.product, 'Fixture');
+  assert.equal(adapter.active().id, saved.id);
+  assert.deepEqual(calls.map(call => call.id), [driverId, driverId]);
+  assert.deepEqual(calls.map(call => call.credentials),
+    [{ url: draft.jdbcUrl, user: 'reader', password: 'private-pass' },
+      { url: draft.jdbcUrl, user: 'reader', password: 'private-pass' }]);
+  fixtureState.driverApi.close();
+  assert.equal(adapter.active(), null);
+});
+
+test('a changed or removed driver keeps its source visible but blocks reuse', async () => {
+  const { adapter, drivers } = fixture();
+  const saved = await adapter.save({ profile: draft });
+  drivers[0].selectedVersion = secondVersionId;
+  drivers[0].versions.push({ id: secondVersionId, classpathFingerprint: 'c'.repeat(64) });
+  assert.equal(adapter.list()[0].driverStatus, 'changed');
+  await assert.rejects(adapter.test({ profile: saved.profile }), /version changed/);
+  await assert.rejects(adapter.open({ id: saved.id }), /version changed/);
+  await assert.rejects(adapter.save({ profile: saved.profile,
+    expectedRevision: saved.revision }), /version changed/);
+  drivers.shift();
+  assert.equal(adapter.list()[0].driverStatus, 'missing');
+  await assert.rejects(adapter.open({ id: saved.id }), /driver was removed/);
+  const rebound = await adapter.save({ profile: { ...saved.profile, driverId: secondId },
+    expectedRevision: saved.revision });
+  assert.equal(rebound.driverStatus, 'ready');
+  assert.equal(rebound.profile.driverVersionId, secondVersionId);
+});
+
+test('source revisions, removal and workspace trust protect persisted rows', async () => {
+  const sample = fixture(), { adapter } = sample;
+  const saved = await adapter.save({ profile: draft });
+  const renamed = await adapter.save({ profile: { ...saved.profile, name: 'Renamed' },
+    expectedRevision: saved.revision });
+  await assert.rejects(adapter.remove({ id: renamed.id, expectedRevision: saved.revision }), /changed/);
+  sample.trust(false);
+  assert.throws(() => adapter.list(), /Trust/);
+  await assert.rejects(adapter.remove({ id: renamed.id, expectedRevision: renamed.revision }), /Trust/);
+  sample.trust(true);
+  await adapter.remove({ id: renamed.id, expectedRevision: renamed.revision });
+  assert.equal(adapter.list().length, 0);
+});
+
+test('raw driver exceptions never expose JDBC URL or password through source API', async () => {
+  const { adapter } = fixture();
+  const risky = { ...draft, jdbcUrl: 'jdbc:fixture://localhost/throw' };
+  await assert.rejects(adapter.test({ profile: risky, password: 'private-pass' }), error =>
+    error.code === 'ROCKETBRAIN_JDBC_SOURCE' && !error.message.includes('private-pass') &&
+    !error.message.includes('jdbc:fixture:'));
+  const saved = await adapter.save({ profile: risky });
+  await assert.rejects(adapter.open({ id: saved.id, password: 'private-pass' }), error =>
+    error.code === 'ROCKETBRAIN_JDBC_SOURCE' && !error.message.includes('private-pass') &&
+    !error.message.includes('jdbc:fixture:'));
+});
