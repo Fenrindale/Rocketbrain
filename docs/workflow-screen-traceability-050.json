@@ -1,21 +1,22 @@
 {
   "schemaVersion": 1,
   "asOf": "2026-12-04",
-  "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
+  "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is bounded or partial workflow-level static evidence without a selected screen, not full behavior or installed parity. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
   "sourceSha256": {
     "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "d35900617d14fc30e9e9b950b0529136d92d11a71e44d6c653e453749fdd933f",
-    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "b8994238479542f42efadfb39959b42a536544f937be71ba16d830d25135fc8b",
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "5590cb51e6757d0b62da40ce2dac8f3fbaac2e96c6070168ab17fe3a223755d6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0001.json": "e95f76cc4990d01fd06d2d71f2a1896885016999bcce1d348727930421a956e6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
     "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
-    "docs/workflow-screen-candidates-068.json": "a696f1858886a34f436bc2a6168d8cf14e206239d4de58e0091faf5eb3e04546"
+    "docs/workflow-screen-candidates-068.json": "a696f1858886a34f436bc2a6168d8cf14e206239d4de58e0091faf5eb3e04546",
+    "docs/workflow-static-source-evidence-078.json": "9e895f1d798686fb325ff9a4fe2e22623fedd7a346bafd7132d1cbdbca2c8f21"
   },
   "counts": {
     "workflowGroups": 184,
     "selectedScreenContracts": 46,
     "screenCovered": 22,
-    "sourceOnly": 2,
-    "missingOrUncertain": 160,
+    "sourceOnly": 7,
+    "missingOrUncertain": 155,
     "p0ScreenCovered": 21,
     "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
@@ -3559,12 +3560,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Menu and toolbar layout customization and restore",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Settings page stages Main Menu and Main Toolbar edits and applies them to the desktop header; complete original layout choices remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3854,12 +3860,18 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Grid cell SQL expression mode and quick action popup",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/grid.js",
+        "src/ui/results.js",
+        "test/table-direct-cell-ui.test.js"
+      ],
+      "boundedSourceClaim": "MySQL and MariaDB grid cells support a reviewed SQL expression edit and context entry; the reference action popup and other providers remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3911,12 +3923,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Structure tool window and popup",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/db/sql-structure-vscode.js",
+        "test/sql-structure.test.js"
+      ],
+      "boundedSourceClaim": "A SQL document symbol provider and file structure picker supply a bounded Structure path; DataGrip-specific popup and tool-window controls remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3930,12 +3947,18 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Object Drop confirmation and generated SQL",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/confirm-drop.js",
+        "test/confirm-drop.test.js"
+      ],
+      "boundedSourceClaim": "The Explorer opens a reviewed table or view Confirm Drop dialog and guards the generated SQL; original-product dialog behavior remains unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -3990,12 +4013,17 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Plugin install, update, repository and project requirements",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Settings Plugins page stages compatible VSIX installation and enablement; JetBrains plugin packages and complete repository or project requirements are not covered.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],

@@ -800,22 +800,22 @@
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "openCloneRepository",
-          "behavior": "Opens a central repository clone dialog"
+          "behavior": "Opens the central repository clone dialog; Settings also opens Version Control > GitHub"
         },
         "surface": {
-          "path": "src/git/clone-vscode.js",
-          "symbol": "registerCloneRepository",
-          "behavior": "Provides direct URL and configured Enterprise account clone requests"
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderGithubAccountsPage",
+          "behavior": "Renders three GitHub sign-in branches, an account list, default and removal; Clone selects exact saved account IDs"
         },
         "result": {
           "path": "src/git/clone-vscode.js",
           "symbol": "openClonedProject",
-          "behavior": "Routes a cloned folder into a Java project open request"
+          "behavior": "Uses the selected credential for listing and clone, then routes a cloned folder into a Java project open request"
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The Settings > Version Control > GitHub account page is absent. Only local Git clone and folder opening were pressed in an installed Desktop; Enterprise account login, remote clone, cancellation, error recovery and model synchronization are not paired with the original.",
-      "nextTask": "Implement the GitHub account settings page and multi-account backend, then observe the original account and direct URL branches with an isolated test identity and compare the installed app against the same Enterprise fixture without publishing credentials."
+      "largestGap": "Settings > Version Control > GitHub and same-server multi-account Clone now have bounded source and Workbench tests. Original account and direct URL branches, the 0.77 installed dialog, Enterprise remote clone, cancellation, error recovery and large-project model synchronization have not been paired under the same input; the isolated large Gradle import remains incomplete.",
+      "nextTask": "After Windows unlock, observe original GitHub account and direct URL branches with Craft Anything CLI, then compare 0.77 installed account selection, clone, trust, model import and Ctrl+click against the same Enterprise fixture without publishing credentials."
     },
     {
       "id": "P0-SCREEN-030",

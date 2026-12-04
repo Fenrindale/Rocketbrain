@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "meaning": "These entries identify bounded Rocketbrain source paths for canonical P1 workflows. They do not prove complete behavior, original-product parity or installed input acceptance.",
+  "rows": [
+    {
+      "id": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Settings page stages Main Menu and Main Toolbar edits and applies them to the desktop header; complete original layout choices remain unpaired.",
+      "evidence": [
+        { "path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "const renderToolbarPage" },
+        { "path": "test/desktop-workbench.test.js", "symbol": "Menus and Toolbars edits change the real header" }
+      ]
+    },
+    {
+      "id": "DG-NEW-GRID-CELL-EXPRESSION",
+      "sourceStatus": "partial",
+      "boundedClaim": "MySQL and MariaDB grid cells support a reviewed SQL expression edit and context entry; the reference action popup and other providers remain unpaired.",
+      "evidence": [
+        { "path": "src/db/grid.js", "symbol": "function sqlExpression" },
+        { "path": "src/ui/results.js", "symbol": "Edit as SQL Expression" },
+        { "path": "test/table-direct-cell-ui.test.js", "symbol": "cell context and Value Editor expose SQL expression mode" }
+      ]
+    },
+    {
+      "id": "DG-NEW-DROP-OBJECT",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Explorer opens a reviewed table or view Confirm Drop dialog and guards the generated SQL; original-product dialog behavior remains unpaired.",
+      "evidence": [
+        { "path": "src/db/confirm-drop.js", "symbol": "generatedDropSql" },
+        { "path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "private confirmDropDialog" },
+        { "path": "test/confirm-drop.test.js", "symbol": "Confirm Drop generates one MySQL or MariaDB statement" }
+      ]
+    },
+    {
+      "id": "DG-NEW-PLUGIN-MANAGEMENT",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Settings Plugins page stages compatible VSIX installation and enablement; JetBrains plugin packages and complete repository or project requirements are not covered.",
+      "evidence": [
+        { "path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "const renderPluginPage" },
+        { "path": "test/desktop-workbench.test.js", "symbol": "Plugins stage compatible extension changes" }
+      ]
+    },
+    {
+      "id": "DG-NEW-STRUCTURE-WINDOW",
+      "sourceStatus": "partial",
+      "boundedClaim": "A SQL document symbol provider and file structure picker supply a bounded Structure path; DataGrip-specific popup and tool-window controls remain unpaired.",
+      "evidence": [
+        { "path": "src/db/sql-structure-vscode.js", "symbol": "function registerSqlStructure" },
+        { "path": "test/sql-structure.test.js", "symbol": "sqlStructure" }
+      ]
+    }
+  ]
+}

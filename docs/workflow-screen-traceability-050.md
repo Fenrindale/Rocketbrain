@@ -1,6 +1,8 @@
 # 작업 흐름 184개와 선택 화면 계약 46개의 연결
 
-0.74 `IDEA-WF-DECLARATION-NAVIGATION-001`의 역사적 [화면 후보](workflow-screen-candidates-068.json)를 [선택 계약 `P0-SCREEN-046`](p0-screen-contracts-round9-20261204.md)에 연결했다. [기계 판독 연결표](workflow-screen-traceability-050.json)는 184개 중 선택 화면 연결 22개, 직접 소스만 있는 흐름 2개, 화면/소스 연결 미정리 160개다. P0 흐름 21개 모두 선택 화면 계약이 있지만 그 계약의 실제 원본·설치본 대조는 끝나지 않았다. 동일 조건 설치본 완료는 화면 **0/322**다.
+0.78 정적 소스 재감사에서 우선순위 P1인 DataGrip 흐름 다섯 개의 실제 파일·심벌 근거를 [별도 오버레이](workflow-static-source-evidence-078.json)에 기록했다. 메뉴·툴바 구성, 그리드 SQL 표현식, Structure, Confirm Drop, 플러그인 관리다. [생성 연결표](workflow-screen-traceability-050.json)는 선택 화면 연결 **22개**, 제한된 소스만 확인된 흐름 **7개**, 화면/소스 연결 미정리 **155개**다. 다섯 개 모두 부분 소스이며 원본·설치본 같은 입력 수락은 **0/322**다. `P0-SCREEN-029`의 GitHub 계정 설정·복수 계정 소스 설명도 0.77 코드에 맞춰 고쳤으나 화면 상태는 계속 부분 구현이다.
+
+0.74 `IDEA-WF-DECLARATION-NAVIGATION-001`의 역사적 [화면 후보](workflow-screen-candidates-068.json)를 [선택 계약 `P0-SCREEN-046`](p0-screen-contracts-round9-20261204.md)에 연결했다. 당시 [기계 판독 연결표](workflow-screen-traceability-050.json)는 184개 중 선택 화면 연결 22개, 직접 소스만 있는 흐름 2개, 화면/소스 연결 미정리 160개였다. P0 흐름 21개 모두 선택 화면 계약이 있지만 그 계약의 실제 원본·설치본 대조는 끝나지 않았다. 동일 조건 설치본 완료는 화면 **0/322**다.
 
 0.68 [역대조](requirements-crosswalk-068.md)에서 작업 흐름 2개를 추가하고 [기계 판독 원장](workflow-screen-traceability-050.json)을 다시 생성했다. 현재 연결 판정은 선택 화면 21개, 직접 소스 근거만 있는 것 2개, 화면/소스 연결 불확실 160개다. 신규 IntelliJ 프로젝트 분석은 [화면 후보](workflow-screen-candidates-068.json)에, DataGrip 사용자 드라이버 관리는 `P0-SCREEN-030`에 연결했다. 선택 화면은 45개·315관문 그대로이며 동일 조건 설치본 완료는 0/315다. 아래의 20/2/159는 0.50 당시 분모 181개에 대한 기록이다.
 

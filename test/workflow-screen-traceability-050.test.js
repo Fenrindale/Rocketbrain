@@ -23,8 +23,8 @@ test('all canonical workflows have a bounded screen or direct source disposition
     workflowGroups: 184,
     selectedScreenContracts: 46,
     screenCovered: 22,
-    sourceOnly: 2,
-    missingOrUncertain: 160,
+    sourceOnly: 7,
+    missingOrUncertain: 155,
     p0ScreenCovered: 21,
     proposedScreenContracts: 4,
     pairedInstalledAcceptedWorkflowGates: 0,
@@ -53,7 +53,14 @@ test('baseline context does not become screen or workflow source acceptance', ()
   assert.deepEqual(sourceOnly.selectedScreenIds, []);
   assert.deepEqual(byId.get('DG-WF-DATA-SOURCE-TEMPLATES-001').classification, 'screen-covered');
   assert.deepEqual(matrix.rows.filter(row => row.classification === 'source-only').map(row => row.id),
-    ['BOTH-WF-BOOKMARKS-001', 'DG-FN-ORACLE-DEBUG-001']);
+    ['BOTH-WF-BOOKMARKS-001', 'DG-FN-ORACLE-DEBUG-001', 'DG-NEW-MENU-TOOLBAR-CUSTOM',
+      'DG-NEW-GRID-CELL-EXPRESSION', 'DG-NEW-STRUCTURE-WINDOW', 'DG-NEW-DROP-OBJECT',
+      'DG-NEW-PLUGIN-MANAGEMENT']);
+  for (const row of matrix.rows.filter(row => row.sourceStatus === 'partial')) {
+    assert.equal(row.classification, 'source-only');
+    assert.ok(row.boundedSourceClaim.includes('unpaired') || row.boundedSourceClaim.includes('not covered'));
+    assert.equal(row.pairedInstalledAcceptedGateCount, 0);
+  }
   const declaration = byId.get('IDEA-WF-DECLARATION-NAVIGATION-001');
   assert.equal(declaration.priority, 'P0');
   assert.equal(declaration.classification, 'screen-covered');

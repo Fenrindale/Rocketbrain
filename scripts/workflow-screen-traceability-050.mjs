@@ -13,6 +13,7 @@ const sourcePaths = {
   baselineB: 'docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json',
   proposals: 'docs/workflow-screen-proposals-050.json',
   discoveredProposals: 'docs/workflow-screen-candidates-068.json',
+  sourceEvidence: 'docs/workflow-static-source-evidence-078.json',
 };
 const destination = join(root, 'docs/workflow-screen-traceability-050.json');
 const read = pathname => readFileSync(join(root, pathname));
@@ -21,6 +22,7 @@ const workflows = data.workflows.items;
 const screens = data.screens.items;
 const baselines = [...data.baselineA.items, ...data.baselineB.items];
 const proposals = [...data.proposals.proposals, ...data.discoveredProposals.proposals];
+const sourceEvidence = data.sourceEvidence;
 const gateKeys = ['entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
   'errorOutcome', 'successOutcome', 'restartOrPersistence'];
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -47,6 +49,10 @@ const workflowById = new Map(workflows.map(row => [row.id, row]));
 const baselineIds = new Set(baselines.map(row => row.id));
 const screenIdsByWorkflow = new Map(workflows.map(row => [row.id, []]));
 const proposalIdsByWorkflow = new Map(workflows.map(row => [row.id, []]));
+assert.equal(sourceEvidence.schemaVersion, 1);
+assert.ok(Array.isArray(sourceEvidence.rows));
+assertUniqueIds(sourceEvidence.rows, 'source evidence');
+const sourceEvidenceById = new Map(sourceEvidence.rows.map(row => [row.id, row]));
 
 for (const row of workflows) assertGates(row, row.id);
 for (const row of screens) {
@@ -71,6 +77,23 @@ for (const row of proposals.filter(row => !screenIdsByWorkflow.get(row.workflowI
     row.id + ' duplicates an existing selected screen');
   proposalIdsByWorkflow.get(row.workflowId).push(row.id);
 }
+for (const row of sourceEvidence.rows) {
+  const workflow = workflowById.get(row.id);
+  assert.ok(workflow && workflow.priority === 'P1', row.id + ' is not a canonical P1 workflow');
+  assert.equal(screenIdsByWorkflow.get(row.id).length, 0, row.id + ' already has a selected screen');
+  assert.equal(row.sourceStatus, 'partial', row.id + ' source status is not bounded');
+  assert.ok(typeof row.boundedClaim === 'string' && row.boundedClaim.trim(), row.id + ' missing bounded claim');
+  assert.ok(Array.isArray(row.evidence) && row.evidence.length, row.id + ' missing source evidence');
+  for (const item of row.evidence) {
+    assert.ok(typeof item.path === 'string' && typeof item.symbol === 'string' && item.symbol.trim(),
+      row.id + ' invalid source evidence');
+    const absolute = resolve(root, item.path);
+    assert.ok(absolute.startsWith(root + '\\') || absolute.startsWith(root + '/'),
+      row.id + ' source evidence escapes repository');
+    assert.ok(existsSync(absolute) && readFileSync(absolute, 'utf8').includes(item.symbol),
+      row.id + ' source evidence is stale: ' + item.path);
+  }
+}
 
 const officialUrls = provenance => {
   const urls = [];
@@ -86,7 +109,9 @@ const officialUrls = provenance => {
 };
 const rows = workflows.map(workflow => {
   const selectedScreenIds = unique(screenIdsByWorkflow.get(workflow.id));
-  const directSourcePaths = unique(workflow.historicalEvidence?.rocketbrainStaticProgress?.evidence ?? []);
+  const overlay = sourceEvidenceById.get(workflow.id);
+  const directSourcePaths = unique([...(workflow.historicalEvidence?.rocketbrainStaticProgress?.evidence ?? []),
+    ...(overlay?.evidence.map(item => item.path) ?? [])]);
   const provenancePaths = unique([workflow.provenance?.sourceFile,
     workflow.provenance?.acceptanceFile, workflow.provenance?.detailedContractFile].filter(Boolean));
   for (const pathname of [...directSourcePaths, ...provenancePaths]) {
@@ -109,6 +134,7 @@ const rows = workflows.map(workflow => {
     relatedBaselineFeatureIds: unique(related.filter(id => baselineIds.has(id))),
     relatedOtherRequirementIds: unique(related.filter(id => !baselineIds.has(id))),
     directWorkflowSourcePaths: directSourcePaths,
+    ...(overlay && { boundedSourceClaim: overlay.boundedClaim, sourceStatus: overlay.sourceStatus }),
     provenancePaths,
     officialUrls: officialUrls(workflow.provenance),
     pairedInstalledAcceptedGateCount: pairedAcceptedGateCount,
@@ -118,7 +144,7 @@ const count = kind => rows.filter(row => row.classification === kind).length;
 const result = {
   schemaVersion: 1,
   asOf: '2026-12-04',
-  meaning: 'Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.',
+  meaning: 'Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is bounded or partial workflow-level static evidence without a selected screen, not full behavior or installed parity. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.',
   sourceSha256: Object.fromEntries(Object.entries(sourcePaths).map(([key, pathname]) =>
     [pathname, sha256(read(pathname))])),
   counts: {
