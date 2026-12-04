@@ -730,8 +730,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are now explicitly selected and JDT resolves one cross-module declaration, but the original wizard sequence and installed error, cancellation and navigation outcomes still lack paired comparison.",
-      "nextTask": "Compare the original and Rocketbrain installed model and source wizard branches, including final JDT components, Ctrl-click, cancellation and restart."
+      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are explicitly selected and JDT resolves one cross-module declaration. A separate private Enterprise Gradle fixture with 5015 Java files and 15 nested build candidates makes the root review report zero source roots and zero module members. The original wizard sequence and installed error, cancellation and navigation outcomes still lack paired comparison.",
+      "nextTask": "Make the nested Gradle source and module review work for the private large fixture without including its code in the public repository, then compare the original and Rocketbrain installed wizard, JDT import, Ctrl-click, cancellation and restart."
     },
     {
       "id": "P0-SCREEN-027",

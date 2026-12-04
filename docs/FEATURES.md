@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Desktop **0.74.0**·내장 확장 **0.225.0** 소스 후보는 Project 헤더의 `Group Tabs` 켜기·끄기와 네 보기 전환, MySQL·MariaDB·PostgreSQL의 비밀번호 저장 기간 네 가지, Java 엔진 설정을 마친 뒤 자동 시작 재시도를 연결했다. Java 탐색 설치본 검사는 부모 프로세스의 클라우드·DB 자격 증명을 전달하지 않도록 격리했다. 소스 시험을 통과했으며 패키지와 설치본 입력은 검증 중이다. 사용자가 보고한 모든 Java `Ctrl+클릭` 실패의 원인은 아직 확인되지 않았다. 원본과 설치본의 같은 조건 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [Project 범위](idea-project-group-tabs-source-scope-20261204.md) · [비밀번호 기간 범위](credential-lifetime-scope-20261204.md)
+Desktop **0.74.0**·내장 확장 **0.225.0** 소스 후보는 Project 헤더의 `Group Tabs` 켜기·끄기와 네 보기 전환, MySQL·MariaDB·PostgreSQL의 비밀번호 저장 기간 네 가지, Java 엔진 설정을 마친 뒤 자동 시작 재시도를 연결했다. Java 탐색 설치본 검사는 부모 프로세스의 클라우드·DB 자격 증명을 전달하지 않도록 격리했다. 통합 소스 시험 **297건**과 VSIX·설치 파일·격리 설치 해시 검사는 통과했다. 설치본 입력과 사용자가 보고한 Java `Ctrl+클릭` 실패 원인 확인은 남아 있다. 비공개 Enterprise Gradle 대형 프로젝트의 읽기 전용 사전 분석에서 중첩 모듈 15개에 비해 루트 가져오기 검토가 소스 루트를 0개로 표시하는 차이도 확인했다. 원본과 설치본의 같은 조건 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [설치 후보](desktop-0740-package-candidate-20261204.md) · [Project 범위](idea-project-group-tabs-source-scope-20261204.md) · [비밀번호 기간 범위](credential-lifetime-scope-20261204.md)
 
 Desktop **0.73.1**·내장 확장 **0.224.1**의 소스 후보는 Java `Ctrl+Alt+F7` 사용처 목록을 이동 가능한 팝업에 연결했다. 팝업 버튼의 Enter 충돌과 열기·닫기 경쟁 상태를 고쳐 통합 소스 시험 **264건 중 263건 통과·조건부 건너뜀 1건·실패 0건**이다. VSIX·설치 파일·격리 설치의 버전과 해시는 일치한다. Project `Space`의 원본·설치본 입력 도구는 준비했지만 실행 전이다. 같은 입력 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [설치 후보](desktop-0731-package-candidate-20261204.md) · [사용처 범위](idea-show-usages-floating-source-077.md)
 
