@@ -52,6 +52,7 @@ const report = {
     rows: rows.length,
     declaredImplemented: rows.filter(row => row.declaredStatus === 'implemented').length,
     declaredPartial: rows.filter(row => row.declaredStatus === 'partial').length,
+    declaredNotImplemented: rows.filter(row => row.declaredStatus === 'not-implemented').length,
     declaredHostProvided: rows.filter(row => row.declaredStatus === 'host-provided').length,
     implementedWithDeliveryNone: count('implemented-with-delivery-none'),
     noDirectSourceFileCited: count('no-direct-source-file-cited'),

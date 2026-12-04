@@ -4,8 +4,9 @@
   "method": "Check every cited public evidence path and classify paths, not behavior. Historical installed states do not establish current same-input parity.",
   "summary": {
     "rows": 216,
-    "declaredImplemented": 196,
-    "declaredPartial": 8,
+    "declaredImplemented": 182,
+    "declaredPartial": 15,
+    "declaredNotImplemented": 7,
     "declaredHostProvided": 12,
     "implementedWithDeliveryNone": 0,
     "noDirectSourceFileCited": 0,
@@ -978,7 +979,7 @@
     },
     {
       "id": "IDEA-042",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -1664,7 +1665,7 @@
     },
     {
       "id": "IDEA-071",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -2654,7 +2655,7 @@
     },
     {
       "id": "IDEA-113",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -2701,7 +2702,7 @@
     },
     {
       "id": "IDEA-115",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -2725,7 +2726,7 @@
     },
     {
       "id": "IDEA-116",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -2749,7 +2750,7 @@
     },
     {
       "id": "IDEA-117",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -2773,7 +2774,7 @@
     },
     {
       "id": "IDEA-118",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -3218,7 +3219,7 @@
     },
     {
       "id": "DG-017",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -4174,7 +4175,7 @@
     },
     {
       "id": "DG-058",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -4514,7 +4515,7 @@
     },
     {
       "id": "DG-072",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -4923,7 +4924,7 @@
     },
     {
       "id": "DG-089",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -4946,7 +4947,7 @@
     },
     {
       "id": "DG-090",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -4968,7 +4969,7 @@
     },
     {
       "id": "DG-091",
-      "declaredStatus": "implemented",
+      "declaredStatus": "not-implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [
@@ -5089,7 +5090,7 @@
     },
     {
       "id": "DG-096",
-      "declaredStatus": "implemented",
+      "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
         "citedFiles": [

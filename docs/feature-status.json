@@ -1179,7 +1179,7 @@
     },
     "not-implemented": {
       "label": "미구현",
-      "definition": "Rocketbrain 자체 명령·화면·엔진 연결이 없다. 외부 확장 존재를 구현으로 세지 않는다."
+      "definition": "현재 독립 Desktop 패키지에 해당 명령·화면·엔진 연결이 없다. 별도 소스 구현 이력은 검증란에 남긴다."
     },
     "host-provided": {
       "label": "VS Code 재사용",
@@ -1195,14 +1195,14 @@
     }
   },
   "summary": {
-    "implemented": 197,
-    "partial": 7,
-    "not-implemented": 0,
+    "implemented": 182,
+    "partial": 15,
+    "not-implemented": 7,
     "host-provided": 12,
     "unverified": 0,
     "platform-limited": 0
   },
-  "summaryScope": "기존 확장과 과거 범위 검사 이력의 합계다. 현재 독립 Desktop 설치본의 기능 완성률이나 원본 제품 동등성 지표가 아니다.",
+  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 14행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
   "referenceProgress": {
     "percent": null,
     "formula": null,
@@ -2598,8 +2598,8 @@
       "category": "JVM 언어·프로젝트",
       "feature": "Java 버전·JDK·언어 수준",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "모듈 언어 수준과 클래스 파일의 최소 및 프리뷰 버전을 실제 독립 JVM과 대조한다. 확인한 호환 JDK로 저장된 실행 설정을 바꾼다.",
       "remaining": [],
@@ -3488,8 +3488,8 @@
       "category": "빌드·실행",
       "feature": "모듈·혼합 빌드·프로젝트 인덱스",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "Maven·Gradle 작업공간에서 프로젝트별 모델과 소스셋을 검토하고 기존 캐시를 보존한 채 새 JDT 색인으로 전환한다. 생성 소스가 동일하게 연결됐는지 확인한 뒤 전환을 확정한다.",
       "remaining": [],
@@ -4820,8 +4820,8 @@
       "category": "설정·확장·AI",
       "feature": "IDE 키맵·동작 컨텍스트·테마",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "작업공간 단위로 키맵을 활성화하고 재시작 뒤에 복원한다. 활성화 상태, 에디터 포커스, 충돌 검토와 취소를 제공하고 VS Code 기본 환경과 사용자 설정을 보존한다.",
       "remaining": [],
@@ -4878,11 +4878,11 @@
       "category": "설정·확장·AI",
       "feature": "AI 완성·채팅·프로젝트 문맥",
       "priority": "P2",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "로컬 모델의 인라인 완성, 적용을 검토하는 편집과 저장 파일을 선택한 프로젝트 문맥 대화를 제공한다.",
-      "remaining": [],
+      "remaining": ["현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다."],
       "verification": {
         "state": "v0.111-installed-coverage",
         "scopeProvenance": {
@@ -4914,11 +4914,11 @@
       "category": "설정·확장·AI",
       "feature": "Air·ACP 에이전트·병렬 작업",
       "priority": "P2",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "로컬 ACP 에이전트의 다중 파일 제안을 검토해 한 번 적용하고, 승인한 작업 세션을 암호화해 후속 요청을 이어갈 수 있다.",
-      "remaining": [],
+      "remaining": ["현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다."],
       "verification": {
         "state": "v0.106-installed-coverage",
         "scopeProvenance": {
@@ -4950,11 +4950,12 @@
       "category": "설정·확장·AI",
       "feature": "IDE 기능을 MCP 도구로 제공",
       "priority": "P2",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "독립 stdio MCP 서버에서 프로젝트 인벤토리, Git 리비전 Java 품질 분석, MySQL·MariaDB 정적 SQL 구조 분석을 제공한다. 작업 공간과 허용 도구를 실행 인수로 지정한다.",
       "remaining": [
+        "현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다.",
         "추가 편집기 동작과 네트워크 전송 방식은 별도 지원이 필요하다."
       ],
       "verification": {
@@ -4988,8 +4989,8 @@
       "category": "설정·확장·AI",
       "feature": "프로젝트 신뢰·제한 모드",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "VS Code workspace trust와 Java 시작/설치·debug·DB·Spring/JPA 관찰·신규 테스트/SQL metadata 명령의 신뢰 게이트를 연결한다.",
       "remaining": [
@@ -5607,8 +5608,8 @@
       "category": "메타데이터·탐색",
       "feature": "introspection 대상 schema 선택",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "현재 계정이 볼 수 있는 스키마를 최대 16개 골라 유형별 목록과 서버 DDL을 탐색한다. 연결별 선택과 객체 숨김을 저장하며 선택된 스키마를 통합 검색에서 미리 고른다.",
       "remaining": [
@@ -6942,11 +6943,12 @@
       "category": "쿼리 실행·세션",
       "feature": "편집기 안 결과·SQL notebook 대안",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "VS Code SQL 노트북 안에 Markdown과 독립 SQL 셀을 구성한다. 읽기 전용 실행 결과를 셀에 표시하고, 고정한 결과만 .rbsql 파일에 저장해 연결 없이 다시 볼 수 있다.",
       "remaining": [
+        "현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다.",
         "노트북은 SQL 셀마다 읽기 전용 단일 문장을 실행하고 제한된 표를 표시한다."
       ],
       "verification": {
@@ -7437,8 +7439,8 @@
       "category": "가져오기·내보내기",
       "feature": "CSV/Excel import·column/type mapping",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "CSV·TSV·XLSX에서 열과 타입을 매핑해 트랜잭션으로 적재한다. UTF-16 LE·BE 및 중복키 시 중단 또는 해당 행 건너뛰기를 선택한다.",
       "remaining": [],
@@ -7970,11 +7972,11 @@
       "category": "AI·도구 연결",
       "feature": "schema 문맥의 자연어 SQL·설명",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "검토한 FK·컬럼의 로컬 모델 SQL 초안을 닫은 뒤 같은 관계로 이어서 질문하고 두 계획의 차이를 본다.",
-      "remaining": [],
+      "remaining": ["현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다."],
       "verification": {
         "state": "v0.106-installed-coverage",
         "scopeProvenance": {
@@ -7999,11 +8001,12 @@
       "category": "AI·도구 연결",
       "feature": "외부 AI용 DB MCP·권한·결과 제공",
       "priority": "P1",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "독립 stdio MCP에서 승인 파일로 지정한 로컬 MySQL·MariaDB 테이블·열의 메타데이터와 형식 보존 행 표본을 읽는다. 명시한 도구와 읽기 전용 권한으로 제한하며 취소와 크기 제한을 적용한다.",
       "remaining": [
+        "현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다.",
         "프로필 간 도구 위임과 원격 전송을 지원하려면 추가 구현이 필요하다."
       ],
       "verification": {
@@ -8036,11 +8039,11 @@
       "category": "AI·도구 연결",
       "feature": "2026.3 Air·여러 agent 작업 검토",
       "priority": "P2",
-      "status": "implemented",
-      "label": "구현",
+      "status": "not-implemented",
+      "label": "미구현",
       "delivery": "rocketbrain",
       "scope": "OpenCode ACP 에이전트의 DB 작업을 각각 검토하고 허용한 스키마 범위로 SQL 초안과 예상 계획을 확인한다.",
-      "remaining": [],
+      "remaining": ["현재 독립 Desktop 패키지에는 이 기능의 실행 경로가 포함되지 않는다."],
       "verification": {
         "state": "v0.104-installed-coverage",
         "scopeProvenance": {
@@ -8231,8 +8234,8 @@
       "category": "화면·조작",
       "feature": "SQL 단축키·명령·결과 panel 이동",
       "priority": "P0",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
       "scope": "언어와 편집 컨텍스트에 맞춰 실행 키를 연결하고, 결과 탭의 접근 가능한 키보드 선택과 원래 SQL 편집기로 돌아가는 명령을 제공한다. 결과 그리드의 데이터 셀에는 단일 Tab 진입점이 있으며, 방향키와 Home·End로 보이는 셀을 이동한다. SQL 편집기 상단의 쿼리 실행과 결과 열기, 셀의 메뉴 진입을 각각 제공한다. 하단 Query Results의 Show Result SQL에서 선택한 결과의 캡처 SQL을 열 수 있다.",
       "remaining": [],

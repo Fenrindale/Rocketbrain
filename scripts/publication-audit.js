@@ -65,7 +65,8 @@ function publicPath(name) {
   if (/^test\/.+\.(?:js|cjs|java|kt|json|xml|properties|sql|gradle|txt|css|ya?ml)$/.test(name)) return true;
   if (/^test\/fixtures\/[^\0]+\/src\/(?:main|test)\/resources\/META-INF\/services\/[A-Za-z_$][\w.$]*$/.test(name)) return true;
   if (name === 'scripts/verify-oracle-probe.sh') return true;
-  if (name === 'scripts/audit-feature-evidence-092.mjs' ||
+  if (name === 'scripts/audit-desktop-feature-status-099.mjs' ||
+      name === 'scripts/audit-feature-evidence-092.mjs' ||
       name === 'scripts/build-requirements-coverage-ledger.mjs' ||
       name === 'scripts/check-requirements-coverage-census.mjs' ||
       name === 'scripts/build-idea-ui-settings-controls.mjs' ||
