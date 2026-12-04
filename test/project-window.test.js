@@ -27,7 +27,7 @@ async function host(t) {
   await fs.mkdir(path.join(root, 'target'));
   const file = path.join(packagePath, 'Service.java');
   await fs.writeFile(file, 'package com.example; class Service {}');
-  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map();
+  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map(), viewUpdates = [];
   let activePreview, webviewCalls = 0;
   class EventEmitter {
     listeners = new Set();
@@ -69,6 +69,7 @@ async function host(t) {
       return { dispose() { commands.delete(id); } }; },
       async executeCommand(id, ...args) {
         if (id === 'setContext') { contextKeys.set(args[0], args[1]); return; }
+        if (id === 'rocketbrain.desktop.projectViewChanged') { viewUpdates.push(args[0]); return true; }
         if (id === 'rocketbrain.desktop.projectSpacePreview') {
           const payload = args[0];
           if (activePreview && !activePreview.disposed && activePreview.payload.key === payload.key &&
@@ -107,7 +108,7 @@ async function host(t) {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
   const controller = registerProjectWindow(context, vscode, { project, projectView });
   return { root, source, packagePath, file, project, projectView, controller, vscode, selection, previews, quickPicks,
-    opened, commands, errors, stored, contextKeys, activeItems, visibility, activeEditors, tabs,
+    opened, commands, errors, stored, contextKeys, viewUpdates, activeItems, visibility, activeEditors, tabs,
     webviewCalls: () => webviewCalls };
 }
 
@@ -311,10 +312,25 @@ test('excluded directory option changes only Project view and refuses invalid st
   assert.equal(h.project.options.modules, false);
 });
 
+test('Project view bridge selects and cycles the same persisted view used by the tree', async t => {
+  const h = await host(t);
+  assert.equal(await h.commands.get(COMMANDS.getView)(), 'project');
+  assert.equal(await h.commands.get(COMMANDS.selectView)('projectFiles'), 'projectFiles');
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').viewMode, 'projectFiles');
+  assert.equal(h.viewUpdates.at(-1), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'openFiles');
+  assert.equal(await h.commands.get(COMMANDS.previousView)(), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.selectView)('invalid'), null);
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.viewUpdates.at(-1), 'projectFiles');
+});
+
 test('Project title, item menu and navigation keys stay in the IntelliJ Project view', () => {
   const manifest = require('../package.json');
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
-  for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed].includes(id))) {
+  for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
+    COMMANDS.selectView, COMMANDS.getView].includes(id))) {
     assert.ok(registered.has(id), `${id} is missing from commands`);
   }
   const menus = manifest.contributes.menus;
@@ -334,4 +350,11 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
     assert.match(keys.get(command).when, /focusedView == rocketbrain\.project && listFocus && .*?!inputFocus/);
     assert.match(keys.get(command).when, /rocketbrain\.workspaceMode == intellij/);
   }
+  for (const id of [COMMANDS.previousView, COMMANDS.nextView]) {
+    assert.match(keys.get(id).when, /rocketbrain\.project\.groupTabs == false/);
+  }
+  const viewList = manifest.contributes.keybindings.find(item =>
+    item.command === 'rocketbrain.desktop.showProjectViewList');
+  assert.equal(viewList.key, 'alt+down');
+  assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
 });

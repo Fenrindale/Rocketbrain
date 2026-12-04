@@ -72,6 +72,14 @@ const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; labe
 	{ id: 'window', label: 'Window' },
 ];
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
+const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
+const projectViews = [
+	{ id: 'project', label: 'Project' },
+	{ id: 'packages', label: 'Packages' },
+	{ id: 'projectFiles', label: 'Project Files' },
+	{ id: 'openFiles', label: 'Open Files' },
+] as const;
+type ProjectViewId = typeof projectViews[number]['id'];
 const projectDetachedOpenStorageKey = 'rocketbrain.workbench.projectDetachedOpen.v1';
 const projectDetachedBoundsStorageKey = 'rocketbrain.workbench.projectDetachedBounds.v1';
 const databaseToolWindowViewModeStorageKey = 'rocketbrain.workbench.databaseToolWindowViewMode.v1';
@@ -1029,6 +1037,10 @@ class RocketbrainWorkbench {
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
+	private readonly projectGroupTabsContext: IContextKey<boolean>;
+	private projectGroupTabs = true;
+	private projectViewId: ProjectViewId = 'project';
+	private closeProjectViewList: (() => void) | undefined;
 	private projectToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private projectUnpinnedFocusCheck: number | undefined;
 	private projectDetachedHost: ProjectDetachedHost | undefined;
@@ -1160,6 +1172,7 @@ class RocketbrainWorkbench {
 		let layoutStorage: Storage | undefined;
 		try {
 			layoutStorage = window.localStorage;
+			this.projectGroupTabs = layoutStorage.getItem(projectGroupTabsStorageKey) !== 'false';
 			const savedProjectViewMode = layoutStorage.getItem(projectToolWindowViewModeStorageKey);
 			if (projectToolWindowViewModes.some(option => option.id === savedProjectViewMode)) {
 				this.projectToolWindowViewMode = savedProjectViewMode as ProjectToolWindowViewMode;
@@ -1270,6 +1283,7 @@ class RocketbrainWorkbench {
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
+		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		this.mainMenuState = this.loadMainMenuState();
 		appliedMainMenuState = this.mainMenuState;
 		if (Object.keys(this.mainMenuState).length) notifyMainMenuChanged(Object.keys(this.mainMenuState));
@@ -1567,6 +1581,14 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showMainMenuAbove', () =>
 			this.saveMainMenuPlacement(this.mainMenuPlacement === 'above' ? 'hamburger' : 'above')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStatusBar', () => this.toggleStatusBar()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectViewChanged',
+			(_, id: string) => this.projectViewChanged(id)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showProjectViewList',
+			() => this.showProjectViewList()));
+		this.disposables.add({ dispose: () => this.closeProjectViewList?.() });
+		void this.commands.executeCommand('rocketbrain.project.getView').then((id: unknown) => {
+			if (typeof id === 'string') this.projectViewChanged(id);
+		}).catch(() => {});
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.quickSwitchViewMode', () => this.quickSwitchViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleDistractionFreeMode', () => this.toggleFocusViewMode('distraction')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.togglePresentationMode', () => this.toggleFocusViewMode('presentation')));
@@ -8554,6 +8576,7 @@ class RocketbrainWorkbench {
 		hide.setAttribute('aria-label', 'Hide Project tool window');
 		hide.addEventListener('click', () => void this.hideProjectDetachedHost().catch(error => this.notifications.error(error)));
 		header.append(title, hide, options);
+		this.renderProjectViewSwitcher(header, true);
 		const body = this.element('div', 'rb-project-detached-body');
 		shell.append(header, body);
 		const dockPart = this.projectToolPart();
@@ -11570,6 +11593,130 @@ class RocketbrainWorkbench {
 		return selected ? { id: selected[0], ...selected[1] } : undefined;
 	}
 
+	private projectViewChanged(id: string): boolean {
+		if (!projectViews.some(view => view.id === id)) return false;
+		this.closeProjectViewList?.();
+		this.projectViewId = id as ProjectViewId;
+		this.updateToolWindowHeaders();
+		const detachedHeader = this.projectDetachedHost?.root.firstElementChild as HTMLElement | null;
+		if (detachedHeader) this.renderProjectViewSwitcher(detachedHeader, true);
+		return true;
+	}
+
+	private toggleProjectGroupTabs(): void {
+		this.projectGroupTabs = !this.projectGroupTabs;
+		this.projectGroupTabsContext.set(this.projectGroupTabs);
+		try { this.layoutStorage?.setItem(projectGroupTabsStorageKey, String(this.projectGroupTabs)); }
+		catch { /* A session without writable profile storage still changes its visible header. */ }
+		this.closeProjectViewList?.();
+		this.projectViewChanged(this.projectViewId);
+	}
+
+	private renderProjectViewSwitcher(header: HTMLElement, visible: boolean): void {
+		let switcher = header.querySelector<HTMLElement>(':scope > .rb-project-view-switcher');
+		if (!visible && !switcher) return;
+		if (!switcher) {
+			switcher = this.element('div', 'rb-project-view-switcher');
+			switcher.setAttribute('aria-label', 'Project views');
+			const selector = this.element('button', 'rb-project-view-selector');
+			selector.type = 'button';
+			selector.setAttribute('aria-haspopup', 'menu');
+			selector.addEventListener('click', event => {
+				event?.stopPropagation?.();
+				this.showProjectViewList(selector);
+			});
+			const tabs = this.element('div', 'rb-project-view-tabs');
+			tabs.setAttribute('role', 'tablist');
+			tabs.setAttribute('aria-label', 'Project views');
+			for (const view of projectViews) {
+				const tab = this.element('button', 'rb-project-view-tab');
+				tab.type = 'button';
+				tab.textContent = view.label;
+				tab.setAttribute('role', 'tab');
+				tab.setAttribute('aria-label', view.label);
+				tab.addEventListener('click', event => {
+					event?.stopPropagation?.();
+					void this.selectProjectView(view.id);
+				});
+				tabs.append(tab);
+			}
+			switcher.append(selector, tabs);
+			header.append(switcher);
+		}
+		header.classList.toggle('rb-project-view-header', visible);
+		switcher.hidden = !visible;
+		const selector = switcher.children[0] as HTMLButtonElement;
+		const tabs = switcher.children[1] as HTMLElement;
+		selector.hidden = !this.projectGroupTabs;
+		tabs.hidden = this.projectGroupTabs;
+		const active = projectViews.find(view => view.id === this.projectViewId)!;
+		selector.textContent = active.label;
+		selector.setAttribute('aria-label', `Project view: ${active.label}`);
+		for (const [index, tab] of Array.from(tabs.children).entries()) {
+			tab.setAttribute('aria-selected', String(projectViews[index].id === this.projectViewId));
+			(tab as HTMLButtonElement).tabIndex = projectViews[index].id === this.projectViewId ? 0 : -1;
+		}
+	}
+
+	private async selectProjectView(id: ProjectViewId): Promise<void> {
+		try {
+			const selected = await this.commands.executeCommand<string | null>('rocketbrain.project.selectView', id);
+			if (selected === id) this.projectViewChanged(id);
+		} catch (error) { this.notifications.error(error); }
+	}
+
+	private showProjectViewList(anchor?: HTMLElement): boolean {
+		if (this.currentMode() !== 'java') return false;
+		if (!anchor && this.projectGroupTabs) return false;
+		if (this.closeProjectViewList) { this.closeProjectViewList(); return true; }
+		this.closeToolWindowMenu?.();
+		if (!anchor) {
+			const detachedHeader = this.projectDetachedHost?.root.firstElementChild as HTMLElement | null;
+			const nativeHeader = [...this.toolWindowHeaderButtons].find(([part]) =>
+				this.activeToolWindowAt(part)?.id === projectContainer)?.[1].parentElement;
+			const switcher = (detachedHeader ?? nativeHeader)?.querySelector<HTMLElement>(':scope > .rb-project-view-switcher');
+			const tabs = switcher?.children[1] as HTMLElement | undefined;
+			anchor = Array.from(tabs?.children ?? []).find((tab, index) => projectViews[index].id === this.projectViewId) as HTMLElement | undefined;
+		}
+		if (!anchor) return false;
+		this.closeProjectViewList?.();
+		const document = anchor.ownerDocument;
+		const window = document.defaultView!;
+		const host = this.projectDetachedHost?.auxiliary?.container ?? this.root;
+		const menu = this.element('div', 'rb-project-view-list');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Project views');
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeProjectViewList === close) this.closeProjectViewList = undefined;
+		};
+		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault(); event.stopPropagation(); close(); anchor?.focus();
+		};
+		for (const view of projectViews) {
+			const item = this.element('button', 'rb-project-view-list-item');
+			item.type = 'button';
+			item.textContent = view.label;
+			item.setAttribute('role', 'menuitemradio');
+			item.setAttribute('aria-checked', String(view.id === this.projectViewId));
+			item.addEventListener('click', () => { close(); void this.selectProjectView(view.id); });
+			menu.append(item);
+		}
+		const rect = anchor.getBoundingClientRect();
+		menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 180))}px`;
+		menu.style.top = `${Math.max(8, Math.min(rect.bottom, window.innerHeight - 150))}px`;
+		host.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeProjectViewList = close;
+		(menu.firstElementChild as HTMLElement | null)?.focus();
+		return true;
+	}
+
 	private installToolWindowHeaders(): void {
 		const window = this.root.ownerDocument.defaultView!;
 		for (const part of toolWindowParts) {
@@ -11613,6 +11760,8 @@ class RocketbrainWorkbench {
 		for (const [part, button] of this.toolWindowHeaderButtons) {
 			const target = this.activeToolWindowAt(part);
 			const host = this.layout.getContainer(window, part);
+			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
+				this.currentMode() === 'java' && target?.id === projectContainer);
 			const databaseExplorer = this.currentMode() === 'database' && target?.id === databaseContainer;
 			host?.classList.toggle('rb-single-database-explorer', databaseExplorer);
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
@@ -11625,6 +11774,9 @@ class RocketbrainWorkbench {
 				button.setAttribute('aria-label', `Options for ${target.label}`);
 			}
 		}
+		if (this.currentMode() !== 'java' ||
+			(!this.projectDetachedHost && ![...this.toolWindowHeaderButtons].some(([part]) =>
+				this.activeToolWindowAt(part)?.id === projectContainer))) this.closeProjectViewList?.();
 	}
 
 	private registerToolWindowDrag(button: HTMLButtonElement, target: { id: string; kind: 'view' | 'container' }): void {
@@ -11679,6 +11831,7 @@ class RocketbrainWorkbench {
 
 	private showToolWindowContextMenu(button: HTMLButtonElement, label: string, id: string,
 		kind: 'view' | 'container', point?: { x: number; y: number }, unpin?: () => void): void {
+		this.closeProjectViewList?.();
 		this.closeToolWindowMenu?.();
 		const document = button.ownerDocument;
 		const window = document.defaultView!;
@@ -11745,6 +11898,17 @@ class RocketbrainWorkbench {
 		move.addEventListener('click', () => openSubmenu('move'));
 		move.addEventListener('mouseenter', () => openSubmenu('move'));
 		moveRow.append(move, submenu);
+		if (kind === 'container' && id === projectContainer && this.currentMode() === 'java') {
+			const row = this.element('div', 'rb-tool-window-context-parent');
+			const groupTabs = this.element('button', 'rb-tool-window-context-item');
+			groupTabs.type = 'button';
+			groupTabs.textContent = 'Group Tabs';
+			groupTabs.setAttribute('role', 'menuitemcheckbox');
+			groupTabs.setAttribute('aria-checked', String(this.projectGroupTabs));
+			groupTabs.addEventListener('click', () => { close(); this.toggleProjectGroupTabs(); });
+			row.append(groupTabs);
+			menu.append(row);
+		}
 		if (kind === 'container' && ((id === projectContainer && this.currentMode() === 'java') ||
 			(id === javaRunContainer && this.currentMode() === 'java') ||
 			(id === databaseContainer && this.currentMode() === 'database'))) {

@@ -8,6 +8,8 @@ const { checkPackage } = require('./java/file-templates');
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
   chooseView: 'rocketbrain.project.chooseView',
+  selectView: 'rocketbrain.project.selectView',
+  getView: 'rocketbrain.project.getView',
   nextView: 'rocketbrain.project.nextView',
   previousView: 'rocketbrain.project.previousView',
   options: 'rocketbrain.project.options',
@@ -108,6 +110,8 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     return item;
   };
   const reportError = error => void vscode.window.showErrorMessage('Project: ' + error.message);
+  const publishView = () => Promise.resolve().then(() => vscode.commands.executeCommand(
+    'rocketbrain.desktop.projectViewChanged', project.viewMode)).catch(() => {});
   const closePreview = () => {
     const hadPreview = Boolean(previewUri);
     previewGeneration++;
@@ -135,16 +139,19 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     const picked = await vscode.window.showQuickPick(VIEWS.map(value => ({ ...value,
       description: value.id === project.viewMode ? 'Current' : '' })), { title: 'Project View' });
     if (!picked || disposed) return;
-    project.setViewMode(picked.id);
+    return selectView(picked.id);
+  }
+  async function selectView(id) {
+    if (disposed || !VIEWS.some(value => value.id === id)) return null;
+    project.setViewMode(id);
     await persist();
-    return picked.id;
+    await publishView();
+    return id;
   }
   async function cycleView(step) {
     const index = VIEWS.findIndex(value => value.id === project.viewMode);
     const next = VIEWS[(index + step + VIEWS.length) % VIEWS.length];
-    project.setViewMode(next.id);
-    await persist();
-    return next.id;
+    return selectView(next.id);
   }
   async function options() {
     const choices = OPTION_CHOICES.filter(([name]) => name !== 'excludedFiles' || project.viewMode === 'project')
@@ -292,6 +299,8 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     return vscode.commands.executeCommand(picked.command, selected);
   }
   command(COMMANDS.chooseView, chooseView);
+  command(COMMANDS.selectView, selectView);
+  command(COMMANDS.getView, () => project.viewMode);
   command(COMMANDS.nextView, () => cycleView(1));
   command(COMMANDS.previousView, () => cycleView(-1));
   command(COMMANDS.options, options);
@@ -307,6 +316,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));
   subscriptions.push(project.onDidChangeTreeData(publishSelection));
   publishSelection();
+  void publishView();
   if (vscode.window.onDidChangeActiveTextEditor) subscriptions.push(vscode.window.onDidChangeActiveTextEditor(async editor => {
     const generation = ++revealGeneration;
     if (!project.options.alwaysSelectOpenedFile || !projectView.visible || !localUri(editor?.document?.uri)) return;
@@ -321,7 +331,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => {
     if (project.viewMode === 'openFiles') project.refresh();
   }));
-  const api = { chooseView, cycleView, options, newItem, open, preview, contextMenu,
+  const api = { chooseView, selectView, cycleView, options, newItem, open, preview, contextMenu,
     dispose() { if (disposed) return; disposed = true; revealGeneration++;
       closePreview();
       void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected', false);

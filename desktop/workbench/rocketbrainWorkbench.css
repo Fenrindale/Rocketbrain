@@ -745,6 +745,90 @@
 	display: none;
 }
 
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title.rb-project-view-header > .title-label,
+.rb-project-detached-header.rb-project-view-header > .rb-project-detached-title {
+	display: none;
+}
+
+.rb-project-view-switcher {
+	order: -1;
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.rb-project-view-switcher[hidden],
+.rb-project-view-switcher > [hidden] {
+	display: none !important;
+}
+
+.rb-project-view-selector,
+.rb-project-view-tab {
+	box-sizing: border-box;
+	flex: 0 0 auto;
+	height: 27px;
+	padding: 0 9px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-sideBarTitle-foreground, var(--vscode-foreground));
+	font: inherit;
+	white-space: nowrap;
+	cursor: default;
+	-webkit-app-region: no-drag;
+}
+
+.rb-project-view-selector::after { content: '⌄'; margin-left: 7px; }
+.rb-project-view-selector:hover,
+.rb-project-view-selector:focus-visible,
+.rb-project-view-tab:hover,
+.rb-project-view-tab:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.rb-project-view-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rb-project-view-tabs::-webkit-scrollbar { display: none; }
+.rb-project-view-tab[aria-selected='true'] {
+	border-bottom: 2px solid var(--vscode-focusBorder);
+	border-radius: 0;
+	font-weight: 600;
+}
+
+.rb-project-view-list {
+	position: fixed;
+	z-index: 2200;
+	display: flex;
+	flex-direction: column;
+	min-width: 150px;
+	padding: 4px;
+	border: 1px solid var(--vscode-menu-border, var(--rb-border));
+	border-radius: 5px;
+	background: var(--vscode-menu-background, var(--vscode-sideBar-background));
+	box-shadow: 0 5px 16px rgba(0, 0, 0, .24);
+}
+
+.rb-project-view-list-item {
+	min-height: 27px;
+	padding: 2px 10px;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--vscode-menu-foreground, var(--vscode-foreground));
+	font: inherit;
+	text-align: left;
+	white-space: nowrap;
+}
+.rb-project-view-list-item[aria-checked='true']::before { content: '✓'; margin-right: 7px; }
+.rb-project-view-list-item:hover,
+.rb-project-view-list-item:focus-visible {
+	background: var(--vscode-menu-selectionBackground, var(--rb-hover));
+	color: var(--vscode-menu-selectionForeground, var(--vscode-foreground));
+	outline: 0;
+}
+
 /* Keep the view actions as the second row without repeating the container title. */
 .monaco-workbench.rb-workbench .rb-single-database-explorer > .composite.title .title-label h2 {
 	text-transform: none;

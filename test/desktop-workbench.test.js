@@ -3091,6 +3091,100 @@ test('DataGrip Explorer keeps one visible title while retaining its view action 
   assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
 });
 
+test('Project Group Tabs switches the header selector to real view tabs and restores the choice', async () => {
+  const selections = [];
+  const externalCommands = {
+    'rocketbrain.project.getView': () => 'packages',
+    'rocketbrain.project.selectView': id => { selections.push(id); return id; },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
+  await flush();
+  const title = workbench.toolHeader('sidebar');
+  const switcher = title.children.find(child => child.className === 'rb-project-view-switcher');
+  assert.ok(switcher);
+  assert.equal(title.classList.contains('rb-project-view-header'), true);
+  assert.equal(switcher.children[0].textContent, 'Packages');
+  assert.equal(switcher.children[0].hidden, false);
+  assert.equal(switcher.children[1].hidden, true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), false,
+    'Alt+Down is inactive while Group Tabs is enabled');
+  switcher.children[0].click();
+  const list = () => workbench.root.children.find(child => child.className === 'rb-project-view-list');
+  assert.deepEqual(list().children.map(child => child.textContent),
+    ['Project', 'Packages', 'Project Files', 'Open Files']);
+  list().children[2].click();
+  await flush();
+  assert.deepEqual(selections, ['projectFiles']);
+  assert.equal(switcher.children[0].textContent, 'Project Files');
+  assert.equal(list(), undefined);
+
+  const options = title.children.find(child => child.className.includes('rb-tool-header-options'));
+  options.click();
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const groupTabs = () => menu().children.find(row => row.children[0]?.textContent === 'Group Tabs').children[0];
+  assert.equal(groupTabs().attributes.get('aria-checked'), 'true');
+  groupTabs().click();
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectGroupTabs.v1'), 'false');
+  assert.equal(workbench.contextValue('rocketbrain.project.groupTabs'), false);
+  assert.equal(switcher.children[0].hidden, true);
+  assert.equal(switcher.children[1].hidden, false);
+  assert.deepEqual(switcher.children[1].children.map(child => child.attributes.get('aria-selected')),
+    ['false', 'false', 'true', 'false']);
+  switcher.children[1].children[3].click();
+  await flush();
+  assert.deepEqual(selections, ['projectFiles', 'openFiles']);
+  assert.equal(switcher.children[1].children[3].attributes.get('aria-selected'), 'true');
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.showProjectViewList'), true);
+  assert.equal(list().children[3].attributes.get('aria-checked'), 'true');
+  list().children[0].click();
+  await flush();
+  assert.equal(switcher.children[1].children[0].attributes.get('aria-selected'), 'true');
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectViewChanged', 'packages');
+  assert.equal(switcher.children[1].children[1].attributes.get('aria-selected'), 'true');
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.projectViewChanged', 'foreign'), false);
+  assert.equal(switcher.children[1].children[1].attributes.get('aria-selected'), 'true');
+
+  const restarted = createWorkbench('intellij', false, 1, [], {
+    profileStorage: workbench.profileStorage, externalCommands,
+  });
+  await flush();
+  if (!restarted.visible.has(0)) { restarted.button('Project').click(); await flush(); }
+  const restored = restarted.toolHeader('sidebar').children.find(child => child.className === 'rb-project-view-switcher');
+  assert.equal(restored.children[1].hidden, false);
+  assert.equal(restarted.contextValue('rocketbrain.project.groupTabs'), false);
+  assert.equal(restored.children[1].children[1].attributes.get('aria-selected'), 'true');
+  restarted.button('Database Mode').click();
+  await flush();
+  assert.equal(restored.hidden, true);
+  assert.equal(restarted.toolHeader('sidebar').classList.contains('rb-project-view-header'), false);
+});
+
+test('detached Project keeps the same Group Tabs switcher and view selection', async () => {
+  const selections = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.getView': () => 'project',
+    'rocketbrain.project.selectView': id => { selections.push(id); return id; },
+  } });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  menu().children.find(row => row.children[0]?.textContent === 'Group Tabs').children[0].click();
+  options.click();
+  menu().children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[2].click();
+  await flush();
+  const overlay = workbench.root.children.find(child => child.className.includes('rb-project-undock'));
+  assert.ok(overlay);
+  const switcher = overlay.children[0].children.find(child => child.className === 'rb-project-view-switcher');
+  assert.equal(switcher.children[0].hidden, true);
+  assert.equal(switcher.children[1].hidden, false);
+  switcher.children[1].children[2].click();
+  await flush();
+  assert.deepEqual(selections, ['projectFiles']);
+  assert.equal(switcher.children[1].children[2].attributes.get('aria-selected'), 'true');
+});
+
 test('Project Options shows the observed View Mode order and restores dock modes', async () => {
   const workbench = createWorkbench('intellij');
   await flush();
@@ -3100,7 +3194,7 @@ test('Project Options shows the observed View Mode order and restores dock modes
   const modeRow = () => popup().children.find(child => child.children[0]?.textContent === 'View Mode');
   const choices = () => modeRow().children[1].children;
   options.click();
-  assert.equal(popup().children[0].children[0].textContent, 'View Mode');
+  assert.equal(popup().children[0].children[0].textContent, 'Group Tabs');
   modeRow().children[0].listeners.get('mouseenter')();
   assert.equal(modeRow().children[1].hidden, false);
   assert.deepEqual(choices().map(item => item.textContent),
@@ -3137,7 +3231,8 @@ test('Project Options shows the observed View Mode order and restores dock modes
   restoredUnpinnedOptions.click();
   const restoredUnpinnedPopup = restoredUnpinned.root.children.find(child =>
     child.className === 'rb-tool-window-context-menu');
-  assert.equal(restoredUnpinnedPopup.children[0].children[1].children[1].attributes.get('aria-checked'), 'true',
+  assert.equal(restoredUnpinnedPopup.children.find(row => row.children[0]?.textContent === 'View Mode')
+    .children[1].children[1].attributes.get('aria-checked'), 'true',
     'the same Project mode remains selected after a profile restart');
   workbench.button('Project').click();
   await flush();
@@ -3158,7 +3253,8 @@ test('Project Options shows the observed View Mode order and restores dock modes
     child.className.includes('rb-tool-header-options'));
   restoredOptions.click();
   const restoredPopup = restarted.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  assert.equal(restoredPopup.children[0].children[1].children[0].attributes.get('aria-checked'), 'true');
+  assert.equal(restoredPopup.children.find(row => row.children[0]?.textContent === 'View Mode')
+    .children[1].children[0].attributes.get('aria-checked'), 'true');
   await restarted.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), 'dock-pinned');
 });
@@ -3734,7 +3830,7 @@ test('Project Undock moves one tree into an editor overlay and returns it on foc
     child.className.includes('rb-tool-header-options'));
   options.click();
   const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[2].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[2].click();
   await flush();
   const overlay = workbench.root.children.find(child => child.className.includes('rb-project-undock'));
   assert.ok(overlay);
@@ -3771,7 +3867,7 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   const choose = index => {
     options.click();
     const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-    menu.children[0].children[1].children[index].click();
+    menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[index].click();
   };
   choose(3);
   await flush();
@@ -3801,7 +3897,7 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
     clientX: 100, clientY: 30, preventDefault() {}, stopPropagation() {},
   });
   const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[4].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[4].click();
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 3);
   assert.equal(workbench.auxiliaryWindows[2].options.alwaysOnTop, false);
@@ -3841,13 +3937,13 @@ test('a failed detached mode switch restores the previous Project host and its s
     child.className.includes('rb-tool-header-options'));
   options.click();
   let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[3].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
   const firstHost = workbench.auxiliaryWindows[0].container;
   const detachedOptions = firstHost.children[0].children[0].children[2];
   detachedOptions.click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[4].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[4].click();
   await flush();
   assert.equal(failures.length, 1);
   assert.equal(workbench.auxiliaryWindows.length, 2);
@@ -3870,12 +3966,12 @@ test('a second auxiliary window failure falls back to a consistent Dock Pinned P
     child.className.includes('rb-tool-header-options'));
   options.click();
   let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[3].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
   const detachedOptions = workbench.auxiliaryWindows[0].container.children[0].children[0].children[2];
   detachedOptions.click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[4].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[4].click();
   await flush();
   assert.equal(attempts, 3);
   assert.equal(failures.length, 1);
@@ -3896,7 +3992,7 @@ test('detaching a collapsed Project opens its tree and restores a replaced nativ
     child.className.includes('rb-tool-header-options'));
   options.click();
   const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[3].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
   assert.equal(workbench.viewExpanded.get('rocketbrain.project'), true);
   assert.ok(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'rocketbrain.project'));
@@ -3921,13 +4017,14 @@ test('Undock follows the Project tool window when Move to changes its edge', asy
     child.className.includes('rb-tool-header-options'));
   options.click();
   let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[0].children[1].children[2].click();
+  menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[2].click();
   await flush();
   const overlay = workbench.root.children.find(child => child.className.includes('rb-project-undock'));
   overlay.children[0].children[2].click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  menu.children[1].children[0].click();
-  menu.children[1].children[1].children[1].click();
+  const moveRow = menu.children.find(row => row.children[0]?.textContent === 'Move to');
+  moveRow.children[0].click();
+  moveRow.children[1].children[1].click();
   await flush();
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain'), 2);
   assert.equal(overlay.classList.contains('rb-project-detached-right'), true);
