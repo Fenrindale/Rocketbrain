@@ -55,6 +55,7 @@ const screenFiles = [
   'docs/p0-screen-contracts-round6-20261203.md',
   'docs/p0-screen-contracts-round7-20261203.md',
   'docs/p0-screen-contracts-round8-20261203.md',
+  'docs/p0-screen-contracts-round9-20261204.md',
 ];
 const gateLabels = {
   '진입': 'entryPoint',
@@ -116,6 +117,7 @@ const screenBaselineLinks = [
   ['IDEA-090'],
   ['IDEA-001'],
   ['IDEA-013'],
+  ['IDEA-015', 'IDEA-071'],
 ];
 // A link names a related entry or result, never proof that the whole workflow is covered.
 const screenWorkflowLinks = {
@@ -145,6 +147,7 @@ const screenWorkflowLinks = {
   43: ['IDEA-OFFICIAL-GAP-088'],
   44: ['IDEA-OFFICIAL-GAP-119'],
   45: ['IDEA-OFFICIAL-GAP-130'],
+  46: ['IDEA-WF-DECLARATION-NAVIGATION-001'],
 };
 
 function readJson(relativePath) {

@@ -29,7 +29,9 @@ test('all unresolved workflows have family or screen candidate assignments', () 
   assert.equal(new Set([...firstCandidates, ...laterCandidates]).size, 159);
   assert.deepEqual(latest.proposals.map(row => row.workflowId).sort(), newFlows);
   assert.equal(new Set([...firstCandidates, ...laterCandidates, ...newFlows]).size, 161);
-  assert.deepEqual([...firstCandidates, ...laterCandidates, ...newFlows].sort(), unresolved);
+  assert.deepEqual(trace.rows.find(row => row.id === 'IDEA-WF-DECLARATION-NAVIGATION-001').selectedScreenIds,
+    ['P0-SCREEN-046']);
+  assert.deepEqual([...firstCandidates, ...laterCandidates, 'IDEA-WF-PROJECT-ANALYSIS-001'].sort(), unresolved);
   assert.equal(idea.families.length, 53);
   assert.equal(datagrip.families.length, 10);
   assert.equal(laterCandidates.filter(id => id.startsWith('IDEA-')).length, 105);
@@ -53,7 +55,7 @@ test('family grouping does not confer screen coverage or installed acceptance', 
       for (const id of family.relatedScreenIds) assert.ok(knownScreens.has(id), `${family.id}: ${id}`);
     }
   }
-  assert.equal(trace.counts.screenCovered, 21);
+  assert.equal(trace.counts.screenCovered, 22);
   assert.equal(trace.counts.sourceOnly, 2);
-  assert.equal(trace.counts.missingOrUncertain, 161);
+  assert.equal(trace.counts.missingOrUncertain, 160);
 });

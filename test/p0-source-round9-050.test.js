@@ -55,7 +55,8 @@ test('Data Source screen keeps bounded routes distinct from 51 provider acceptan
   assert.match(source.largestGap, /MongoDB has a separate-only route, and 42 families/);
   assert.equal(source.sourceStatus, 'partial');
   const census = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/feature-status.json'), 'utf8'));
-  assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 315);
+  assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 322);
+  assert.equal(census.p0DeclarationNavigation074.currentSourceGateAudit, 'not-assessed-for-new-screen');
   assert.equal(census.requirementsCensusCurrent.currentPairedInstalledScreenGates, 0);
   assert.equal(census.requirementsCensusCurrent.currentPairedInstalledProviderConnectionGates, 0);
 });

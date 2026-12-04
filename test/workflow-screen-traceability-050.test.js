@@ -21,12 +21,12 @@ test('all canonical workflows have a bounded screen or direct source disposition
   assert.equal(new Set(matrix.rows.map(row => row.id)).size, 184);
   assert.deepEqual(matrix.counts, {
     workflowGroups: 184,
-    selectedScreenContracts: 45,
-    screenCovered: 21,
+    selectedScreenContracts: 46,
+    screenCovered: 22,
     sourceOnly: 2,
-    missingOrUncertain: 161,
-    p0ScreenCovered: 20,
-    proposedScreenContracts: 5,
+    missingOrUncertain: 160,
+    p0ScreenCovered: 21,
+    proposedScreenContracts: 4,
     pairedInstalledAcceptedWorkflowGates: 0,
     pairedInstalledAcceptedSelectedScreenGates: 0,
   });
@@ -56,13 +56,13 @@ test('baseline context does not become screen or workflow source acceptance', ()
     ['BOTH-WF-BOOKMARKS-001', 'DG-FN-ORACLE-DEBUG-001']);
   const declaration = byId.get('IDEA-WF-DECLARATION-NAVIGATION-001');
   assert.equal(declaration.priority, 'P0');
-  assert.equal(declaration.classification, 'missing-or-uncertain');
-  assert.deepEqual(declaration.selectedScreenIds, []);
-  assert.deepEqual(declaration.proposedScreenIds, ['P0-SCREEN-CAND-IDEA-DECLARATION-NAVIGATION-070']);
+  assert.equal(declaration.classification, 'screen-covered');
+  assert.deepEqual(declaration.selectedScreenIds, ['P0-SCREEN-046']);
+  assert.deepEqual(declaration.proposedScreenIds, []);
   assert.equal(declaration.pairedInstalledAcceptedGateCount, 0);
 });
 
-test('new screen candidates are seven-gate proposals without installed claims', () => {
+test('historical screen candidates retain seven gates and promotion does not imply installed acceptance', () => {
   const gates = ['entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
     'errorOutcome', 'successOutcome', 'restartOrPersistence'];
   assert.deepEqual(proposals.map(item => item.workflowId).sort(),
@@ -72,8 +72,13 @@ test('new screen candidates are seven-gate proposals without installed claims', 
     assert.deepEqual(Object.keys(proposal.acceptance).sort(), [...gates].sort());
     assert.ok(proposal.officialUrls.every(url => /\/2026\.3\//.test(url)));
     const row = byId.get(proposal.workflowId);
-    assert.deepEqual(row.selectedScreenIds, []);
-    assert.deepEqual(row.proposedScreenIds, [proposal.id]);
+    if (proposal.id === 'P0-SCREEN-CAND-IDEA-DECLARATION-NAVIGATION-070') {
+      assert.deepEqual(row.selectedScreenIds, ['P0-SCREEN-046']);
+      assert.deepEqual(row.proposedScreenIds, []);
+    } else {
+      assert.deepEqual(row.selectedScreenIds, []);
+      assert.deepEqual(row.proposedScreenIds, [proposal.id]);
+    }
     assert.equal(row.pairedInstalledAcceptedGateCount, 0);
   }
 });

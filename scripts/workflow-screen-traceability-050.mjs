@@ -36,7 +36,7 @@ const assertGates = (row, label) => {
 };
 
 assert.equal(workflows.length, 184);
-assert.equal(screens.length, 45);
+assert.equal(screens.length, 46);
 assert.equal(baselines.length, 216);
 assert.equal(proposals.length, 5);
 assertUniqueIds(workflows, 'workflow');
@@ -57,7 +57,11 @@ for (const row of screens) {
   }
   assert.equal(row.currentVerification, 'not-observed', row.id + ' installed state changed');
 }
-for (const row of proposals) {
+const promotedProposals = proposals.filter(row => screenIdsByWorkflow.get(row.workflowId).length);
+assert.deepEqual(promotedProposals.map(row => [row.id, ...screenIdsByWorkflow.get(row.workflowId)]), [
+  ['P0-SCREEN-CAND-IDEA-DECLARATION-NAVIGATION-070', 'P0-SCREEN-046'],
+], 'historical proposal promotion changed');
+for (const row of proposals.filter(row => !screenIdsByWorkflow.get(row.workflowId).length)) {
   assertGates(row, row.id);
   assert.ok(workflowById.has(row.workflowId), row.id + ' unknown workflow');
   assert.ok(row.officialUrls.length && row.officialUrls.every(url =>
@@ -124,14 +128,14 @@ const result = {
     sourceOnly: count('source-only'),
     missingOrUncertain: count('missing-or-uncertain'),
     p0ScreenCovered: rows.filter(row => row.priority === 'P0' && row.classification === 'screen-covered').length,
-    proposedScreenContracts: proposals.length,
+    proposedScreenContracts: proposals.length - promotedProposals.length,
     pairedInstalledAcceptedWorkflowGates: rows.reduce((sum, row) =>
       sum + row.pairedInstalledAcceptedGateCount, 0),
     pairedInstalledAcceptedSelectedScreenGates: 0,
   },
   rows,
 };
-assert.equal(result.counts.p0ScreenCovered, 20);
+assert.equal(result.counts.p0ScreenCovered, 21);
 assert.equal(result.counts.screenCovered + result.counts.sourceOnly +
   result.counts.missingOrUncertain, rows.length);
 const encoded = JSON.stringify(result, null, 2) + '\n';

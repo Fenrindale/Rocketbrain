@@ -1729,6 +1729,46 @@
         ]
       },
       "currentVerification": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-046",
+      "unit": "acceptance-overlay",
+      "product": "IntelliJ IDEA",
+      "title": "IntelliJ IDEA Java 선언 이동 링크와 후보 팝업",
+      "priority": "P0",
+      "relatedBaselineFeatureIds": [
+        "IDEA-015",
+        "IDEA-071"
+      ],
+      "relatedWorkflowGroupIds": [
+        "IDEA-WF-DECLARATION-NAVIGATION-001"
+      ],
+      "acceptance": {
+        "entryPoint": "같은 Java 호출·필드·타입 사용처에서 Ctrl+호버→클릭, Ctrl+B, Navigate > Declaration or Usages를 각각 실행해 편집기 위치·키 입력·포인터 대상이 같은 기호인지 기록한다. SQL 편집기와 Project 트리의 Ctrl+B는 별도 문맥으로 구분한다.",
+        "enabledConditions": "작업공간 신뢰, Java/Database 모드, 프로젝트 JDK·Java 엔진 시작 전/분석 중/준비 후, 현재 파일·다른 모듈·라이브러리 소스, 단일/복수/해결 불가 대상을 나눠 링크·명령 활성과 정의 응답을 기록한다. `editor.multiCursorModifier` 유효값도 같은 프로필에서 읽는다.",
+        "dialogOrPopup": "Ctrl+호버 밑줄·포인터·선언 미리보기의 기준 좌표, 단일 선언의 편집기 탭·캐럿, 복수 대상의 목록/선택기 유무·위치·순서·초점, 대상 소스가 없을 때 표시를 원본과 설치본에서 각각 캡처한다. 복수 대상 목록의 원본 형태는 아직 미관찰이다.",
+        "inputAndCancel": "Ctrl 유지·해제·클릭과 Ctrl+B를 같은 기호에서 반복한다. 복수 대상이 있으면 방향키·Enter·Escape와 바깥 클릭을 시험해 원래 탭·커서 보존을 확인한다. 이동 뒤 Ctrl+Alt+Left로 호출 위치에 돌아오고 열린 선언 탭의 유지 여부를 기록한다.",
+        "errorOutcome": "Java 엔진 미준비·프로젝트 모델 실패·해결 불가 기호·삭제된 선언에서 대기·진단·재시도·무반응의 실제 표시와 입력 후 경과시간을 측정한다. 실패 시 원래 파일·편집 내용·커서가 손상되지 않았는지 확인한다.",
+        "successOutcome": "소유 시험 프로젝트의 정확한 호출 오버로드에서 선언의 파일·줄·기호, 프로젝트 모듈·JDK 소스의 대상, Ctrl+B와 Ctrl+클릭 결과 및 뒤로 가기를 별도 검증한다. 한 호출 성공을 전체 Java 참조의 성공으로 세지 않는다.",
+        "restartOrPersistence": "같은 프로젝트·프로필 재시작 뒤 첫 Ctrl+호버/클릭, 엔진 준비 뒤 재입력, 파일 수정·재분석 뒤 대상 갱신과 탐색 기록의 복원 범위를 비교한다. 등록 사용자 설치본과 새 격리 후보를 혼동하지 않는다."
+      },
+      "provenance": {
+        "sourceFile": "docs/p0-screen-contracts-round9-20261204.md",
+        "sourceHeading": "## 1. IntelliJ IDEA Java 선언 이동 링크와 후보 팝업",
+        "officialUrls": [
+          "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html",
+          "https://www.jetbrains.com/help/idea/2026.3/mastering-keyboard-shortcuts.html"
+        ],
+        "rocketbrainStaticPaths": [
+          "src/java/startup.js",
+          "desktop/patch-workbench.cjs"
+        ],
+        "evidenceKinds": [
+          "D: official documentation",
+          "S: Rocketbrain static source"
+        ]
+      },
+      "currentVerification": "not-observed"
     }
   ]
 }

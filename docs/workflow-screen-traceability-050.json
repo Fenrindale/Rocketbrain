@@ -4,7 +4,7 @@
   "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
   "sourceSha256": {
     "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "d35900617d14fc30e9e9b950b0529136d92d11a71e44d6c653e453749fdd933f",
-    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "0a90097eeaf2b00c786491e8303e843004fb2b7335bbbb78c4cd74a21618df2c",
+    "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "b8994238479542f42efadfb39959b42a536544f937be71ba16d830d25135fc8b",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0001.json": "e95f76cc4990d01fd06d2d71f2a1896885016999bcce1d348727930421a956e6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
     "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
@@ -12,12 +12,12 @@
   },
   "counts": {
     "workflowGroups": 184,
-    "selectedScreenContracts": 45,
-    "screenCovered": 21,
+    "selectedScreenContracts": 46,
+    "screenCovered": 22,
     "sourceOnly": 2,
-    "missingOrUncertain": 161,
-    "p0ScreenCovered": 20,
-    "proposedScreenContracts": 5,
+    "missingOrUncertain": 160,
+    "p0ScreenCovered": 21,
+    "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
     "pairedInstalledAcceptedSelectedScreenGates": 0
   },
@@ -4318,11 +4318,11 @@
       "product": "IntelliJ IDEA",
       "priority": "P0",
       "title": "Java 사용처에서 선언으로 Ctrl+클릭·Ctrl+B 이동",
-      "classification": "missing-or-uncertain",
-      "selectedScreenIds": [],
-      "proposedScreenIds": [
-        "P0-SCREEN-CAND-IDEA-DECLARATION-NAVIGATION-070"
+      "classification": "screen-covered",
+      "selectedScreenIds": [
+        "P0-SCREEN-046"
       ],
+      "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
         "IDEA-015",
         "IDEA-071"

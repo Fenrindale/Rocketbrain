@@ -50,6 +50,7 @@
       "docs/p0-screen-contracts-round6-20261203.md",
       "docs/p0-screen-contracts-round7-20261203.md",
       "docs/p0-screen-contracts-round8-20261203.md",
+      "docs/p0-screen-contracts-round9-20261204.md",
       "docs/both-products-baseline-detailed-contracts-20261202.json",
       "docs/datagrip-baseline-detailed-contracts-20261202.json",
       "docs/datagrip-supplemental-baseline-detailed-contracts-20261202.json",
@@ -67,11 +68,11 @@
       "independentDataGripNewWorkflowGroups": 43,
       "totalDistinctWorkflowGroups": 184,
       "mergedIdeaCandidateAliasRecords": 10,
-      "p0ScreenAcceptanceOverlays": 45,
-      "p0ScreenGateContracts": 315,
-      "p0WorkflowGroupsWithSelectedScreenContract": 20,
-      "p0WorkflowGroupsWithoutSelectedScreenContract": 1,
-      "heterogeneousRequirementUnits": 445,
+      "p0ScreenAcceptanceOverlays": 46,
+      "p0ScreenGateContracts": 322,
+      "p0WorkflowGroupsWithSelectedScreenContract": 21,
+      "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
+      "heterogeneousRequirementUnits": 446,
       "baselineDetailedContractsDocumented": 216,
       "baselineDetailedContractsPending": 0,
       "supplementalDetailedContractsDocumented": 15,
@@ -143,14 +144,14 @@
     },
     "p0ScreenContracts": {
       "kind": "array",
-      "count": 45,
+      "count": 46,
       "shards": [
         {
           "path": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
           "start": 0,
-          "count": 45,
-          "bytes": 99414,
-          "sha256": "0a90097eeaf2b00c786491e8303e843004fb2b7335bbbb78c4cd74a21618df2c"
+          "count": 46,
+          "bytes": 102835,
+          "sha256": "5590cb51e6757d0b62da40ce2dac8f3fbaac2e96c6070168ab17fe3a223755d6"
         }
       ]
     },
