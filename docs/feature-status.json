@@ -1,5 +1,5 @@
 {
-  "version": "0.229.0",
+  "version": "0.230.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
@@ -69,7 +69,12 @@
       "docs/datagrip-all-namespaces-078-source.md",
       "docs/datagrip-schemas-tab-078-source.md",
       "docs/gradle-source-index-078-source.md",
-      "docs/idea-datagrip-settings-import-gap-078.md"
+      "docs/idea-datagrip-settings-import-gap-078.md",
+      "docs/java-source-index-alias-079-source.md",
+      "docs/idea-clone-source-index-continuation-079-source.md",
+      "docs/manual-settings-components-079-source.md",
+      "docs/datagrip-driver-version-079-source.md",
+      "docs/desktop-0790-source-status-20261204.md"
     ]
   },
   "enterpriseLargeGradlePreflight079": {
@@ -281,17 +286,40 @@
       "docs/desktop-0690-package-candidate-20261204.md"
     ]
   },
+  "desktop079SourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-isolated-package-and-native-input-comparison",
+    "javaSourceIndexAliasDefinitionSourceTested": true,
+    "javaSourceIndexAliasInstalledCtrlClickVerified": false,
+    "cloneSourceIndexStatePreservedSourceTested": true,
+    "enterpriseCloneAndFullGradleModelImportVerified": false,
+    "manualSettingsZipComponentDialogSourceTested": true,
+    "manualSettingsZipSupportedComponents": ["default-code-style-indentation"],
+    "manualSettingsZipGlobalDataSourcesImported": false,
+    "customJdbcApprovedDriverVersionSourceTested": true,
+    "customJdbcDriverVersionLiveConnectionVerified": false,
+    "originalAndInstalledSameInputCompared": false,
+    "installedPairedScreenGates": 0,
+    "installedPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/java-source-index-alias-079-source.md",
+      "docs/idea-clone-source-index-continuation-079-source.md",
+      "docs/manual-settings-components-079-source.md",
+      "docs/datagrip-driver-version-079-source.md",
+      "docs/desktop-0790-source-status-20261204.md"
+    ]
+  },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.78.0",
-    "extensionVersion": "0.229.0",
-    "scope": "isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.79.0",
+    "extensionVersion": "0.230.0",
+    "scope": "source-tested-awaiting-isolated-package-and-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
     "gradleSourceOnlyNavigationSyntheticJdtTested": true,
     "gradleSourceOnlyEnterpriseSameModuleDefinitionTested": true,
     "gradleSourceOnlyEnterpriseCrossModuleDefinitionTested": false,
-    "regularTestSuite": {
+    "previous078RegularTestSuite": {
       "files": 653,
       "passed": 3286,
       "skipped": 315,
@@ -299,7 +327,7 @@
       "failedCaseStandaloneRerunPassed": true,
       "failureCause": "unconfirmed"
     },
-    "ciValidation": {
+    "previous078CiValidation": {
       "sourceCommit": "6964f321f9f4da5774837c30b4024269096f9789",
       "workflowsPassed": 8,
       "workflowsTotal": 8,
@@ -337,7 +365,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": true,
+    "isolatedQaPackageHashVerified": false,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,
