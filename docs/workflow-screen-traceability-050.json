@@ -3,7 +3,7 @@
   "asOf": "2026-12-03",
   "meaning": "Screen-covered means an explicit selected screen contract link, not completed implementation or installed parity. Source-only is workflow-level static evidence without a selected screen. Missing-or-uncertain means no selected screen or workflow-level source evidence; baseline context can still exist.",
   "sourceSha256": {
-    "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "ce11d7650991759ae6536cd6f5d5844f31c4efec69f4733f5a304976d2a1bc73",
+    "docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json": "cc718dc013d9938b29827d1fbac8663cba8036f89f1230f37c5bbd1fd4eff3b7",
     "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json": "507f024ddb9872f369a500d1d0072f949ed5fc5bd887caf664b3ea368599e8c4",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0001.json": "e95f76cc4990d01fd06d2d71f2a1896885016999bcce1d348727930421a956e6",
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
@@ -111,8 +111,10 @@
         "desktop/workbench/rocketbrainTitlebar.ts",
         "desktop/workbench/rocketbrainWorkbench.css",
         "src/desktop-settings-import.js",
+        "src/jetbrains-code-style-import.js",
         "test/desktop-settings-import.test.js",
-        "test/desktop-workbench.test.js"
+        "test/desktop-workbench.test.js",
+        "test/jetbrains-code-style-import.test.js"
       ],
       "provenancePaths": [
         "docs/both-products-baseline-detailed-contracts-20261202.json",
@@ -364,8 +366,10 @@
       "relatedOtherRequirementIds": [],
       "directWorkflowSourcePaths": [
         "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/db/datagrip-default-project.js",
         "src/db/datagrip-files-vscode.js",
         "src/db/datagrip-projects-vscode.js",
+        "test/datagrip-default-project.test.js",
         "test/datagrip-files-vscode.test.js",
         "test/datagrip-projects-vscode.test.js"
       ],

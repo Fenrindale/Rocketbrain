@@ -1,0 +1,99 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+
+const root = path.resolve(__dirname, '..');
+const read = name => require(path.join(root, 'docs', name));
+const trace = read('workflow-screen-traceability-050.json');
+const previousCandidates = read('workflow-screen-candidates-052.json');
+const families = [
+  ...read('workflow-family-census-053-idea.json').families,
+  ...read('workflow-family-census-053-datagrip.json').families,
+];
+const contracts = [
+  ...read('workflow-contract-candidates-067-idea-a.json').contracts,
+  ...read('workflow-contract-candidates-067-idea-b.json').contracts,
+  ...read('workflow-contract-candidates-067-datagrip.json').contracts,
+];
+const gateKeys = ['entryPoint', 'enabledConditions', 'dialogOrPopup',
+  'inputAndCancel', 'errorOutcome', 'successOutcome', 'restartOrPersistence'];
+
+test('all 63 families and 141 workflows have one seven-gate candidate contract', () => {
+  const byFamily = new Map(families.map(family => [family.id, family]));
+  const byWorkflow = new Map(trace.rows.map(row => [row.id, row]));
+  assert.equal(families.length, 63);
+  assert.equal(contracts.length, 63);
+  assert.equal(new Set(contracts.map(row => row.id)).size, 63);
+  assert.equal(new Set(contracts.map(row => row.familyId)).size, 63);
+  const workflowIds = [];
+  for (const contract of contracts) {
+    const family = byFamily.get(contract.familyId);
+    assert.ok(family, `${contract.id}: unknown family`);
+    assert.equal(contract.id, `WF-CONTRACT-CAND-${family.id}-067`);
+    assert.deepEqual([...contract.workflowIds].sort(), [...family.workflowIds].sort(), family.id);
+    assert.equal(contract.title, family.title, family.id);
+    assert.equal(contract.contractRoute, family.contractRoute, family.id);
+    assert.deepEqual(contract.relatedScreenIds, family.relatedScreenIds, family.id);
+    assert.equal(contract.referenceInstalled, 'not-observed', family.id);
+    assert.equal(contract.rocketbrainInstalled, 'not-observed', family.id);
+    assert.equal(contract.pairedInstalledAcceptedGateCount, 0, family.id);
+    assert.equal(contract.evidenceBasis, 'canonical-official-url-pointers-and-existing-census', family.id);
+    assert.deepEqual(Object.keys(contract.acceptance).sort(), [...gateKeys].sort(), family.id);
+    for (const gate of gateKeys) {
+      assert.ok(typeof contract.acceptance[gate] === 'string' && contract.acceptance[gate].trim(),
+        `${family.id}: empty ${gate}`);
+    }
+    assert.ok(Array.isArray(contract.workflowCases), `${family.id}: missing cases`);
+    assert.deepEqual(contract.workflowCases.map(row => row.workflowId).sort(),
+      [...family.workflowIds].sort(), `${family.id}: case coverage`);
+    for (const workflowCase of contract.workflowCases) {
+      for (const key of ['entry', 'distinguishingCondition', 'successEvidence']) {
+        assert.ok(typeof workflowCase[key] === 'string' && workflowCase[key].trim(),
+          `${workflowCase.workflowId}: empty ${key}`);
+      }
+    }
+    const officialUrls = new Set(family.workflowIds.flatMap(id => byWorkflow.get(id).officialUrls));
+    assert.ok(contract.officialUrls.length > 0, `${family.id}: no official source`);
+    for (const url of contract.officialUrls) {
+      assert.ok(url.startsWith('https://www.jetbrains.com/help/'), `${family.id}: non-official URL`);
+      assert.ok(officialUrls.has(url), `${family.id}: URL not in canonical workflow provenance`);
+    }
+    for (const workflowId of family.workflowIds) {
+      assert.ok(byWorkflow.get(workflowId).officialUrls.some(url => contract.officialUrls.includes(url)),
+        `${workflowId}: no official source retained`);
+    }
+    workflowIds.push(...contract.workflowIds);
+  }
+  assert.equal(workflowIds.length, 141);
+  assert.equal(new Set(workflowIds).size, 141);
+  assert.deepEqual(workflowIds.sort(), families.flatMap(row => row.workflowIds).sort());
+  const earlierIds = [
+    ...previousCandidates.candidateLinks.map(row => row.workflowId),
+    ...previousCandidates.proposals.flatMap(row => row.workflowIds),
+  ];
+  const unresolvedIds = trace.rows.filter(row => row.classification === 'missing-or-uncertain')
+    .map(row => row.id).sort();
+  assert.equal(earlierIds.length, 18);
+  assert.equal(new Set([...earlierIds, ...workflowIds]).size, 159);
+  assert.deepEqual([...earlierIds, ...workflowIds].sort(), unresolvedIds);
+});
+
+test('candidate detail does not change the installed screen baseline', () => {
+  for (const name of [
+    'workflow-contract-candidates-067-idea-a.json',
+    'workflow-contract-candidates-067-idea-b.json',
+    'workflow-contract-candidates-067-datagrip.json',
+  ]) {
+    const ledger = read(name);
+    assert.equal(ledger.schemaVersion, 1);
+    assert.equal(ledger.status, 'candidate-only-no-installed-acceptance');
+    assert.ok(['IntelliJ IDEA', 'DataGrip'].includes(ledger.product));
+  }
+  assert.equal(trace.counts.screenCovered, 20);
+  assert.equal(trace.counts.sourceOnly, 2);
+  assert.equal(trace.counts.missingOrUncertain, 159);
+  assert.equal(trace.counts.pairedInstalledAcceptedWorkflowGates, 0);
+  assert.equal(trace.counts.pairedInstalledAcceptedSelectedScreenGates, 0);
+});
