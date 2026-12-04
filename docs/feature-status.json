@@ -13,6 +13,19 @@
     "pairedInstalledAcceptedGateCount": 0,
     "evidence": ["docs/p0-screen-contracts-round9-20261204.md", "docs/workflow-screen-traceability-050.json"]
   },
+  "mainMenuCustomization074": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-installed-comparison",
+    "registeredMenuActionSearchAndCategoriesSourceTested": true,
+    "selectedRegisteredActionTitlePersistenceSourceTested": true,
+    "builtInIconApplyCancelRestoreSourceTested": true,
+    "desktopWorkbenchTestsPassed": 194,
+    "customPngSvgBrowse": false,
+    "completeJetBrainsActionTree": false,
+    "pairedInstalledScreenGates": 0,
+    "pairedInstalledProviderConnectionGates": 0,
+    "evidence": "docs/main-menu-customization-074-source.md"
+  },
   "sourceAudit072": {
     "date": "2026-12-04",
     "status": "source-and-isolated-package-candidate",

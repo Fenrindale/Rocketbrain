@@ -945,6 +945,99 @@ test('Main Menu edits stage View and Appearance actions, apply to the actual men
     'a separator divides the rendered menu groups');
 });
 
+test('Main Menu Add Action browses registered categories and searches across them', async () => {
+  const workbench = createWorkbench('intellij', false, 1);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = (root, label) => descendants(root).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button(dialog(), 'Main Menu').click(); button(dialog(), 'File').click(); button(dialog(), 'Add…').click();
+  const popup = descendants(dialog()).find(element => element.classList.contains('rb-settings-menu-add-popup'));
+  const categories = descendants(popup).find(element => element.className === 'rb-settings-menu-add-tree');
+  const actions = descendants(popup).find(element => element.className === 'rb-settings-menu-add-actions');
+  assert.equal(categories.attributes.get('role'), 'tree');
+  assert.equal(actions.attributes.get('role'), 'listbox');
+  assert.ok(button(categories, 'View › Appearance'));
+  button(categories, 'View › Appearance').click();
+  assert.ok(button(actions, 'Toolbar'));
+  assert.equal(button(actions, 'Project…'), undefined, 'category selection narrows actions');
+  const search = descendants(popup).find(element => element.attributes.get('aria-label') === 'Search menu actions');
+  search.value = 'Find…'; search.listeners.get('input')();
+  assert.ok(button(actions, 'Find…'), 'search can find an action in another category');
+  assert.equal(button(actions, 'Toolbar'), undefined);
+  search.value = 'Toolbar'; search.listeners.get('input')();
+  button(actions, 'Toolbar').click();
+  assert.equal(workbench.menuRegistry.getMenuItems('file').some(item => item.command?.id === 'rocketbrain.desktop.toggleToolbar'), false);
+  button(dialog(), 'Apply').click(); await flush();
+  assert.ok(workbench.menuRegistry.getMenuItems('file').some(item => item.command?.id === 'rocketbrain.desktop.toggleToolbar'));
+});
+
+test('Main Menu Add preserves the selected registered action title across restart', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = (root, label) => descendants(root).find(element => element.tag === 'button' && element.textContent === label);
+  const title = () => workbench.menuRegistry.getMenuItems('view')
+    .find(item => item.command?.id === 'rocketbrain.desktop.newProjectDialog')?.command?.title;
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button(dialog(), 'Main Menu').click(); button(dialog(), 'View').click(); button(dialog(), 'Add…').click();
+  const popup = descendants(dialog()).find(element => element.classList.contains('rb-settings-menu-add-popup'));
+  const categories = descendants(popup).find(element => element.className === 'rb-settings-menu-add-tree');
+  const actions = descendants(popup).find(element => element.className === 'rb-settings-menu-add-actions');
+  button(categories, 'File').click(); button(actions, 'New Project…').click();
+  assert.equal(button(dialog(), 'New Project…')?.attributes.get('role'), 'option');
+  button(dialog(), 'Apply').click(); await flush();
+  assert.equal(title(), 'New Project…');
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.equal(title(), 'New Project…');
+  const spoofed = JSON.parse(profileStorage.get('rocketbrain.workbench.mainMenu.v1'));
+  spoofed.view.titles['command:rocketbrain.desktop.newProjectDialog'] = 'Delete Everything';
+  profileStorage.set('rocketbrain.workbench.mainMenu.v1', JSON.stringify(spoofed));
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.equal(title(), 'Project…', 'a saved title must match a registered action title');
+});
+
+test('Main Menu Edit Icon stages, applies, persists and restores a real menu action icon', async () => {
+  const profileStorage = new Map();
+  let workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const icon = () => workbench.menuRegistry.getMenuItems('appearance')
+    .find(item => item.command?.id === 'rocketbrain.desktop.toggleToolbar')?.command?.icon?.id;
+  const choose = value => {
+    button('Main Menu').click(); button('View › Appearance').click(); button('Toolbar').click();
+    button('Edit Icon…').click();
+    const select = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Menu action icon');
+    select.value = value; button('Use Icon').click();
+  };
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  choose('history');
+  assert.equal(icon(), undefined, 'draft does not change the native menu');
+  button('Cancel').click();
+  assert.equal(profileStorage.has('rocketbrain.workbench.mainMenu.v1'), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  choose('history'); button('Apply').click(); await flush();
+  assert.equal(icon(), 'history');
+  const saved = JSON.parse(profileStorage.get('rocketbrain.workbench.mainMenu.v1'));
+  assert.equal(saved.appearance.icons['command:rocketbrain.desktop.toggleToolbar'], 'history');
+  button('Cancel').click();
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.equal(icon(), 'history', 'icon survives a new window');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
+  button('Main Menu').click(); button('View › Appearance').click(); button('Toolbar').click();
+  button('Edit Icon…').click(); button('Use Default Icon').click();
+  assert.equal(icon(), 'history');
+  button('Apply').click(); await flush();
+  assert.equal(icon(), undefined);
+  const invalid = JSON.parse(profileStorage.get('rocketbrain.workbench.mainMenu.v1'));
+  invalid.appearance.icons['command:rocketbrain.desktop.toggleToolbar'] = 'foreign-icon';
+  profileStorage.set('rocketbrain.workbench.mainMenu.v1', JSON.stringify(invalid));
+  workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  assert.equal(icon(), undefined, 'unsupported saved icons are ignored');
+});
+
 test('failed Main Menu persistence retains the draft and leaves View unchanged', async () => {
   const profileStorage = new Map();
   profileStorage.set = (key, value) => {

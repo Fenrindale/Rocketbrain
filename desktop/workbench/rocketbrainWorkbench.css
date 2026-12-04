@@ -2523,6 +2523,20 @@
 	box-shadow: 0 4px 16px var(--vscode-widget-shadow); color: var(--vscode-menu-foreground, var(--vscode-foreground));
 }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-popup h4 { margin: 2px 8px 8px; }
+.monaco-workbench.rb-workbench .rb-settings-menu-add-popup {
+	width: min(680px, calc(100% - 44px)); max-height: 460px;
+}
+.monaco-workbench.rb-workbench .rb-settings-menu-add-grid {
+	display: grid; grid-template-columns: minmax(145px, 42%) minmax(0, 1fr);
+	min-height: 190px; max-height: 300px; border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-settings-menu-add-tree,
+.monaco-workbench.rb-workbench .rb-settings-menu-add-actions { overflow: auto; }
+.monaco-workbench.rb-workbench .rb-settings-menu-add-tree { border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-settings-menu-add-tree [aria-selected="true"] {
+	background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground);
+}
+.monaco-workbench.rb-workbench .rb-settings-toolbar-row .codicon { margin-right: 7px; }
 .monaco-workbench.rb-workbench .rb-settings-toolbar-catalog-heading {
 	padding: 9px 10px 3px; color: var(--vscode-descriptionForeground); font-weight: 600;
 }

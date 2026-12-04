@@ -346,7 +346,7 @@ type ToolbarSection = 'java' | 'database' | 'common';
 type ToolbarState = { java: string[]; database: string[]; common: string[]; icons: Record<string, string> };
 const toolbarStateStorageKey = 'rocketbrain.workbench.mainToolbar.v1';
 type MainMenuSection = string;
-type MainMenuOverride = { order: string[]; hidden: string[] };
+type MainMenuOverride = { order: string[]; hidden: string[]; icons: Record<string, string>; titles: Record<string, string> };
 type MainMenuState = Partial<Record<MainMenuSection, MainMenuOverride>>;
 const mainMenuStateStorageKey = 'rocketbrain.workbench.mainMenu.v1';
 const menuSeparatorPrefix = 'separator:';
@@ -388,7 +388,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
 	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
-			note: 'Configure registered Main Menu groups and Main Toolbar actions. Main Menu icon editing is not available yet.' },
+			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
 	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database', fields: [
 		{ key: 'rocketbrain.datagrip.openProjectIn', label: 'Open project in', kind: 'select',
 			description: 'Choose how to open a second or subsequent DataGrip project.',
@@ -650,7 +650,10 @@ const menuItemTitle = (item: DesktopMenuItem): string => {
 };
 let cachedMainMenuSections: { key: MainMenuSection; label: string; menu: MenuId }[] | undefined;
 let cachedMainMenuCatalog: Map<string, DesktopMenuItem> | undefined;
-MenuRegistry.onDidChangeMenu(() => { cachedMainMenuSections = undefined; cachedMainMenuCatalog = undefined; });
+let cachedMainMenuTitles: Map<string, Set<string>> | undefined;
+MenuRegistry.onDidChangeMenu(() => {
+	cachedMainMenuSections = undefined; cachedMainMenuCatalog = undefined; cachedMainMenuTitles = undefined;
+});
 const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId }[] => {
 	if (cachedMainMenuSections) return cachedMainMenuSections;
 	const visibleTopLevel = new Set(defaultDesktopMenuItems(MenuId.MenubarMainMenu)
@@ -694,9 +697,16 @@ const mainMenuSections = (): { key: MainMenuSection; label: string; menu: MenuId
 const mainMenuCatalog = (): Map<string, DesktopMenuItem> => {
 	if (cachedMainMenuCatalog) return cachedMainMenuCatalog;
 	const catalog = new Map<string, DesktopMenuItem>();
+	const titles = new Map<string, Set<string>>();
 	for (const section of mainMenuSections()) {
-		for (const item of defaultDesktopMenuItems(section.menu)) catalog.set(menuItemKey(item), item);
+		for (const item of defaultDesktopMenuItems(section.menu)) {
+			const key = menuItemKey(item);
+			catalog.set(key, item);
+			if (!titles.has(key)) titles.set(key, new Set());
+			titles.get(key)!.add(menuItemTitle(item));
+		}
 	}
+	cachedMainMenuTitles = titles;
 	return cachedMainMenuCatalog = catalog;
 };
 const mainMenuRows = (section: MainMenuSection, state: MainMenuState): string[] => {
@@ -720,7 +730,14 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 	return mainMenuRows(target.key, appliedMainMenuState).flatMap((key, order) => {
 		if (key.startsWith(menuSeparatorPrefix)) { group++; return []; }
 		const item = catalog.get(key);
-		return item ? [{ ...item, group: `rocketbrain_custom_${String(group).padStart(3, '0')}`, order }] : [];
+		if (!item) return [];
+		const icon = override.icons?.[key];
+		const savedTitle = override.titles?.[key];
+		const title = savedTitle && cachedMainMenuTitles?.get(key)?.has(savedTitle) ? savedTitle : undefined;
+		const customized = 'command' in item && (icon || title)
+			? { ...item, command: { ...item.command, ...(icon ? { icon: { id: icon } } : {}),
+				...(title ? { title } : {}) } } : item;
+		return [{ ...customized, group: `rocketbrain_custom_${String(group).padStart(3, '0')}`, order }];
 	});
 };
 MenuRegistry.getMenuItems = menu => customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
@@ -4993,7 +5010,21 @@ class RocketbrainWorkbench {
 			});
 			const hidden = draft.hidden.slice(0, 128).filter((key): key is string =>
 				validKey(key) && !key.startsWith(menuSeparatorPrefix) && !seen.has(key));
-			state[section] = { order, hidden: [...new Set(hidden)] };
+			const icons: Record<string, string> = {};
+			if (draft.icons && typeof draft.icons === 'object' && !Array.isArray(draft.icons)) {
+				for (const [key, icon] of Object.entries(draft.icons).slice(0, 128)) {
+					if (validKey(key) && key.startsWith('command:') &&
+						typeof icon === 'string' && toolbarIconChoices.includes(icon)) icons[key] = icon;
+				}
+			}
+			const titles: Record<string, string> = {};
+			if (draft.titles && typeof draft.titles === 'object' && !Array.isArray(draft.titles)) {
+				for (const [key, title] of Object.entries(draft.titles).slice(0, 128)) {
+					if (validKey(key) && key.startsWith('command:') && typeof title === 'string' &&
+						title.length <= 120 && !/[\x00-\x1f\x7f]/.test(title)) titles[key] = title;
+				}
+			}
+			state[section] = { order, hidden: [...new Set(hidden)], icons, titles };
 		}
 		return state;
 	}
@@ -9942,7 +9973,7 @@ class RocketbrainWorkbench {
 		};
 		const renderMainMenuPage = () => {
 			const note = this.element('p', 'rb-settings-note');
-			note.textContent = 'Registered Main Menu actions can be rearranged. Main Menu icon editing and actions outside these menus are not available yet.';
+			note.textContent = 'Registered Main Menu actions can be added, moved, removed, or given an icon.';
 			content.append(note);
 			const tree = this.element('div', 'rb-settings-menu-tree'); tree.setAttribute('role', 'tree');
 			for (const section of mainMenuSections()) {
@@ -9960,7 +9991,14 @@ class RocketbrainWorkbench {
 			list.setAttribute('aria-label', `${mainMenuSection} menu actions`);
 			for (const [index, key] of rows.entries()) {
 				const row = this.element('button', 'rb-settings-toolbar-row'); row.type = 'button';
-				row.textContent = key.startsWith(menuSeparatorPrefix) ? '──────── Separator' : menuItemTitle(catalog.get(key)!);
+				const savedTitle = state[mainMenuSection]?.titles?.[key];
+				row.textContent = key.startsWith(menuSeparatorPrefix) ? '──────── Separator'
+					: savedTitle && cachedMainMenuTitles?.get(key)?.has(savedTitle) ? savedTitle : menuItemTitle(catalog.get(key)!);
+				const icon = state[mainMenuSection]?.icons?.[key];
+				if (icon && key.startsWith('command:')) {
+					const preview = this.element('span', `codicon codicon-${icon}`); preview.setAttribute('aria-hidden', 'true');
+					row.prepend(preview);
+				}
 				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(mainMenuIndex === index));
 				row.addEventListener('click', () => { mainMenuIndex = index; renderPage(); }); list.append(row);
 			}
@@ -9968,12 +10006,12 @@ class RocketbrainWorkbench {
 			const clone = (): MainMenuState => {
 				const next: MainMenuState = {};
 				for (const [key, value] of Object.entries(state)) if (value) next[key] = {
-					order: [...value.order], hidden: [...value.hidden],
+					order: [...value.order], hidden: [...value.hidden], icons: { ...value.icons }, titles: { ...value.titles },
 				};
 				const previous = next[mainMenuSection];
 				next[mainMenuSection] = { order: [...rows,
 					...(previous?.order ?? []).filter(key => !rows.includes(key))],
-					hidden: previous?.hidden ?? [] };
+					hidden: previous?.hidden ?? [], icons: previous?.icons ?? {}, titles: previous?.titles ?? {} };
 				return next;
 			};
 			const stage = (next: MainMenuState) => {
@@ -9992,17 +10030,59 @@ class RocketbrainWorkbench {
 			};
 			control('Add…', true, () => {
 				const panel = popup('Add Action');
-				for (const [key, item] of catalog) {
-					if (rows.includes(key) || 'submenu' in item) continue;
-					const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
-					button.textContent = menuItemTitle(item); button.addEventListener('click', () => {
-						const next = clone(); const override = next[mainMenuSection]!;
-						const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
-						override.order.splice(at, 0, key);
-						override.hidden = override.hidden.filter(hidden => hidden !== key);
-						mainMenuIndex = at; stage(next);
-					}); panel.append(button);
-				}
+				panel.classList.add('rb-settings-menu-add-popup');
+				const search = this.element('input', 'rb-settings-input'); search.type = 'search';
+				search.setAttribute('aria-label', 'Search menu actions'); search.placeholder = 'Search actions'; panel.append(search);
+				const chooser = this.element('div', 'rb-settings-menu-add-grid'); panel.append(chooser);
+				const categories = this.element('div', 'rb-settings-menu-add-tree'); categories.setAttribute('role', 'tree');
+				categories.setAttribute('aria-label', 'Action categories'); chooser.append(categories);
+				const actionList = this.element('div', 'rb-settings-menu-add-actions'); actionList.setAttribute('role', 'listbox');
+				actionList.setAttribute('aria-label', 'Available menu actions'); chooser.append(actionList);
+				const sources = mainMenuSections().flatMap(section => defaultDesktopMenuItems(section.menu)
+					.filter((item): item is Extract<DesktopMenuItem, { command: { id: string } }> => 'command' in item)
+					.map(item => ({ key: menuItemKey(item), item, section }))
+					.filter(source => !rows.includes(source.key)));
+				let selectedCategory = '';
+				const renderChoices = () => {
+					const query = search.value.trim().toLocaleLowerCase();
+					const visible = sources.filter(source => !selectedCategory || query || source.section.key === selectedCategory)
+						.filter(source => !query || `${menuItemTitle(source.item)} ${source.section.label} ${source.item.command.id}`
+							.toLocaleLowerCase().includes(query));
+					const categoryRows: HTMLElement[] = [];
+					for (const category of [{ key: '', label: 'All Actions' }, ...mainMenuSections()
+						.filter(section => sources.some(source => source.section.key === section.key))]) {
+						const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
+						button.textContent = category.label; button.setAttribute('role', 'treeitem');
+						button.setAttribute('aria-selected', String(selectedCategory === category.key));
+						button.addEventListener('click', () => { selectedCategory = category.key; search.value = ''; renderChoices(); });
+						categoryRows.push(button);
+					}
+					categories.replaceChildren(...categoryRows);
+					const seen = new Set<string>();
+					const choiceRows: HTMLElement[] = [];
+					for (const source of visible.sort((a, b) => menuItemTitle(a.item).localeCompare(menuItemTitle(b.item)) ||
+						a.section.label.localeCompare(b.section.label))) {
+						if (seen.has(source.key)) continue;
+						seen.add(source.key);
+						const button = this.element('button', 'rb-settings-toolbar-choice'); button.type = 'button';
+						button.textContent = menuItemTitle(source.item); button.setAttribute('role', 'option');
+						button.setAttribute('title', source.section.label);
+						button.addEventListener('click', () => {
+							const next = clone(); const override = next[mainMenuSection]!;
+							const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
+							override.order.splice(at, 0, source.key);
+							override.hidden = override.hidden.filter(hidden => hidden !== source.key);
+							override.titles[source.key] = menuItemTitle(source.item);
+							mainMenuIndex = at; stage(next);
+						}); choiceRows.push(button);
+					}
+					if (!choiceRows.length) {
+						const empty = this.element('div', 'rb-settings-toolbar-catalog-empty');
+						empty.textContent = 'No matching actions'; choiceRows.push(empty);
+					}
+					actionList.replaceChildren(...choiceRows);
+				};
+				search.addEventListener('input', renderChoices); renderChoices();
 				const separator = this.element('button', 'rb-settings-toolbar-choice'); separator.type = 'button';
 				separator.textContent = 'Separator'; separator.addEventListener('click', () => {
 					const next = clone(); const at = mainMenuIndex < 0 ? rows.length : mainMenuIndex + 1;
@@ -10016,7 +10096,9 @@ class RocketbrainWorkbench {
 			control('Remove', mainMenuIndex >= 0 && mainMenuIndex < rows.length, () => {
 				const next = clone(); const override = next[mainMenuSection]!;
 				const [removed] = override.order.splice(mainMenuIndex, 1);
-				if (!removed.startsWith(menuSeparatorPrefix)) override.hidden.push(removed);
+				if (!removed.startsWith(menuSeparatorPrefix)) {
+					override.hidden.push(removed); delete override.icons[removed]; delete override.titles[removed];
+				}
 				mainMenuIndex = Math.min(mainMenuIndex, override.order.length - 1); stage(next);
 			});
 			control('Move Up', mainMenuIndex > 0, () => {
@@ -10028,6 +10110,27 @@ class RocketbrainWorkbench {
 				const next = clone(); const order = next[mainMenuSection]!.order;
 				[order[mainMenuIndex + 1], order[mainMenuIndex]] = [order[mainMenuIndex], order[mainMenuIndex + 1]];
 				mainMenuIndex++; stage(next);
+			});
+			control('Edit Icon…', mainMenuIndex >= 0 && mainMenuIndex < rows.length &&
+				rows[mainMenuIndex].startsWith('command:') && catalog.has(rows[mainMenuIndex]), () => {
+				const panel = popup('Choose Action Icon');
+				const key = rows[mainMenuIndex];
+				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Menu action icon');
+				for (const icon of toolbarIconChoices) {
+					const option = this.element('option', ''); option.value = icon; option.textContent = icon; select.append(option);
+				}
+				const original = catalog.get(key);
+				const sourceIcon = original && 'command' in original && original.command.icon &&
+					'id' in original.command.icon ? original.command.icon.id : undefined;
+				select.value = state[mainMenuSection]?.icons?.[key] ||
+					(sourceIcon && toolbarIconChoices.includes(sourceIcon) ? sourceIcon : 'tools'); panel.append(select);
+				const use = this.element('button', 'rb-clone-button'); use.type = 'button'; use.textContent = 'Use Icon';
+				use.addEventListener('click', () => { const next = clone(); next[mainMenuSection]!.icons[key] = select.value; stage(next); });
+				const reset = this.element('button', 'rb-clone-button'); reset.type = 'button'; reset.textContent = 'Use Default Icon';
+				reset.addEventListener('click', () => { const next = clone(); delete next[mainMenuSection]!.icons[key]; stage(next); });
+				const dismiss = this.element('button', 'rb-clone-button'); dismiss.type = 'button';
+				dismiss.textContent = 'Cancel'; dismiss.addEventListener('click', () => panel.remove());
+				panel.append(use, reset, dismiss);
 			});
 			control('Restore Actions…', true, () => {
 				const panel = popup('Restore Actions');
