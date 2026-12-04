@@ -37,6 +37,131 @@ function manager(initial=[]){
  return api;
 }
 
+function schemaFixture(engine='mysql'){
+ const profile={...base(),provider:engine};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const active={id:profile.id};
+ const live={connection:'catalog-1',epoch:4,database:'app',generation:1};
+ const selected=['app'],commits=[];
+ const catalog={
+  currentOffer:()=>({...live}),
+  async visibleSchemas(){return {names:['app','audit','reporting'],truncated:false,kinds:[]};},
+  selection:()=>({schemas:[...selected],excluded:[]}),
+  async select(names,offer){
+   if(JSON.stringify(offer)!==JSON.stringify(live))throw Error('The schema catalog changed.');
+   commits.push([...names]);selected.splice(0,selected.length,...names);live.generation++;
+   return [...names];
+  }
+ };
+ const database={activeConnectionProfile:()=>({...active})};
+ const open=()=>createDataSourceDialogSession(profiles,{selectedId:profile.id,schemaCatalog:catalog,database});
+ return {profile,profiles,active,live,selected,commits,catalog,database,open};
+}
+
+test('MySQL and MariaDB Schemas tab stages the same catalog selection until Apply or OK',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const f=schemaFixture(engine);
+  let dialog=f.open();
+  let state=await dialog.dispatch({action:'tab',value:'Schemas'});
+  assert.deepEqual(state.schemaSelection.names,['app','audit','reporting']);
+  assert.deepEqual(state.schemaSelection.selected,['app']);
+  assert.equal(state.schemaSelection.available,true);
+  state=await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+  assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+  assert.equal(state.actions.apply,true);
+  assert.deepEqual(f.selected,['app']);
+  state=await dialog.dispatch({action:'test'});
+  assert.equal(state.selected.test.ok,true);
+  assert.deepEqual(f.selected,['app']);
+  await dialog.dispatch({action:'cancel'});
+  assert.deepEqual(f.selected,['app']);
+  assert.deepEqual(f.commits,[]);
+
+  dialog=f.open();
+  await dialog.dispatch({action:'tab',value:'Schemas'});
+  await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+  state=await dialog.dispatch({action:'apply'});
+  assert.deepEqual(f.selected,['app','audit']);
+  assert.deepEqual(f.commits,[['app','audit']]);
+  assert.equal(state.schemaSelection.dirty,false);
+  assert.equal(state.actions.apply,false);
+  assert.deepEqual(state.lastApply,{attempted:1,applied:1,partial:false,failed:false});
+  assert.equal(f.profiles.calls.filter(call=>call.type==='save').length,0);
+  await dialog.dispatch({action:'schemaSelect',name:'reporting',checked:true});
+  assert.deepEqual(f.selected,['app','audit']);
+  assert.deepEqual(await dialog.dispatch({action:'ok'}),{closed:true,applied:true});
+  assert.deepEqual(f.selected,['app','audit','reporting']);
+ }
+});
+
+test('Schemas tab rejects stale profile revision, switched connection and unsaved source edits',async()=>{
+ const f=schemaFixture(),dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await assert.rejects(dialog.dispatch({action:'edit',values:{name:'Changed'}}),
+  /Apply the schema selection/);
+ await f.profiles.save({profile:f.profile,expectedRevision:1,rememberPassword:false});
+ let state=await dialog.dispatch({action:'schemaSelect',name:'reporting',checked:true});
+ assert.match(state.problem.message,/catalog changed/);
+ assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.equal(state.lastApply.applied,0);
+ assert.deepEqual(f.selected,['app']);
+
+ const switched=f.open();
+ await switched.dispatch({action:'tab',value:'Schemas'});
+ await switched.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ f.active.id='other-source';
+ state=await switched.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.equal(state.lastApply.applied,0);
+ assert.deepEqual(f.selected,['app']);
+ f.active.id=f.profile.id;
+ const edited=f.open();
+ await edited.dispatch({action:'edit',values:{name:'Changed'}});
+ state=await edited.dispatch({action:'tab',value:'Schemas'});
+ assert.equal(state.schemaSelection.available,false);
+ assert.match(state.schemaSelection.note,/Apply the connection settings/);
+ await edited.dispatch({action:'cancel'});
+});
+
+test('a profile saved before a catalog change is reported as partial Apply without committing schemas',async()=>{
+ const f=schemaFixture();
+ const other={...base(),id:'22222222-2222-4222-8222-222222222222',name:'Other source',provider:'mysql'};
+ await f.profiles.save({profile:other,expectedRevision:undefined,rememberPassword:false});
+ const dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await dialog.dispatch({action:'select',id:other.id});
+ await dialog.dispatch({action:'edit',values:{name:'Other source edited'}});
+ const save=f.profiles.save;
+ f.profiles.save=async request=>{const result=await save(request);f.live.generation++;return result;};
+ const state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:1,partial:true,failed:true});
+ assert.match(state.problem.message,/catalog changed/);
+ assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source edited');
+ assert.deepEqual(f.selected,['app']);
+ assert.deepEqual(f.commits,[]);
+});
+
+test('failed profile Apply leaves a staged schema selection uncommitted',async()=>{
+ const f=schemaFixture();
+ const other={...base(),id:'22222222-2222-4222-8222-222222222222',name:'Other source',provider:'mysql'};
+ await f.profiles.save({profile:other,expectedRevision:undefined,rememberPassword:false});
+ const dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await dialog.dispatch({action:'select',id:other.id});
+ await dialog.dispatch({action:'edit',values:{name:'Rejected source'}});
+ f.profiles.failOnSaveName='Rejected source';
+ const state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:0,partial:false,failed:true});
+ assert.deepEqual(f.selected,['app']);
+ assert.deepEqual(f.commits,[]);
+ assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source');
+});
+
 test('51 official provider tiers remain separate from central dialog implementation',()=>{
  const official=require('../docs/datagrip-p0-topic-triage-20261202.json')
   .gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;

@@ -111,12 +111,13 @@ function editMysqlProfile(row,patch){
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,
  jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,
- templateAdapter}={}) {
+ templateAdapter,schemaCatalog,database}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
  const driverDrafts=new Map(),driverRemovals=new Map();
  const templateDrafts=new Map(),templateRemovals=new Map();
+ const schemaDrafts=new Map(),schemaIssues=new Map();
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
   appliedChanges=0,lastApply=null;
@@ -151,6 +152,48 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    driverStatus:saved.driverStatus,test:null,problems:[]};
  }
  function current(){return selected?entry(selected):null;}
+ const sameOffer=(left,right)=>Boolean(left&&right&&left.connection===right.connection&&
+  left.epoch===right.epoch&&left.database===right.database&&left.generation===right.generation);
+ const schemaDirty=draft=>JSON.stringify(draft.selected)!==JSON.stringify(draft.baseline);
+ function schemaSelection(){
+  const row=current();
+  if(!row||!['mysql','mariadb'].includes(row.engine))return null;
+  const draft=schemaDrafts.get(row.profile.id);
+  if(draft)return {available:true,names:[...draft.names],selected:[...draft.selected],
+   truncated:draft.truncated,dirty:schemaDirty(draft),sourceId:draft.sourceId};
+  return {available:false,names:[],selected:[],truncated:false,dirty:false,
+   sourceId:row.profile.id,note:schemaIssues.get(row.profile.id)||
+    (row.created?'Apply this data source and connect before choosing schemas.':
+     row.dirty?'Apply the connection settings before choosing schemas.':
+     'Connect this saved data source before choosing schemas.')};
+ }
+ function assertSchemaBinding(draft){
+  const row=entry(draft.sourceId),saved=existing(draft.sourceId);
+  if(!row||row.created||row.dirty||!saved||saved.revision!==draft.revision||
+   row.profile.database!==draft.database||database?.activeConnectionProfile?.()?.id!==draft.sourceId||
+   !sameOffer(schemaCatalog?.currentOffer?.(),draft.offer))
+   throw dialogFail('The selected data source or schema catalog changed. Reopen Schemas.');
+ }
+ async function loadSchemas(){
+  const row=current();
+  if(!row||!['mysql','mariadb'].includes(row.engine)||schemaDrafts.has(row.profile.id))return snapshot();
+  const id=row.profile.id,offer=schemaCatalog?.currentOffer?.(),saved=existing(id);
+  schemaIssues.delete(id);
+  if(!schemaCatalog||!database||row.created||row.dirty||!saved||
+   saved.revision!==row.revision||database.activeConnectionProfile?.()?.id!==id||
+   !offer||offer.database!==row.profile.database)return snapshot();
+  try{
+   const visible=await schemaCatalog.visibleSchemas();
+   if(!sameOffer(schemaCatalog.currentOffer(),offer)||existing(id)?.revision!==row.revision||
+    database.activeConnectionProfile?.()?.id!==id)throw dialogFail('The schema catalog changed. Reopen Schemas.');
+   const baseline=schemaCatalog.selection()?.schemas;
+   if(!Array.isArray(baseline)||baseline.some(name=>!visible.names.includes(name)))
+    throw dialogFail('The selected schemas are outside the loaded catalog pages. Load them in Database Explorer first.');
+   schemaDrafts.set(id,{sourceId:id,revision:row.revision,database:row.profile.database,offer,
+    names:[...visible.names],baseline:[...baseline],selected:[...baseline],truncated:Boolean(visible.truncated)});
+  }catch(error){schemaIssues.set(id,error.message||'Could not load this schema catalog.');}
+  return snapshot();
+ }
  function rows(){
   const known=savedRows().filter(row=>!removed.has(row.id)).map(row=>drafts.get(row.id)||{
    profile:row.profile,revision:row.revision,engine:legacyProvider(row),created:false,dirty:false,
@@ -251,6 +294,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     {id:'untilRestart',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth},
     {id:'forever',enabled:!!chosen&&['mysql','mariadb','mysql-family','postgresql'].includes(chosen.engine)&&!chosen.profile.auth}
    ],
+   schemaSelection:schemaSelection(),
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
     passwordPolicy:chosen.passwordPolicy,hasSavedPassword:chosen.hasSavedPassword===true,
@@ -263,6 +307,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     saveTemplate:section==='Data Sources'&&!!chosen&&chosen.engine!=='mysql-family'&&
      !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
     (removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
+     [...schemaDrafts.values()].some(schemaDirty)||
      [...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
     ok:!busy&&isTrusted(),cancel:!busy}
   };
@@ -283,7 +328,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
    drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();
-   templateDrafts.clear();templateRemovals.clear();closed=true;
+   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();closed=true;
    return {closed:true,applied:appliedChanges>0};
   }
   if(busy)throw Error('Wait for the current data source operation.');
@@ -357,11 +402,26 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
   if(action==='tab'){
    if(!tabs.includes(request.value))throw Error('Select a data source settings tab.');
-   tab=request.value;return snapshot();
+   tab=request.value;return tab==='Schemas'?loadSchemas():snapshot();
   }
   if(action==='select'){
    if(!entry(request.id))throw Error('The selected data source no longer exists.');
-   selected=request.id;section='Data Sources';return snapshot();
+   selected=request.id;section='Data Sources';return tab==='Schemas'?loadSchemas():snapshot();
+  }
+  if(action==='schemaSelect'){
+   try{
+    const row=current(),draft=row&&schemaDrafts.get(row.profile.id);
+    if(section!=='Data Sources'||tab!=='Schemas'||!draft)
+     throw dialogFail('Open Schemas for a connected MySQL or MariaDB data source.');
+    assertSchemaBinding(draft);
+    if(typeof request.name!=='string'||!draft.names.includes(request.name)||typeof request.checked!=='boolean')
+     throw dialogFail('Choose a visible schema from this data source.');
+    const chosen=new Set(draft.selected);
+    if(request.checked)chosen.add(request.name);else chosen.delete(request.name);
+    if(chosen.size>16)throw dialogFail('Choose up to 16 visible schemas.');
+    draft.selected=draft.names.filter(name=>chosen.has(name));
+   }catch(error){dialogProblem=problem(error,'save');}
+   return snapshot();
   }
   if(action==='driver'){
    const provider=providerFor(request.id);
@@ -470,6 +530,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    section='Data Sources';tab='General';return snapshot();
   }
   if(action==='edit'){
+   const pendingSchema=schemaDrafts.get(current()?.profile.id);
+   if(pendingSchema&&schemaDirty(pendingSchema))
+    throw dialogFail('Apply the schema selection before editing this data source.');
+   if(pendingSchema)schemaDrafts.delete(pendingSchema.sourceId);
    if(!request.values||typeof request.values!=='object'||Array.isArray(request.values)||
       Object.keys(request.values).some(key=>!(current()?.engine==='postgresql'?postgresEditable:
       current()?.engine==='sqlite'?sqliteEditable:
@@ -537,6 +601,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    return snapshot();
   }
   if(action==='passwordPolicy'){
+   const pendingSchema=schemaDrafts.get(current()?.profile.id);
+   if(pendingSchema&&schemaDirty(pendingSchema))
+    throw dialogFail('Apply the schema selection before changing this data source.');
+   if(pendingSchema)schemaDrafts.delete(pendingSchema.sourceId);
    if(!passwordPolicies.has(request.value))throw Error('Choose a supported password policy.');
    const row=editableEntry();
    if(row.engine==='sqlite'&&request.value!=='never')throw dialogFail('SQLite snapshot profiles do not store passwords.');
@@ -560,6 +628,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='remove'){
    const row=current();if(!row)throw Error('Select a data source to remove.');
    const id=row.profile.id;
+   schemaDrafts.delete(id);schemaIssues.delete(id);
    if(row.created){drafts.delete(id);engineLabels.delete(id);}
    else{removed.set(id,{revision:row.revision,engine:row.engine});drafts.delete(id);}
    chooseNext();return snapshot();
@@ -596,6 +665,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     const credentials=request.credentialsById&&typeof request.credentialsById==='object'&&!Array.isArray(request.credentialsById)
      ?request.credentialsById:{};
     lastApply={attempted:removed.size+driverRemovals.size+templateRemovals.size+templateDrafts.size+
+     [...schemaDrafts.values()].filter(schemaDirty).length+
      [...drafts.values(),...driverDrafts.values()].filter(row=>row.dirty).length,
      applied:0,partial:false,failed:false};
     // Reject local errors before the first persisted mutation. The manager
@@ -646,6 +716,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      else normalizeProfile(row.profile);
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
+    for(const draft of schemaDrafts.values())if(schemaDirty(draft))assertSchemaBinding(draft);
     for(const [id,removal] of removed){
      const backend=removal.engine==='postgresql'?jdbcAdapter:removal.engine==='sqlite'?sqliteAdapter:
       removal.engine==='duckdb'?duckDbAdapter:
@@ -692,15 +763,23 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      await templateAdapter.save({template});
      templateDrafts.delete(id);appliedChanges++;batchApplied++;
     }
+    for(const draft of schemaDrafts.values())if(schemaDirty(draft)){
+     assertSchemaBinding(draft);
+     await schemaCatalog.select(draft.selected,draft.offer);
+     draft.baseline=[...draft.selected];draft.offer=schemaCatalog.currentOffer();
+     appliedChanges++;batchApplied++;
+    }
     lastApply={...lastApply,applied:batchApplied};
     if(action==='ok'){closed=true;drafts.clear();removed.clear();engineLabels.clear();
      driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
+     schemaDrafts.clear();schemaIssues.clear();
      return {closed:true,applied:true};}
    }
   }catch(error){
    dialogProblem=problem(error,action==='test'?'connection':'save');
    if(action!=='test')lastApply={attempted:lastApply?.attempted??removed.size+drafts.size+
-    driverRemovals.size+driverDrafts.size+templateRemovals.size+templateDrafts.size,
+    driverRemovals.size+driverDrafts.size+templateRemovals.size+templateDrafts.size+
+    [...schemaDrafts.values()].filter(schemaDirty).length,
     applied:batchApplied,partial:batchApplied>0,failed:true};
   }finally{busy=false;}
   return snapshot();
@@ -731,7 +810,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
  }
  return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();
-  driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();closed=true;}};
+  driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
+  schemaDrafts.clear();schemaIssues.clear();closed=true;}};
 }
 
 module.exports={createDataSourceDialogSession,tabs};

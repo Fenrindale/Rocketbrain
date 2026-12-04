@@ -2483,6 +2483,33 @@
 	padding-top: 12px;
 }
 
+.monaco-workbench.rb-workbench .rb-datasources-schema-summary,
+.monaco-workbench.rb-workbench .rb-datasources-schema-list {
+	grid-column: 1 / -1;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-schema-summary {
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-schema-list {
+	max-height: 300px;
+	overflow: auto;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-schema-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 8px;
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-schema-row:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
 .monaco-workbench.rb-workbench .rb-datasources-general {
 	grid-column: 1 / -1;
 	display: flex;

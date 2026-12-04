@@ -7152,6 +7152,65 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(stored.size, 2);
 });
 
+test('Data Sources and Drivers Schemas checkboxes share the connected catalog and honor Cancel and Apply', async () => {
+  const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Local MySQL',
+    provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306, user: 'dev',
+    database: 'app', tls: { mode: 'disabled' }, ssh: null };
+  const saved = { id: profile.id, profile, revision: 1, hasSavedPassword: false };
+  const manager = { list: () => [structuredClone(saved)],
+    async test() { return { database: 'app', serverVersion: '8.4' }; },
+    async save() { throw Error('Schema selection must not save the profile.'); },
+    async remove() { throw Error('Schema selection must not remove the profile.'); } };
+  const live = { connection: 'mysql-1', epoch: 3, database: 'app', generation: 1 };
+  const selected = ['app'], commits = [];
+  const schemaCatalog = { currentOffer: () => ({ ...live }),
+    async visibleSchemas() { return { names: ['app', 'audit'], kinds: [], truncated: false }; },
+    selection: () => ({ schemas: [...selected], excluded: [] }),
+    async select(names, offer) {
+      assert.deepEqual(offer, live);
+      selected.splice(0, selected.length, ...names); commits.push([...names]); live.generation++;
+    } };
+  const database = { activeConnectionProfile: () => profile };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { selectedId: profile.id, schemaCatalog, database });
+      return { sessionId: 'schemas-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  button('Schemas').click(); await flush(); await flush();
+  assert.equal(input('Database'), undefined);
+  assert.equal(input('Introspect schema app').checked, true);
+  assert.equal(input('Introspect schema audit').checked, false);
+  assert.equal(button('Apply').disabled, true);
+  input('Introspect schema audit').checked = true;
+  input('Introspect schema audit').listeners.get('change')(); await flush(); await flush();
+  assert.equal(button('Apply').disabled, false);
+  assert.deepEqual(selected, ['app']);
+  button('Test Connection').click(); await flush(); await flush();
+  assert.deepEqual(selected, ['app']);
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(commits, []);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  button('Schemas').click(); await flush(); await flush();
+  input('Introspect schema audit').checked = true;
+  input('Introspect schema audit').listeners.get('change')(); await flush(); await flush();
+  button('Apply').click(); await flush(); await flush();
+  assert.deepEqual(selected, ['app', 'audit']);
+  assert.deepEqual(commits, [['app', 'audit']]);
+  assert.equal(button('Apply').disabled, true);
+  button('Close').click(); await flush();
+  assert.equal(dialog(), undefined);
+});
+
 test('Data source template button opens its name dialog and reuses settings from the left template section', async () => {
   const source = { id: '11111111-1111-4111-8111-111111111111', name: 'Shared MySQL',
     provider: 'mysql', group: '', color: 'none', host: 'mysql.example.test', port: 3306,

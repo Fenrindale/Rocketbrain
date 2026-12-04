@@ -332,6 +332,8 @@ interface DataSourceDialogState {
 	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
 		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
+	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
+		truncated: boolean; dirty: boolean; note?: string } | null;
 	passwordPolicies: { id: string; enabled: boolean }[];
 	actions: { test: boolean; saveTemplate?: boolean; apply: boolean; ok: boolean; cancel: boolean };
 	problem: { kind: string; message: string } | null;
@@ -3102,10 +3104,41 @@ class RocketbrainWorkbench {
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
 					}
 				} else if (state.tab === 'Schemas') {
-					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !customJdbc) field('Database', 'database');
+					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
+					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !customJdbc && !mysqlSchema) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
+					if (mysqlSchema) {
+						const schema = state.schemaSelection;
+						if (schema?.available && schema.sourceId === state.selectedId) {
+							const summary = this.element('p', 'rb-datasources-schema-summary');
+							summary.textContent = `${schema.selected.length} of ${schema.names.length}${schema.truncated ? '+' : ''} shown`;
+							fields.append(summary);
+							const list = this.element('div', 'rb-datasources-schema-list');
+							list.setAttribute('role', 'group'); list.setAttribute('aria-label', 'Schemas to introspect');
+							for (const name of schema.names) {
+								const row = this.element('label', 'rb-datasources-schema-row');
+								const input = this.element('input', '') as HTMLInputElement;
+								input.type = 'checkbox'; input.checked = schema.selected.includes(name);
+								input.disabled = state.restricted || busy;
+								input.setAttribute('aria-label', `Introspect schema ${name}`);
+								input.addEventListener('change', () => { void command('schemaSelect', { name, checked: input.checked }); });
+								const caption = this.element('span', ''); caption.textContent = name;
+								row.append(input, caption); list.append(row);
+							}
+							fields.append(list);
+							if (schema.truncated) {
+								const limit = this.element('p', 'rb-datasources-note');
+								limit.textContent = 'More visible schemas are available in Database Explorer. Load them there before selecting them here.';
+								fields.append(limit);
+							}
+						} else {
+							const note = this.element('p', 'rb-datasources-note');
+							note.textContent = schema?.note || 'Connect this saved data source before choosing schemas.';
+							fields.append(note);
+						}
+						} else {
 					const note = this.element('p', 'rb-datasources-note');
-						note.textContent = customJdbc ? 'The JDBC Explorer shows schemas reported by the approved driver; schema selection is unavailable here.' :
+					note.textContent = customJdbc ? 'The JDBC Explorer shows schemas reported by the approved driver; schema selection is unavailable here.' :
 							h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
@@ -3113,6 +3146,7 @@ class RocketbrainWorkbench {
 							sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
 						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
+						}
 				} else {
 					if (sqlite || duckdb) {
 						const note = this.element('p', 'rb-datasources-note');

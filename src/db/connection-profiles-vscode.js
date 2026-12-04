@@ -252,7 +252,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  profileState=context.workspaceState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false;
+ const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
  const events=new vscode.EventEmitter();
@@ -407,7 +407,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
-   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,templateAdapter
+   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,templateAdapter,
+   schemaCatalog,database
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};
@@ -1025,6 +1026,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  }
  publishProfiles();
  const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
+  attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
   closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();

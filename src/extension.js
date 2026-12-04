@@ -107,6 +107,7 @@ async function activate(context) {
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
+  dbConnections.attachSchemaCatalog(schemaCatalog);
   database.setCatalogReveal(schemaCatalog.reveal);
   database.attachSchemaCatalog(schemaCatalog);
   require('./db/database-explorer-actions-vscode').registerDatabaseExplorerActions(context, vscode,
