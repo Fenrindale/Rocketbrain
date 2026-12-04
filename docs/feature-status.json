@@ -13,7 +13,8 @@
     "noDirectTestFileCited": 19,
     "missingPublicEvidencePaths": 0,
     "historicalInstalledStateRows": 178,
-    "currentPairedOriginalAndDesktopScreenGates": 0
+    "currentPairedOriginalAndDesktopScreenGates": 0,
+    "snapshotKind": "initial-audit-before-093-and-095-reconciliation"
   },
   "featureDeliveryReconciliation093": {
     "date": "2026-12-05",
@@ -24,6 +25,19 @@
     "implementedWithDeliveryNoneAfterReview": 0,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-delivery-reconciliation-093.md"
+  },
+  "featureCitationReconciliation095": {
+    "date": "2026-12-05",
+    "directSourceCitationsAddedToRows": 18,
+    "directTestCitationsAddedToRows": 7,
+    "hostProvidedRowsWithoutOwnedDirectTests": 12,
+    "currentImplementedWithDeliveryNone": 0,
+    "currentNoDirectSourceFileCited": 0,
+    "currentNoDirectTestFileCited": 12,
+    "currentMissingPublicEvidencePaths": 0,
+    "evidencePresenceIsNotBehaviorValidation": true,
+    "currentPairedOriginalAndDesktopScreenGates": 0,
+    "review": "docs/feature-citation-reconciliation-095.md"
   },
   "desktop087SourceRound": {
     "date": "2026-12-05",
@@ -2080,7 +2094,8 @@
         "testedScope": "실제 두 Spring JDK 설치판에서 암시적·명시적 this와 생성한 수신자의 결과를 대조했다. 네 실행 출력, 인수의 부작용 순서, 무효화 검사와 한 번의 Undo를 확인했다.",
         "publicEvidence": [
           "docs/java-inline-method.md",
-          "test/java-instance-inline-host.js"
+          "test/java-instance-inline-host.js",
+          "src/java/inline-method-vscode.js"
         ],
         "originalProductParityVerified": false
       },
@@ -2308,7 +2323,9 @@
         "testedScope": "네 루프를 VS Code에서 적용한 후 매번 실제 Spring 프로젝트를 빌드했다. 세 개의 안전하지 않은 경우와 저장 전 원본 보존을 확인했다.",
         "publicEvidence": [
           "test/java-enhanced-iteration-host.js",
-          "test/workflows-v98-host.js"
+          "test/workflows-v98-host.js",
+          "src/java/java-conversion-vscode.js",
+          "src/java/java-conversion.js"
         ],
         "originalProductParityVerified": false
       }
@@ -2394,7 +2411,8 @@
         "testedScope": "실제 Spring 프로젝트의 설치판에서 12개 변경의 미리보기, 적용과 Undo 및 이름 바인딩 보존을 확인했다. 검토 후 바뀐 파일과 저장하지 않은 입력을 거부했다.",
         "publicEvidence": [
           "docs/java-file-cleanup.md",
-          "test/java-cleanup-host.js"
+          "test/java-cleanup-host.js",
+          "src/java/java-cleanup-vscode.js"
         ],
         "originalProductParityVerified": false
       }
@@ -2547,7 +2565,8 @@
         "testedScope": "실제 8·17·21·25 JVM을 확인했다. 설치판에서 Java 8·21 모듈과 Spring Java 25 출력, 너무 낮은 버전 및 가짜 검토 거부, 저장한 인수와 환경을 유지한 Java 21 실행을 확인했다.",
         "publicEvidence": [
           "docs/java-module-runtimes.md",
-          "test/java-runtime-matrix-host.js"
+          "test/java-runtime-matrix-host.js",
+          "src/java/module-runtimes-vscode.js"
         ],
         "originalProductParityVerified": false
       },
@@ -2853,7 +2872,8 @@
         "testedScope": "Maven에 실제 추가 BOM 두 개를 사용했다. 중복 관리 의존성을 보호하고 POM 변경과 미고정 모델을 거부했다. 새 Spring JAR로 실제 JDBC를 확인했다.",
         "publicEvidence": [
           "test/spring-maven-imports-host.js",
-          "test/workflows-v108-host.js"
+          "test/workflows-v108-host.js",
+          "src/spring/project-tools.js"
         ],
         "originalProductParityVerified": false
       }
@@ -3065,7 +3085,8 @@
         "publicEvidence": [
           "test/spring-derived-query-host.js",
           "test/workflows-v99-host.js",
-          "test/jpa-vscode.test.js"
+          "test/jpa-vscode.test.js",
+          "src/jpa/derived-query.js"
         ],
         "originalProductParityVerified": false
       }
@@ -3092,7 +3113,8 @@
         "testedScope": "실제 Hibernate에서 루트·조인·NULL 행, 콜백 실행 없이 한 번의 읽기 전용 SELECT, 바뀐 매핑 거부를 확인했다.",
         "publicEvidence": [
           "test/jpql-entity-projection-host.js",
-          "test/workflows-v106-host.js"
+          "test/workflows-v106-host.js",
+          "src/jpa/jpql.js"
         ],
         "originalProductParityVerified": false
       }
@@ -3242,7 +3264,8 @@
         "testedScope": "두 설치판에서 상속한 소스 범위 두 개, 프록시 두 개, 라우트 네 개를 실제 Spring 및 JDBC로 검증했다. 비활성 기본값과 사용자 정의 우선순위를 구분한다.",
         "publicEvidence": [
           "docs/spring-feign-contracts.md",
-          "test/spring-feign-contract-host.js"
+          "test/spring-feign-contract-host.js",
+          "src/spring/endpoint-contracts.js"
         ],
         "originalProductParityVerified": false
       },
@@ -3392,7 +3415,8 @@
         "testedScope": "실제 Gradle에서 별칭이 있는 포함 빌드의 서비스 작업과 컴파일을 확인했다. 검토 후 Kotlin 빌드 스크립트가 바뀌면 거부했다.",
         "publicEvidence": [
           "test/gradle-composite-tasks-host.js",
-          "test/workflows-v102-host.js"
+          "test/workflows-v102-host.js",
+          "src/java/workbench-tasks.js"
         ],
         "originalProductParityVerified": false
       },
@@ -3471,7 +3495,8 @@
         "testedScope": "실제 Spring 프로젝트에서 출력 재사용, 미저장 또는 오래된 검토 거부, 컴파일 실패와 clean 없이 고친 뒤 재시도를 확인했다.",
         "publicEvidence": [
           "test/java-delegated-build-host.js",
-          "test/workflows-v102-host.js"
+          "test/workflows-v102-host.js",
+          "src/java/delegated-build-vscode.js"
         ],
         "originalProductParityVerified": false
       },
@@ -3841,7 +3866,8 @@
         "testedScope": "동일한 이름과 클래스의 다른 코루틴과 구분했다. 디버거 정지 중 JDBC 조회와 분리 뒤 계속 실행을 확인했다.",
         "publicEvidence": [
           "test/kotlin-coroutine-debug-host.js",
-          "test/workflows-v104-host.js"
+          "test/workflows-v104-host.js",
+          "src/java/kotlin-coroutine-debug-vscode.js"
         ],
         "originalProductParityVerified": false
       }
@@ -4141,7 +4167,8 @@
         "testedScope": "실제 Git 워크트리에서 두 변경 조각을 옮겼다. 양쪽 인덱스와 미선택 변경을 보존하고 충돌 후 보관본 유지와 재적용을 확인했다.",
         "publicEvidence": [
           "docs/git-shelf.md",
-          "test/git-shelf-host.js"
+          "test/git-shelf-host.js",
+          "src/vcs/shelf-vscode.js"
         ],
         "originalProductParityVerified": false
       }
@@ -4372,7 +4399,9 @@
           "src/infra/kubernetes.js",
           "src/infra/kubernetes-helm.js",
           "src/infra/kubernetes-credential.js",
-          ".github/workflows/kubernetes-explorer.yml"
+          ".github/workflows/kubernetes-explorer.yml",
+          "test/kubernetes-explorer.test.js",
+          "test/kubernetes-explorer-host.js"
         ],
         "originalProductParityVerified": false
       }
@@ -4521,7 +4550,8 @@
         "testedScope": "저장 파일 두 개에서 두 실제 DB의 동시 실행·결과 이동·롤백을 확인했다. 세션을 끊었을 때 다른 DB로 전환하지 않았고 명시적으로 다시 연결했다.",
         "publicEvidence": [
           "test/sql-file-profiles-host.js",
-          "test/workflows-v108-host.js"
+          "test/workflows-v108-host.js",
+          "src/database-workbench.js"
         ],
         "originalProductParityVerified": false
       }
@@ -4964,7 +4994,8 @@
         "testedScope": "두 설치판에서 regex 진단 위치, HTML 완성과 양쪽 태그 이름 변경, 소스 미리보기·Undo, text block 공백 보존 및 실제 JDBC 출력의 HTML을 확인했다.",
         "publicEvidence": [
           "docs/java-embedded-languages.md",
-          "test/java-embedded-language-host.js"
+          "test/java-embedded-language-host.js",
+          "src/db/embedded-language-vscode.js"
         ],
         "originalProductParityVerified": false
       }
@@ -5966,7 +5997,8 @@
         "testedScope": "MariaDB 11.4.8의 반환 구문 여섯 개와 무효 사례 다섯 개를 실제 실행했다. MySQL 8.4.13의 무효 사례 열한 개, 선언한 ANSI_QUOTES 모드, 설치판 진단 및 반환 열 완성을 확인했다.",
         "publicEvidence": [
           "test/sql-returning-host.js",
-          "test/workflows-v100-host.js"
+          "test/workflows-v100-host.js",
+          "src/db/sql-dml-returning.js"
         ],
         "originalProductParityVerified": false
       },
@@ -6247,7 +6279,8 @@
         "testedScope": "두 실제 DB에서 원본과 두 포맷의 각 100개 문을 실행해 결과 일치와 재포맷 안정성을 확인했다. IF, CASE, WHILE, REPEAT, LOOP, 트리거·함수와 여러 DELIMITER 스타일을 포함했다.",
         "publicEvidence": [
           "docs/sql-formatting.md",
-          "test/sql-format-script-host.js"
+          "test/sql-format-script-host.js",
+          "src/db/sql-format.js"
         ],
         "originalProductParityVerified": false
       }
@@ -6444,7 +6477,8 @@
         "publicEvidence": [
           "src/database-workbench.js",
           "src/db/mysql.js",
-          "src/db/metadata.js"
+          "src/db/metadata.js",
+          "test/mysql.integration.test.js"
         ],
         "originalProductParityVerified": false
       }
@@ -6508,7 +6542,9 @@
         "publicEvidence": [
           "src/database-workbench.js",
           "src/db/mysql.js",
-          "src/db/metadata.js"
+          "src/db/metadata.js",
+          "test/mysql.test.js",
+          "test/mysql.integration.test.js"
         ],
         "originalProductParityVerified": false
       },
@@ -6582,7 +6618,9 @@
         "publicEvidence": [
           "src/database-workbench.js",
           "src/db/mysql.js",
-          "src/db/metadata.js"
+          "src/db/metadata.js",
+          "test/mysql.test.js",
+          "test/mysql.integration.test.js"
         ],
         "originalProductParityVerified": false
       },
@@ -7012,7 +7050,9 @@
         "publicEvidence": [
           "src/table-editor.js",
           "src/db/grid.js",
-          "src/ui/results.js"
+          "src/ui/results.js",
+          "test/grid.integration.test.js",
+          "test/results.test.js"
         ],
         "originalProductParityVerified": false,
         "polish": {
@@ -7071,7 +7111,8 @@
         "publicEvidence": [
           "src/table-editor.js",
           "src/db/grid.js",
-          "src/ui/results.js"
+          "src/ui/results.js",
+          "test/grid.integration.test.js"
         ],
         "originalProductParityVerified": false
       },
@@ -7264,7 +7305,8 @@
         "publicEvidence": [
           "src/table-editor.js",
           "src/db/grid.js",
-          "src/ui/results.js"
+          "src/ui/results.js",
+          "test/results.test.js"
         ],
         "originalProductParityVerified": false
       },
@@ -7638,7 +7680,8 @@
         "testedScope": "중첩 역할을 적용한 실제 호출자와 거부 대조, 종속 INVOKER 뷰·권한, 재연결 복구 및 검토 후 권한·기본 역할 변경 거부를 확인했다.",
         "publicEvidence": [
           "test/function-role-deployment-host.js",
-          "test/workflows-v102-host.js"
+          "test/workflows-v102-host.js",
+          "src/db/object-editor-vscode.js"
         ],
         "originalProductParityVerified": false
       }
@@ -7894,7 +7937,8 @@
         "testedScope": "실제 로컬 Qwen으로 읽기 SQL 두 차례, 결과 1행과 2행, 원본 편집기 다시 열기, 바뀐 FK 거부와 대화 기록을 확인했다.",
         "publicEvidence": [
           "test/local-sql-exploration-host.js",
-          "test/workflows-v106-host.js"
+          "test/workflows-v106-host.js",
+          "src/db/local-sql-grounding-vscode.js"
         ],
         "originalProductParityVerified": false
       }

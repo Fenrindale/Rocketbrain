@@ -2,7 +2,7 @@
 
 2026-12-05 공개 소스 후보를 기준으로 [행별 대조표](feature-evidence-crosswalk-092.json)를 만들었다. `verification.publicEvidence`에 적힌 파일이 실제 저장소에 있는지 216행 모두 검사하고 소스·테스트·과거 설치본 상태를 분리했다. 파일의 존재는 기능 실행이나 IntelliJ·DataGrip과의 동등성을 증명하지 않는다. 새 원본·Rocketbrain 설치본 입력은 Windows 잠금 해제 알림 전 수행하지 않았다.
 
-아래 수치는 **최초 감사 당시**의 스냅샷이다. 이후 [36행 전달 주체 재판정](feature-delivery-reconciliation-093.md)으로 `구현`·`delivery: none` 충돌이 0건이 되었고 DG-075는 부분 구현으로 내려갔다. 연결된 JSON 대조표는 재생성된 현재 상태를 표시한다.
+아래 수치는 **최초 감사 당시**의 스냅샷이다. 이후 [36행 전달 주체 재판정](feature-delivery-reconciliation-093.md)으로 `구현`·`delivery: none` 충돌이 0건이 되었고 DG-075는 부분 구현으로 내려갔다. [직접 파일 근거 재검토](feature-citation-reconciliation-095.md)에서 소스 미인용 18행과 제품 구현 테스트 미인용 7행의 실제 파일 경로를 보강했다. 현재 직접 소스 미인용은 0행, 직접 테스트 미인용은 Code OSS 호스트 제공 12행이다. 연결된 JSON 대조표는 재생성된 현재 상태를 표시한다.
 
 | 항목 | 결과 | 해석 |
 | --- | ---: | --- |

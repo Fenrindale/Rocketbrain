@@ -8,8 +8,8 @@
     "declaredPartial": 8,
     "declaredHostProvided": 12,
     "implementedWithDeliveryNone": 0,
-    "noDirectSourceFileCited": 18,
-    "noDirectTestFileCited": 19,
+    "noDirectSourceFileCited": 0,
+    "noDirectTestFileCited": 12,
     "missingPublicEvidencePaths": 0,
     "historicalInstalledStateRows": 178,
     "originalProductParityVerifiedRows": 0,
@@ -629,7 +629,9 @@
       "declaredStatus": "partial",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/inline-method-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -642,10 +644,7 @@
         "historicalVerificationState": "v0.89-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-028",
@@ -794,7 +793,10 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/java-conversion-vscode.js",
+          "src/java/java-conversion.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -808,10 +810,7 @@
         "historicalVerificationState": "v0.98-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-035",
@@ -865,7 +864,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "owned-client-and-jdt",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/java-cleanup-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -878,10 +879,7 @@
         "historicalVerificationState": "v0.87-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-038",
@@ -983,7 +981,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/module-runtimes-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -996,10 +996,7 @@
         "historicalVerificationState": "v0.91-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-043",
@@ -1221,7 +1218,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/spring/project-tools.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1235,10 +1234,7 @@
         "historicalVerificationState": "v0.108-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-053",
@@ -1384,7 +1380,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/jpa/derived-query.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1399,17 +1397,16 @@
         "historicalVerificationState": "v0.99-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-060",
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/jpa/jpql.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1423,10 +1420,7 @@
         "historicalVerificationState": "v0.106-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-061",
@@ -1529,7 +1523,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/spring/endpoint-contracts.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1542,10 +1538,7 @@
         "historicalVerificationState": "v0.86-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-066",
@@ -1651,7 +1644,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/workbench-tasks.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1665,10 +1660,7 @@
         "historicalVerificationState": "v0.102-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-071",
@@ -1699,7 +1691,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/delegated-build-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1713,10 +1707,7 @@
         "historicalVerificationState": "v0.102-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-073",
@@ -1957,7 +1948,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/java/kotlin-coroutine-debug-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -1971,10 +1964,7 @@
         "historicalVerificationState": "v0.104-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-084",
@@ -2171,7 +2161,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/vcs/shelf-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -2184,10 +2176,7 @@
         "historicalVerificationState": "v0.95-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-093",
@@ -2367,17 +2356,17 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/kubernetes-explorer.test.js",
+          "test/kubernetes-explorer-host.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "v0.125-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-101",
@@ -2479,7 +2468,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/database-workbench.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -2493,10 +2484,7 @@
         "historicalVerificationState": "v0.108-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-106",
@@ -2820,7 +2808,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/db/embedded-language-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -2833,10 +2823,7 @@
         "historicalVerificationState": "v0.88-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "IDEA-120",
@@ -3556,7 +3543,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/db/sql-dml-returning.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -3570,10 +3559,7 @@
         "historicalVerificationState": "v0.100-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-032",
@@ -3762,7 +3748,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/db/sql-format.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -3775,10 +3763,7 @@
         "historicalVerificationState": "v0.51-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-041",
@@ -3911,17 +3896,16 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/mysql.integration.test.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "source-and-scoped-execution",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-047",
@@ -3960,17 +3944,17 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/mysql.test.js",
+          "test/mysql.integration.test.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "source-and-scoped-execution",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-049",
@@ -4010,17 +3994,17 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/mysql.test.js",
+          "test/mysql.integration.test.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "source-and-scoped-execution",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-051",
@@ -4297,17 +4281,17 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/grid.integration.test.js",
+          "test/results.test.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "source-and-scoped-execution",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-063",
@@ -4322,17 +4306,16 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/grid.integration.test.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "source-and-scoped-execution",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-064",
@@ -4467,17 +4450,16 @@
         "pathPresenceOnly": true
       },
       "tests": {
-        "citedFiles": [],
+        "citedFiles": [
+          "test/results.test.js"
+        ],
         "pathPresenceOnly": true
       },
       "installed": {
         "historicalVerificationState": "source-and-scoped-execution",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-test-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-070",
@@ -4748,7 +4730,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/db/object-editor-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -4762,10 +4746,7 @@
         "historicalVerificationState": "v0.102-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-082",
@@ -4945,7 +4926,9 @@
       "declaredStatus": "implemented",
       "declaredDelivery": "rocketbrain",
       "source": {
-        "citedFiles": [],
+        "citedFiles": [
+          "src/db/local-sql-grounding-vscode.js"
+        ],
         "pathPresenceOnly": true
       },
       "tests": {
@@ -4959,10 +4942,7 @@
         "historicalVerificationState": "v0.106-installed-coverage",
         "currentPairedOriginalAndDesktopOutcome": "unverified"
       },
-      "originalProductParityVerified": false,
-      "reviewFlags": [
-        "no-direct-source-file-cited"
-      ]
+      "originalProductParityVerified": false
     },
     {
       "id": "DG-090",

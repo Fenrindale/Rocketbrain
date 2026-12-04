@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = JSON.parse(fs.readFileSync(path.join(root, 'docs/feature-status.json'), 'utf8'));
 const outputPath = path.join(root, 'docs/feature-evidence-crosswalk-092.json');
+const currentRound = Object.entries(source).filter(([key, value]) =>
+  /^desktop\d+SourceRound$/.test(key) && value?.desktopVersion === source.currentDesktopSourceCandidate?.desktopVersion)
+  .sort(([left], [right]) => right.localeCompare(left))[0]?.[1];
 if (source.total !== 216 || source.rows?.length !== 216) throw Error('The 216-row baseline changed. Recheck the census.');
 const seen = new Set();
 const rows = source.rows.map(row => {
@@ -50,9 +53,9 @@ const report = {
     missingPublicEvidencePaths: count('missing-public-evidence-path'),
     historicalInstalledStateRows: rows.filter(row => /installed/i.test(row.installed.historicalVerificationState)).length,
     originalProductParityVerifiedRows: rows.filter(row => row.originalProductParityVerified).length,
-    currentPairedScreenGates: source.desktop086SourceRound?.sameInputPairedScreenGates ?? null,
-    currentPairedProviderGates: source.desktop086SourceRound?.sameInputPairedProviderConnectionGates ?? null,
-    currentPairedSelectedKeymapPairs: source.desktop086SourceRound?.sameInputPairedSelectedKeymapPairs ?? null
+    currentPairedScreenGates: currentRound?.sameInputPairedScreenGates ?? null,
+    currentPairedProviderGates: currentRound?.sameInputPairedProviderConnectionGates ?? null,
+    currentPairedSelectedKeymapPairs: currentRound?.sameInputPairedSelectedKeymapPairs ?? null
   },
   rows
 };
