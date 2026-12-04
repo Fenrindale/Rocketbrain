@@ -24,10 +24,18 @@ test('Database Output follows empty and populated SQL editors in the actual webv
       } else { unexpected.push(route.request().url()); await route.abort(); }
     });
 
-    let receive, editorChanged, session = 'session-a', delivery = Promise.resolve();
+    let receive, editorChanged, configurationChanged, showTimestamp = false;
+    let session = 'session-a', delivery = Promise.resolve();
     const vscode = {
       Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) },
-      workspace: { isTrusted: true },
+      workspace: {
+        isTrusted: true,
+        getConfiguration(section) {
+          assert.equal(section, 'rocketbrain.database');
+          return { get: (key, fallback) => key === 'showTimestampForQueryOutput' ? showTimestamp : fallback };
+        },
+        onDidChangeConfiguration(handler) { configurationChanged = handler; return { dispose() {} }; }
+      },
       commands: { executeCommand: async () => undefined },
       window: {
         onDidChangeActiveTextEditor(handler) { editorChanged = handler; return { dispose() {} }; },
@@ -66,6 +74,16 @@ test('Database Output follows empty and populated SQL editors in the actual webv
     results.finish(first, { columns: ['n'], rows: [[1]], rowCount: 1 });
     await delivery;
     assert.equal(await pressed('results'), 'true');
+    const source = page.locator('#database-output-log .database-output-source').first();
+    assert.equal(await source.textContent(), 'Source A · console', 'timestamps are hidden by default');
+    showTimestamp = true;
+    configurationChanged({ affectsConfiguration: key => key === 'rocketbrain.database.showTimestampForQueryOutput' });
+    await delivery;
+    assert.match(await source.textContent(), / · Source A · console$/u, 'Apply updates the live Output log');
+    showTimestamp = false;
+    configurationChanged({ affectsConfiguration: key => key === 'rocketbrain.database.showTimestampForQueryOutput' });
+    await delivery;
+    assert.equal(await source.textContent(), 'Source A · console', 'disabling the setting restores the hidden timestamp');
 
     await switchEditor('file:/b.sql', 'session-b');
     assert.equal(await pressed('output'), 'true', 'an empty SQL console must show its Output tab');

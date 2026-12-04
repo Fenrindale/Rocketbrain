@@ -512,6 +512,10 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
 			description: 'Keep each query result in a separate tab.' },
 	] },
+	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.showTimestampForQueryOutput', label: 'Show timestamp for query output',
+			kind: 'checkbox', description: 'Show the local date and time in the Database Output log.' },
+	], note: 'Results location and automatic tool window opening are not available yet.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
 	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [] },

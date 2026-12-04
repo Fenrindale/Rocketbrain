@@ -72,6 +72,10 @@ class ResultsView {
     this.layoutKeys = new WeakMap();
     const activeEditorChanged = vscode.window?.onDidChangeActiveTextEditor?.(editor => this.followQueryEditor(editor));
     if (activeEditorChanged) context.subscriptions.push(activeEditorChanged);
+    const outputSettingChanged = vscode.workspace?.onDidChangeConfiguration?.(event => {
+      if (event.affectsConfiguration?.('rocketbrain.database.showTimestampForQueryOutput')) this.sendDatabaseOutput();
+    });
+    if (outputSettingChanged) context.subscriptions.push(outputSettingChanged);
   }
   buildWebview(view, surface = 'output') {
     const v = this.vscode, root = v.Uri.joinPath(this.context.extensionUri, 'dist');
@@ -532,8 +536,11 @@ class ResultsView {
   }
   sendDatabaseOutput(selectOutput = false, followEditor = false) {
     if (this.viewReady) {
+      const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
+        ?.get?.('showTimestampForQueryOutput', false) === true;
       this.view?.webview.postMessage({ type: 'databaseOutput', entries: this.databaseOutput.snapshot(),
         activeClientId: this.activeClientId, selectedClient: this.outputClient,
+        showTimestamp,
         selectClient: this.forceOutputClient, ...(selectOutput && { selectOutput: true }),
         ...(followEditor && { followEditor: true }) });
       this.forceOutputClient = false;

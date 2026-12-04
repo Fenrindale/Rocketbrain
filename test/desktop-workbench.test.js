@@ -1448,6 +1448,38 @@ test('Database Data Editor and Viewer page stages the real table page-size setti
   button('OK').click(); await flush(); assert.equal(dialog(), undefined);
 });
 
+test('DataGrip Output and Results stages output timestamps at the nested Settings route', async () => {
+  const key = 'rocketbrain.database.showTimestampForQueryOutput', writes = [];
+  let value = false;
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    inspect: () => ({ defaultValue: false, userValue: value }),
+    async updateValue(changed, next, target) { writes.push([changed, next, target]); value = next; },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const field = () => find(element => element.attributes.get('aria-label') === 'Show timestamp for query output');
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.ok(find(element => element.attributes.get('aria-label') ===
+    'Database > Query Execution > Output and Results'));
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, true, 2]]);
+  button('OK').click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.equal(field().checked, true, 'the stored user setting is read again');
+  button('Cancel').click();
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;

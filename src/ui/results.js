@@ -5,6 +5,7 @@
   const centralTable = document.body.dataset.resultSurface === 'table';
   let history = [], currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
+  let showOutputTimestamp = false;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
@@ -240,7 +241,7 @@
       item.dataset.status = entry.status;
       const source = document.createElement('div');
       source.className = 'database-output-source';
-      source.textContent = `${new Date(entry.timestamp).toLocaleTimeString()} · ${entry.source}`;
+      source.textContent = showOutputTimestamp ? `${new Date(entry.timestamp).toLocaleString()} · ${entry.source}` : entry.source;
       const sql = document.createElement('pre');
       sql.textContent = entry.sql;
       const message = document.createElement('div');
@@ -3168,6 +3169,7 @@
   window.addEventListener('message', event => {
     if (event.data?.type === 'databaseOutput') {
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
+      showOutputTimestamp = event.data.showTimestamp === true;
       const changed = activeClientId !== event.data.activeClientId;
       if (event.data.selectedClient?.id) selectedOutputClient = event.data.selectedClient;
       if (event.data.selectClient && selectedOutputClient) clientFilter = selectedOutputClient.id;

@@ -3200,6 +3200,12 @@
           "scope": "resource",
           "description": "Database | Query Execution: open each SELECT query result in a new tab. When off, an unpinned result from the same SQL editor and session is replaced; pinned results are retained."
         },
+        "rocketbrain.database.showTimestampForQueryOutput": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Database | Query Execution | Output and Results: show the local date and time when each SQL output entry started."
+        },
         "rocketbrain.database.dataEditor.pageSize": {
           "type": "number",
           "default": 200,
