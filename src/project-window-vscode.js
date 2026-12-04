@@ -2,7 +2,6 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { newInDirectory } = require('./desktop-new-resource');
 const { checkPackage } = require('./java/file-templates');
 
@@ -14,6 +13,8 @@ const COMMANDS = Object.freeze({
   options: 'rocketbrain.project.options',
   newItem: 'rocketbrain.project.newItem',
   preview: 'rocketbrain.project.preview',
+  previewOpen: 'rocketbrain.project.previewOpen',
+  previewDismissed: 'rocketbrain.project.previewDismissed',
   open: 'rocketbrain.project.openSelected',
   openRight: 'rocketbrain.project.openInRightSplit',
   activate: 'rocketbrain.project.activateFile',
@@ -38,31 +39,7 @@ const OPTION_CHOICES = Object.freeze([
 ]);
 const PACKAGE_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const PREVIEW_MAX_BYTES = 256 * 1024;
-const escapeHtml = value => String(value).replace(/[&<>"']/gu, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-})[character]);
-function previewHtml(title, text) {
-  const nonce = crypto.randomBytes(16).toString('base64');
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const content = lines.map((line, index) => `<div class="line"><span class="number">${index + 1}</span>` +
-    `<span class="code">${escapeHtml(line) || ' '}</span></div>`).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
-    html,body{height:100%;margin:0;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground)}
-    body{display:flex;flex-direction:column;font-family:var(--vscode-editor-font-family,monospace)}
-    header{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--vscode-panel-border);font-family:var(--vscode-font-family,sans-serif)}
-    header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:auto}
-    button{color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:0;padding:5px 10px;cursor:pointer}
-    button.secondary{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
-    main{overflow:auto;flex:1;font-size:var(--vscode-editor-font-size,13px);line-height:var(--vscode-editor-line-height,20px)}
-    .line{display:flex;min-height:1.4em;white-space:pre}.number{position:sticky;left:0;min-width:4em;box-sizing:border-box;padding-right:1em;text-align:right;user-select:none;color:var(--vscode-editorLineNumber-foreground);background:var(--vscode-editor-background)}
-    .code{padding-right:16px}
-  </style></head><body><header><strong>${escapeHtml(title)}</strong><button id="open">Open in Editor</button><button id="close" class="secondary">Close</button></header><main aria-label="File preview">${content}</main><script nonce="${nonce}">
-    const vscode = acquireVsCodeApi();
-    document.getElementById('open').addEventListener('click', () => vscode.postMessage({ type: 'open' }));
-    document.getElementById('close').addEventListener('click', () => vscode.postMessage({ type: 'close' }));
-    window.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); vscode.postMessage({ type: 'close' }); } });
-  </script></body></html>`;
-}
+const PREVIEW_MAX_LINES = 5000;
 const validPackage = value => {
   if (!PACKAGE_NAME.test(value || '')) return false;
   try { checkPackage(value); return true; } catch { return false; }
@@ -120,7 +97,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   if (!project || !projectView) throw Error('The Project tree and view are required.');
   const subscriptions = [];
   let disposed = false, activation, revealGeneration = 0;
-  let previewPanel, previewUri, previewGeneration = 0, previewListeners = [];
+  let previewUri, previewItem, previewToken, previewGeneration = 0;
   project.restoreState(context.workspaceState?.get(STORAGE_KEY));
   project.setActivateCommand(COMMANDS.activate);
   const persist = () => context.workspaceState?.update(STORAGE_KEY, project.getState());
@@ -132,11 +109,13 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   };
   const reportError = error => void vscode.window.showErrorMessage('Project: ' + error.message);
   const closePreview = () => {
-    const panel = previewPanel;
-    previewPanel = undefined;
+    const hadPreview = Boolean(previewUri);
+    previewGeneration++;
     previewUri = undefined;
-    panel?.dispose();
-    for (const listener of previewListeners.splice(0)) listener.dispose();
+    previewItem = undefined;
+    previewToken = undefined;
+    if (hadPreview) void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.closeProjectSpacePreview'))
+      .catch(() => {});
   };
   const command = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try { return await action(...args); }
@@ -145,7 +124,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   const publishSelection = () => {
     const item = projectView.activeItem;
     const current = projectView.visible && item?.viewMode === project.viewMode;
-    if (previewPanel && (!current || item.resourceUri?.toString() !== previewUri?.toString())) closePreview();
+    if (previewUri && (!current || item.resourceUri?.toString() !== previewUri.toString())) closePreview();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected',
       Boolean(current && item.contextValue === 'rocketbrain.project.directory'));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected',
@@ -240,10 +219,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     const selected = requireCurrent(current(item));
     if (selected.contextValue !== 'rocketbrain.project.file') throw Error('Select a Project file to preview.');
     const uri = selected.resourceUri, mode = project.viewMode;
-    if (previewPanel && previewUri?.toString() === uri.toString()) {
-      previewPanel.reveal(vscode.ViewColumn?.Beside, false);
-      return { uri };
-    }
+    if (previewUri?.toString() !== uri.toString()) closePreview();
     const generation = ++previewGeneration;
     const stat = await fs.lstat(uri.fsPath);
     if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Preview requires a plain local file.');
@@ -259,30 +235,42 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
       throw Error('The Project file changed before previewing.');
     }
     const text = document.getText();
-    if (Buffer.byteLength(text, 'utf8') > PREVIEW_MAX_BYTES || text.includes('\0')) {
+    if (Buffer.byteLength(text, 'utf8') > PREVIEW_MAX_BYTES || text.includes('\0') ||
+        text.split('\n').length > PREVIEW_MAX_LINES) {
       throw Error('This file cannot be shown in the preview.');
     }
-    closePreview();
-    const panel = vscode.window.createWebviewPanel('rocketbrain.projectPreview', `Preview: ${selected.label}`,
-      { viewColumn: vscode.ViewColumn?.Beside, preserveFocus: false },
-      { enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] });
-    previewPanel = panel;
     previewUri = uri;
-    panel.webview.html = previewHtml(selected.label, text);
-    previewListeners = [panel.onDidDispose(() => {
-      if (previewPanel !== panel) return;
-      previewPanel = undefined;
-      previewUri = undefined;
-      for (const listener of previewListeners.splice(0)) listener.dispose();
-    }), panel.webview.onDidReceiveMessage(message => {
-      if (previewPanel !== panel) return;
-      if (message?.type === 'close') closePreview();
-      if (message?.type === 'open') {
-        closePreview();
-        return open(selected).catch(reportError);
-      }
-    })];
+    previewItem = selected;
+    previewToken = generation;
+    try {
+      const shown = await vscode.commands.executeCommand('rocketbrain.desktop.projectSpacePreview',
+        { key: uri.toString(), token: generation, title: selected.label, text });
+      if (shown !== true) throw Error('The Project preview window is unavailable.');
+    } catch (error) {
+      if (generation === previewGeneration) closePreview();
+      throw error;
+    }
+    if (disposed || generation !== previewGeneration || mode !== project.viewMode || !projectView.visible ||
+        (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) {
+      if (generation === previewGeneration) closePreview();
+      return null;
+    }
     return { uri };
+  }
+  async function previewOpen() {
+    const selected = previewItem, uri = previewUri;
+    if (!selected || !uri || disposed || !projectView.visible ||
+        (projectView.activeItem && projectView.activeItem.resourceUri?.toString() !== uri.toString())) return null;
+    closePreview();
+    return open(selected);
+  }
+  function previewDismissed(request) {
+    if (previewUri?.toString() !== request?.key || previewToken !== request?.token) return false;
+    previewGeneration++;
+    previewUri = undefined;
+    previewItem = undefined;
+    previewToken = undefined;
+    return true;
   }
   async function contextMenu(item) {
     const selected = requireCurrent(current(item));
@@ -309,6 +297,8 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.options, options);
   command(COMMANDS.newItem, newItem);
   command(COMMANDS.preview, preview);
+  command(COMMANDS.previewOpen, previewOpen);
+  command(COMMANDS.previewDismissed, previewDismissed);
   command(COMMANDS.open, open);
   command(COMMANDS.openRight, item => open(item, { right: true }));
   command(COMMANDS.activate, activate);

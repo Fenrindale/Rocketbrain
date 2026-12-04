@@ -91,6 +91,14 @@ interface ProjectDetachedHost {
 	listeners: DisposableStore;
 	restoreTreeMethods: () => void;
 }
+interface ProjectSpacePreview {
+	key: string;
+	text: string;
+	token: number;
+	root: HTMLElement;
+	close: (notifyExtension: boolean) => void;
+	focus: () => void;
+}
 interface RunDetachedSnapshot {
 	revision: number;
 	unchanged?: boolean;
@@ -1012,6 +1020,7 @@ class RocketbrainWorkbench {
 	private projectDetachedBounds: { x: number; y: number; width: number; height: number } | undefined;
 	private projectDetachedTransition: Promise<void> = Promise.resolve();
 	private projectDetachedOpening: Promise<void> | undefined;
+	private projectSpacePreview: ProjectSpacePreview | undefined;
 	private databaseToolWindowViewMode: ProjectToolWindowViewMode = 'dock-pinned';
 	private databaseDetachedHost: ProjectDetachedHost | undefined;
 	private databaseDetachedOpen = false;
@@ -1558,6 +1567,13 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchEditorOrTool', () => this.switchEditorOrTool()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentChanges', accessor => this.recentChanges(workingCopyHistory(accessor))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusLastTool', () => this.focusLastTool()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectSpacePreview',
+			(_, payload: { key: string; token: number; title: string; text: string }) => this.showProjectSpacePreview(payload)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeProjectSpacePreview', () => {
+			this.projectSpacePreview?.close(false);
+			return true;
+		}));
+		this.disposables.add({ dispose: () => this.projectSpacePreview?.close(false) });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusRunToolWindow', async () => {
 			if (this.currentMode() !== 'java' || !this.isRunDetachedMode()) return false;
 			await this.openRunDetachedHost();
@@ -6830,6 +6846,7 @@ class RocketbrainWorkbench {
 				return;
 			}
 			await this.exitFocusViewMode();
+			if (mode === 'database') this.projectSpacePreview?.close(true);
 			this.restoreToolWindows(false);
 			if (mode === 'database' && this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
 			if (mode === 'database' && this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
@@ -8119,6 +8136,104 @@ class RocketbrainWorkbench {
 	private projectTreeView(): ITreeView | undefined {
 		const views = Registry.as<IViewsRegistry>('workbench.registry.view');
 		return (views.getView('rocketbrain.project') as ITreeViewDescriptor | null)?.treeView;
+	}
+
+	private showProjectSpacePreview(payload: { key: string; token: number; title: string; text: string }): boolean {
+		if (this.currentMode() !== 'java' || typeof payload?.key !== 'string' || payload.key.length > 2048 ||
+			!Number.isSafeInteger(payload.token) || payload.token < 1 ||
+			typeof payload.title !== 'string' || payload.title.length > 200 ||
+			typeof payload.text !== 'string' || payload.text.length > 262144 || payload.text.includes('\0')) return false;
+		const lines = payload.text.replace(/\r\n/g, '\n').split('\n');
+		if (lines.length > 5000) return false;
+		if (this.projectSpacePreview?.key === payload.key && this.projectSpacePreview.text === payload.text) {
+			this.projectSpacePreview.token = payload.token;
+			this.projectSpacePreview.focus();
+			return true;
+		}
+		this.projectSpacePreview?.close(false);
+		const treeContainer = this.projectTreeView()?.container as HTMLElement | undefined;
+		if (!treeContainer) return false;
+		const document = treeContainer.ownerDocument;
+		const viewport = document.defaultView;
+		if (!viewport) return false;
+		const host = this.projectDetachedHost?.auxiliary?.container &&
+			this.projectDetachedHost.body.contains(treeContainer)
+			? this.projectDetachedHost.auxiliary.container : this.root;
+		const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
+			const element = document.createElement(tag);
+			element.className = className;
+			return element;
+		};
+		const popup = make('section', 'rb-project-space-preview');
+		popup.setAttribute('role', 'dialog');
+		popup.setAttribute('aria-modal', 'false');
+		popup.setAttribute('aria-label', `Preview: ${payload.title}`);
+		const header = make('header', 'rb-project-space-header');
+		const title = make('span', 'rb-project-space-title'); title.textContent = payload.title;
+		const open = make('button', 'rb-project-space-open'); open.type = 'button'; open.textContent = 'Open in Editor';
+		const dismiss = make('button', 'rb-project-space-close'); dismiss.type = 'button'; dismiss.textContent = 'Close';
+		header.append(title, open, dismiss);
+		const content = make('div', 'rb-project-space-content');
+		content.setAttribute('role', 'region');
+		content.setAttribute('aria-label', 'File preview');
+		content.setAttribute('tabindex', '0');
+		for (const [index, line] of lines.entries()) {
+			const row = make('div', 'rb-project-space-line');
+			const number = make('span', 'rb-project-space-number'); number.textContent = String(index + 1);
+			const code = make('span', 'rb-project-space-code'); code.textContent = line;
+			row.append(number, code); content.append(row);
+		}
+		popup.append(header, content);
+		host.append(popup);
+		const anchor = treeContainer.querySelector('.monaco-list-row.focused') ||
+			treeContainer.querySelector('.monaco-list-row.selected') || treeContainer;
+		const place = () => {
+			const rect = anchor.getBoundingClientRect();
+			const width = Math.min(680, Math.max(280, viewport.innerWidth - 24));
+			const height = Math.min(480, Math.max(160, viewport.innerHeight - 56));
+			const preferredLeft = rect.right + 12 + width <= viewport.innerWidth - 8
+				? rect.right + 12 : rect.left - width - 12;
+			popup.style.left = `${Math.max(8, Math.min(preferredLeft, viewport.innerWidth - width - 8))}px`;
+			popup.style.top = `${Math.max(8, Math.min(rect.top - 16, viewport.innerHeight - height - 8))}px`;
+			popup.style.width = `${width}px`;
+			popup.style.height = `${height}px`;
+		};
+		const previousFocus = document.activeElement as HTMLElement | null;
+		let closed = false;
+		let state: ProjectSpacePreview;
+		const close = (notifyExtension: boolean) => {
+			if (closed) return;
+			closed = true;
+			document.removeEventListener('keydown', onKeyDown, true);
+			document.removeEventListener('pointerdown', onPointerDown, true);
+			viewport.removeEventListener('resize', place);
+			popup.remove();
+			if (this.projectSpacePreview?.root === popup) this.projectSpacePreview = undefined;
+			previousFocus?.focus?.();
+			if (notifyExtension) void this.commands.executeCommand('rocketbrain.project.previewDismissed',
+				{ key: state.key, token: state.token })
+				.catch(() => {});
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault(); event.stopPropagation(); close(true);
+		};
+		const onPointerDown = (event: PointerEvent) => {
+			if (!popup.contains(event.target as Node)) close(true);
+		};
+		open.addEventListener('click', () => {
+			close(false);
+			void this.commands.executeCommand('rocketbrain.project.previewOpen').catch(error => this.notifications.error(error));
+		});
+		dismiss.addEventListener('click', () => close(true));
+		place();
+		document.addEventListener('keydown', onKeyDown, true);
+		document.addEventListener('pointerdown', onPointerDown, true);
+		viewport.addEventListener('resize', place);
+		state = { key: payload.key, text: payload.text, token: payload.token, root: popup, close, focus: () => content.focus() };
+		this.projectSpacePreview = state;
+		content.focus();
+		return true;
 	}
 
 	private projectToolPart(): ToolWindowPart | undefined {

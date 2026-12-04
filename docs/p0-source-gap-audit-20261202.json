@@ -35,8 +35,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Space opens a bounded temporary Webview preview with Esc and Open in Editor, but it creates an editor-group tab instead of IntelliJ's floating popup. Custom Scope, Group Tabs, Members/Library Contents, Module creation and complete node menus remain unavailable; installed placement and input are untested.",
-      "nextTask": "Compare the four view modes and header/node actions in both installed products, then implement the floating preview shell and remaining Project options."
+      "largestGap": "Space opens a bounded floating Workbench popup beside the selected Project row without an editor-group tab; the exact IntelliJ placement, size and installed input remain unpaired. Custom Scope, Group Tabs, Members/Library Contents, Module creation and complete node menus remain unavailable.",
+      "nextTask": "Compare the four view modes, popup placement and header/node actions in the installed original and Rocketbrain, then implement the remaining Project options."
     },
     {
       "id": "P0-SCREEN-002",

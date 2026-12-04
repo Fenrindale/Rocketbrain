@@ -2765,3 +2765,76 @@
 		display: none;
 	}
 }
+
+.monaco-workbench.rb-workbench .rb-project-space-preview {
+	position: fixed;
+	z-index: 10000;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-width: 280px;
+	min-height: 160px;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	color: var(--vscode-editorWidget-foreground, var(--vscode-editor-foreground));
+	box-shadow: 0 8px 28px var(--vscode-widget-shadow, rgba(0, 0, 0, .35));
+}
+.monaco-workbench.rb-workbench .rb-project-space-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	min-height: 38px;
+	padding: 5px 9px;
+	border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-project-space-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+.monaco-workbench.rb-workbench .rb-project-space-header button {
+	padding: 3px 7px;
+	border: 0;
+	border-radius: 3px;
+	background: var(--vscode-button-secondaryBackground);
+	color: var(--vscode-button-secondaryForeground);
+	cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-project-space-header button:hover {
+	background: var(--vscode-button-secondaryHoverBackground);
+}
+.monaco-workbench.rb-workbench .rb-project-space-content {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 6px 0;
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: var(--vscode-editor-font-size, 13px);
+	line-height: 1.45;
+}
+.monaco-workbench.rb-workbench .rb-project-space-content:focus {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+.monaco-workbench.rb-workbench .rb-project-space-line {
+	display: flex;
+	width: max-content;
+	min-width: 100%;
+}
+.monaco-workbench.rb-workbench .rb-project-space-number {
+	box-sizing: border-box;
+	flex: 0 0 46px;
+	padding-right: 12px;
+	text-align: right;
+	user-select: none;
+	color: var(--vscode-editorLineNumber-foreground);
+}
+.monaco-workbench.rb-workbench .rb-project-space-code {
+	white-space: pre;
+	tab-size: 4;
+}

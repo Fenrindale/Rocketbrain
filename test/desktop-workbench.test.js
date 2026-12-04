@@ -3471,6 +3471,76 @@ test('Database Explorer detached mode is independent of Java while switching wor
     workbench.auxiliaryWindows[1].container.children[0].children[1]);
 });
 
+test('Project Space preview floats beside the selected row and opens a file only on request', async () => {
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { rejectRawHtml: true,
+    externalCommands: {
+      'rocketbrain.project.previewOpen': () => calls.push('open'),
+      'rocketbrain.project.previewDismissed': request => calls.push(['dismissed', request]),
+    } });
+  await flush();
+  workbench.projectTree.node.className = 'monaco-list-row focused';
+  workbench.projectTree.node.getBoundingClientRect = () => ({ left: 100, right: 300, top: 200, bottom: 220 });
+  const request = { key: 'file:///Service.java', token: 1, title: 'Service.java',
+    text: 'class Service {\n  String html = "<script>";\n}' };
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview', request), true);
+  let popup = workbench.root.querySelector('.rb-project-space-preview');
+  assert.ok(popup);
+  assert.equal(popup.attributes.get('role'), 'dialog');
+  assert.equal(popup.style.left, '312px');
+  assert.equal(popup.style.top, '184px');
+  assert.equal(popup.children[1].children.length, 3);
+  assert.equal(popup.children[1].children[1].children[1].textContent, '  String html = "<script>";');
+  assert.equal(workbench.events.some(event => event[0] === 'open-editor'), false);
+
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview',
+    { ...request, token: 2 }), true);
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), popup);
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['dismissed', { key: request.key, token: 2 }]);
+
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview', request), true);
+  popup = workbench.root.querySelector('.rb-project-space-preview');
+  popup.children[0].children[1].click();
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['dismissed', { key: request.key, token: 2 }], 'open']);
+  assert.equal(workbench.events.some(event => event[0] === 'open-editor'), false);
+});
+
+test('Project Space preview closes on outside click and when Java mode ends', async () => {
+  const calls = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.previewDismissed': request => calls.push(request),
+  } });
+  await flush();
+  const request = { key: 'file:///Service.java', token: 7, title: 'Service.java', text: 'class Service {}' };
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview', request);
+  workbench.documentListeners.get('pointerdown')({ target: workbench.part('workbench.parts.editor') });
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ key: request.key, token: 7 }]);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview', request);
+  await workbench.commands.executeCommand('rocketbrain.desktop.closeProjectSpacePreview');
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), undefined);
+  assert.equal(calls.length, 1, 'extension-initiated close must not notify itself');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview', request);
+  workbench.root.querySelector('.rb-project-space-preview').children[0].children[2].click();
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), undefined);
+  assert.equal(calls.length, 2, 'Close button must release the extension preview state');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectSpacePreview', request);
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  await flush();
+  assert.equal(workbench.root.querySelector('.rb-project-space-preview'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), { key: request.key, token: 7 });
+});
+
 test('Project Undock moves one tree into an editor overlay and returns it on focus loss', async () => {
   const workbench = createWorkbench('intellij');
   await flush();
