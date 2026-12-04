@@ -179,6 +179,51 @@ test('inline grid keeps a staged row while another SQL file and Output are shown
       'the staged edit survives a different file and the separate Output pane');
   });
 
+test('Editor defers its first inline grid while an unanchored panel result owns a draft', async () => {
+  let panelReady;
+  const commands = [];
+  const uri = value => ({ path: value, toString: () => value });
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    workspace: { getConfiguration: () => ({ get: (key, fallback) =>
+      key === 'showResultsIn' ? 'editor' : fallback }) },
+    window: { activeTextEditor: { document: { uri: uri('file:///other.sql') } } },
+    commands: { async executeCommand(id) {
+      commands.push(id);
+      if (id === 'rocketbrain.desktop.inlineResults.open') return {
+        script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+        cspSource: "'self' https://webview.test" };
+      return true;
+    } }
+  };
+  const host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [],
+    workspaceState: { get() {} } });
+  const panel = { visible: true, show() {}, onDidDispose() {}, webview: {
+    cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+    onDidReceiveMessage(handler) { panelReady = handler; return { dispose() {} }; },
+    postMessage() { return true; }
+  } };
+  host.resolveWebviewView(panel);
+  await panelReady({ type: 'ready' });
+  await host.show();
+  const first = host.begin('SELECT id FROM writable_table', 'writable console', {
+    readOnly: false, queryEditor: { uri: 'file:///original.sql' }, sessionId: 'writable' });
+  host.finish(first, { columns: ['id'], rows: [[1]], edit: { modelId: 'writable-result' } });
+  host.editState(first, { hasDraft: true });
+  const anchor = { uri: 'file:///other.sql', afterLineNumber: 2 };
+  await host.show(anchor);
+  assert.equal(host.inlineView, null, 'the second query cannot replace the panel webview that owns a draft');
+  assert.equal(host.view, panel);
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  assert.equal(commands.filter(id => id === 'rocketbrain.desktop.inlineResults.open').length, 0);
+  const retained = host.history.find(item => item.id === first);
+  retained.readOnly = true;
+  host.editState(first, { hasDraft: false });
+  await host.show(anchor);
+  assert.ok(host.inlineView, 'Editor can become active after the panel result is no longer protected');
+  assert.equal(commands.filter(id => id === 'rocketbrain.desktop.inlineResults.open').length, 1);
+});
+
 test('DataGrip query result setting reuses an unpinned tab per SQL editor and session', () => {
   let newTabs = false;
   const closed = [];

@@ -139,6 +139,9 @@ class ResultsView {
   async openInline(queryEditor) {
     if (this.resultsLocation() !== 'editor' || !queryEditor?.uri ||
         !Number.isSafeInteger(queryEditor.afterLineNumber) || !this.context.extensionUri) return false;
+    // An unanchored query can have opened the ordinary results panel first. Its
+    // private webview draft map cannot be transferred into a newly created inline webview.
+    if (!this.inlineView && this.panelView && this.view === this.panelView && this.hasProtectedQueryResult()) return false;
     let response;
     try {
       response = await this.vscode.commands.executeCommand('rocketbrain.desktop.inlineResults.open', {
