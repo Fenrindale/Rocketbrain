@@ -49,6 +49,52 @@
         { "path": "src/db/sql-structure-vscode.js", "symbol": "function registerSqlStructure" },
         { "path": "test/sql-structure.test.js", "symbol": "sqlStructure" }
       ]
+    },
+    {
+      "id": "DG-NEW-UPDATE-UX",
+      "sourceStatus": "partial",
+      "boundedClaim": "The desktop checks GitHub releases and offers a guarded update notification and manual check action; DataGrip update policy settings and original popup outcomes remain unpaired.",
+      "evidence": [
+        { "path": "src/desktop-updater-vscode.js", "symbol": "async function registerDesktopUpdater" },
+        { "path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "'rocketbrain.desktop.checkForUpdates'" },
+        { "path": "test/desktop-updater.test.js", "symbol": "an unanswered update notification does not hold the scheduler" }
+      ]
+    },
+    {
+      "id": "IDEA-WF-PROJECT-ANALYSIS-001",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Java project analysis monitor exposes bounded phase and progress state through a Processes dialog; original phase controls, exclusions and installed outcomes remain unpaired.",
+      "evidence": [
+        { "path": "src/java/project-analysis-core.js", "symbol": "function createProjectAnalysisMonitor" },
+        { "path": "test/desktop-workbench.test.js", "symbol": "Java project analysis status opens Processes" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-118",
+      "sourceStatus": "partial",
+      "boundedClaim": "The Menus and Toolbars page stages header action edits, applies them and persists them across windows; the complete IntelliJ action customization surface remains unpaired.",
+      "evidence": [
+        { "path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "const renderToolbarPage" },
+        { "path": "test/desktop-workbench.test.js", "symbol": "Menus and Toolbars edits change the real header" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-122",
+      "sourceStatus": "partial",
+      "boundedClaim": "The empty Java Home exposes an Open File action routed to the host file opener; projectless editing behavior and the original Home flow remain unpaired.",
+      "evidence": [
+        { "path": "desktop/workbench/rocketbrainTitlebar.ts", "symbol": "label: 'Open File', icon: 'go-to-file'" },
+        { "path": "test/desktop-workbench.test.js", "symbol": "empty Java Home quick actions open Markdown, file, terminal" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-102",
+      "sourceStatus": "partial",
+      "boundedClaim": "The bookmark provider stores line, file and folder bookmarks, shows list entries and opens selected resources; original tool-window and installed input behavior remain unpaired.",
+      "evidence": [
+        { "path": "src/bookmarks-vscode.js", "symbol": "function registerBookmarks" },
+        { "path": "test/desktop-bookmarks.test.js", "symbol": "file and folder bookmarks appear in lists" }
+      ]
     }
   ]
 }

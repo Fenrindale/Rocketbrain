@@ -9,14 +9,14 @@
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
     "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
     "docs/workflow-screen-candidates-068.json": "a696f1858886a34f436bc2a6168d8cf14e206239d4de58e0091faf5eb3e04546",
-    "docs/workflow-static-source-evidence-078.json": "9e895f1d798686fb325ff9a4fe2e22623fedd7a346bafd7132d1cbdbca2c8f21"
+    "docs/workflow-static-source-evidence-078.json": "7400a8ae66a6b671d24f733bcc4a9cb0d522e67296371dd6e0049aad410556dc"
   },
   "counts": {
     "workflowGroups": 184,
     "selectedScreenContracts": 46,
     "screenCovered": 22,
-    "sourceOnly": 7,
-    "missingOrUncertain": 155,
+    "sourceOnly": 12,
+    "missingOrUncertain": 150,
     "p0ScreenCovered": 21,
     "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
@@ -2671,7 +2671,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "코드·프로젝트 항목 북마크",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2679,7 +2679,12 @@
         "IDEA-004"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/bookmarks-vscode.js",
+        "test/desktop-bookmarks.test.js"
+      ],
+      "boundedSourceClaim": "The bookmark provider stores line, file and folder bookmarks, shows list entries and opens selected resources; original tool-window and installed input behavior remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3048,7 +3053,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "메인 메뉴·툴바 액션 구성",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -3056,7 +3061,12 @@
         "IDEA-113"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Menus and Toolbars page stages header action edits, applies them and persists them across windows; the complete IntelliJ action customization surface remains unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3145,7 +3155,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "프로젝트 없이 Home에서 파일 열기·편집",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [
         "P1-SCREEN-CAND-IDEA-HOME-FILE-050"
@@ -3156,7 +3166,12 @@
       "relatedOtherRequirementIds": [
         "IDEA-OFFICIAL-GAP-032"
       ],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The empty Java Home exposes an Open File action routed to the host file opener; projectless editing behavior and the original Home flow remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p1-acceptance-b-20261202.json"
@@ -3759,12 +3774,18 @@
       "product": "DataGrip",
       "priority": "P1",
       "title": "Standalone update notification, policy, and outcome",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "src/desktop-updater-vscode.js",
+        "test/desktop-updater.test.js"
+      ],
+      "boundedSourceClaim": "The desktop checks GitHub releases and offers a guarded update notification and manual check action; DataGrip update policy settings and original popup outcomes remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/datagrip-p0-topic-triage-20261202.json"
       ],
@@ -4323,7 +4344,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P1",
       "title": "프로젝트 분석 단계와 스마트 기능 준비 상태",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [
         "P1-SCREEN-CAND-IDEA-PROJECT-ANALYSIS-068"
@@ -4332,7 +4353,12 @@
         "IDEA-071"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/project-analysis-core.js",
+        "test/desktop-workbench.test.js"
+      ],
+      "boundedSourceClaim": "The Java project analysis monitor exposes bounded phase and progress state through a Processes dialog; original phase controls, exclusions and installed outcomes remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/workflow-discoveries-068.json"
       ],
