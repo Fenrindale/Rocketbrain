@@ -19,6 +19,12 @@ const rows = source.rows.map(row => {
   const sourceFiles = evidence.filter(file => /^(src|desktop|runtime|scripts|media)\//.test(file) || file === 'package.json');
   const testFiles = evidence.filter(file => file.startsWith('test/'));
   const historicalState = row.verification?.state || 'unrecorded';
+  const installedVersion = /^v(\d+\.\d+(?:\.\d+)?)-installed-coverage$/.exec(historicalState)?.[1];
+  const inheritedContainerVersion = row.verification?.scopeProvenance?.inheritedContainerVersion;
+  if (installedVersion && inheritedContainerVersion &&
+      inheritedContainerVersion !== (installedVersion.split('.').length === 2 ? `${installedVersion}.0` : installedVersion)) {
+    throw Error(`Historical installed version conflict: ${row.id}`);
+  }
   const flags = [];
   if (row.status === 'implemented' && row.delivery === 'none') flags.push('implemented-with-delivery-none');
   if (!sourceFiles.length) flags.push('no-direct-source-file-cited');

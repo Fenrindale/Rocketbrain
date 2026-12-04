@@ -1,5 +1,5 @@
 {
-  "version": "0.239.0",
+  "version": "0.240.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,25 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop089SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.89.0",
+    "extensionVersion": "0.240.0",
+    "combinedFocusedSourceTestsPassed": 315,
+    "combinedFocusedSourceTestsFailed": 0,
+    "dataGripActivateOutputOnlyForSelectedFile": "two-console source and webview behavior; original default and installed input unverified",
+    "visibleControlRouteAudit": "15 selected disabled or absent entries in 0.88 source; not full UI denominator",
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/datagrip-output-selected-file-source-097.md",
+      "docs/ui-control-route-audit-097.md",
+      "docs/desktop-0890-source-status-20261205.md",
+      "docs/desktop-0890-package-candidate-20261205.md"
+    ]
   },
   "desktop088SourceRound": {
     "date": "2026-12-05",
@@ -571,8 +590,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.88.0",
-    "extensionVersion": "0.239.0",
+    "desktopVersion": "0.89.0",
+    "extensionVersion": "0.240.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
@@ -2433,7 +2452,7 @@
         "state": "v0.87-installed-coverage",
         "scopeProvenance": {
           "kind": "preserved-prior-verification",
-          "inheritedContainerVersion": "0.88.0",
+          "inheritedContainerVersion": "0.87.0",
           "currentAggregate": "docs/verification.json",
           "historicalCountsAreNotRebound": true
         },
@@ -6112,7 +6131,7 @@
         "state": "v0.87-installed-coverage",
         "scopeProvenance": {
           "kind": "preserved-prior-verification",
-          "inheritedContainerVersion": "0.88.0",
+          "inheritedContainerVersion": "0.87.0",
           "currentAggregate": "docs/verification.json",
           "historicalCountsAreNotRebound": true
         },
