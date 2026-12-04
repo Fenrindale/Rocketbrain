@@ -814,8 +814,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Only local Git clone and folder opening were pressed in an installed Desktop. Enterprise account login, remote clone, cancellation, error recovery and model synchronization are not paired with the original.",
-      "nextTask": "Observe the original account and direct URL branches with an isolated test identity, then verify the installed app against the same Enterprise fixture without publishing credentials."
+      "largestGap": "The Settings > Version Control > GitHub account page is absent. Only local Git clone and folder opening were pressed in an installed Desktop; Enterprise account login, remote clone, cancellation, error recovery and model synchronization are not paired with the original.",
+      "nextTask": "Implement the GitHub account settings page and multi-account backend, then observe the original account and direct URL branches with an isolated test identity and compare the installed app against the same Enterprise fixture without publishing credentials."
     },
     {
       "id": "P0-SCREEN-030",
