@@ -11,7 +11,7 @@ const index = require('../docs/p0-original-evidence-index-054.json');
 
 test('native observation index matches all canonical P0 screen IDs and products', () => {
   assert.equal(index.schemaVersion, 1);
-  assert.equal(index.screens.length, 45);
+  assert.equal(index.screens.length, canonical.items.length);
   assert.deepEqual(
     index.screens.map(({ id, product }) => ({ id, product })),
     canonical.items.map(({ id, product }) => ({ id, product }))

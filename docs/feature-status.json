@@ -1,8 +1,17 @@
 {
-  "version": "0.221.0",
+  "version": "0.222.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "enterpriseSsoImport075": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-enterprise-and-installed-comparison",
+    "ssoRestrictedRepositoryListSourceTested": true,
+    "samlSsoCloneFailureSourceTested": true,
+    "actualEnterpriseFailureCause": "unconfirmed",
+    "installedPairedScreenGates": 0,
+    "evidence": "docs/enterprise-sso-import-075-source.md"
+  },
   "p0DeclarationNavigation074": {
     "date": "2026-12-04",
     "status": "selected-screen-contract-awaiting-installed-comparison",
@@ -81,9 +90,13 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.70.0",
-    "extensionVersion": "0.221.0",
+    "desktopVersion": "0.71.0",
+    "extensionVersion": "0.222.0",
     "scope": "source-and-package-candidate",
+    "mainMenuActionBrowseAndIconSourceTested": true,
+    "runFiveViewModesLiveHostSourceTested": true,
+    "enterpriseSsoFailureGuidanceSourceTested": true,
+    "postgresSqlPasswordLiveServerTested": true,
     "enterpriseCloneFailureStagesSourceTested": true,
     "javaReadyDefinitionSourceTested": true,
     "enterpriseJavaFixturePreflight": "4072-tracked-626-main-java-34-lexical-candidates-known-call",
@@ -132,6 +145,11 @@
       "docs/desktop-0670-package-candidate-20261204.md",
       "docs/desktop-0680-package-candidate-20261204.md",
       "docs/desktop-0690-package-candidate-20261204.md",
+      "docs/desktop-0710-package-candidate-20261204.md",
+      "docs/main-menu-customization-074-source.md",
+      "docs/run-view-mode-detached-074-source.md",
+      "docs/enterprise-sso-import-075-source.md",
+      "docs/postgresql-password-074-live.md",
       "docs/netbeans-ant-open-070-source.md",
       "docs/eclipse-workspace-import-070.md",
       "docs/idea-project-analysis-070-source.md",
