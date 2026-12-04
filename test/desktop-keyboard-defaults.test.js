@@ -17,6 +17,7 @@ const incoming = [
   rule('down', 'list.focusDown'),
   rule('ctrl+f', 'list.find', null, 'listFocus'),
   rule('enter', 'quickInput.accept'),
+  rule('tab', 'rocketbrain.java.acceptSuggestionByTab'),
   rule('escape', 'closeFindWidget'),
   rule('f1', 'workbench.action.showCommands'),
   rule('ctrl+shift+x', 'workbench.view.extensions'),
@@ -92,6 +93,14 @@ test('File and Symbol shortcuts preserve their action tabs in source and compile
     assert.deepEqual(routes.map(row => [row[0], JSON.parse(row[3]).tab]),
       [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols']]);
     assert.match(routes[1][2], /rocketbrain.workspaceMode == intellij/);
+  }
+});
+
+test('native completion Tab binding survives the desktop keymap filter', () => {
+  for (const compiled of [false,true]) {
+    const matches=evaluateProfile(compiled).filter(([key,command]) =>
+      key === 'tab' && command === 'rocketbrain.java.acceptSuggestionByTab');
+    assert.equal(matches.length,1);
   }
 });
 

@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { transformSync } = require('esbuild');
 const { sourcePath: keyboardService, sourceSha256: keyboardServiceSha256, patchKeyboardDefaults } = require('./keyboard-defaults.cjs');
+const { sourcePath: suggestControllerPath, sourceSha256: suggestControllerSha256,
+  patchJavaCompletionAcceptance } = require('./java-completion-acceptance.cjs');
 const { patchCaretKeys, patchMouseController, patchMouseHandler, viewControllerPath, viewControllerSha256,
   mouseHandlerPath, mouseHandlerSha256 } = require('./editor-input.cjs');
 const { debugEditorActionsPath, debugEditorActionsSha256, patchDebugEditorActions } = require('./java-debug-shortcuts.cjs');
@@ -180,6 +182,7 @@ function installSourcePatch(checkout) {
   const nativeFile = path.join(checkout, nativeTitlebar);
   const welcomeFile = path.join(checkout, gettingStarted);
   const keyboardFile = path.join(checkout, keyboardService);
+  const suggestControllerFile = path.join(checkout, suggestControllerPath);
   const listFile = path.join(checkout, listWidget);
   const actionListFile = path.join(checkout, actionList);
   const viewControllerFile = path.join(checkout, viewControllerPath);
@@ -193,6 +196,7 @@ function installSourcePatch(checkout) {
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
   const keyboard = fs.readFileSync(keyboardFile, 'utf8').replaceAll('\r\n', '\n');
+  const suggestController = fs.readFileSync(suggestControllerFile, 'utf8').replaceAll('\r\n', '\n');
   const list = fs.readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
   const actions = fs.readFileSync(actionListFile, 'utf8').replaceAll('\r\n', '\n');
   const viewController = fs.readFileSync(viewControllerFile, 'utf8').replaceAll('\r\n', '\n');
@@ -206,6 +210,7 @@ function installSourcePatch(checkout) {
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
   verify(keyboardService, digest(keyboard), keyboardServiceSha256);
+  verify(suggestControllerPath, digest(suggestController), suggestControllerSha256);
   verify(listWidget, digest(list), base.listWidgetSha256);
   verify(actionList, digest(actions), actionListSha256);
   verify(viewControllerPath, digest(viewController), viewControllerSha256);
@@ -230,6 +235,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(browserFile, browserPatched);
   fs.writeFileSync(nativeFile, nativePatched);
   fs.writeFileSync(keyboardFile, keyboardPatched);
+  fs.writeFileSync(suggestControllerFile, patchJavaCompletionAcceptance(suggestController));
   fs.writeFileSync(welcomeFile, welcomePatched);
   fs.writeFileSync(listFile, listPatched);
   fs.writeFileSync(actionListFile, actionListPatched);
@@ -281,13 +287,14 @@ function patchCompiledWorkbench(appRoot) {
   const javaHoverPatched = patchBreakpointGutter(patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(patched, true), true), true);
   const javaGesturePatched = patchJavaDefinitionGesture(javaHoverPatched, true);
   const schemaCountPatched = patchSchemaCountAction(javaGesturePatched, true);
-  fs.writeFileSync(entry, schemaCountPatched);
+  const javaCompletionPatched = patchJavaCompletionAcceptance(schemaCountPatched, true);
+  fs.writeFileSync(entry, javaCompletionPatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(schemaCountPatched),
-    productChecksum: digest(schemaCountPatched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(javaCompletionPatched),
+    productChecksum: digest(javaCompletionPatched, 'base64').replace(/=+$/, ''),
   };
 }
 

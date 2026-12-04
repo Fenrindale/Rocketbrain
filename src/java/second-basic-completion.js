@@ -636,7 +636,7 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
     });
   }
 
-  async function acceptInline(id) {
+  async function acceptInline(id, mode) {
     const choice = inlineChoices.get(id);
     if (!choice) return;
     const {request,runtime,item:selected} = choice;
@@ -657,8 +657,11 @@ function registerSecondBasicCompletion(vscode, { java, searchSymbols, requestHie
       if (!indexCurrent() || !await selected.validateBinary(findProject(java,document)).catch(() => false) ||
           !current() || !indexCurrent()) return;
     }
-    const range = new vscode.Range(document.positionAt(context.start),document.positionAt(context.end));
-    const expected = text.slice(0,context.start) + selected.insert + text.slice(context.end);
+    // Code OSS passes the input key only for this provider's focused item.
+    // Enter inserts at the caret; Tab replaces the remainder of the identifier.
+    const end = mode === 'tab' ? context.end : document.offsetAt(position);
+    const range = new vscode.Range(document.positionAt(context.start),document.positionAt(end));
+    const expected = text.slice(0,context.start) + selected.insert + text.slice(end);
     if (await editor.edit(edit => edit.replace(range,selected.insert),{undoStopBefore:true,undoStopAfter:true}) &&
         vscode.window.activeTextEditor === editor && document.getText() === expected) {
       const caret = document.positionAt(context.start + selected.cursorOffset);

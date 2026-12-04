@@ -11,7 +11,7 @@ const extensionId = 'rocketbrain-local.rocketbrain';
 // Retain input behavior shared by editors, dialogs, suggestion lists, and terminals.
 // Workspace or product actions are defined explicitly below.
 const sharedNativeCommands = [
-  'acceptSelectedSuggestion', 'acceptAlternativeSelectedSuggestion',
+  'acceptSelectedSuggestion', 'acceptAlternativeSelectedSuggestion', 'rocketbrain.java.acceptSuggestionByTab',
   'selectNextSuggestion', 'selectPrevSuggestion', 'selectFirstSuggestion', 'selectLastSuggestion',
   'selectNextPageSuggestion', 'selectPrevPageSuggestion', 'hideSuggestWidget', 'toggleSuggestionDetails',
   'leaveSnippet', 'jumpToNextSnippetPlaceholder', 'jumpToPrevSnippetPlaceholder',
