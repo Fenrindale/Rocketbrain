@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][int]$TargetPid,
   [Parameter(Mandatory = $true)][datetime]$NotBeforeUtc,
-  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'TypePath', 'CtrlHover', 'CtrlClick', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
+  [Parameter(Mandatory = $true)][ValidateSet('Snapshot', 'Click', 'ClickSequence', 'ClickTriple', 'TypePath', 'CtrlHover', 'CtrlClick', 'ProjectSpace', 'CtrlAltS', 'AltF4', 'Escape', 'Enter')][string]$Action,
   [Parameter(Mandatory = $true)][string]$ExpectedClass,
   [AllowEmptyString()][string]$ExpectedTitle = '',
   [long]$WindowHandle = 0,
@@ -31,6 +31,11 @@ if (-not $privateEvidenceRoot.StartsWith($repositoryCaptureRoot + [IO.Path]::Dir
 $evidencePath = [IO.Path]::GetFullPath($EvidenceDirectory)
 if (-not $evidencePath.StartsWith($privateEvidenceRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
   throw 'Evidence stage must be inside the ignored census evidence directory.'
+}
+if ($Action -eq 'ProjectSpace' -and
+    ($ExpectedClass -cne 'SunAwtFrame' -or [string]::IsNullOrWhiteSpace($ExpectedTitle) -or
+     $WindowHandle -le 0 -or $ClientX -lt 0 -or $ClientY -lt 0)) {
+  throw 'Project Space input requires the exact IntelliJ main frame class, nonempty title, HWND and Project-row client coordinates.'
 }
 
 $expectedExe = 'C:\Program Files\JetBrains\IntelliJ IDEA 2026.3\bin\idea64.exe'
@@ -155,7 +160,7 @@ if ($Action -eq 'TypePath') {
   if (-not $resolvedInput.StartsWith($allowedInputRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
       $InputText -match '[\{\}\(\)\+\^%~]') { throw 'Input must be a simple path to this worktree synthetic fixture.' }
 }
-if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) {
+if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) {
   $bounds = New-Object IdeaViewCensusNative+Rect
   if (-not [IdeaViewCensusNative]::GetClientRect($handle, [ref]$bounds)) { throw 'Client bounds unavailable.' }
   $points = @([pscustomobject]@{ X = $ClientX; Y = $ClientY })
@@ -177,10 +182,10 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
     $point.X = $pointSpec.X
     $point.Y = $pointSpec.Y
     if (-not [IdeaViewCensusNative]::ClientToScreen($handle, [ref]$point)) { throw 'Client-to-screen conversion failed.' }
-    if ($ExpectedClass -eq 'SunAwtWindow') {
+    if ($ExpectedClass -eq 'SunAwtWindow' -or $Action -eq 'ProjectSpace') {
       $hit = [IdeaViewCensusNative]::WindowFromPoint($point)
       if ($hit -ne $handle -and -not [IdeaViewCensusNative]::IsChild($handle, $hit)) {
-        throw 'The exact IntelliJ popup is not under the proposed click; no input sent.'
+        throw 'The exact IntelliJ window is not under the proposed click; no input sent.'
       }
     }
     if (-not [IdeaViewCensusNative]::SetCursorPos($point.X, $point.Y)) { throw 'Cursor placement failed.' }
@@ -197,6 +202,17 @@ if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlCli
   if ($Action -eq 'CtrlClick') {
     [IdeaViewCensusNative]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
     $holdControl = $false
+  }
+  if ($Action -eq 'ProjectSpace') {
+    [uint32]$spaceForegroundPid = 0
+    $spaceForegroundHandle = [IdeaViewCensusNative]::GetForegroundWindow()
+    [void][IdeaViewCensusNative]::GetWindowThreadProcessId($spaceForegroundHandle, [ref]$spaceForegroundPid)
+    if ($spaceForegroundPid -ne $TargetPid -or $spaceForegroundHandle -ne $handle) {
+      throw 'The exact IntelliJ Project frame lost foreground after row selection; Space not sent.'
+    }
+    [IdeaViewCensusNative]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds 90 }
+    finally { [IdeaViewCensusNative]::keybd_event(0x20, 0, 2, [UIntPtr]::Zero) }
   }
 } elseif ($Action -eq 'TypePath') {
   Add-Type -AssemblyName System.Windows.Forms
@@ -262,8 +278,8 @@ $after = if (-not $processExited) { Get-Content -LiteralPath (Join-Path $Evidenc
   targetClass = $ExpectedClass
   targetTitle = $ExpectedTitle
   action = $Action
-  clientX = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) { $ClientX } else { $null }
-  clientY = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick')) { $ClientY } else { $null }
+  clientX = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) { $ClientX } else { $null }
+  clientY = if ($Action -in @('Click', 'ClickSequence', 'ClickTriple', 'CtrlHover', 'CtrlClick', 'ProjectSpace')) { $ClientY } else { $null }
   inputText = if ($Action -eq 'TypePath') { $InputText } else { $null }
   secondClientX = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientX } else { $null }
   secondClientY = if ($Action -in @('ClickSequence', 'ClickTriple')) { $SecondClientY } else { $null }
