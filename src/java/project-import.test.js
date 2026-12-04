@@ -146,6 +146,51 @@ test('Eclipse workspace review stops at the Java engine 30-project model limit',
   assert.throws(() => reviewEclipseWorkspace(root), /at most 30 Eclipse projects/);
 });
 
+test('Eclipse workspace preflight counts sibling build models before selected import', async t => {
+  const root = fixture(t, [], { conventionalSources: false });
+  for (let index = 0; index < 30; index++) {
+    const name = 'eclipse' + String(index).padStart(2, '0');
+    const directory = path.join(root, name);
+    fs.mkdirSync(directory);
+    fs.writeFileSync(path.join(directory, '.project'),
+      `<projectDescription><name>${name}</name><natures>` +
+      '<nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>');
+    fs.writeFileSync(path.join(directory, '.classpath'), '<classpath/>');
+  }
+  const reviewed = reviewEclipseWorkspace(root);
+  assert.equal(reviewed.observedModelRoots, 30);
+  const extra = path.join(root, 'maven-extra');
+  fs.mkdirSync(extra);
+  fs.writeFileSync(path.join(extra, 'pom.xml'),
+    '<project><modelVersion>4.0.0</modelVersion><groupId>fixture</groupId>' +
+    '<artifactId>extra</artifactId><version>1</version></project>');
+  assert.throws(() => reviewEclipseWorkspace(root), /more than 30 Java project roots/);
+  assert.throws(() => verifyEclipseWorkspaceReview(reviewed), /more than 30 Java project roots/);
+  const { vscode, calls } = fakeVscode(root);
+  let synced = 0;
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], pendingState: pendingState(), autoResume: false,
+    output: { appendLine() {} }, resyncProject: async () => { synced++; return { projects: [] }; }
+  });
+  t.after(() => controller.dispose());
+  await assert.rejects(controller.openProject({ uri: root }), /more than 30 Java project roots/);
+  assert.equal(synced, 0);
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('new sibling build metadata invalidates an Eclipse workspace review below the project limit', t => {
+  const root = eclipseWorkspaceFixture(t);
+  const reviewed = reviewEclipseWorkspace(root);
+  assert.equal(reviewed.observedModelRoots, 2);
+  const extra = path.join(root, 'gradle-extra');
+  fs.mkdirSync(extra);
+  fs.writeFileSync(path.join(extra, 'build.gradle'), 'plugins { id "java" }');
+  const changed = reviewEclipseWorkspace(root);
+  assert.equal(changed.observedModelRoots, 3);
+  assert.throws(() => verifyEclipseWorkspaceReview(reviewed), /changed/);
+});
+
 test('opens an Eclipse workspace, resumes selected project imports and confirms JDT source roots', async t => {
   const root = eclipseWorkspaceFixture(t);
   const before = ['alpha', 'beta'].map(name =>

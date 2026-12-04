@@ -164,10 +164,33 @@ function reviewEclipseWorkspace(selection) {
     }
     names.add(project.name.toLowerCase());
   }
+  // JDT can import sibling Maven/Gradle projects while opening the workspace,
+  // even when the user selects only Eclipse projects in our picker. Count the
+  // direct build roots and statically declared members before Java starts.
+  const modelRoots = new Set([...projects.map(project => project.root),
+    ...problems.map(problem => path.join(root, problem.directory))]);
+  const companionModels = [];
+  for (const child of children) {
+    if (!child.isDirectory() || child.isSymbolicLink() || excludedSourceFolders.has(child.name)) continue;
+    const directory = path.join(root, child.name);
+    for (const descriptor of descriptors.filter(item => item.model !== 'eclipse')) {
+      const file = regularDescriptor(directory, descriptor.file);
+      if (!file) continue;
+      const graph = verifiedModuleGraph(directory, descriptor.model, [root]);
+      modelRoots.add(directory);
+      for (const member of graph?.members || []) modelRoots.add(member);
+      companionModels.push([path.relative(root, file), hash(fs.readFileSync(file, 'utf8')),
+        graph?.fingerprint || null]);
+    }
+  }
+  if (projects.length && modelRoots.size > ECLIPSE_WORKSPACE_LIMITS.projects) {
+    throw fail(`The Eclipse workspace declares more than ${ECLIPSE_WORKSPACE_LIMITS.projects} Java project roots across Eclipse, Maven and Gradle. Open a smaller workspace.`);
+  }
   return Object.freeze({ root, projects: Object.freeze(projects), problems: Object.freeze(problems),
+    observedModelRoots: modelRoots.size,
     reviewId: hash([root, projects.map(project => [project.relative, project.name,
       project.projectDigest, project.classpathDigest, project.sourceRoots, project.libraries,
-      project.projectReferences, project.unsupported]), problems]) });
+      project.projectReferences, project.unsupported]), problems, companionModels]) });
 }
 
 function verifyEclipseWorkspaceReview(review) {
