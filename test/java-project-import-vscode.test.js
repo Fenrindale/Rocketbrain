@@ -274,6 +274,81 @@ for (const model of ['maven', 'gradle']) {
   });
 }
 
+test('incomplete Gradle review keeps an observed subset pending until every existing module appears', async t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-partial-gradle-members-')));
+  t.after(() => {
+    assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(root), /^rb-partial-gradle-members-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app', ':library', ':unavailable'\n");
+  fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "base" }\n');
+  for (const name of ['app', 'library']) {
+    const module = path.join(root, name), javaRoot = path.join(module, 'src/main/java');
+    fs.mkdirSync(javaRoot, { recursive: true });
+    fs.writeFileSync(path.join(module, 'build.gradle'), 'plugins { id "java" }\n');
+    fs.writeFileSync(path.join(javaRoot, 'App.java'), 'class App {}\n');
+  }
+  const review = reviewProjectSelection(root);
+  const selected = review.available.find(item => item.model === 'gradle');
+  assert.equal(selected.moduleGraph, undefined);
+  assert.equal(selected.moduleReview.complete, false);
+  assert.equal(selected.moduleReview.members.length, 2);
+  assert.equal(selected.moduleReview.missing.length, 1);
+  const members = selected.moduleReview.members;
+  const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+    .update(path.resolve(root).toLowerCase()).digest('hex');
+  const pending = new Map(), warnings = [];
+  const pendingState = { get: name => pending.get(name), async update(name, value) {
+    if (value === undefined) pending.delete(name);
+    else pending.set(name, value);
+  } };
+  const project = member => ({ root: member.root, uri: pathToFileURL(member.root).href,
+    natures: ['org.eclipse.buildship.core.gradleprojectnature'],
+    sourceRoots: [{ path: member.sourceRoots[0].path, scope: 'main', unavailable: false }] });
+  let allObserved = false, resyncs = 0;
+  const vscode = { Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
+    ProgressLocation: { Notification: 1 },
+    window: { async showWarningMessage(title) {
+      warnings.push(title);
+      return title === 'Review Java project import' ? 'Continue' : undefined;
+    }, async showInformationMessage() {},
+    async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+    commands: { registerCommand() { return { dispose() {} }; },
+      async executeCommand(name) {
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        throw Error('Unexpected command ' + name);
+      } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+    async resyncProject() { resyncs++; return { projects: [project(members[0])] }; },
+    async refresh() { return { projects: (allObserved ? members : members.slice(0, 1)).map(project) }; }
+  });
+  try {
+    const first = await importer.importProject({ uri: vscode.Uri.file(root) }, undefined,
+      { origin: 'clone' });
+    assert.equal(first.status, 'review-required');
+    assert.equal(first.reason, 'modules-unobserved');
+    assert.equal(first.completeness, 'partial');
+    assert.equal(first.reviewedModules, 2);
+    assert.equal(first.observedModules, 1);
+    assert.equal(first.unavailableDeclarations, 1);
+    assert.equal(pending.get(key).reason, 'indeterminate');
+    assert.equal(pending.get(key).origin, 'clone');
+    assert.equal((await importer.resumePendingImport({ manual: true })).status, 'review-required');
+    allObserved = true;
+    const completed = await importer.resumePendingImport({ manual: true });
+    assert.equal(completed.status, 'observed-after-timeout');
+    assert.equal(completed.completeness, 'partial');
+    assert.equal(completed.observedModules, 2);
+    assert.equal(pending.size, 0);
+    assert.equal(resyncs, 1, 'status checks must not rerun Gradle');
+    assert.ok(warnings.some(message => /module/i.test(message)));
+  } finally { importer.dispose(); }
+});
+
 test('a project root reported only under the opposite build model is not imported', async t => {
   for (const model of ['maven', 'gradle']) {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `rb-${model}-wrong-model-`)));

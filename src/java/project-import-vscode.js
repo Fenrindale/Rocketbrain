@@ -37,7 +37,7 @@ const hasBuildNature = natures => Array.isArray(natures) && natures.some(name =>
   name === 'org.eclipse.m2e.core.maven2Nature' || name === 'org.eclipse.buildship.core.gradleprojectnature');
 function partialGradleCounts(review, components) {
   const observedModules = review.members.filter(member =>
-    components.some(project => same(project.root, member.root))).length;
+    components.some(project => !project.buildOnly && same(project.root, member.root))).length;
   return { reviewedModules: review.members.length, observedModules,
     unobservedReviewedModules: review.members.length - observedModules,
     unavailableDeclarations: review.missing.length,
@@ -999,9 +999,26 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         reason: 'modules-unobserved', reviewedModules: requiredMembers.length,
         observedModules: observedMembers.length, unobservedReviewedModules: missing };
     }
-    const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const existingObservation = Boolean(partialReview && result.importObservation &&
       result.importObservation.newlyObservedRoots.length === 0);
+    if (partialReview) {
+      const counts = partialGradleCounts(selectedModel.moduleReview, components);
+      if (counts.unobservedReviewedModules) {
+        if (!pending && !onBeforeConfiguration && pendingState) {
+          await persistPending(indeterminateRecord(existingObservation
+            ? result.importObservation.preexistingRoots : undefined), 'indeterminate', 'review-required');
+        }
+        void window.showWarningMessage(`${review.name}: JDT reports ${counts.observedModules} of ` +
+          `${counts.reviewedModules} existing statically reviewed Gradle modules. ` +
+          `${counts.unobservedReviewedModules} modules have not appeared yet. ` +
+          'Java navigation across the project is not confirmed. Check Java output and project status before retrying.')
+          .catch(error => output?.appendLine('Project import review: ' + error.message));
+        return { status: 'review-required', root: review.root, tool: selectedModel.model,
+          reason: 'modules-unobserved', completeness: 'partial', ...counts,
+          ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }) };
+      }
+    }
+    const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const expectedJavaRoots = reviewedJavaSourceCount(review, selectedModel);
     if (expectedJavaRoots && !actualRoots.length) {
       if (!pending && !onBeforeConfiguration && pendingState) {
