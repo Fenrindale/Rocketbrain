@@ -1,5 +1,5 @@
 {
-  "version": "0.238.0",
+  "version": "0.239.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,34 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop088SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.88.0",
+    "extensionVersion": "0.239.0",
+    "combinedFocusedSourceTestsPassed": 272,
+    "combinedFocusedSourceTestsFailed": 0,
+    "ideaAndDatagripHomePlacement": "observed screenshot composition reflected in source; installed pixels unverified",
+    "dataGripExplorerQuickStart": "grouped full-width actions in empty Explorer; unsupported cloud and remote demos remain disabled",
+    "enterpriseCloneSsh": "same-server SSH addresses enabled in Git credentials path; actual private SSH clone unverified",
+    "dataGripOutputAutoOpen": "five choices connected to SQL execution; server message output channel absent",
+    "featureEvidenceRowsAudited": 216,
+    "featureEvidenceDeliveryConflicts": 0,
+    "featureEvidenceRowsWithoutSourceCitation": 0,
+    "hostProvidedRowsWithoutOwnedTestCitation": 12,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/home-layout-source-095.md",
+      "docs/datagrip-explorer-welcome-layout-source-095.md",
+      "docs/enterprise-clone-ssh-ui-source-094.md",
+      "docs/datagrip-output-auto-open-source-096.md",
+      "docs/feature-citation-reconciliation-095.md",
+      "docs/desktop-0880-source-status-20261205.md",
+      "docs/desktop-0880-package-candidate-20261205.md"
+    ]
   },
   "desktop087SourceRound": {
     "date": "2026-12-05",
@@ -542,8 +570,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.87.0",
-    "extensionVersion": "0.238.0",
+    "desktopVersion": "0.88.0",
+    "extensionVersion": "0.239.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
@@ -2404,7 +2432,7 @@
         "state": "v0.87-installed-coverage",
         "scopeProvenance": {
           "kind": "preserved-prior-verification",
-          "inheritedContainerVersion": "0.87.0",
+          "inheritedContainerVersion": "0.88.0",
           "currentAggregate": "docs/verification.json",
           "historicalCountsAreNotRebound": true
         },
@@ -6083,7 +6111,7 @@
         "state": "v0.87-installed-coverage",
         "scopeProvenance": {
           "kind": "preserved-prior-verification",
-          "inheritedContainerVersion": "0.87.0",
+          "inheritedContainerVersion": "0.88.0",
           "currentAggregate": "docs/verification.json",
           "historicalCountsAreNotRebound": true
         },

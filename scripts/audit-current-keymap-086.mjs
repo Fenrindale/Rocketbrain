@@ -191,7 +191,7 @@ if (summary.denominator !== 400 || summary.products.idea !== 206 || summary.prod
   }))}));
 }
 const report = {
-  asOf: '2026-12-05', sourceStage: baseline ? '0.83 base' : 'after 084 binding (0.84 candidate)',
+  asOf: '2026-12-05', sourceStage: baseline ? '0.83 base' : 'current source candidate',
   sourceRevision: baseline ? baselineRevision : 'current-worktree',
   sourceVersion: manifest.version,
   sourceSha256: {

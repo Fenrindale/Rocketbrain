@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+Desktop **0.88.0**·내장 확장 **0.239.0** 격리 설치 후보는 원본 캡처와 대조한 IDEA·DataGrip Home 배치, 빈 Database Explorer의 빠른 선택 버튼, Enterprise SSH 복제 입력, Database Output 자동 열기 다섯 선택지를 소스에 연결했다. 관련 통합 시험 **272/272**와 VSIX·설치 파일·격리 설치물의 무결성 검사가 통과했다. 실제 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0880-source-status-20261205.md) · [설치 후보](desktop-0880-package-candidate-20261205.md)
+
 [216행 최초 감사](feature-evidence-audit-092.md)의 `구현`·`delivery: none` 충돌 36건은 [행별 전달 주체 재판정](feature-delivery-reconciliation-093.md)에서 해소했다. [직접 파일 근거 재검토](feature-citation-reconciliation-095.md) 뒤 현재 충돌은 0건, 직접 소스 파일 미인용은 0건, 직접 테스트 파일 미인용은 호스트 제공 기능 12건, 공개 근거 경로 누락은 0건이다. 35행은 제한된 구현 상태를 유지했고 DG-075는 Desktop에서 다중 테이블 작업 흐름이 빠진 사실을 반영해 부분 구현으로 낮췄다. 파일 존재와 과거 설치본 시험 이름은 현재 제품 동등성 근거로 계산하지 않는다.
 
 Desktop **0.87.0**·내장 확장 **0.238.0** 격리 설치 후보는 Project `Edit Scopes`의 범위 편집·저장·트리 필터와 DataGrip `Output and Results` 설정의 출력 타임스탬프를 연결했다. Edit Scopes는 제한된 작업공간 상대 경로 문법이며, Output and Results의 나머지 8항목은 아직 동작하지 않는다. 관련 통합 시험 **310/310**이 통과했고 VSIX·설치본의 파일 해시는 영수증과 일치한다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0870-source-status-20261205.md) · [설치 후보](desktop-0870-package-candidate-20261205.md) · [Project 범위](idea-edit-scopes-source-091.md) · [DataGrip 설정 범위](datagrip-output-results-settings-source-091.md)
