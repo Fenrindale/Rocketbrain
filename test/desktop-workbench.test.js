@@ -6905,6 +6905,69 @@ test('SQL Server Default dialog places host, authentication, database and local 
   button('Close').click(); await flush();
 });
 
+test('HSQLDB central dialog exposes Local and Remote, tests a server and discards unsaved file changes', async () => {
+  const { hsqldbProfile, hsqldbJdbcUrl } = require('../src/db/hsqldb-jdbc-route');
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const stored = new Map(), calls = [];
+  const hsqldbAdapter = { list: () => [...stored.values()].map(row => structuredClone(row)),
+    normalize: hsqldbProfile,
+    async test({ profile, password }) {
+      calls.push(['test', hsqldbJdbcUrl(profile), password]);
+      return { database: profile.database, serverVersion: '2.7.4' };
+    },
+    async save({ profile, rememberPassword }) {
+      assert.equal(rememberPassword, false);
+      const row = { id: profile.id, profile: hsqldbProfile(profile), revision: 'saved',
+        engine: 'hsqldb', hasSavedPassword: false };
+      stored.set(row.id, row); return row;
+    }, async remove() {} };
+  let session;
+  const jar = require('node:path').resolve('approved-hsqldb.jar');
+  const folder = require('node:path').resolve('fixture');
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, hsqldbAdapter });
+      return { sessionId: 'hsqldb-central-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.connections.hsqldbPickDriverJar'() { return jar; },
+    'rocketbrain.connections.hsqldbPickDirectory'() { return folder; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('HSQLDB').click(); await flush();
+  assert.equal(session.snapshot().selected.engine, 'hsqldb');
+  assert.equal(input('Driver').value, 'HSQLDB (Remote)');
+  assert.equal(input('Port').value, '9001');
+  assert.equal(button('URL only').disabled, true);
+  assert.equal(input('URL').readOnly, true);
+  button('Advanced').click(); await flush();
+  button('Choose local JAR...').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.jar, jar);
+  button('General').click(); await flush();
+  for (const [label, value] of [['Host', '127.0.0.1'], ['Database', 'test'], ['Password', 'transient']]) {
+    input(label).value = value; input(label).listeners.get('input')();
+  }
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  assert.equal(stored.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(JSON.stringify([...stored.values()]).includes('transient'), false);
+  const driver = input('Driver'); driver.value = 'HSQLDB (Local)'; driver.listeners.get('change')();
+  await flush(); await flush();
+  assert.equal(input('Driver').value, 'HSQLDB (Local)');
+  assert.equal(button('In-memory').disabled, true);
+  button('Choose directory…').click(); await flush(); await flush();
+  assert.equal(input('Path').value, folder);
+  button('Cancel').click(); await flush();
+  assert.equal([...stored.values()][0].profile.connectionType, 'remote');
+  assert.equal(calls[0][1], 'jdbc:hsqldb:hsql://127.0.0.1:9001/test');
+});
+
 test('Oracle central dialog switches SID and Service name fields, tests, applies, and cancels drafts', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const stored = new Map(), passwords = [];

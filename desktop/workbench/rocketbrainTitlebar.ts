@@ -2662,6 +2662,7 @@ class RocketbrainWorkbench {
 				const sqlServer = state.selected.engine === 'sqlserver';
 				const oracle = state.selected.engine === 'oracle';
 				const h2 = state.selected.engine === 'h2';
+				const hsqldb = state.selected.engine === 'hsqldb';
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
@@ -2675,7 +2676,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2 || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2 || hsqldb || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -2945,6 +2946,68 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Remote currently supports loopback TCP only. Embedded and URL only accept existing local files in read-only mode. In-memory needs a persistent JDBC worker. Test and Apply review the exact local driver JAR.';
 						general.append(note); fields.append(general);
+					} else if (hsqldb) {
+						const connectionType = String(profile.connectionType || 'remote');
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driver = makeField('Driver', connectionType === 'embedded' ? 'HSQLDB (Local)' : 'HSQLDB (Remote)', value => {
+							void (async () => { if (await flush()) await command('edit', {
+								values: { connectionType: value === 'HSQLDB (Local)' ? 'embedded' : 'remote' }
+							}); })();
+						}, 'text', [{ value: 'HSQLDB (Local)', label: 'HSQLDB (Local)' },
+							{ value: 'HSQLDB (Remote)', label: 'HSQLDB (Remote)' }]);
+						row(driver);
+						const mode = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const label = this.element('span', 'rb-datasources-field-label'); label.textContent = 'Connection type';
+						const choices = this.element('div', 'rb-datasources-connection-choices');
+						const available = connectionType === 'embedded' ?
+							[{ name: 'Embedded', active: true }, { name: 'In-memory', active: false }, { name: 'URL only', active: false }] :
+							[{ name: 'default', active: true }, { name: 'URL only', active: false }];
+						for (const choice of available) {
+							const button = makeButton(choice.name, () => {}, false, !choice.active);
+							button.setAttribute('aria-pressed', String(choice.active));
+							button.classList.toggle('rb-datasources-selected', choice.active);
+							if (!choice.active) button.title = choice.name === 'In-memory' ?
+								'In-memory requires a persistent JDBC worker.' : 'URL only requires separate URL validation.';
+							choices.append(button);
+						}
+						mode.append(label, choices); general.append(mode);
+						if (connectionType === 'embedded') {
+							const browse = makeButton('Choose directory…', () => { void (async () => {
+								if (!await flush()) return;
+								const picked = await this.commands.executeCommand<string>('rocketbrain.connections.hsqldbPickDirectory');
+								if (picked) { pendingPatch.path = picked; await flush(); }
+							})(); });
+							row(profileField('Path', 'path'), browse);
+							row(profileField('Database', 'database'));
+							const ifExists = makeField('If Exists', 'true', () => {}, 'text', [{ value: 'true', label: 'On' }]);
+							const select = ifExists.children[1] as HTMLSelectElement | undefined;
+							if (select) select.disabled = true;
+							row(ifExists);
+						} else {
+							row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+							row(profileField('Database', 'database'));
+						}
+						const auth = makeField('Authentication', 'user-password', () => {}, 'text',
+							[{ value: 'user-password', label: 'User & Password' }]);
+						const authSelect = auth.children[1] as HTMLSelectElement | undefined;
+						if (authSelect) authSelect.disabled = true;
+						row(auth); row(profileField('User', 'user'));
+						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
+						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
+						if (saveSelect) saveSelect.disabled = true;
+						row(profileField('Password', 'password', 'password'), save);
+						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
+						const urlInput = url.children[1] as HTMLInputElement | undefined;
+						if (urlInput) urlInput.readOnly = true;
+						row(url);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
+						general.append(note); fields.append(general);
 					} else if (postgreSql) {
 						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
 						const general = this.element('div', 'rb-datasources-general');
@@ -3102,7 +3165,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || h2 || customJdbc) {
+						} else if (postgreSql || sqlServer || h2 || hsqldb || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = customJdbc ?
 							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
@@ -3119,10 +3182,11 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer || oracle || h2 || customJdbc) {
+						} else if (sqlServer || oracle || h2 || hsqldb || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
-							h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' : sqlServer ?
+								h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' :
+								hsqldb ? 'HSQLDB SSH and TLS settings are unavailable in this connection route.' : sqlServer ?
 							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
 							'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
@@ -3148,7 +3212,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !customJdbc && !mysqlSchema) field('Database', 'database');
+						if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !hsqldb && !customJdbc && !mysqlSchema) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
@@ -3182,7 +3246,8 @@ class RocketbrainWorkbench {
 						} else {
 					const note = this.element('p', 'rb-datasources-note');
 					note.textContent = customJdbc ? 'The JDBC Explorer shows schemas reported by the approved driver; schema selection is unavailable here.' :
-							h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
+								h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
+								hsqldb ? 'The HSQLDB Explorer shows observed ordinary tables and columns; schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
@@ -3212,7 +3277,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Driver files and class are managed in the Drivers section. Additional source properties are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || h2) {
+						} else if (postgreSql || sqlServer || h2 || hsqldb) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
 						if (created) field('Driver JAR', 'jar');
 						else {
@@ -3223,7 +3288,8 @@ class RocketbrainWorkbench {
 						const browse = makeButton('Choose local JAR...', () => { void (async () => {
 							if (!await flush()) return;
 							const picked = await this.commands.executeCommand<string>(h2 ?
-								'rocketbrain.connections.h2PickDriverJar' : sqlServer ?
+								'rocketbrain.connections.h2PickDriverJar' : hsqldb ?
+								'rocketbrain.connections.hsqldbPickDriverJar' : sqlServer ?
 								'rocketbrain.connections.sqlServerPickDriverJar' : 'rocketbrain.jdbc.dialogPickDriverJar');
 							if (picked) { pendingPatch.jar = picked; await flush(); }
 						})(); });
@@ -3231,7 +3297,8 @@ class RocketbrainWorkbench {
 						fields.append(browse);
 						const note = this.element('p', 'rb-datasources-note');
 							note.textContent = h2 ?
-								'Test and Apply review the exact local H2 JDBC JAR and require approval. Driver downloads are unavailable.' : sqlServer ?
+								'Test and Apply review the exact local H2 JDBC JAR and require approval. Driver downloads are unavailable.' : hsqldb ?
+								'Test and Apply review the exact local HSQLDB JDBC JAR and require approval. Driver downloads are unavailable.' : sqlServer ?
 								'Test and Apply review the exact local Microsoft JDBC driver JAR and require approval. Existing profiles keep their approved JAR.' :
 								'Test and Apply review the exact local driver JAR and require approval. Existing profiles keep their approved JAR; use Driver Versions to change it.';
 						fields.append(note);

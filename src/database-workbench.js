@@ -1281,7 +1281,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner;
+  let sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner;
   command('rocketbrain.runQuery', async resource => {
     const editor = sqlEditorForAction(vscode, resource);
     const sqlServer = await sqlServerQueryRunner?.(editor);
@@ -1290,6 +1290,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (oracle?.handled) return oracle.result;
     const h2 = await h2QueryRunner?.(editor);
     if (h2?.handled) return h2.result;
+    const hsqldb = await hsqldbQueryRunner?.(editor);
+    if (hsqldb?.handled) return hsqldb.result;
     if (sqlDrafts.isRecovered(editor?.document)) {
       void vscode.window.showInformationMessage('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
       return;
@@ -1973,6 +1975,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachOracleQueryRunner(runner) { oracleQueryRunner = runner; },
     attachH2Source(source) { schemaTree.attachH2Source(source); },
     attachH2QueryRunner(runner) { h2QueryRunner = runner; },
+    attachHSQLDBSource(source) { schemaTree.attachHSQLDBSource(source); },
+    attachHSQLDBQueryRunner(runner) { hsqldbQueryRunner = runner; },
     attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
     selectedDatabaseProfileId() {

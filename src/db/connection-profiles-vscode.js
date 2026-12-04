@@ -23,6 +23,8 @@ const { createOracleProfileTree } = require('./oracle-profile-tree');
 const { validateOracleSelect } = require('./oracle-read-query');
 const { createH2DialogAdapter, validateH2Select } = require('./h2-dialog-adapter');
 const { createH2ProfileTree } = require('./h2-profile-tree');
+const { createHSQLDBDialogAdapter, validateHSQLDBSelect } = require('./hsqldb-dialog-adapter');
+const { createHSQLDBProfileTree } = require('./hsqldb-profile-tree');
 function connectionHtml(nonce){return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>body{font:var(--vscode-font-size) var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:20px;max-width:900px}form{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:flex;flex-direction:column;gap:4px}input,select,button,textarea{font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:7px}fieldset,p,pre,.actions{grid-column:1/-1}fieldset{display:grid;grid-template-columns:1fr 1fr;gap:10px}button{cursor:pointer}[hidden]{display:none!important}pre{white-space:pre-wrap}h1{font-size:20px}</style></head><body><h1>MySQL / MariaDB connection</h1><p>Profiles are stored in this workspace. A saved password goes into VS Code Secret Storage only after verification. The active catalog drives shared schema tools. Other saved profiles can keep dedicated SQL consoles and have their own read-only catalogs.</p><form id="form"><label>Name<input id="name" required maxlength="120"></label><label>Group<input id="group" maxlength="80"></label><label>Color<select id="color"><option>none</option><option>red</option><option>orange</option><option>yellow</option><option>green</option><option>blue</option><option>purple</option></select></label><label>Transport<select id="transport"><option value="tcp">TCP/IP</option><option value="unix-socket">Unix socket</option><option value="named-pipe">Windows named pipe</option></select></label><fieldset id="tcpAddress"><legend>Network address</legend><label>Host<input id="host" required></label><label>Port<input id="port" type="number" min="1" max="65535" value="3306"></label></fieldset><label id="localAddress" hidden><span id="localAddressLabel">Socket path</span><input id="transportPath" required disabled maxlength="256" autocomplete="off" spellcheck="false"></label><label>User<input id="user" required></label><label>Schema<input id="database" required maxlength="64"></label><label id="authentication-field">Authentication<select id="authKind"><option value="password">Password</option><option value="password-free">No password</option><option value="openbao-kv2">OpenBao KV v2</option><option id="rds-auth-option" value="aws-rds-iam">AWS RDS IAM</option><option id="azure-auth-option" value="azure-mysql-entra">Azure MySQL · Microsoft Entra</option></select></label><p id="password-free-help" hidden>The server decides whether the selected database user can authenticate without a password.</p><label id="password-field">Password<input id="password" type="password" autocomplete="off"></label><label id="remember-field"><span>Remember password</span><input id="remember" type="checkbox"></label><fieldset id="iamSettings" hidden><legend>AWS RDS IAM</legend><label>Region<input id="awsRegion" maxlength="32"></label><label>Credential source<select id="awsSource"><option value="">Select credentials</option><option value="environment">AWS environment credentials</option><option value="profile">Named AWS CLI profile</option></select></label><label id="aws-profile-field">AWS CLI profile<input id="awsProfile" maxlength="128"></label></fieldset><fieldset id="azureSettings" hidden><legend>Azure CLI account</legend><label>User principal name<input id="azureAccount" required maxlength="254" autocomplete="off" spellcheck="false"></label><label>Tenant ID<input id="azureTenant" required maxlength="36" autocomplete="off" spellcheck="false"></label><label>Subscription ID<input id="azureSubscription" required maxlength="36" autocomplete="off" spellcheck="false"></label><p>Use an existing Azure CLI 2.54+ sign-in. Each new server connection requests a short-lived token for this account.</p></fieldset><fieldset id="openBaoSettings" hidden><legend>OpenBao KV v2 password reference</legend><label>OpenBao origin<input id="openBaoOrigin" type="url" required placeholder="https://bao.example.net"></label><label>Mount<input id="openBaoMount" required value="secret"></label><label>Relative secret path<input id="openBaoPath" required placeholder="database/team"></label><label>Password field<input id="openBaoField" required value="password"></label><label>Local CA PEM path<input id="openBaoCa" placeholder="Optional for trusted HTTPS" spellcheck="false"></label></fieldset><fieldset id="tlsSettings"><legend>Verified TLS</legend><label>Mode<select id="tls"><option value="disabled">Disabled</option><option value="verify">Verify CA and server identity</option></select></label><label>Certificate DNS name<input id="serverName" placeholder="Required for an IP connection"></label><label id="server-trust-field">Server trust source<select id="serverTrust"><option value="pem">PEM CA or system trust</option><option value="jks">JKS CA truststore</option></select></label><label id="ca-path-field">PEM CA certificate path<input id="caPath"></label><label id="trust-store-field" hidden>Local JKS truststore path<input id="trustStorePath" spellcheck="false"></label><label id="trust-passphrase-field" hidden>JKS truststore passphrase (this attempt only)<input id="trustStorePassphrase" type="password" autocomplete="off"></label><label id="client-identity-field">Client identity<select id="clientIdentity"><option value="none">None</option><option value="pem">PEM certificate and key</option><option value="encrypted-pem">PEM certificate and encrypted key</option><option value="pkcs12">PKCS#12 identity (.p12 / .pfx)</option></select></label><label id="client-cert-field">Client certificate path<input id="certPath"></label><label id="client-key-field">Client private-key path<input id="keyPath"></label><label id="client-pfx-field">PKCS#12 client identity path<input id="pfxPath"></label><label id="client-passphrase-field">Client key passphrase (this attempt only)<input id="clientPassphrase" type="password" autocomplete="off"></label></fieldset><fieldset id="sshSettings"><legend>SSH tunnel</legend><label><span>Enable SSH</span><input id="ssh" type="checkbox"></label><label>SSH host<input id="sshHost"></label><label>SSH port<input id="sshPort" type="number" value="22"></label><label>SSH user<input id="sshUser"></label><label id="ssh-known-hosts-field">Verified known_hosts path<input id="knownHostsPath"></label><label id="ssh-auth-field">SSH authentication<select id="sshAuth"><option value="default-agent">Default OpenSSH agent</option><option value="key-file">Private-key file</option><option value="selected-agent">Use one agent identity</option><option value="password">SSH password</option><option value="encrypted-key">Encrypted OpenSSH private key</option></select></label><label id="ssh-pin-field" hidden>Pinned SHA-256 host-key fingerprint<input id="sshHostFingerprint" maxlength="50" placeholder="SHA256:…" autocomplete="off" spellcheck="false"></label><label id="ssh-credential-field" hidden><span id="ssh-credential-label">SSH password (this attempt only)</span><input id="sshCredential" type="password" maxlength="4096" autocomplete="off"></label><label id="ssh-key-file-field" hidden>Private-key path<input id="privateKeyPath"></label><label id="ssh-agent-endpoint-field" hidden>Local agent pipe or socket<input id="sshAgentEndpoint" spellcheck="false" autocomplete="off"></label><label id="ssh-agent-key-field" hidden>OpenSSH Ed25519 public-key file<input id="sshAgentPublicKeyPath" spellcheck="false" autocomplete="off"></label></fieldset><fieldset><legend>Session lifecycle</legend><label style="grid-column:1/-1">Initialization SQL<textarea id="initialSql" rows="3" maxlength="2048" placeholder="SET SESSION time_zone = &apos;+00:00&apos;;" spellcheck="false"></textarea></label><label>Keep-alive interval (seconds)<input id="keepAliveSeconds" type="number" min="0" max="3600" value="0"></label><label>Idle disconnect (seconds)<input id="idleSeconds" type="number" min="0" max="86400" value="0"></label></fieldset><fieldset><legend>Write protection</legend><label><span>Lock this connection to read-only mode</span><input id="connectionReadOnly" type="checkbox"></label><label>Protected tables<textarea id="protectedTables" rows="3" maxlength="8400" placeholder="app.orders&#10;app.customers" spellcheck="false"></textarea><span>One schema.table per line</span></label></fieldset><p>Verify the SSH host key through a trusted source before setting its fingerprint or known_hosts file. Local transports use paths on the machine running this extension. Credentials and local paths are excluded from profile exports. Unsaved table edits and open transactions must be resolved before switching connections.</p><div class="actions"><button type="button" data-action="test">Test connection</button> <button type="button" data-action="save">Verify and save</button> <button type="button" data-action="connect">Save and connect</button></div><pre id="status" role="status"></pre></form><script nonce="${nonce}">
 const vscode=acquireVsCodeApi(),$=id=>document.getElementById(id);let editorId,busy=false,lastSshMode;
 const localNames={'unix-socket':'Unix socket','named-pipe':'Windows named pipe'};
@@ -252,7 +254,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  profileState=context.workspaceState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
- const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
+ const manager=createConnectionProfiles({state:profileState,secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,getJavaHome,sessionId:vscode.env?.sessionId}),editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
  const events=new vscode.EventEmitter();
@@ -302,8 +304,21 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     ...(source.sha256?['Database file SHA-256 '+source.sha256]:[]),source.warning,
     'H2 Java aliases may access host files with the database server account.'].join('\n\n')},
    'Trust H2 Database')==='Trust H2 Database'});
+ const hsqldbAdapter=createHSQLDBDialogAdapter({state:profileState,
+  isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
+  changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
+  approve:async plan=>await vscode.window.showWarningMessage(
+   'Allow this local HSQLDB JDBC driver JAR to execute under your account?',
+   {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
+    'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
+   'Approve Exact JAR')==='Approve Exact JAR',
+  approveSource:async source=>await vscode.window.showWarningMessage(
+   'Trust this HSQLDB database before connecting?',
+   {modal:true,detail:[source.name,source.file||source.endpoint,
+    ...(source.sha256?['Database files SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
+   'Trust HSQLDB Database')==='Trust HSQLDB Database'});
  const unsupportedConsoleSource=node=>typeof node?.kind==='string'&&
-  /^(?:jdbc|sqlite|duckdb|sqlserver|oracle|h2)-/u.test(node.kind);
+  /^(?:jdbc|sqlite|duckdb|sqlserver|oracle|h2|hsqldb)-/u.test(node.kind);
  function publishConsoleAvailability(){
   const focused=database.selectedDatabaseExplorerItem?.();
   const sqlServerReady=vscode.workspace.isTrusted&&focused?.kind==='sqlserver-profile'&&
@@ -312,13 +327,16 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    oracleAdapter.active()?.id===focused.profileId;
   const h2Ready=vscode.workspace.isTrusted&&focused?.kind==='h2-profile'&&
    h2Adapter.session()?.profileId===focused.profileId;
+  const hsqldbReady=vscode.workspace.isTrusted&&focused?.kind==='hsqldb-profile'&&
+   hsqldbAdapter.session()?.profileId===focused.profileId;
   void vscode.commands.executeCommand?.('setContext','rocketbrain.dedicatedConsoleAvailable',
-   Boolean(sqlServerReady||oracleReady||h2Ready||manager.list().length>0&&!unsupportedConsoleSource(focused)));
+   Boolean(sqlServerReady||oracleReady||h2Ready||hsqldbReady||manager.list().length>0&&!unsupportedConsoleSource(focused)));
  }
  function publishProfiles() {
   void vscode.commands.executeCommand?.('setContext', 'rocketbrain.hasDatabaseProfiles',
    manager.list().length > 0 || Boolean(sqliteAdapter?.list().length) || Boolean(duckDbAdapter?.list().length) ||
-   sqlServerAdapter.list().length > 0 || oracleAdapter.list().length > 0 || h2Adapter.list().length > 0);
+   sqlServerAdapter.list().length > 0 || oracleAdapter.list().length > 0 || h2Adapter.list().length > 0 ||
+   hsqldbAdapter.list().length > 0);
   publishConsoleAvailability();
   events.fire();
  }
@@ -340,9 +358,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   sqlServerConsoles.delete(document.uri.toString());
   oracleConsoles.delete(document.uri.toString());
   h2Consoles.delete(document.uri.toString());
+  hsqldbConsoles.delete(document.uri.toString());
  })||{dispose(){}});
  database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter}));
  database.attachH2Source?.(createH2ProfileTree(vscode,{adapter:h2Adapter}));
+ database.attachHSQLDBSource?.(createHSQLDBProfileTree(vscode,{adapter:hsqldbAdapter}));
  let showCatalog;
  async function chooseSession(value) {
   if (value?.profileId && value?.sessionId) return { profileId: value.profileId, sessionId: value.sessionId };
@@ -389,7 +409,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   }catch{ /* The untrusted home still shows the provider menu. */ }
   return {hasProfiles:manager.list().length>0||jdbcProfiles.length>0||customJdbcSources.length>0||Boolean(sqliteAdapter?.list().length)||
    Boolean(duckDbAdapter?.list().length)||
-   sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0,
+   sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0||
+   hsqldbAdapter.list().length>0,
    providers:providers.map(({id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus})=>
     ({id,name,referenceTier,available:Boolean(dialogAdapter&&
       (dialogAdapter!=='postgresql'||jdbc?.dialogAdapter)&&
@@ -397,7 +418,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
       (dialogAdapter!=='duckdb'||duckDbAdapter)&&
       (dialogAdapter!=='sqlserver'||sqlServerAdapter)&&
       (dialogAdapter!=='oracle'||oracleAdapter)&&
-      (dialogAdapter!=='h2'||h2Adapter)),rocketbrainDialogStatus}))};
+      (dialogAdapter!=='h2'||h2Adapter)&&
+      (dialogAdapter!=='hsqldb'||hsqldbAdapter)),rocketbrainDialogStatus}))};
  });
  command('rocketbrain.connections.dialogOpen',options=>{
   if(closed)throw Error('Connection management is closed.');
@@ -407,7 +429,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
-   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,templateAdapter,
+   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,templateAdapter,
    schemaCatalog,database
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
@@ -477,6 +499,23 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(file.scheme!=='file'||file.authority||!file.fsPath.toLowerCase().endsWith('.mv.db'))
    throw Error('Choose an existing local .mv.db file on this extension host.');
   return file.fsPath;
+ });
+ command('rocketbrain.connections.hsqldbPickDriverJar',async()=>{
+  trusted();
+  const [file]=await vscode.window.showOpenDialog({title:'Select Local HSQLDB JDBC Driver JAR',
+   openLabel:'Choose JAR',canSelectFiles:true,canSelectFolders:false,canSelectMany:false,
+   filters:{'JDBC driver':['jar']}})||[];
+  if(!file)return;
+  if(file.scheme!=='file'||file.authority)throw Error('Choose a local HSQLDB JDBC JAR on this extension host.');
+  return file.fsPath;
+ });
+ command('rocketbrain.connections.hsqldbPickDirectory',async()=>{
+  trusted();
+  const [folder]=await vscode.window.showOpenDialog({title:'Select Existing HSQLDB Database Directory',
+   openLabel:'Choose Directory',canSelectFiles:false,canSelectFolders:true,canSelectMany:false})||[];
+  if(!folder)return;
+  if(folder.scheme!=='file'||folder.authority)throw Error('Choose a local HSQLDB directory on this extension host.');
+  return folder.fsPath;
  });
  command('rocketbrain.sqlServer.openSaved',async target=>{
   trusted();
@@ -629,6 +668,59 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const report=await request.load();
   return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
  });
+ command('rocketbrain.hsqldb.openSaved',async target=>{
+  trusted();
+  const row=hsqldbAdapter.list().find(item=>item.id===target?.profileId&&
+   item.revision===(target.revision||target.profileRevision));
+  if(!row)throw Error('The HSQLDB data source changed. Reopen Database Explorer.');
+  const password=await vscode.window.showInputBox({title:'HSQLDB Password · '+row.profile.name,
+   password:true,ignoreFocusOut:true,prompt:'Enter the password or leave it empty. It is not saved.'});
+  if(password===undefined)return;
+  return hsqldbAdapter.openSaved({id:row.id,revision:row.revision,password});
+ });
+ command('rocketbrain.hsqldb.disconnect',()=>{trusted();hsqldbAdapter.closeSaved();});
+ command('rocketbrain.hsqldb.newQuery',async()=>{
+  trusted();
+  const opened=hsqldbAdapter.session();
+  if(!opened)throw Error('Open the HSQLDB data source first.');
+  const quote=name=>'"'+String(name).replaceAll('"','""')+'"';
+  const candidate=(opened.objects||[]).map(object=>
+   `SELECT * FROM ${object.schema?quote(object.schema)+'.':''}${quote(object.name)};`).find(sql=>{
+    try {validateHSQLDBSelect(sql,opened.objects);return true;}catch{return false;}
+   });
+  const content=candidate?candidate+'\n':'-- Choose an observed ordinary HSQLDB table and enter one simple SELECT.\n';
+  const document=await vscode.workspace.openTextDocument({language:'sql',content});
+  hsqldbConsoles.set(document.uri.toString(),opened.connectionId);
+  await vscode.window.showTextDocument(document);
+  return document.uri.toString();
+ });
+ async function runHSQLDBConsole(editor){
+  const connectionId=editor&&hsqldbConsoles.get(editor.document.uri.toString());
+  if(!connectionId)return {handled:false};
+  trusted();
+  const sql=editor.selection?.isEmpty===false?editor.document.getText(editor.selection):editor.document.getText();
+  const opened=hsqldbAdapter.session();
+  if(opened?.connectionId!==connectionId)throw Error('The HSQLDB connection changed. Open a new query console.');
+  const started=performance.now();
+  const report=await hsqldbAdapter.querySaved({connectionId,sql});
+  const result=await database.publishJdbcResult?.({sql,source:hsqldbAdapter.list().find(row=>
+   row.id===opened.profileId)?.profile.name||'HSQLDB',
+   report:{...report,durationMs:performance.now()-started},editor});
+  return {handled:true,result};
+ }
+ database.attachHSQLDBQueryRunner?.(runHSQLDBConsole);
+ command('rocketbrain.hsqldb.run',async()=>{
+  const answer=await runHSQLDBConsole(vscode.window.activeTextEditor);
+  if(!answer.handled)throw Error('Open an HSQLDB query console from Database Explorer first.');
+  return answer.result;
+ });
+ command('rocketbrain.hsqldb.openObject',async target=>{
+  trusted();
+  const request=hsqldbAdapter.objectRequest(target?.objectTarget||target);
+  if(database.openJdbcTableData)return database.openJdbcTableData(request);
+  const report=await request.load();
+  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
+ });
  command('rocketbrain.oracle.run',async()=>{
   const answer=await runOracleConsole(vscode.window.activeTextEditor);
   if(!answer.handled)throw Error('Open an Oracle query console from Database Explorer first.');
@@ -725,8 +817,18 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return vscode.commands.executeCommand('rocketbrain.h2.newQuery');
    return;
   }
+  const hsqldbId=requestedId||focused?.kind==='hsqldb-profile'&&focused.profileId;
+  const hsqldbRow=hsqldbAdapter.list().find(row=>row.id===hsqldbId);
+  if(hsqldbRow){
+   if(hsqldbAdapter.session()?.profileId!==hsqldbRow.id||hsqldbAdapter.session()?.revision!==hsqldbRow.revision)
+    await vscode.commands.executeCommand('rocketbrain.hsqldb.openSaved',
+     {profileId:hsqldbRow.id,revision:hsqldbRow.revision});
+   if(hsqldbAdapter.session()?.profileId===hsqldbRow.id&&hsqldbAdapter.session()?.revision===hsqldbRow.revision)
+    return vscode.commands.executeCommand('rocketbrain.hsqldb.newQuery');
+   return;
+  }
   if(requestedId&&!manager.list().some(row=>row.id===requestedId)){
-   const other=[jdbc?.dialogAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter]
+   const other=[jdbc?.dialogAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter]
     .some(adapter=>adapter?.list().some(row=>row.id===requestedId));
    throw Error(other?'Dedicated SQL consoles are not available for this data source.':
     'This connection profile no longer exists.');
@@ -858,6 +960,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return focused.sourceId;
    if(focused?.kind==='h2-profile'&&h2Adapter.list().some(row=>row.id===focused.profileId))
     return focused.profileId;
+   if(focused?.kind==='hsqldb-profile'&&hsqldbAdapter.list().some(row=>row.id===focused.profileId))
+    return focused.profileId;
    return selectedSource();
   }
   captureSource = () => {
@@ -917,6 +1021,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    if(focused?.kind==='h2-profile'&&vscode.workspace.isTrusted)
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
      {profileId:focused.profileId});
+   if(focused?.kind==='hsqldb-profile'&&vscode.workspace.isTrusted)
+    return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
+     {profileId:focused.profileId});
    if(focused?.kind==='sqlserver-profile'&&vscode.workspace.isTrusted)return (async()=>{
     if(sqlServerAdapter.session()?.profileId!==focused.profileId){
      await vscode.commands.executeCommand('rocketbrain.sqlServer.openSaved',
@@ -939,7 +1046,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'rocketbrain.oracle.openObject',focused.objectTarget);
    if(focused?.kind==='h2-object'&&focused.objectTarget)return vscode.commands.executeCommand(
     'rocketbrain.h2.openObject',focused.objectTarget);
+   if(focused?.kind==='hsqldb-object'&&focused.objectTarget)return vscode.commands.executeCommand(
+    'rocketbrain.hsqldb.openObject',focused.objectTarget);
    if(focused?.kind==='h2-profile')return vscode.commands.executeCommand(
+    'rocketbrain.connections.openSelectedConsole');
+   if(focused?.kind==='hsqldb-profile')return vscode.commands.executeCommand(
     'rocketbrain.connections.openSelectedConsole');
    if(focused?.kind==='oracle-profile')return vscode.commands.executeCommand(
     'rocketbrain.connections.openSelectedConsole');
@@ -973,6 +1084,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
      jdbc?.dialogSourceAdapter?.active()?.id===focused.sourceId)return jdbc.dialogSourceAdapter.close();
    if(focused?.kind==='oracle-profile'&&vscode.workspace.isTrusted)return oracleAdapter.closeSaved();
    if(focused?.kind==='h2-profile'&&vscode.workspace.isTrusted)return h2Adapter.closeSaved();
+   if(focused?.kind==='hsqldb-profile'&&vscode.workspace.isTrusted)return hsqldbAdapter.closeSaved();
    if(focused?.kind==='sqlserver-profile'&&vscode.workspace.isTrusted)return sqlServerAdapter.closeSaved();
    const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;
    if (!profileId || !vscode.workspace.isTrusted) return;
@@ -989,19 +1101,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    }).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected')manager.expireSessionPassword(profileId);return result;});
   });
   command('rocketbrain.connections.editSelectedSource', value => {
-   const profileId = value?.sourceId||(value?.kind==='h2-profile'?value.profileId:selectedDialogSource());
+   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
    if (profileId) return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{selectedId:profileId});
   });
   command('rocketbrain.connections.duplicateSelectedSource', value => {
    trusted();
-   const profileId = value?.sourceId||(value?.kind==='h2-profile'?value.profileId:selectedDialogSource());
+   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
    if (!profileId) throw Error('Select a saved data source in Database Explorer.');
    return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
     {selectedId:profileId,startDuplicate:true});
   });
   command('rocketbrain.connections.createSourceConsole', () => {
    if(database.selectedDatabaseExplorerItem?.()?.sourceId||
-     ['sqlserver-profile','h2-profile'].includes(database.selectedDatabaseExplorerItem?.()?.kind))
+     ['sqlserver-profile','h2-profile','hsqldb-profile'].includes(database.selectedDatabaseExplorerItem?.()?.kind))
     return vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
    const profileId = selectedSource();
    if (profileId) return vscode.commands.executeCommand(getMode()==='datagrip' ?
@@ -1027,11 +1139,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  publishProfiles();
  const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
-  oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
+  oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,
+  openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
   closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();
    editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();
-   sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();await manager.dispose();
+   sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await manager.dispose();
    for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};
