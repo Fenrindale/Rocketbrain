@@ -115,6 +115,7 @@ test('Gradle component without a reviewed Java source root stays under status re
     const first = await importer.importProject({ uri: vscode.Uri.file(root) });
     assert.deepEqual({ status: first.status, reason: first.reason, expectedJavaRoots: first.expectedJavaRoots },
       { status: 'review-required', reason: 'source-roots-unobserved', expectedJavaRoots: 1 });
+    assert.equal(first.tool, 'gradle');
     assert.equal(pending.get(key).reason, 'indeterminate');
     assert.match(warnings.at(-1), /Java navigation is not confirmed/);
     assert.equal((await importer.resumePendingImport({ manual: true })).status, 'review-required');
@@ -126,6 +127,64 @@ test('Gradle component without a reviewed Java source root stays under status re
     assert.equal(completed.sourceRoots, 1);
     assert.equal(pending.size, 0);
     assert.equal(resyncs, 1);
+  } finally { importer.dispose(); }
+});
+
+test('Maven reactor sources in child modules keep clone import pending until JDT exposes them', async t => {
+  const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-maven-reactor-source-')));
+  t.after(() => {
+    assert.equal(path.dirname(parent), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(parent), /^rb-maven-reactor-source-/);
+    fs.rmSync(parent, { recursive: true, force: true });
+  });
+  const root = path.join(parent, 'reactor');
+  fs.cpSync(path.join(__dirname, 'fixtures', 'refactoring-v24-maven'), root, { recursive: true });
+  const review = reviewProjectSelection(root);
+  const model = review.available.find(item => item.model === 'maven');
+  assert.equal(model.moduleGraph.members.length, 3);
+  const modules = model.moduleGraph.members;
+  const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+    .update(path.resolve(root).toLowerCase()).digest('hex');
+  const pending = new Map();
+  const pendingState = { get: name => pending.get(name), async update(name, value) {
+    if (value === undefined) pending.delete(name);
+    else pending.set(name, value);
+  } };
+  let rootsObserved = false;
+  const projects = () => modules.map(member => ({ root: member, uri: pathToFileURL(member).href,
+    natures: ['org.eclipse.m2e.core.maven2Nature'], sourceRoots: rootsObserved
+      ? [{ path: path.join(member, 'src/main/java'), scope: 'main', unavailable: false }] : [] }));
+  const vscode = { Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
+    ProgressLocation: { Notification: 1 },
+    window: { async showWarningMessage(title) {
+      return title === 'Review Java project import' ? 'Continue' : undefined;
+    }, async showInformationMessage() {},
+    async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+    commands: { registerCommand() { return { dispose() {} }; },
+      async executeCommand(name) {
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        throw Error('Unexpected command ' + name);
+      } } };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+    async resyncProject() { return { projects: projects() }; },
+    async refresh() { return { projects: projects() }; }
+  });
+  try {
+    const first = await importer.importProject({ uri: vscode.Uri.file(root) }, undefined, { origin: 'clone' });
+    assert.deepEqual({ status: first.status, tool: first.tool, reason: first.reason,
+      expectedJavaRoots: first.expectedJavaRoots },
+    { status: 'review-required', tool: 'maven', reason: 'source-roots-unobserved',
+      expectedJavaRoots: 3 });
+    assert.equal(pending.get(key).origin, 'clone');
+    assert.equal((await importer.resumePendingImport({ manual: true })).status, 'review-required');
+    rootsObserved = true;
+    const completed = await importer.resumePendingImport({ manual: true });
+    assert.deepEqual({ status: completed.status, components: completed.components,
+      sourceRoots: completed.sourceRoots },
+    { status: 'observed-after-timeout', components: 3, sourceRoots: 3 });
+    assert.equal(pending.size, 0);
   } finally { importer.dispose(); }
 });
 
@@ -158,6 +217,67 @@ test('Gradle build-only root with no reviewed Java source remains a valid model 
     const result = await importer.importProject({ uri: vscode.Uri.file(root) });
     assert.equal(result.status, 'imported');
     assert.equal(result.sourceRoots.length, 0);
+  } finally { importer.dispose(); }
+});
+
+test('cloned Maven project stays under review until JDT reports its Java source root', async t => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-maven-clone-source-')));
+  t.after(() => {
+    assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(root), /^rb-maven-clone-source-/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const source = path.join(root, 'src/main/java');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(root, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>');
+  fs.writeFileSync(path.join(source, 'App.java'), 'class App {}\n');
+  const key = 'rocketbrain.java.pendingProjectImport.v1.' + createHash('sha256')
+    .update(path.resolve(root).toLowerCase()).digest('hex');
+  const pending = new Map(), states = [], warnings = [];
+  const pendingState = { get: name => pending.get(name), async update(name, value) {
+    if (value === undefined) pending.delete(name);
+    else pending.set(name, value);
+  } };
+  let sourceObserved = false, resyncs = 0;
+  const project = () => ({ root, uri: pathToFileURL(root).href,
+    natures: ['org.eclipse.m2e.core.maven2Nature'],
+    sourceRoots: sourceObserved ? [{ path: source, scope: 'main', unavailable: false }] : [] });
+  const vscode = { Uri: { file: fsPath => ({ fsPath }) },
+    workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
+    window: { async showWarningMessage(title) {
+      warnings.push(title);
+      return title === 'Review Java project import' ? 'Continue' : undefined;
+    }, async showInformationMessage() {},
+    async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); } },
+    commands: { registerCommand() { return { dispose() {} }; },
+      async executeCommand(name) {
+        if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+        throw Error('Unexpected command ' + name);
+      } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
+    onContinuationState: state => states.push(state),
+    async resyncProject() { resyncs++; return { projects: [project()] }; },
+    async refresh() { return { projects: [project()] }; }
+  });
+  try {
+    const first = await importer.importProject({ uri: vscode.Uri.file(root) }, undefined, { origin: 'clone' });
+    assert.deepEqual({ status: first.status, reason: first.reason, expectedJavaRoots: first.expectedJavaRoots },
+      { status: 'review-required', reason: 'source-roots-unobserved', expectedJavaRoots: 1 });
+    assert.equal(first.tool, 'maven');
+    assert.equal(pending.get(key).origin, 'clone', 'the Clone continuation must survive a status review');
+    assert.equal(states.at(-1).origin, 'clone');
+    assert.match(warnings.at(-1), /Java navigation is not confirmed/);
+    assert.equal((await importer.resumePendingImport({ manual: true })).status, 'review-required');
+    assert.equal(resyncs, 1, 'status checks must not replay Maven configuration');
+    sourceObserved = true;
+    const completed = await importer.resumePendingImport({ manual: true });
+    assert.equal(completed.status, 'observed-after-timeout');
+    assert.equal(completed.sourceRoots, 1);
+    assert.equal(pending.size, 0);
+    assert.equal(states.at(-1), null);
   } finally { importer.dispose(); }
 });
 

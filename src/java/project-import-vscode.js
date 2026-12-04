@@ -45,11 +45,20 @@ function partialGradleCounts(review, components) {
     unresolvedDeclarations: review.missing.length };
 }
 
-function reviewedGradleJavaSourceCount(review, model) {
-  if (model?.model !== 'gradle') return 0;
-  return [...review.sourceRoots, ...(model.moduleReview?.members || [])
-    .flatMap(member => member.sourceRoots)]
-    .filter(source => /(?:^|\/)java$/.test(source.relative)).length;
+function reviewedJavaSourceCount(review, model) {
+  if (model?.model !== 'gradle' && model?.model !== 'maven') return 0;
+  const sources = model.model === 'maven' && mavenBuildOnlyPackaging(review.root)
+    ? [] : [...review.sourceRoots];
+  if (model.model === 'gradle') {
+    sources.push(...(model.moduleReview?.members || []).flatMap(member => member.sourceRoots));
+  } else {
+    for (const member of model.moduleGraph?.members || []) {
+      if (!same(member, review.root) && !mavenBuildOnlyPackaging(member)) {
+        sources.push(...reviewProjectSelection(member).sourceRoots);
+      }
+    }
+  }
+  return sources.filter(source => /(?:^|\/)java$/.test(source.relative)).length;
 }
 
 function declaredModelRoot(project, roots) {
@@ -244,9 +253,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
               completeness: 'partial', ...counts };
           }
           const sourceRoots = observed.flatMap(project => project.sourceRoots.filter(source => !source.unavailable)).length;
-          const expectedJavaRoots = reviewedGradleJavaSourceCount(reviewed, selectedModel);
+          const expectedJavaRoots = reviewedJavaSourceCount(reviewed, selectedModel);
           if (expectedJavaRoots && !sourceRoots) {
-            void window.showWarningMessage(`JDT reports the Gradle component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed. Check Java output and project status before retrying.`)
+            void window.showWarningMessage(`JDT reports a ${selectedModel.model === 'maven' ? 'Maven' : 'Gradle'} component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed. Check Java output and project status before retrying.`)
               .catch(error => output?.appendLine('Project import status notice: ' + error.message));
             return { status: 'review-required', root: record.root,
               reason: 'source-roots-unobserved', expectedJavaRoots };
@@ -902,6 +911,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (existingSources) return observeExistingSources(review);
     if (onBeforeConfiguration) await onBeforeConfiguration();
     const indeterminateRecord = priorObservedRoots => ({ version: 1, root: openRoot,
+      ...(origin === 'clone' && { origin: 'clone' }),
       ...(!same(openRoot, review.root) && { projectRoot: review.root }),
       selected: review.selected, reviewId: review.reviewId,
       model: { model: selectedModel.model, file: selectedModel.file,
@@ -967,17 +977,17 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const existingObservation = Boolean(partialReview && result.importObservation &&
       result.importObservation.newlyObservedRoots.length === 0);
-    const expectedJavaRoots = reviewedGradleJavaSourceCount(review, selectedModel);
+    const expectedJavaRoots = reviewedJavaSourceCount(review, selectedModel);
     if (expectedJavaRoots && !actualRoots.length) {
       if (!pending && !onBeforeConfiguration && pendingState) {
         await persistPending(indeterminateRecord(existingObservation
           ? result.importObservation.preexistingRoots : undefined), 'indeterminate', 'review-required');
       }
       const counts = partialReview ? partialGradleCounts(selectedModel.moduleReview, components) : null;
-      void window.showWarningMessage(`${review.name}: JDT reports a Gradle component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed.${existingObservation ? ' The root import was requested, but JDT has shown no new component.' : ''} Check Java output and project status before retrying.`)
+      void window.showWarningMessage(`${review.name}: JDT reports a ${selectedModel.model === 'maven' ? 'Maven' : 'Gradle'} component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed.${existingObservation ? ' The root import was requested, but JDT has shown no new component.' : ''} Check Java output and project status before retrying.`)
         .catch(error => output?.appendLine('Project import review: ' + error.message));
       return { status: existingObservation ? 'existing-observation' : 'review-required',
-        root: review.root, tool: 'gradle', reason: 'source-roots-unobserved', expectedJavaRoots,
+        root: review.root, tool: selectedModel.model, reason: 'source-roots-unobserved', expectedJavaRoots,
         ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }),
         ...(partialReview && { completeness: 'partial', ...counts }) };
     }
