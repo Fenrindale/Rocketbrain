@@ -1,8 +1,28 @@
 {
-  "version": "0.234.0",
-  "asOf": "2026-12-04",
+  "version": "0.235.0",
+  "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop084SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-package-and-installed-input-pending",
+    "desktopVersion": "0.84.0",
+    "extensionVersion": "0.235.0",
+    "mavenGradleReviewedModuleCompletion": "holds-import-for-unobserved-or-wrong-model-modules",
+    "javaExtractConstantWindowsKey": "ctrl-alt-c-source-bound-with-context",
+    "datagripExplorerDuplicateAddButton": "removed-from-view-title-source",
+    "postgresqlDraftName": "observed-display-name-only-loopback-host-unchanged",
+    "combinedFocusedSourceTestsPassed": 162,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-0840-source-status-20261205.md",
+      "docs/ui-static-coverage-audit-084.md",
+      "docs/keymap-source-drift-084.md",
+      "docs/method-hierarchy-085-boundary.md"
+    ]
+  },
   "desktop083SourceRound": {
     "date": "2026-12-04",
     "status": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
@@ -405,9 +425,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.83.0",
-    "extensionVersion": "0.234.0",
-    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.84.0",
+    "extensionVersion": "0.235.0",
+    "scope": "source-tested-package-and-installed-input-pending",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
@@ -460,7 +480,8 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": true,
+    "isolatedQaPackageHashVerified": false,
+    "previous083IsolatedQaPackageHashVerified": true,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,
@@ -484,6 +505,7 @@
     "sourceUnassessed": 0,
     "installedPairedScreenGates": 0,
     "installedPairedProviderConnectionGates": 0,
+    "installedPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-0600-source-candidate-20261204.md",
       "docs/desktop-0610-package-candidate-20261204.md",
@@ -538,7 +560,8 @@
       "docs/desktop-0820-source-status-20261204.md",
       "docs/desktop-0820-package-candidate-20261204.md",
       "docs/desktop-0830-source-status-20261204.md",
-      "docs/desktop-0830-package-candidate-20261204.md"
+      "docs/desktop-0830-package-candidate-20261204.md",
+      "docs/desktop-0840-source-status-20261205.md"
     ]
   },
   "sourceAudit056RepairIde": {
@@ -3239,6 +3262,12 @@
     },
     {
       "id": "IDEA-071",
+      "currentSourceCandidate084": {
+        "state": "source-tested-installed-input-pending",
+        "scope": "When a completely reviewed Maven or Gradle module graph has missing or wrong-model JDT members, first import stays under review and pending status can be checked again without rerunning the build.",
+        "evidence": ["src/java/project-import-vscode.js", "test/java-project-import-vscode.test.js", "docs/desktop-0840-source-status-20261205.md"],
+        "enterpriseCloneThroughInstalledDefinitionAccepted": false
+      },
       "desktopAssessment": { "status": "partial", "basis": "Reviewed Maven/Gradle source indexing exists, but Enterprise Clone through trust, first import and installed declaration navigation has no paired end-to-end acceptance." },
       "product": "IntelliJ IDEA",
       "category": "빌드·실행",
@@ -3267,8 +3296,8 @@
         "originalProductParityVerified": false
       },
       "desktopImportAssessment": {
-        "status": "workflow-unobserved-and-unimplemented",
-        "basis": "JDT 색인·Maven·Gradle 모델의 이전 검증은 프로젝트 가져오기 화면과 사용자 흐름의 검증을 뜻하지 않는다.",
+        "status": "partial-source-wired-installed-flow-unverified",
+        "basis": "Clone→신뢰→모델 선택→첫 JDT 가져오기·재개 경로가 소스에 있지만 Enterprise 인증과 다중 모듈 완료·Ctrl+클릭까지 같은 설치본에서 연속 수락하지 않았다.",
         "checklist": "docs/idea-project-import-audit-20261201.md"
       }
     },
@@ -4547,6 +4576,12 @@
     },
     {
       "id": "IDEA-113",
+      "currentSourceCandidate084": {
+        "state": "source-key-bound-installed-input-pending",
+        "scope": "IntelliJ Java Extract Constant has a Ctrl+Alt+C Desktop binding only with an editable selected Java expression in a trusted IntelliJ workspace. This is outside the selected 400-pair historical keymap census.",
+        "evidence": ["desktop/keyboard-defaults.cjs", "test/desktop-keyboard-defaults.test.js", "docs/keymap-source-drift-084.md"],
+        "selected400PairedInstalledVerified": 0
+      },
       "desktopAssessment": { "status": "partial", "basis": "Desktop uses a native keymap but excludes the optional workspace keyboard-profile command described by this row." },
       "product": "IntelliJ IDEA",
       "category": "설정·확장·AI",
@@ -4810,6 +4845,12 @@
     },
     {
       "id": "DG-001",
+      "currentSourceCandidate084": {
+        "state": "source-entry-simplified-installed-input-pending",
+        "scope": "Removed the duplicate Add Database Connection title-bar button from Database Explorer; the existing New button retains the empty-tree Data Source path. Connection behavior and original button click parity are not established.",
+        "evidence": ["package.json", "test/database-explorer-context.test.js", "docs/ui-static-coverage-audit-084.md"],
+        "pairedInstalledAccepted": false
+      },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "MySQL 데이터 소스 생성·연결 검사",
@@ -7836,6 +7877,12 @@
     },
     {
       "id": "DG-095",
+      "currentSourceCandidate084": {
+        "state": "partial-source-placement-installed-input-pending",
+        "scope": "The extra Explorer plus button was removed and the new PostgreSQL draft label matches one observed original screen. Its numeric loopback host, URL and password lifetime still differ from that screen; the Data Sources dialog is still an in-window overlay in this source snapshot.",
+        "evidence": ["docs/ui-static-coverage-audit-084.md", "src/db/data-source-dialog-session.js"],
+        "sameInputPairedScreenGates": 0
+      },
       "product": "DataGrip",
       "category": "화면·조작",
       "feature": "DataGrip 전체 창·도구창의 정확한 배치",
