@@ -8,4 +8,6 @@ The source and output must stay within a trusted local workspace. The implementa
 
 The real JDK 25 fixture compiled `sample.Calculator`, inspected its `iadd` and `ireturn` instructions, and rejected a different class copied over its output. Four focused tests passed, including literal process arguments, cancellation, tool window focus, refresh, and a changed editor during inspection. The desktop workbench suite passed 266/266, and the extension build passed in the isolated worktree.
 
+If Show or Refresh fails for a selected source, the Bytecode window names that source and explicitly labels any retained output as the previous class. Cancelling an inspection keeps the last successful output without marking it as a failed result. A source test covers switching to another Java file that has no compiled class.
+
 Boundaries: this round supports the source file's filename-matching primary class in conventional local output folders. It does not resolve nested or secondary classes at the caret, customized build output, JAR-only classes, multi-release artifacts, or a source file without a corresponding built class. The actual IntelliJ and Rocketbrain installed menu, tool window geometry, focus, and refresh results remain unverified until paired GUI input is available.

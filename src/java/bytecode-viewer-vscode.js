@@ -9,7 +9,7 @@ const REFRESH = 'rocketbrain.java.refreshBytecode';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-function bytecodeHtml(result) {
+function bytecodeHtml(result, failedSource = null) {
   const label = result ? result.internalName.replaceAll('/', '.') : '';
   const description = result ? `${result.label} · ${result.sourceRelative}` : '';
   const notice = result?.sourceDirty
@@ -18,8 +18,11 @@ function bytecodeHtml(result) {
       : result && !result.sourceFileAttribute ? 'This class has no matching SourceFile attribute; review its class identity.' : '';
   const code = result?.text.replace(/^Classfile [^\r\n]+/m,
     'Classfile ' + result.compiledRelative) || '';
+  const failed = failedSource ? `<p class="notice" role="alert">Could not load bytecode for ${
+    escapeHtml(failedSource)}. ${result ? `Showing the previous result for ${escapeHtml(label)}.` :
+      'No bytecode result is displayed.'}</p>` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
-    :root{color-scheme:dark light}body{font:12px var(--vscode-font-family,Segoe UI,sans-serif);color:var(--vscode-foreground);background:var(--vscode-editor-background);margin:0;padding:10px}h2{font-size:13px;margin:0 0 4px}.meta,.notice{opacity:.75;margin:0 0 8px}.notice{color:var(--vscode-editorWarning-foreground,var(--vscode-foreground))}pre{font:12px var(--vscode-editor-font-family,Consolas,monospace);white-space:pre;overflow:auto;margin:0;border-top:1px solid var(--vscode-panel-border);padding:10px 0;tab-size:4}</style></head><body>${
+    :root{color-scheme:dark light}body{font:12px var(--vscode-font-family,Segoe UI,sans-serif);color:var(--vscode-foreground);background:var(--vscode-editor-background);margin:0;padding:10px}h2{font-size:13px;margin:0 0 4px}.meta,.notice{opacity:.75;margin:0 0 8px}.notice{color:var(--vscode-editorWarning-foreground,var(--vscode-foreground))}pre{font:12px var(--vscode-editor-font-family,Consolas,monospace);white-space:pre;overflow:auto;margin:0;border-top:1px solid var(--vscode-panel-border);padding:10px 0;tab-size:4}</style></head><body>${failed}${
       result ? `<h2>${escapeHtml(label)}</h2><div class="meta">${escapeHtml(description)}</div>${
         notice ? `<p class="notice">${escapeHtml(notice)}</p>` : ''}<pre>${escapeHtml(code)}</pre>` :
         '<h2>Bytecode</h2><p>Open a compiled Java source and choose View &gt; Show Bytecode.</p>'}</body></html>`;
@@ -27,10 +30,15 @@ function bytecodeHtml(result) {
 
 function registerJavaBytecodeViewer(context, vscode, { java, getMode = () => 'intellij',
   inspect = inspectBytecode } = {}) {
-  let disposed = false, view, selection = null, result = null, generation = 0;
+  let disposed = false, view, selection = null, result = null, failedSource = null, generation = 0;
   const subscriptions = [];
   const enabled = () => !disposed && getMode() === 'intellij' && vscode.workspace.isTrusted;
-  const render = () => { if (view) view.webview.html = bytecodeHtml(result); };
+  const render = () => { if (view) view.webview.html = bytecodeHtml(result, failedSource); };
+  const reportFailure = (document, error) => {
+    if (error?.message === 'Bytecode inspection cancelled.' || error?.name === 'CancellationError') return;
+    failedSource = path.basename(document?.uri?.fsPath || selection?.uri?.fsPath || '') || 'the selected Java source';
+    render();
+  };
 
   async function inspectEditor(document, { usePrevious = false } = {}) {
     if (!enabled()) throw Error('Switch to a trusted Java project before showing bytecode.');
@@ -66,6 +74,7 @@ function registerJavaBytecodeViewer(context, vscode, { java, getMode = () => 'in
       throw Error('The Java source or workspace changed while reading bytecode.');
     }
     selection = { uri, chosenFile: candidate.file };
+    failedSource = null;
     result = { ...inspected, sourceDirty: dirty,
       sourceRelative: path.relative(workspace.uri.fsPath, uri.fsPath),
       compiledRelative: path.relative(workspace.uri.fsPath, candidate.file) };
@@ -75,17 +84,19 @@ function registerJavaBytecodeViewer(context, vscode, { java, getMode = () => 'in
   }
 
   async function show() {
-    try { return await inspectEditor(vscode.window.activeTextEditor?.document); }
-    catch (error) { await vscode.window.showWarningMessage(error.message); return null; }
+    const document = vscode.window.activeTextEditor?.document;
+    try { return await inspectEditor(document); }
+    catch (error) { reportFailure(document, error); await vscode.window.showWarningMessage(error.message); return null; }
   }
   async function refresh() {
     if (!selection) return show();
+    let document;
     try {
-      const document = vscode.workspace.textDocuments?.find(item =>
+      document = vscode.workspace.textDocuments?.find(item =>
         item.uri.toString() === selection.uri.toString()) ||
         await vscode.workspace.openTextDocument(selection.uri);
       return await inspectEditor(document, { usePrevious: true });
-    } catch (error) { await vscode.window.showWarningMessage(error.message); return null; }
+    } catch (error) { reportFailure(document, error); await vscode.window.showWarningMessage(error.message); return null; }
   }
 
   subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_ID, {
@@ -93,7 +104,7 @@ function registerJavaBytecodeViewer(context, vscode, { java, getMode = () => 'in
   }));
   subscriptions.push(vscode.commands.registerCommand(SHOW, show));
   subscriptions.push(vscode.commands.registerCommand(REFRESH, refresh));
-  return { show, refresh, getState: () => ({ selection, result, hasView: Boolean(view) }),
+  return { show, refresh, getState: () => ({ selection, result, failedSource, hasView: Boolean(view) }),
     dispose() { disposed = true; ++generation; for (const subscription of subscriptions) subscription.dispose(); } };
 }
 

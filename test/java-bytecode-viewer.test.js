@@ -118,10 +118,28 @@ test('View command focuses a separate Bytecode tool window and rejects stale edi
   assert.doesNotMatch(view.webview.html, /0: iadd <unsafe>/);
   await handlers.get(REFRESH)();
   assert.equal(calls.length, 2);
+  const unbuilt = path.join(item.root, 'src', 'main', 'java', 'sample', 'Unbuilt.java');
+  const unbuiltText = 'package sample; public class Unbuilt {}\n';
+  fs.writeFileSync(unbuilt, unbuiltText);
+  vscode.window.activeTextEditor.document = { uri: { ...uri, fsPath: unbuilt,
+    toString: () => 'file://' + unbuilt }, languageId: 'java', version: 1,
+    isDirty: false, isClosed: false, getText: () => unbuiltText };
+  assert.equal(await handlers.get(SHOW)(), null);
+  assert.match(view.webview.html, /Could not load bytecode for Unbuilt\.java/);
+  assert.match(view.webview.html, /Showing the previous result for sample\.Calculator/);
+  assert.equal(calls.length, 2, 'the failed selection must not focus an old result as current');
+  vscode.window.activeTextEditor.document = document;
+  await handlers.get(SHOW)();
+  assert.doesNotMatch(view.webview.html, /Could not load bytecode/);
+  delayed = async () => { throw Error('Bytecode inspection cancelled.'); };
+  assert.equal(await handlers.get(REFRESH)(), null);
+  assert.doesNotMatch(view.webview.html, /Could not load bytecode/,
+    'cancellation keeps the previous successful result without marking it failed');
   delayed = async () => { document.version++; return inspection(); };
   assert.equal(await handlers.get(REFRESH)(), null);
   assert.match(warnings.at(-1), /source or workspace changed/);
-  assert.equal(calls.length, 2);
+  assert.match(view.webview.html, /Could not load bytecode for Calculator\.java/);
+  assert.equal(calls.length, 3);
   api.dispose();
 });
 
