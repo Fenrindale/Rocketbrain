@@ -39,7 +39,7 @@ test('custom keymap parser accepts only mapped, one-stroke Windows keyboard shor
   }
   const result = parseKeymapXml(xml('shift ctrl b'));
   assert.deepEqual(result.entries.map(entry => [entry.actionId, entry.command, entry.key]), [
-    ['GotoDeclaration', 'editor.action.revealDefinition', 'ctrl+shift+b'],
+    ['GotoDeclaration', 'rocketbrain.goToDeclarationOrUsages', 'ctrl+shift+b'],
     ['FindUsages', 'rocketbrain.java.findUsages', 'alt+f7'],
     ['RecentFiles', 'rocketbrain.recentFiles', 'ctrl+alt+e'],
   ]);

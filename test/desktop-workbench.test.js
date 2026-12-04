@@ -1449,7 +1449,7 @@ test('JetBrains Keymap import previews selections, blocks collisions, and rolls 
   const when = { serialize: () => 'editorTextFocus' };
   const binding = (command, key, isDefault = true) => ({ command, isDefault, when,
     resolvedKeybinding: { getUserSettingsLabel: () => key } });
-  const rows = [binding('editor.action.revealDefinition', 'ctrl+b'),
+  const rows = [binding('rocketbrain.goToDeclarationOrUsages', 'ctrl+b'),
     binding('rocketbrain.recentFiles', 'ctrl+e'), binding('other.action', 'ctrl+f')];
   const writes = [], cancelled = [];
   let fail = true;
@@ -1475,8 +1475,8 @@ test('JetBrains Keymap import previews selections, blocks collisions, and rolls 
       'rocketbrain.desktop.jetbrainsKeymap.sources': () => [{ id: 'idea', label: 'IntelliJ IDEA 2026.3', older: false }],
       'rocketbrain.desktop.jetbrainsKeymap.previewProfile': () => ({ token: 'review-keymap', source: 'IntelliJ IDEA',
         name: 'Custom', skipped: 10, entries: [
-          { id: 'declaration', actionId: 'GotoDeclaration', command: 'editor.action.revealDefinition',
-            defaultKey: 'ctrl+b', key: 'ctrl+shift+b', label: 'Go to Declaration' },
+          { id: 'declaration', actionId: 'GotoDeclaration', command: 'rocketbrain.goToDeclarationOrUsages',
+            defaultKey: 'ctrl+b', key: 'ctrl+shift+b', label: 'Go to Declaration or Usages' },
           { id: 'recent', actionId: 'RecentFiles', command: 'rocketbrain.recentFiles',
             defaultKey: 'ctrl+e', key: 'ctrl+alt+e', label: 'Recent Files' },
           { id: 'collision', actionId: 'RecentFiles', command: 'rocketbrain.recentFiles',
@@ -1494,35 +1494,35 @@ test('JetBrains Keymap import previews selections, blocks collisions, and rolls 
   button('Import JetBrains Keymap…').click(); await flush();
   button('IntelliJ IDEA 2026.3').click(); await flush();
   assert.equal(button('☐ Recent Files: ctrl+f · Also bound to other.action.').disabled, true);
-  button('☐ Go to Declaration: ctrl+shift+b').click();
+  button('☐ Go to Declaration or Usages: ctrl+shift+b').click();
   button('Cancel Keymap Preview').click(); await flush();
   assert.deepEqual(writes, []);
   assert.deepEqual(cancelled, ['review-keymap']);
 
   button('IntelliJ IDEA 2026.3').click(); await flush();
-  button('☐ Go to Declaration: ctrl+shift+b').click();
+  button('☐ Go to Declaration or Usages: ctrl+shift+b').click();
   button('☐ Recent Files: ctrl+alt+e').click();
   button('Import Selected Shortcuts').click(); await flush();
   assert.deepEqual(rows.filter(row => !row.isDefault), []);
   assert.deepEqual(writes, [
-    ['add', 'editor.action.revealDefinition', 'ctrl+shift+b'],
+    ['add', 'rocketbrain.goToDeclarationOrUsages', 'ctrl+shift+b'],
     ['add', 'rocketbrain.recentFiles', 'ctrl+alt+e'],
     ['remove', 'rocketbrain.recentFiles', 'ctrl+alt+e'],
-    ['remove', 'editor.action.revealDefinition', 'ctrl+shift+b'],
+    ['remove', 'rocketbrain.goToDeclarationOrUsages', 'ctrl+shift+b'],
   ]);
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('attempted shortcuts were restored')));
   button('☑ Recent Files: ctrl+alt+e').click();
   fail = false;
   button('Import Selected Shortcuts').click(); await flush();
-  assert.deepEqual(rows.filter(row => !row.isDefault).map(row => row.command), ['editor.action.revealDefinition']);
+  assert.deepEqual(rows.filter(row => !row.isDefault).map(row => row.command), ['rocketbrain.goToDeclarationOrUsages']);
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('1 selected shortcuts imported')));
   button('Cancel').click();
 });
 
 test('JetBrains Keymap import never removes an older custom key for the same command and context', async () => {
   const when = { serialize: () => 'editorTextFocus' };
-  const entry = { id: 'declaration', actionId: 'GotoDeclaration', command: 'editor.action.revealDefinition',
-    defaultKey: 'ctrl+b', key: 'ctrl+shift+b', label: 'Go to Declaration' };
+  const entry = { id: 'declaration', actionId: 'GotoDeclaration', command: 'rocketbrain.goToDeclarationOrUsages',
+    defaultKey: 'ctrl+b', key: 'ctrl+shift+b', label: 'Go to Declaration or Usages' };
   const defaultRow = { command: entry.command, isDefault: true, when,
     resolvedKeybinding: { getUserSettingsLabel: () => 'ctrl+b' } };
   const older = { command: entry.command, isDefault: false, when,
@@ -1549,11 +1549,11 @@ test('JetBrains Keymap import never removes an older custom key for the same com
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
   button('Import JetBrains Keymap…').click(); await flush();
   button('IntelliJ IDEA 2026.3').click(); await flush();
-  assert.equal(button('☐ Go to Declaration: ctrl+shift+b · This action already has a custom shortcut. Change it manually in Keymap.').disabled, true);
+  assert.equal(button('☐ Go to Declaration or Usages: ctrl+shift+b · This action already has a custom shortcut. Change it manually in Keymap.').disabled, true);
   assert.deepEqual(writes, []);
   rows.pop();
   button('IntelliJ IDEA 2026.3').click(); await flush();
-  button('☐ Go to Declaration: ctrl+shift+b').click();
+  button('☐ Go to Declaration or Usages: ctrl+shift+b').click();
   rows.push(older);
   button('Import Selected Shortcuts').click(); await flush();
   assert.deepEqual(writes, []);

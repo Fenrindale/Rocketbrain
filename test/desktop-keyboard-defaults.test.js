@@ -95,6 +95,22 @@ test('File and Symbol shortcuts preserve their action tabs in source and compile
   }
 });
 
+test('Ctrl+B keeps Java and SQL declaration-or-usages after generic definition in both desktop profiles', () => {
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled).filter(row => row[0] === 'ctrl+b');
+    const generic = bindings.findIndex(row => row[1] === 'editor.action.revealDefinition');
+    const language = bindings.findIndex(row => row[1] === 'rocketbrain.goToDeclarationOrUsages');
+    assert.ok(generic >= 0 && language > generic,
+      'Code OSS evaluates the later matching default rule first');
+    assert.match(bindings[language][2], /editorTextFocus.*!listFocus.*\(editorLangId == java \|\| editorLangId == sql\)/);
+    assert.match(bindings[language][2], /isWorkspaceTrusted.*\(editorHasDefinitionProvider \|\| editorHasReferenceProvider\)/);
+    for (const command of ['rocketbrain.openSelectedTableSource', 'rocketbrain.schemaCatalog.openFocused']) {
+      const row = bindings.find(item => item[1] === command);
+      assert.match(row?.[2] || '', /listFocus && !editorTextFocus/);
+    }
+  }
+});
+
 test('IDEA Find tool keys target its results view without stealing DataGrip F4 and refresh', () => {
   const bindings = evaluateProfile(false);
   const binding = (key, command) => bindings.find(row => row[0] === key && row[1] === command);
