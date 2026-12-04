@@ -9,7 +9,7 @@ function escape(value) {
 
 function cell(value) { return value === null ? 'SQL NULL' : JSON.stringify(value); }
 
-function gridHtml(grid, nonce) {
+function gridHtml(grid, nonce, status = '') {
   const titles = grid.columns.map(({ name, type }, index) =>
     '<th scope="col">' + escape(name) + '<small>' + escape(type) + (index === 0 ? ' · primary key' : '') + '</small></th>').join('');
   const rows = grid.rows.map((row, line) => '<tr>' + row.values.map((value, field) => {
@@ -33,7 +33,7 @@ button:hover{border-color:var(--vscode-focusBorder)}button:focus-visible{outline
 <h1>${escape(grid.schema)}.${escape(grid.table)}</h1>
 <p>Choose an integer or text cell to review a single-row change. ${grid.truncated ? 'Showing the first 100 rows. ' : ''}
 The key and the displayed original value are part of the review.</p>
-<p id="status" aria-live="polite"></p>
+<p id="status" aria-live="polite">${escape(status)}</p>
 <div class="viewport"><table><thead><tr>${titles}</tr></thead><tbody>${rows}</tbody></table></div>
 <script nonce="${nonce}">
 const vscode=acquireVsCodeApi();
@@ -58,7 +58,7 @@ async function openPostgreSqlGrid({ vscode, api, progress, table }) {
     if (!selected) return;
     table = selected.label;
   }
-  const grid = await progress('Reading PostgreSQL Grid', signal => api.previewPostgreSqlGrid(table, { signal }));
+  let grid = await progress('Reading PostgreSQL Grid', signal => api.previewPostgreSqlGrid(table, { signal }));
   const panel = vscode.window.createWebviewPanel('rocketbrain.postgresqlGrid', 'PostgreSQL · ' + grid.table, vscode.ViewColumn.Active,
     { enableScripts: true, localResourceRoots: [] });
   panel.webview.html = gridHtml(grid, randomBytes(24).toString('base64'));
@@ -82,7 +82,25 @@ async function openPostgreSqlGrid({ vscode, api, progress, table }) {
       if (accepted !== button || !open) return;
       try {
         await progress('Committing PostgreSQL Cell', signal => api.applyPostgreSqlGridEdit(edit.id, true, { signal }));
-        if (open) await panel.webview.postMessage({ type: 'completed', message: 'Committed. Reopen the grid to see the current row.' });
+        if (!open) return;
+        await panel.webview.postMessage({ type: 'completed', message: 'Committed. Refreshing the grid…' });
+        try {
+          const refreshed = await progress('Refreshing PostgreSQL Grid', signal => api.previewPostgreSqlGrid(table, { signal }));
+          if (!open) return;
+          if (refreshed.schema !== grid.schema || refreshed.table !== grid.table) {
+            throw Error('The PostgreSQL table changed during refresh.');
+          }
+          const fieldIndex = refreshed.columns.findIndex(column => column.name === edit.column.name);
+          const currentRow = refreshed.rows.find(row => row.values[0] === edit.identity.value);
+          const stillVisible = fieldIndex > 0 && currentRow?.values[fieldIndex] === edit.replacement;
+          grid = refreshed;
+          panel.webview.html = gridHtml(grid, randomBytes(24).toString('base64'), stillVisible
+            ? 'Committed one cell and refreshed the current rows.'
+            : 'Commit completed. The row is no longer visible with that value in this snapshot; review the current table before editing again.');
+        } catch {
+          if (open) await panel.webview.postMessage({ type: 'completed',
+            message: 'The cell was committed, but the grid could not refresh. Reopen it before editing again.' });
+        }
       } catch (cause) {
         if (open) await panel.webview.postMessage({ type: 'completed', message: 'Reopen the grid and confirm the current row.' });
         throw cause;

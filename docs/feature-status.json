@@ -3,6 +3,17 @@
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "postgresSqlGridRefresh076": {
+    "date": "2026-12-04",
+    "status": "source-tested-and-owned-server-backend-retested",
+    "postCommitSamePanelRefreshSourceTested": true,
+    "concurrentRowChangeOrDeletionMessageSourceTested": true,
+    "refreshFailureKeepsOldGridDisabledSourceTested": true,
+    "backendCommitRollbackOwnedPostgreSqlRetested": true,
+    "installedPairedScreenGates": 0,
+    "installedPairedProviderConnectionGates": 0,
+    "evidence": "docs/postgresql-grid-refresh-076-source.md"
+  },
   "p0SourceReaudit076": {
     "date": "2026-12-04",
     "status": "source-review-no-status-promotion",
