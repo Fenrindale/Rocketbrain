@@ -40,7 +40,9 @@ function createFieldEncapsulation(vscode, { java, assertReady, projects, findPro
     const state = await projects(cancellation), project = findProject(state.projects, document.uri);
     const sources = await classSources(project, cancellation);
     const owner = sources.find(source => source.uri === document.uri.toString());
-    if (!owner || owner.text.replace(/\r\n/g, '\n') !== text.replace(/\r\n/g, '\n')) {
+    // Model offsets are later converted to JDT positions against owner.text.
+    // Even an EOL-only difference makes those offsets point at another token.
+    if (!owner || owner.text !== text) {
       throw Error('Open the exact saved Java class before encapsulating fields.');
     }
     const at = position ? document.offsetAt(position) : 0;

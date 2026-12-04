@@ -6,7 +6,7 @@ const { buildFieldEncapsulation } = require('../src/java/encapsulate-fields');
 
 const carUri = 'file:///fixture/Car.java';
 const garageUri = 'file:///fixture/Garage.java';
-const car = 'package fixture;\npublic class Car {\n    public String color;\n    public String repaint() { return color; }\n}\n';
+const car = 'package fixture;\npublic final class Car {\n    public String color;\n    public String repaint() { return color; }\n}\n';
 const garage = 'package fixture;\npublic class Garage {\n    private Car car;\n    public void repaint(String newColor) {\n        car.color = newColor;\n    }\n    public String see() { return car.color; }\n}\n';
 const point = (uri, text, match, from = 0) => {
   const start = text.indexOf(match, from);
@@ -75,4 +75,19 @@ test('Final fields reject setters, and selected field names must be unique', () 
     { name: 'color', getter: true, setter: true }, { name: 'color', getter: true, setter: false }
   ] }), /distinct eligible/);
   assert.throws(() => plan({ fieldVisibility: 'package' }), /requires replacing every/);
+});
+
+test('rewritten uses require a final root owner so inherited or overriding accessors cannot change dispatch', () => {
+  const nonfinal = car.replace('final class Car', 'class Car');
+  assert.throws(() => plan({ ownerText: nonfinal,
+    sources: [{ uri: carUri, text: nonfinal }, { uri: garageUri, text: garage }],
+    references: { color: [point(garageUri, garage, 'color', garage.indexOf('car.color'))] }
+  }), /final class without/);
+
+  for (const inherited of [car.replace('class Car {', 'class Car extends Base {'),
+    car.replace('class Car {', 'class Car implements Contract {')]) {
+    assert.throws(() => plan({ ownerText: inherited,
+      sources: [{ uri: carUri, text: inherited }, { uri: garageUri, text: garage }]
+    }), /Inherited methods can change dispatch/);
+  }
 });

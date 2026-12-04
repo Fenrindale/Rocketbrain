@@ -12,7 +12,7 @@ test('encapsulated cross-file getter and setter usages compile under the indepen
   { skip: !configPath && 'Provide an independent JDK/JDT config.', timeout: 120000 }, async () => {
     const { javaHome } = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     const carUri = 'file:///fixture/Car.java', garageUri = 'file:///fixture/Garage.java';
-    const car = 'package fixture;\npublic class Car {\n    public String color;\n    public String own() { return color; }\n}\n';
+    const car = 'package fixture;\npublic final class Car {\n    public String color;\n    public String own() { return color; }\n}\n';
     const garage = 'package fixture;\npublic class Garage {\n    private Car car = new Car();\n' +
       '    public void repaint(String value) {\n        car.color = value;\n    }\n' +
       '    public String see() { return car.color; }\n}\n';

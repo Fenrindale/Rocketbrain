@@ -1,7 +1,7 @@
 'use strict';
 
 const { inspectClass, directMethods, emitMembers, materializeMembers } = require('./member-generation');
-const { rangeAt } = require('../spring/java');
+const { lexJava, rangeAt } = require('../spring/java');
 
 const FIELD_VISIBILITY = new Set(['private', 'protected', 'package', 'as-is']);
 const ACCESSOR_VISIBILITY = new Set(['public', 'protected', 'package', 'private']);
@@ -17,6 +17,18 @@ function inspectEncapsulatableClass(text, offset) {
   });
   if (!fields.length) throw Error('Select a simple instance field in a top-level Java class.');
   return { ...model, fields };
+}
+
+function accessorDispatchSafety(text, model) {
+  const { tokens } = lexJava(text);
+  const at = tokens.findIndex(token => token.start === model.start && token.text === 'class');
+  const opening = tokens.findIndex((token, index) => index > at && token.text === '{');
+  if (at < 1 || opening < 0) throw Error('Review a complete top-level Java class.');
+  const header = tokens.slice(at + 2, opening);
+  return {
+    finalOwner: tokens[at - 1].text === 'final',
+    inheritedContract: header.some(token => ['extends', 'implements'].includes(token.text))
+  };
 }
 
 function append(edits, uri, source, start, end, newText, reason) {
@@ -100,6 +112,10 @@ function buildFieldEncapsulation({ ownerUri, ownerText, offset, sources, selecte
     throw Error('This bounded visibility choice requires replacing every bound field reference.');
   }
   const model = inspectEncapsulatableClass(ownerText, offset);
+  const dispatch = accessorDispatchSafety(ownerText, model);
+  if (dispatch.inheritedContract && accessorVisibility !== 'private') {
+    throw Error('Inherited methods can change dispatch after accessor generation. Review this class separately.');
+  }
   const keys = new Set(), generated = [], planned = new Map(), accessorByField = new Map();
   const available = new Map(model.fields.map(field => [field.name, field]));
   const sourceByUri = new Map(sources.map(source => [source.uri, source.text]));
@@ -133,7 +149,7 @@ function buildFieldEncapsulation({ ownerUri, ownerText, offset, sources, selecte
   }
   const addition = materializeMembers(ownerText, model, generated, indent);
   append(planned, ownerUri, ownerText, addition.offset, addition.offset, addition.insertion, 'accessors');
-  let referenceCount = 0;
+  let referenceCount = 0, rewrittenUsages = 0;
   for (const name of keys) {
     const field = available.get(name), locations = references?.[name];
     if (!Array.isArray(locations) || (referenceCount += locations.length) > 500) {
@@ -150,8 +166,14 @@ function buildFieldEncapsulation({ ownerUri, ownerText, offset, sources, selecte
       seen.add(key);
       const replacement = rewriteReference(source, ref, field, accessorByField.get(name), ownerUri, model,
         useAccessorsWhenAccessible);
-      if (replacement) append(planned, ref.uri, source, replacement.start, replacement.end, replacement.newText, 'usage');
+      if (replacement) {
+        append(planned, ref.uri, source, replacement.start, replacement.end, replacement.newText, 'usage');
+        rewrittenUsages++;
+      }
     }
+  }
+  if (rewrittenUsages && (!dispatch.finalOwner || dispatch.inheritedContract)) {
+    throw Error('Rewriting field usages requires a final class without an extends or implements contract.');
   }
   const updates = [];
   for (const [uri, edits] of planned) {

@@ -36,7 +36,7 @@ test('actual JDT field references drive reviewed cross-file encapsulation',
     const src = path.join(root, 'src', 'main', 'java', 'fixture');
     fs.mkdirSync(src, { recursive: true });
     const carFile = path.join(src, 'Car.java'), garageFile = path.join(src, 'Garage.java');
-    const car = 'package fixture;\npublic class Car {\n    public String color;\n    public String own() { return color; }\n}\n';
+    const car = 'package fixture;\npublic final class Car {\n    public String color;\n    public String own() { return color; }\n}\n';
     const garage = 'package fixture;\npublic class Garage {\n    private Car car = new Car();\n' +
       '    public void repaint(String value) {\n        car.color = value;\n    }\n' +
       '    public String see() { return car.color; }\n}\n';
