@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-후속 소스 작업에서 Main Toolbar의 Add Action 후보를 Java 27개·DB 24개·공통 9개로 넓히고 검색·범주 표시와 순서·아이콘·복원을 연결했다. Database Explorer는 다섯 View Mode의 실제 트리 배치·창 상태 복원 경로를 추가했다. Run은 현재 도킹 두 모드만 연결하고 나머지 세 모드는 비활성화했다. 합친 Workbench 시험 **191/191**과 빌드는 통과했지만 이 변경을 포함한 설치 후보는 아직 만들지 않았고 원본·설치본 동일 조건 수락은 **0/315**, 공급자 연결 수락은 **0/357**이다. 지정된 자격 증명 파일에서 GHE 인증 조합을 확인하지 못해 실제 원격 가져오기는 실행하지 않았다. [View Mode·Toolbar 계약](p0-viewmode-toolbar-contract-071.md) · [Enterprise 헤드리스 점검](enterprise-headless-audit-20261204.md)
+후속 소스 작업에서 Main Toolbar의 Add Action 후보를 Java 27개·DB 24개·공통 9개로 넓히고 검색·범주 표시와 순서·아이콘·복원을 연결했다. Database Explorer는 다섯 View Mode의 실제 트리 배치·창 상태 복원 경로를 추가했다. Run은 현재 도킹 두 모드만 연결하고 나머지 세 모드는 비활성화했다. 합친 Workbench 시험 **191/191**과 빌드, Desktop **0.70.0**·내장 확장 **0.221.0**의 패키지·격리 설치 해시가 통과했다. 원본·설치본 동일 조건 수락은 **0/315**, 공급자 연결 수락은 **0/357**이다. 지정된 자격 증명 파일에서 GHE 인증 조합을 확인하지 못해 실제 원격 가져오기는 실행하지 않았다. [View Mode·Toolbar 계약](p0-viewmode-toolbar-contract-071.md) · [Enterprise 헤드리스 점검](enterprise-headless-audit-20261204.md) · [설치 후보](desktop-0700-package-candidate-20261204.md)
 
 0.73 소스 후보는 PostgreSQL 중앙 데이터 소스 창에서 비밀번호 `Never`·`Forever`를 실제 비밀 저장소에 연결했다. Test·Apply·취소·재연결·삭제를 소스 시험으로 검증했으며 실서버와 설치본 입력 검증은 남아 있다. [범위와 시험](postgresql-password-073-source.md)
 
