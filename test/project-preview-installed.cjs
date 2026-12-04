@@ -76,7 +76,6 @@ exports.activate = async context => {
     const extension = vscode.extensions.getExtension('rocketbrain-local.rocketbrain');
     await extension.activate();
     await vscode.commands.executeCommand('rocketbrain.mode.intellij');
-    await vscode.commands.executeCommand('rocketbrain.project.focus');
     fs.writeFileSync(process.env.RB_PREVIEW_READY, JSON.stringify({
       extensionVersion: extension.packageJSON.version,
       project: vscode.workspace.workspaceFolders?.[0]?.name || null,
