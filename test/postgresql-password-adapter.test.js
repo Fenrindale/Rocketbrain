@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { registerJdbc } = require('../src/db/jdbc-vscode');
+const { registerJdbc, expirePreviousPasswordOnOpen } = require('../src/db/jdbc-vscode');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 
 const id = '00000000-0000-4000-a000-000000000073';
@@ -83,4 +83,69 @@ test('PostgreSQL central Test, Forever Apply, reconnect, Never, Cancel and remov
   assert.equal(osSecrets.size, 0);
   assert.equal(api.dialogAdapter.list().length, 0);
   api.dispose();
+});
+
+test('a JDBC user override gets a fresh password without reading or replacing the configured account secret', async () => {
+  const scope = '00000000-0000-4000-a000-000000000074';
+  const secretKey = `rocketbrain.jdbc.postgresql.${scope}.${id}`;
+  const stored = new Map([
+    [profileKey, { version: 2, profiles: [{ id, name: 'Postgres', user: 'reader',
+      selectedVersion: id, versions: [{ id, name: 'Driver', jar: path.resolve('postgresql.jar'),
+        driverClass: 'org.postgresql.Driver', sha256: 'b'.repeat(64), size: 1024, libraries: [] }],
+      postgresql: { host: '127.0.0.1', port: 5432, database: 'postgres', schema: 'public', tls: 'loopback' } }] }],
+    ['rocketbrain.jdbc.postgresqlSecretScope.v1', scope],
+    ['rocketbrain.jdbc.postgresqlSavedPasswords.v1', [id]],
+    ['rocketbrain.jdbc.postgresqlPasswordPolicies.v1', { [id]: 'forever' }]
+  ]);
+  const secrets = new Map([[secretKey, 'reader-secret']]);
+  const commands = new Map(), opens = [], passwordPrompts = [];
+  let selectedUser = 'other';
+  const disposable = { dispose() {} };
+  const vscode = { workspace: { isTrusted: true, getConfiguration: () => ({ get: () => null }),
+    registerTextDocumentContentProvider: () => disposable },
+  commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
+    executeCommand: async () => undefined },
+  window: { async showInputBox({ title }) {
+    if (title === 'JDBC User Name') return selectedUser;
+    if (title === 'JDBC Password') { passwordPrompts.push(selectedUser); return 'override-secret'; }
+    assert.fail(`Unexpected prompt: ${title}`);
+  }, async showInformationMessage() {}, async showErrorMessage(message) { assert.fail(message); },
+    withProgress(_options, action) { return action({}, { isCancellationRequested: false,
+      onCancellationRequested: () => disposable }); } },
+  env: { sessionId: 'session-074' },
+  ProgressLocation: { Notification: 1 }, TreeItemCollapsibleState: { Collapsed: 1, None: 0 },
+  ThemeIcon: class {}, TreeItem: class {} };
+  const context = { workspaceState: { get: key => structuredClone(stored.get(key)),
+    async update(key, value) { stored.set(key, structuredClone(value)); } },
+  secrets: { get: async key => secrets.get(key), async store(key, value) { secrets.set(key, value); },
+    async delete(key) { secrets.delete(key); } }, subscriptions: [] };
+  const api = registerJdbc(vscode, context, { attachJdbcSource() {}, refreshDatabaseExplorer() {} });
+  api.open = async (_id, credential) => { opens.push(credential); return { connection: { product: 'PostgreSQL' } }; };
+  await commands.get('rocketbrain.jdbc.openProfile')(id);
+  assert.deepEqual(opens[0], { url: '', user: 'other', password: 'override-secret' });
+  assert.deepEqual(passwordPrompts, ['other']);
+  assert.equal(secrets.get(secretKey), 'reader-secret');
+  selectedUser = 'reader';
+  await commands.get('rocketbrain.jdbc.openProfile')(id);
+  assert.deepEqual(opens[1], { url: '', user: 'reader', password: 'reader-secret' });
+  assert.deepEqual(passwordPrompts, ['other']);
+  api.dispose();
+});
+
+test('all JDBC opens expire a prior session password only after a successful source switch', async () => {
+  let active = 'pg-source', fail = false;
+  const expired = [];
+  const api = { active: () => active && { id: active }, async open(id) {
+    if (fail) throw Error('Connection refused');
+    active = id; return { connection: { product: 'Fixture' } };
+  } };
+  expirePreviousPasswordOnOpen(api, { expireSession: id => expired.push(id) });
+  fail = true;
+  await assert.rejects(api.open('custom-source'), /Connection refused/);
+  assert.deepEqual(expired, []);
+  fail = false;
+  await api.open('custom-source');
+  assert.deepEqual(expired, ['pg-source']);
+  await api.open('another-source');
+  assert.deepEqual(expired, ['pg-source', 'custom-source']);
 });

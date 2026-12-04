@@ -16,6 +16,15 @@ const { safeJdbcError } = require('./jdbc-safe-error');
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
 const dialogError = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
+function expirePreviousPasswordOnOpen(api, passwordStore) {
+  const open = api.open.bind(api);
+  api.open = async (...args) => {
+    const previousId = api.active()?.id;
+    const catalog = await open(...args);
+    if (previousId) passwordStore.expireSession(previousId);
+    return catalog;
+  };
+}
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
   getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
@@ -26,6 +35,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   api.remove = (id, ...args) => passwordStore.remove(id, () => removeProfile(id, ...args));
   const closeProfile = api.close.bind(api);
   api.close = () => { const id = api.active()?.id; closeProfile(); if (id) passwordStore.expireSession(id); };
+  expirePreviousPasswordOnOpen(api, passwordStore);
   context.subscriptions.push({ dispose: () => passwordStore.close() });
   const sourceAdapter = createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
@@ -165,14 +175,13 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (url === undefined) return;
     const user = await vscode.window.showInputBox({ title: 'JDBC User Name', value: profile.user || '' });
     if (user === undefined) return;
-    const savedPassword = profile.postgresql ? await passwordStore.read(profile.id) : undefined;
+    const configuredUser = user === profile.user;
+    const savedPassword = profile.postgresql && configuredUser ? await passwordStore.read(profile.id) : undefined;
     const password = savedPassword === undefined ?
       await vscode.window.showInputBox({ title: 'JDBC Password', password: true }) : savedPassword;
     if (password === undefined) return;
-    const previousId = api.active()?.id;
     const catalog = await progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password }, { signal }));
-    if (previousId) passwordStore.expireSession(previousId);
-    await passwordStore.rememberForConnection(profile.id, password);
+    if (profile.postgresql && configuredUser) await passwordStore.rememberForConnection(profile.id, password);
     await vscode.window.showInformationMessage('Opened ' + profile.name + ' · ' + catalog.connection.product + '.');
     return catalog;
   }
@@ -515,4 +524,4 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   return api;
 }
 
-module.exports = { registerJdbc };
+module.exports = { registerJdbc, expirePreviousPasswordOnOpen };
