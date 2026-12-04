@@ -154,6 +154,18 @@ function existingSourceEvidence(root) {
     nestedBuildFile });
 }
 
+function netBeansAntProject(root, evidence) {
+  if (!evidence?.triggerFile || evidence.nestedBuildFile !== 'build.xml') return false;
+  try {
+    const metadata = path.join(root, '.nbproject');
+    const build = path.join(root, 'build.xml');
+    const folder = fs.lstatSync(metadata), script = fs.lstatSync(build);
+    return folder.isDirectory() && !folder.isSymbolicLink() &&
+      fs.realpathSync.native(metadata) === metadata &&
+      script.isFile() && !script.isSymbolicLink() && script.size <= 1024 * 1024;
+  } catch { return false; }
+}
+
 function reviewProjectSelection(selection) {
   const selected = path.resolve(local(selection));
   const stat = fs.lstatSync(selected);
@@ -168,7 +180,18 @@ function reviewProjectSelection(selection) {
   if (chosenFile && !available.some(item => item.file === chosenFile)) {
     throw fail('The selected project file changed while it was being reviewed.');
   }
+  const existingSources = !available.length && !chosenFile ? existingSourceEvidence(root) : null;
+  const netBeansAnt = !available.length && netBeansAntProject(root, existingSources);
   const sourceRoots = sourceCandidates(root, !available.length);
+  if (netBeansAnt && !sourceRoots.some(item => item.relative === 'src' || item.relative.startsWith('src/'))) {
+    const source = path.join(root, 'src');
+    try {
+      const stat = fs.lstatSync(source);
+      if (stat.isDirectory() && !stat.isSymbolicLink() && fs.realpathSync.native(source) === source) {
+        sourceRoots.push({ relative: 'src', role: 'main source', moduleRoot: '.' });
+      }
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
   const fingerprint = buildFingerprint(root);
   const buildModels = available.filter(item => item.model !== 'eclipse');
   const selectedModels = chosenFile ? available.filter(item => item.file === chosenFile) : available;
@@ -177,7 +200,6 @@ function reviewProjectSelection(selection) {
   // still offering pre-existing Eclipse metadata as an explicit model choice.
   const identityModels = chosenFile === '.project' || !buildModels.length ? selectedModels :
     selectedModels.filter(item => item.model !== 'eclipse');
-  const existingSources = !available.length && !chosenFile ? existingSourceEvidence(root) : null;
   return Object.freeze({
     selected, root, name: path.basename(root),
     available: Object.freeze(selectedModels
@@ -185,10 +207,11 @@ function reviewProjectSelection(selection) {
     ambiguous: selectedModels.length > 1 || Boolean(chosenFile === '.project' && buildModels.length),
     sourceRoots: Object.freeze(sourceRoots.map(item => Object.freeze(item))),
     existingSources,
+    netBeansAnt,
     fingerprint,
     reviewId: hash([root, chosenFile, identityModels.map(item => [item.file, item.digest,
       item.moduleGraph?.fingerprint]),
-      sourceRoots, existingSources, fingerprint])
+      sourceRoots, existingSources, netBeansAnt, fingerprint])
   });
 }
 

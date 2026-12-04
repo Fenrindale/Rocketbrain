@@ -634,7 +634,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw error;
     }
     const existingSources = !review.available.length && Boolean(review.existingSources?.triggerFile) &&
-      !review.existingSources.nestedBuildFile;
+      (!review.existingSources.nestedBuildFile || review.netBeansAnt);
     if (!review.available.length && !existingSources) {
       await window.showWarningMessage(review.existingSources?.nestedBuildFile
         ? `A nested build file was found at ${review.existingSources.nestedBuildFile}. Choose that project folder separately before opening existing sources.`
@@ -704,7 +704,9 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         ? `${selectedModel.moduleGraph.members.length} local declared modules passed a bounded static review. The Java engine must still report imported components.`
         : 'Module membership is determined by the Java engine; dynamic build declarations are not inferred here.',
       existingSources
-        ? 'Opening the Java file asks the language engine to discover unmanaged sources. No build file was found in this bounded source review. Starting the engine may also load other open workspace projects and their build configurations.'
+        ? review.netBeansAnt
+          ? 'The NetBeans Ant build and .nbproject metadata remain in place. Java source discovery does not execute the Ant build or install its optional integration.'
+          : 'Opening the Java file asks the language engine to discover unmanaged sources. No build file was found in this bounded source review. Starting the engine may also load other open workspace projects and their build configurations.'
         : 'Maven/Gradle import may execute project build scripts. This review does not run scripts.',
       review.ambiguous && selectedModel.model !== 'eclipse' && !existingSources
         ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
@@ -857,7 +859,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (!/Review existing sources in a folder/.test(error.message)) throw error;
     }
     if (review?.available.length || review?.existingSources?.triggerFile &&
-      !review.existingSources.nestedBuildFile) {
+      (!review.existingSources.nestedBuildFile || review.netBeansAnt)) {
       return importProject({ uri: vscode.Uri.file(selectedPath),
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
       undefined, { origin: argument?.origin });
@@ -971,7 +973,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         return { ...result, branch: 'external', model: model.model };
       }
       let config;
-      const libraries = !verified.available.length && !verified.existingSources?.nestedBuildFile
+      const libraries = !verified.available.length &&
+        (!verified.existingSources?.nestedBuildFile || verified.netBeansAnt)
         ? existingSourceLibraries(verified) : [];
       const sdkChoices = [];
       const seenJdks = new Set();
@@ -993,7 +996,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
             ? verified.sourceRoots : [{ relative: '.', role: 'project root' }], creation: true,
           libraryCandidates: libraries.map(item => ({ relative: item.relative, size: item.size })),
           sdkChoices, reviewId: verified.reviewId,
-          ...((verified.available.length || verified.existingSources?.nestedBuildFile) && {
+          ...((verified.available.length || verified.existingSources?.nestedBuildFile && !verified.netBeansAnt) && {
             creationBlocker: 'This folder has an existing build model. Choose its external model import path.'
           }) });
       } catch (error) {

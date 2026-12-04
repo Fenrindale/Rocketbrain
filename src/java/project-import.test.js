@@ -17,7 +17,7 @@ const { registerJavaWorkbench } = require('./workbench');
 const { buildFingerprint, hash, mavenReactorMembers, gradleStaticMembers } = require('./workbench-model');
 const workbenchFixture = require('../../test/java-workbench-fixture');
 
-function fixture(t, files = ['pom.xml']) {
+function fixture(t, files = ['pom.xml'], { conventionalSources = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-project-import-'));
   t.after(() => {
     assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep));
@@ -25,9 +25,13 @@ function fixture(t, files = ['pom.xml']) {
   });
   for (const file of files) fs.writeFileSync(path.join(root, file), file === 'pom.xml' ?
     '<project><modelVersion>4.0.0</modelVersion><groupId>fixture</groupId><artifactId>app</artifactId><version>1</version></project>' :
-    file === '.project' ? '<projectDescription><name>app</name></projectDescription>' : 'plugins { id "java" }');
-  fs.mkdirSync(path.join(root, 'src', 'main', 'java'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'src', 'test', 'resources'), { recursive: true });
+    file === '.project' ? '<projectDescription><name>app</name></projectDescription>' :
+    file === 'build.xml' ? '<project name="app"><target name="compile"/></project>' :
+    'plugins { id "java" }');
+  if (conventionalSources) {
+    fs.mkdirSync(path.join(root, 'src', 'main', 'java'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'src', 'test', 'resources'), { recursive: true });
+  }
   return root;
 }
 
@@ -79,6 +83,79 @@ test('reviews model candidates and conventional source roots without executing b
   assert.deepEqual(review.sourceRoots.map(item => item.role), ['main source', 'test resources']);
   const byFile = reviewProjectSelection(path.join(root, 'build.gradle'));
   assert.deepEqual(byFile.available.map(item => item.model), ['gradle']);
+});
+
+test('NetBeans Ant sources open for Java review while preserving NetBeans metadata', async t => {
+  const root = fixture(t, ['build.xml'], { conventionalSources: false });
+  fs.mkdirSync(path.join(root, '.nbproject'));
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'App.java'), 'public class App { public static void main(String[] args) {} }');
+  const antBefore = fs.readFileSync(path.join(root, 'build.xml'));
+  const projectBefore = fs.readdirSync(root).sort();
+  const review = reviewProjectSelection(root);
+  assert.equal(review.netBeansAnt, true);
+  assert.equal(review.existingSources.nestedBuildFile, 'build.xml');
+  assert.deepEqual(review.sourceRoots.map(item => item.relative), ['src']);
+  const { vscode, calls } = fakeVscode(root, {
+    executeCommand: id => id === 'rocketbrain.desktop.projectTrustDialog' ?
+      { status: 'trusted', path: root } : id === 'vscode.openFolder' ? true : undefined
+  });
+  const pending = pendingState();
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], pendingState: pending, output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const opened = await controller.openProject({ uri: root, openInNewWindow: true });
+  assert.equal(opened.status, 'opened');
+  assert.equal(opened.requiresContinuation, true);
+  assert.equal([...pending.values.values()][0].model.model, 'sources');
+  assert.ok(calls.some(call => call[0] === 'vscode.openFolder' && call[1].fsPath === root));
+  assert.deepEqual(fs.readdirSync(root).sort(), projectBefore);
+  assert.equal(fs.readFileSync(path.join(root, 'build.xml')).equals(antBefore), true);
+});
+
+test('an unrelated Ant build file does not imply a NetBeans project', async t => {
+  const root = fixture(t, ['build.xml']);
+  fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'App.java'), 'class App {}');
+  const review = reviewProjectSelection(root);
+  assert.equal(review.netBeansAnt, false);
+  const { vscode } = fakeVscode(root);
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  assert.equal((await controller.importProject({ uri: root })).status, 'unsupported');
+});
+
+test('NetBeans Ant project can reach reviewed source configuration without replacing its build', async t => {
+  const root = fixture(t, ['build.xml'], { conventionalSources: false });
+  fs.mkdirSync(path.join(root, '.nbproject'));
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'App.java'), 'class App {}');
+  const before = fs.readFileSync(path.join(root, 'build.xml'));
+  let configurationRequest;
+  const { vscode } = fakeVscode(root, {
+    executeCommand: id => id === EXISTING_SOURCES_CHOICE_COMMAND ?
+      { status: 'selected', branch: 'sources' } : undefined,
+    configure: (_id, request) => {
+      configurationRequest = request;
+      return { status: 'selected', name: 'App', location: root,
+        format: 'directory', sourceRoots: ['src'], create: false };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await controller.projectFromExistingSources({ uri: root });
+  assert.equal(result.status, 'awaiting-configuration');
+  assert.deepEqual(result.configuration.sourceRoots, ['src']);
+  assert.equal(configurationRequest.creationBlocker, undefined);
+  assert.equal(fs.readFileSync(path.join(root, 'build.xml')).equals(before), true);
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
 });
 
 test('Project from Existing Sources opens a reviewed external model and retains plain-source configuration', async t => {
