@@ -1,6 +1,6 @@
 # 기능별 현재 상태
 
-Desktop **0.89.0**·내장 확장 **0.240.0** 격리 설치 후보는 DataGrip의 선택한 SQL 파일 기준 Database Output 전환 설정을 실제 두 콘솔·결과 웹뷰에 연결했다. 통합 소스 시험 **315/315**와 VSIX·설치 파일·격리 설치물 무결성 검사가 통과했다. Windows 등록 설치는 여전히 0.59.0이며 원본·설치본 같은 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0890-source-status-20261205.md) · [설치 후보](desktop-0890-package-candidate-20261205.md)
+Desktop **0.89.0**·내장 확장 **0.240.0** 격리 설치 후보는 DataGrip의 선택한 SQL 파일 기준 Database Output 전환 설정을 실제 두 콘솔·결과 웹뷰에 연결했다. 통합 소스 시험 **315/315**와 VSIX·설치 파일·격리 설치물 무결성 검사가 통과했다. 후속 [클린룸 CLI 쌍 관찰 절차](clean-room-cli-paired-observation.md)의 합성 시험 9/9도 통과했다. Windows 등록 설치는 여전히 0.59.0이며 원본·설치본 같은 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0890-source-status-20261205.md) · [설치 후보](desktop-0890-package-candidate-20261205.md)
 
 Desktop **0.88.0**·내장 확장 **0.239.0** 격리 설치 후보는 원본 캡처와 대조한 IDEA·DataGrip Home 배치, 빈 Database Explorer의 빠른 선택 버튼, Enterprise SSH 복제 입력, Database Output 자동 열기 다섯 선택지를 소스에 연결했다. 관련 통합 시험 **272/272**와 VSIX·설치 파일·격리 설치물의 무결성 검사가 통과했다. [후속 컨트롤 감사](ui-control-route-audit-097.md)는 보이는 비활성·누락 진입점 15개를 선택해 남겼다. 실제 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0880-source-status-20261205.md) · [설치 후보](desktop-0880-package-candidate-20261205.md)
 
