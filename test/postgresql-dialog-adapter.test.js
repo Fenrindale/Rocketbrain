@@ -25,11 +25,13 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
     TreeItemCollapsibleState: { Collapsed: 1, None: 0 }, ThemeIcon: class {},
     TreeItem: class { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
   };
-  const context = { workspaceState: { get(key) {
-    return key === profileKey ? structuredClone(saved) : undefined;
+  const metadata = new Map();
+  const context = { workspaceState: { get(key, fallback) {
+    return key === profileKey ? structuredClone(saved) :
+      metadata.has(key) ? structuredClone(metadata.get(key)) : fallback;
   }, async update(key, value) {
-    assert.equal(key, profileKey);
-    saved = structuredClone(value);
+    if (key === profileKey) saved = structuredClone(value);
+    else metadata.set(key, structuredClone(value));
   } }, subscriptions: [] };
   const api = registerJdbc(vscode, context, { attachJdbcSource(source) { explorerSource = source; },
     refreshDatabaseExplorer() { refreshes++; } });
