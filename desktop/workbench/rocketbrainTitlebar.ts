@@ -1204,6 +1204,7 @@ class RocketbrainWorkbench {
 	private selectedRunConfiguration: { id: string; name: string; type?: string } | null = null;
 	private headerRefresh = 0;
 	private inlineResultsWebview: IOverlayWebview | undefined;
+	private inlineResultsWindow: CodeWindow | undefined;
 	private inlineResultsToken: string | undefined;
 	private inlineResultsZone: { editor: ICodeEditor; id: string; uri: string; domNode: HTMLElement;
 		modelChanged: { dispose(): void }; contentChanged: { dispose(): void } } | undefined;
@@ -1906,6 +1907,7 @@ class RocketbrainWorkbench {
 			this.inlineResultsWebview?.release(this);
 			this.inlineResultsWebview?.dispose();
 			this.inlineResultsWebview = undefined;
+			this.inlineResultsWindow = undefined;
 			this.inlineResultsToken = undefined;
 			this.closeDialog?.();
 			this.closeToolWindowMenu?.();
@@ -7710,6 +7712,9 @@ class RocketbrainWorkbench {
 		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
 		const model = editor?.getModel();
 		if (!editor || !model || model.uri.toString() !== request.uri || model.getLanguageId() !== 'sql') return false;
+		const editorDom = editor.getDomNode();
+		const targetWindow = editorDom?.ownerDocument.defaultView as CodeWindow | null;
+		if (!editorDom || !targetWindow || this.inlineResultsWindow && this.inlineResultsWindow !== targetWindow) return false;
 		const root = URI.parse(request.extensionRoot);
 		if (root.scheme !== 'file' || !root.fsPath) return false;
 		const extensionResource = (name: string) => {
@@ -7724,7 +7729,8 @@ class RocketbrainWorkbench {
 				extension: undefined,
 			});
 			this.inlineResultsWebview = webview;
-			webview.claim(this, this.root.ownerDocument.defaultView as CodeWindow, undefined);
+			this.inlineResultsWindow = targetWindow;
+			webview.claim(this, targetWindow, undefined);
 			this.disposables.add(webview.onMessage(event => {
 				void this.commands.executeCommand('rocketbrain.results.inlineMessage',
 					{ token: this.inlineResultsToken, message: event.message });
@@ -7732,7 +7738,7 @@ class RocketbrainWorkbench {
 		}
 		this.inlineResultsToken = request.token;
 		this.hideInlineResults();
-		const domNode = this.root.ownerDocument.createElement('div');
+		const domNode = editorDom.ownerDocument.createElement('div');
 		domNode.className = 'rb-inline-results-zone';
 		domNode.style.cssText = 'height: 360px; width: 100%;';
 		const zone: IViewZone = { afterLineNumber: Math.min(model.getLineCount(), Number(request.afterLineNumber)),
@@ -7754,7 +7760,7 @@ class RocketbrainWorkbench {
 				editor.changeViewZones(accessor => accessor.layoutZone(id));
 			}) };
 		this.inlineResultsWebview!.container.style.display = '';
-		this.inlineResultsWebview!.setAnchorElement(domNode, editor.getDomNode() || undefined);
+		this.inlineResultsWebview!.setAnchorElement(domNode, editorDom);
 		return { script: extensionResource('results.js'), style: extensionResource('results.css'),
 			cspSource: "'self' https://*.vscode-cdn.net" };
 	}

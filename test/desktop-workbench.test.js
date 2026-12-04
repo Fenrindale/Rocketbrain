@@ -1714,13 +1714,17 @@ test('DataGrip Show results in moves the live result view between Services and D
 test('Editor results reserve a view zone below SQL and keep one overlay through reanchoring', async () => {
   const placements = [], messages = [], zoneMap = new Map();
   let modelContentChanged;
+  const auxiliaryWindow = { vscodeWindowId: 7 };
+  const auxiliaryDocument = { defaultView: auxiliaryWindow,
+    createElement: () => ({ style: {}, ownerDocument: auxiliaryDocument }) };
+  let editorDom = { id: 'sql-editor', ownerDocument: auxiliaryDocument };
   const model = { uri: { toString: () => 'file:///query.sql' }, getLanguageId: () => 'sql',
     getLineCount: () => 8, onDidChangeContent(listener) { modelContentChanged = listener; return { dispose() {} }; } };
-  const editor = { getModel: () => model, getDomNode: () => ({ id: 'sql-editor' }),
+  const editor = { getModel: () => model, getDomNode: () => editorDom,
     changeViewZones(callback) { callback({ addZone(zone) { zoneMap.set('zone-1', zone); return 'zone-1'; },
       removeZone(id) { zoneMap.delete(id); }, layoutZone() {} }); },
     onDidChangeModel() { return { dispose() {} }; } };
-  const overlay = { container: { style: {} }, claim() { placements.push('claim'); },
+  const overlay = { container: { style: {} }, claim(_owner, targetWindow) { placements.push(['claim', targetWindow]); },
     setAnchorElement(node, clip) { placements.push(['anchor', node, clip]); },
     onMessage() { return { dispose() {} }; },
     setHtml(html) { placements.push(['html', html]); },
@@ -1736,6 +1740,9 @@ test('Editor results reserve a view zone below SQL and keep one overlay through 
     uri: 'file:///query.sql', afterLineNumber, extensionRoot: 'file:///extension', token: 'a'.repeat(64)
   });
   assert.equal(await open(3) && zoneMap.get('zone-1').afterLineNumber, 3);
+  assert.equal(placements.find(item => Array.isArray(item) && item[0] === 'claim')[1], auxiliaryWindow,
+    'the overlay is claimed in the SQL editor window, not the main workbench window');
+  assert.equal(zoneMap.get('zone-1').domNode.ownerDocument, auxiliaryDocument);
   assert.equal(placements.filter(item => item === 'create').length, 1);
   assert.ok((await open(5)).script.includes('/extension/dist/results.js'));
   assert.equal(zoneMap.get('zone-1').afterLineNumber, 5);
@@ -1749,6 +1756,9 @@ test('Editor results reserve a view zone below SQL and keep one overlay through 
   modelContentChanged({ changes: [{ range: { startLineNumber: 1, endLineNumber: 1 }, text: '\n' }] });
   assert.equal(zoneMap.get('zone-1').afterLineNumber, 6,
     'edits above the query move its result zone without destroying the editable grid');
+  editorDom = { id: 'moved-editor', ownerDocument: { defaultView: { vscodeWindowId: 1 } } };
+  assert.equal(await open(5), false, 'cross-window reparenting cannot destroy a retained draft');
+  assert.equal(zoneMap.get('zone-1').afterLineNumber, 6);
 });
 
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {

@@ -3,7 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   const centralTable = document.body.dataset.resultSurface === 'table';
-  let history = [], currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
+  let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   let showOutputTimestamp = false;
   const planViewState = new Map();
@@ -420,7 +420,8 @@
     control.value = selected ?? '';
   }
   const text = value => value === null ? 'NULL' : typeof value === 'object' ? JSON.stringify(value) : Object.is(value, -0) ? '-0' : String(value);
-  const current = () => history.find(row => row.id === currentId) || history.at(-1);
+  const visibleHistory = () => outputOnly ? [] : visibleResultIds ? history.filter(row => visibleResultIds.has(row.id)) : history;
+  const current = () => visibleHistory().find(row => row.id === currentId) || visibleHistory().at(-1);
   function draft(record) {
     const key = record.result?.edit?.modelId;
     let item = drafts.get(record.id);
@@ -2967,7 +2968,7 @@
     const list = $('tabs'), panel = $('result-content'), previous = document.activeElement;
     const restore = list.contains(previous) && previous !== list;
     const focused = restore ? previous.id : undefined;
-    list.replaceChildren(...history.map(record => {
+    list.replaceChildren(...visibleHistory().map(record => {
       const button = document.createElement('button'), label = record.tabName || 'Result ' + record.id;
       const selected = record.id === currentId;
       button.id = 'query-result-' + record.id;
@@ -3280,7 +3281,13 @@
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
     if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }
-    const previous = history.at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly; history = event.data.history;
+    const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly;
+    history = event.data.history;
+    outputOnly = event.data.outputOnly === true;
+    document.body.dataset.resultOutputOnly = String(outputOnly);
+    visibleResultIds = Array.isArray(event.data.visibleResultIds) ? new Set(event.data.visibleResultIds) : null;
+    const visible = visibleHistory();
+    if (outputOnly) showDatabaseOutput(true);
     activeClientId = event.data.activeClientId;
     renderClientSelector();
     renderDatabaseOutput();
@@ -3292,8 +3299,8 @@
       if (hadEditorFocus) returnFocus = position;
     }
     if (!keepEditor) {
-      if (history.some(record => record.id === event.data.selectedResultId)) currentId = event.data.selectedResultId;
-      else if (history.at(-1)?.id !== previous) currentId = history.at(-1)?.id;
+      if (visible.some(record => record.id === event.data.selectedResultId)) currentId = event.data.selectedResultId;
+      else if (visible.at(-1)?.id !== previous) currentId = visible.at(-1)?.id;
     }
     for (const id of drafts.keys()) if (!history.some(record => record.id === id)) drafts.delete(id);
     for (const id of browseForms.keys()) if (!history.some(record => record.id === id)) browseForms.delete(id);
