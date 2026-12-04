@@ -317,7 +317,7 @@
   },
   "desktop080SourceRound": {
     "date": "2026-12-04",
-    "status": "source-tested-awaiting-isolated-package-and-native-input-comparison",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-native-input-comparison",
     "mavenCloneZeroJdtJavaRootsReviewGuardSourceTested": true,
     "mavenCloneOriginPreservedSourceTested": true,
     "javaSameFileAliasDefinitionOwnershipSourceTested": true,
@@ -330,6 +330,9 @@
     "enterpriseLargeFixtureHeadlessImportContinuation": { "zeroRootStatus": "review-required", "observedRootStatus": "observed-after-timeout", "completeness": "partial", "gradleConfigurationReplay": false, "scratchRemoved": true },
     "enterpriseCloneAndFullModelImportInstalledVerified": false,
     "offlineSourceTests": { "files": 654, "total": 3625, "passed": 3310, "skipped": 315, "failed": 0 },
+    "isolatedPackageHashVerified": true,
+    "isolatedInstallerSha256": "b1822575a47bdf3eb4eac687d5af6b3ab1e055989348d12b7a3e58cacf73269f",
+    "windowsExecutablePeVersionStillUpstream": "1.143.17232",
     "originalAndInstalledSameInputCompared": false,
     "installedPairedScreenGates": 0,
     "installedPairedProviderConnectionGates": 0,
@@ -338,13 +341,14 @@
       "docs/java-source-index-alias-080-source.md",
       "docs/java-ctrl-click-input-audit-080.md",
       "docs/project-header-options-080-source.md",
-      "docs/datagrip-source-inline-schema-080-source.md"
+      "docs/datagrip-source-inline-schema-080-source.md",
+      "docs/desktop-0800-package-candidate-20261204.md"
     ]
   },
   "currentDesktopSourceCandidate": {
     "desktopVersion": "0.80.0",
     "extensionVersion": "0.231.0",
-    "scope": "source-tested-awaiting-isolated-package-and-installed-input-comparison",
+    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
