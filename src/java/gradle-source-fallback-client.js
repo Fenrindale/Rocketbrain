@@ -69,6 +69,8 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
   let pending = Promise.resolve();
   let listeners = [];
   const opened = new Map();
+  const documentUris = new Map();
+  const documentVersions = new Map();
 
   const eligible = document => {
     if (!vscode.workspace.isTrusted || document?.isClosed || document?.languageId !== 'java' ||
@@ -93,23 +95,30 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
   };
   const syncDocument = async document => {
     if (!client || !eligible(document)) return;
-    const uri = document.uri.toString();
+    const originalUri = document.uri.toString();
+    const uri = vscode.Uri.file(fs.realpathSync.native(document.uri.fsPath)).toString();
     const version = document.version;
+    if (documentVersions.get(originalUri) >= version) return;
     const previous = opened.get(uri);
-    if (previous !== undefined && version <= previous) return;
+    const serverVersion = previous === undefined ? version : Math.max(previous + 1, version);
     if (previous === undefined) {
       await client.sendNotification('textDocument/didOpen', { textDocument: {
-        uri, languageId: 'java', version, text: document.getText() } });
+        uri, languageId: 'java', version: serverVersion, text: document.getText() } });
     } else {
       await client.sendNotification('textDocument/didChange', {
-        textDocument: { uri, version }, contentChanges: [{ text: document.getText() }] });
+        textDocument: { uri, version: serverVersion }, contentChanges: [{ text: document.getText() }] });
     }
-    opened.set(uri, version);
+    opened.set(uri, serverVersion);
+    documentUris.set(originalUri, uri);
+    documentVersions.set(originalUri, version);
   };
   const closeDocument = async document => {
     if (!client) return;
-    const uri = document?.uri?.toString();
-    if (!opened.has(uri)) return;
+    const originalUri = document?.uri?.toString();
+    const uri = documentUris.get(originalUri);
+    documentUris.delete(originalUri);
+    documentVersions.delete(originalUri);
+    if (!opened.has(uri) || [...documentUris.values()].includes(uri)) return;
     opened.delete(uri);
     await client.sendNotification('textDocument/didClose', { textDocument: { uri } });
   };
@@ -165,6 +174,8 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
             if (client === active) {
               client = undefined;
               opened.clear();
+              documentUris.clear();
+              documentVersions.clear();
               disposeListeners();
             }
             return { action: CloseAction.DoNotRestart };
@@ -188,6 +199,8 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
       disposeListeners();
       if (client === active) client = undefined;
       opened.clear();
+      documentUris.clear();
+      documentVersions.clear();
       await active.stop(1000).catch(() => {});
       throw error;
     }
@@ -205,9 +218,11 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     if (!active || !eligible(document) || token?.isCancellationRequested) return [];
     await queue(() => syncDocument(document));
     if (client !== active || token?.isCancellationRequested || document.isClosed) return [];
+    const uri = documentUris.get(document.uri.toString());
+    if (!uri) return [];
     const version = document.version;
     const raw = await active.sendRequest('textDocument/definition', { textDocument: {
-      uri: document.uri.toString() }, position: { line: position.line, character: position.character }
+      uri }, position: { line: position.line, character: position.character }
     }, token);
     if (client !== active || token?.isCancellationRequested || document.isClosed ||
         document.version !== version) return [];
@@ -225,6 +240,8 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
     const active = client;
     client = undefined;
     opened.clear();
+    documentUris.clear();
+    documentVersions.clear();
     if (active) await active.stop(3000).catch(() => {});
   }
 

@@ -81,7 +81,7 @@ test('source client initializes JDT only with the cache shadow and manually sync
   assert.equal(client.options.initializationOptions.settings.java.import.gradle.enabled, false);
   assert.equal(client.options.initializationOptions.settings.java.import.maven.enabled, false);
   assert.equal(f.notifications.find(item => item.method === 'textDocument/didOpen')
-    .params.textDocument.uri, pathToFileURL(f.caller).href);
+    .params.textDocument.uri, pathToFileURL(fs.realpathSync.native(f.caller)).href);
   f.setDefinitions([{ uri: pathToFileURL(f.target).href, range: { start: { line: 0, character: 6 },
     end: { line: 0, character: 12 } } }, { uri: pathToFileURL(f.outside).href,
     range: { start: { line: 0, character: 6 }, end: { line: 0, character: 13 } } }]);
@@ -96,6 +96,10 @@ test('source client initializes JDT only with the cache shadow and manually sync
     assert.deepEqual(await service.definition(aliasDocument, { line: 0, character: 16 }),
       [{ kind: 'converted', uri: pathToFileURL(f.target).href }]);
     assert.equal(f.requests.at(-1).method, 'textDocument/definition');
+    assert.equal(f.requests.at(-1).params.textDocument.uri,
+      pathToFileURL(fs.realpathSync.native(f.caller)).href,
+      'the separate JDT project receives the physical source URI');
+    f.events.close.forEach(callback => callback(aliasDocument));
   }
   f.setDefinitions([{ targetUri: pathToFileURL(f.target).href,
     targetRange: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } },
