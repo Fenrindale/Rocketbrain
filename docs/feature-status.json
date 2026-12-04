@@ -23,6 +23,10 @@
     "ownedMysqlMariaDbAtomicAndSpatialDdlLiveRetested": true,
     "distributedCommitReleaseRecoveryLiveResult": "needs-recovery-with-timeout-under-investigation",
     "reportedUserProfileCtrlClickFailureCause": "unconfirmed",
+    "registeredStartMenuDesktopVersion": "0.59.0",
+    "registeredStartMenuJavaGesturePatchPresent": false,
+    "isolated076JavaGesturePatchPresent": true,
+    "reportedUserClickedExecutable": "unconfirmed",
     "installedPairedScreenGates": 0,
     "installedPairedProviderConnectionGates": 0,
     "evidence": [
