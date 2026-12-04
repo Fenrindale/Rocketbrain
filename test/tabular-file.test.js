@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { workbook } = require('./helpers/xlsx-fixture');
-const { openDelimited, openXlsx, editCell, saveDelimited, serializeDelimited, limits } = require('../src/db/tabular-file');
+const { readBounded, openDelimited, openXlsx, editCell, saveDelimited, serializeDelimited, limits } = require('../src/db/tabular-file');
 
 async function temporary(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-tabular-'));
@@ -30,6 +30,74 @@ test('CSV table edit preserves UTF-8 BOM, CRLF, multiline fields and quotes when
   assert.equal(model.dirty, false);
   assert.equal(await fs.readFile(file, 'utf8'), '\uFEFFname,note\r\nAda,"first\r\nsecond"\r\nLin,"quoted ""hello"", again"\r\n');
   assert.deepEqual((await openDelimited(file, { delimiter: ',', hasHeader: true })).rows[1], ['Lin', 'quoted "hello", again']);
+});
+
+test('post-rename timestamp settling retries once for the same CSV file object', async t => {
+  const file = path.join(await temporary(t), 'settling.csv');
+  await fs.writeFile(file, 'id,value\n1,original\n');
+  const model = await openDelimited(file, { delimiter: ',' });
+  editCell(model, 0, 1, 'local');
+  let renamed = false, injected = 0;
+  model.fileSystem = new Proxy(fs, { get(target, key) {
+    if (key === 'rename') return async (from, to) => {
+      await target.rename(from, to);
+      renamed = true;
+    };
+    if (key === 'lstat') return async filename => {
+      const stat = await target.lstat(filename);
+      if (renamed && filename === file && injected++ === 0) {
+        return new Proxy(stat, { get(value, field) {
+          if (field === 'ctimeMs') return value.ctimeMs - 1;
+          const item = value[field];
+          return typeof item === 'function' ? item.bind(value) : item;
+        } });
+      }
+      return stat;
+    };
+    return target[key];
+  } });
+  assert.equal((await saveDelimited(model)).state, 'saved');
+  assert.equal(injected, 2, 'the first post-rename read must retry once');
+  assert.equal(await fs.readFile(file, 'utf8'), 'id,value\n1,local\n');
+});
+
+test('bounded read refuses a different file object between lstat and open', async t => {
+  const folder = await temporary(t), file = path.join(folder, 'original.csv');
+  const replacement = path.join(folder, 'replacement.csv');
+  await fs.writeFile(file, 'id,value\n1,original\n');
+  await fs.writeFile(replacement, 'id,value\n1,replaced\n');
+  let replaced = false;
+  const fileSystem = new Proxy(fs, { get(target, key) {
+    if (key === 'open') return async (filename, flags, mode) => {
+      if (filename === file && flags === 'r' && !replaced) {
+        replaced = true;
+        await target.rename(replacement, file);
+      }
+      return target.open(filename, flags, mode);
+    };
+    return target[key];
+  } });
+  await assert.rejects(readBounded(file, limits.dsvBytes, fileSystem), /changed while opening/);
+  assert.equal(replaced, true);
+});
+
+test('save refuses an external same-content replacement after its own rename', async t => {
+  const folder = await temporary(t), file = path.join(folder, 'replaced.csv');
+  const replacement = path.join(folder, 'external.csv');
+  await fs.writeFile(file, 'id,value\n1,original\n');
+  await fs.writeFile(replacement, 'id,value\n1,local\n');
+  const model = await openDelimited(file, { delimiter: ',' });
+  editCell(model, 0, 1, 'local');
+  model.fileSystem = new Proxy(fs, { get(target, key) {
+    if (key === 'rename') return async (from, to) => {
+      await target.rename(from, to);
+      await target.rename(replacement, file);
+    };
+    return target[key];
+  } });
+  await assert.rejects(saveDelimited(model), /changed immediately after saving/);
+  assert.equal(model.dirty, true);
+  assert.equal(await fs.readFile(file, 'utf8'), 'id,value\n1,local\n');
 });
 
 test('TSV supports headerless editing and unchanged files are not rewritten', async t => {
