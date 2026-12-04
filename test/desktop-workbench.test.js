@@ -7817,6 +7817,33 @@ test('Invalidate Caches restart failure leaves the dialog and recovery choices a
   assert.equal(dialog(), undefined);
 });
 
+test('DataGrip File menu opens a scoped cache dialog and restart keeps cancellation separate', async () => {
+  const calls = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.projectAnalysis.invalidateAndRestart': () => {
+      calls.push('invalidate'); return { status: 'scheduled' };
+    },
+    'workbench.action.reloadWindow': () => { calls.push('restart'); }
+  } });
+  const fileItems = workbench.menus.filter(row => (row.id?.id ?? row.id) === 'file');
+  assert.ok(fileItems.some(row => row.item.command?.id === 'rocketbrain.desktop.invalidateCachesDialog'));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-cache-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  assert.ok(descendants(dialog()).some(child => String(child.textContent).includes('SQL source analysis')));
+  button('Cancel').click();
+  assert.deepEqual(calls, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  button('Invalidate and Restart').click(); await flush();
+  assert.deepEqual(calls, ['invalidate']);
+  assert.equal(dialog(), undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  button('Just Restart').click(); await flush();
+  assert.deepEqual(calls, ['invalidate', 'restart']);
+  assert.equal(dialog(), undefined);
+});
+
 test('Java project analysis status opens Processes and updates only safe phase labels', async t => {
   let snapshot = { phase: 'scanning', active: true, percent: 35,
     label: 'secret-token C:\\private\\Source.java' };
@@ -7847,6 +7874,42 @@ test('Java project analysis status opens Processes and updates only safe phase l
   assert.equal(find('rb-processes-progress').hidden, true);
   const close = descendants(dialog()).find(child => child.tag === 'button' && child.textContent === 'Close');
   close.click();
+  assert.equal(dialog(), undefined);
+});
+
+test('DataGrip Processes exposes real SQL analysis pause and resume without showing source paths', async t => {
+  let snapshot = { phase: 'analyzing', active: true, percent: 40,
+    canPause: true, canResume: false, privatePath: 'C:\\private\\token.sql' };
+  const actions = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.projectAnalysis.snapshot': () => snapshot,
+    'rocketbrain.db.projectAnalysis.pause': () => {
+      actions.push('pause'); snapshot = { phase: 'paused', active: true, percent: 40,
+        canPause: false, canResume: true }; return true;
+    },
+    'rocketbrain.db.projectAnalysis.resume': () => {
+      actions.push('resume'); snapshot = { phase: 'analyzing', active: true, percent: 40,
+        canPause: true, canResume: false }; return true;
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-processes-backdrop')?.children[0];
+  const button = text => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === text);
+  t.after(() => { if (dialog()) button('Close')?.click(); });
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectAnalysisDialog');
+  await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Processes');
+  assert.equal(button('Pause').disabled, false);
+  assert.ok(descendants(dialog()).some(child => child.textContent ===
+    'Analyzing project to enable smart features · 40%'));
+  button('Pause').click(); await flush();
+  assert.deepEqual(actions, ['pause']);
+  assert.equal(button('Resume').disabled, false);
+  button('Resume').click(); await flush();
+  assert.deepEqual(actions, ['pause', 'resume']);
+  assert.equal(button('Pause').disabled, false);
+  assert.doesNotMatch(descendants(dialog()).map(child => child.textContent || '').join(' '), /private|token\.sql/);
+  button('Close').click();
   assert.equal(dialog(), undefined);
 });
 

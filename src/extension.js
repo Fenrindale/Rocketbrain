@@ -28,6 +28,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
   let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows;
+  let dataGripProjectAnalysis;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
     { getMode: () => workspaceMode });
   activeAgentSessions = agentSessions;
@@ -51,6 +52,7 @@ async function activate(context) {
         javaContextLaunch?.refreshGutter?.();
         void gitToolWindows?.refreshBoth?.();
         void oracleDebugger?.refresh?.();
+        dataGripProjectAnalysis?.refreshMode?.();
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
@@ -94,13 +96,17 @@ async function activate(context) {
     applicationStorage ?? require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath);
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
     { defaultProject: defaultDataGripProject, isDataGripMode: () => workspaceMode === 'datagrip' });
+  dataGripProjectAnalysis = desktop && require('./db/project-analysis-vscode')
+    .registerDataGripProjectAnalysis(context, vscode,
+      { defaultProject: defaultDataGripProject, getMode: () => workspaceMode });
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
-      isDataGripMode: () => workspaceMode === 'datagrip' });
+      isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
+  if (dataGripProjectAnalysis) context.subscriptions.push(dataGripProjectAnalysis);
   if (ideaDirectoryMappings) context.subscriptions.push(ideaDirectoryMappings);
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
@@ -247,7 +253,9 @@ async function activate(context) {
     completeRelations:objectSources.completeRelations,confirmObjectReference:objectSources.confirmObjectReference,
     routineArgumentTypes:database.routineArgumentTypes,captureProfileSqlTypeCatalog:database.captureProfileSqlTypeCatalog,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
-    isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,desktop});
+    isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
+    isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
+    onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop});
   if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);

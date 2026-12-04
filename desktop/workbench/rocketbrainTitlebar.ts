@@ -1026,6 +1026,9 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarFileMenu, item: { group: '5_cache', order: 1,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
 		command: { id: 'rocketbrain.recovery.invalidateCaches', title: 'Invalidate Caches…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '5_cache', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
+		command: { id: 'rocketbrain.desktop.invalidateCachesDialog', title: 'Invalidate Caches…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.settingsDialog', title: 'Settings…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 0.5,
@@ -11478,7 +11481,8 @@ class RocketbrainWorkbench {
 	}
 
 	private openProjectAnalysisDialog(): void {
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const mode = this.currentMode();
+		if (this.closeDialog || this.disposed || !['java', 'database'].includes(mode)) return;
 		const document = this.root.ownerDocument;
 		const win = document.defaultView;
 		const previous = document.activeElement as HTMLElement | null;
@@ -11498,7 +11502,8 @@ class RocketbrainWorkbench {
 		const detail = this.element('p', 'rb-processes-detail');
 		const pause = this.element('button', 'rb-clone-button rb-processes-pause');
 		pause.type = 'button'; pause.textContent = 'Pause'; pause.disabled = true;
-		pause.title = 'Pausing JDT project analysis is not available.';
+		pause.title = mode === 'java' ? 'Pausing JDT project analysis is not available.' :
+			'Pause DataGrip SQL source analysis after the current file.';
 		body.append(task, progress, detail, pause);
 		const footer = this.element('div', 'rb-clone-footer');
 		const actions = this.element('div', 'rb-clone-actions');
@@ -11517,16 +11522,34 @@ class RocketbrainWorkbench {
 		close.addEventListener('click', finish);
 		closeButton.addEventListener('click', finish);
 		const labels: Record<string, string> = {
-			starting: 'Starting Java project analysis', scanning: 'Scanning files',
+			starting: mode === 'java' ? 'Starting Java project analysis' : 'Starting DataGrip project analysis',
+			scanning: 'Scanning files',
 			analyzing: 'Analyzing project to enable smart features',
+			paused: 'Analyzing project paused',
 			ready: 'No background processes', idle: 'No background processes',
-			error: 'Project analysis needs attention'
+			error: 'Project analysis needs attention',
+			limited: 'Project analysis incomplete'
 		};
+		let actionPending = false;
+		pause.addEventListener('click', () => {
+			if (mode !== 'database' || actionPending || closed || pause.disabled) return;
+			const command = pause.textContent === 'Resume' ? 'rocketbrain.db.projectAnalysis.resume' :
+				'rocketbrain.db.projectAnalysis.pause';
+			actionPending = true; pause.disabled = true;
+			void this.commands.executeCommand(command).then(() => { if (!closed) void refresh(); })
+				.catch(() => { if (!closed) detail.textContent = 'Project analysis could not change state. Retry from Processes.'; })
+				.finally(() => { actionPending = false; });
+		});
 		const refresh = async (): Promise<void> => {
+			if (closed) return;
+			if (timer !== undefined) { win?.clearTimeout(timer); timer = undefined; }
 			try {
+				if (this.currentMode() !== mode) { finish(); return; }
 				const result = await this.commands.executeCommand<{
-					phase?: string; percent?: number | null; active?: boolean
-				}>('rocketbrain.java.projectAnalysis.snapshot');
+					phase?: string; percent?: number | null; active?: boolean;
+					canPause?: boolean; canResume?: boolean; files?: number; analyzedFiles?: number
+				}>(mode === 'java' ? 'rocketbrain.java.projectAnalysis.snapshot' :
+					'rocketbrain.db.projectAnalysis.snapshot');
 				if (closed) return;
 				const phase = result?.phase && Object.hasOwn(labels, result.phase) ? result.phase : 'idle';
 				const percent = Number.isInteger(result?.percent) && result!.percent! >= 0 &&
@@ -11536,10 +11559,16 @@ class RocketbrainWorkbench {
 				if (percent === null) progress.removeAttribute('aria-valuenow');
 				else progress.setAttribute('aria-valuenow', String(percent));
 				progress.hidden = result?.active !== true;
-				pause.hidden = phase !== 'analyzing';
-				detail.textContent = result?.active === true
+				pause.hidden = phase !== 'analyzing' && phase !== 'paused';
+				pause.textContent = phase === 'paused' ? 'Resume' : 'Pause';
+				pause.disabled = actionPending || mode === 'java' ||
+					(phase === 'paused' ? result?.canResume !== true : result?.canPause !== true);
+				detail.textContent = mode === 'java' ? result?.active === true
 					? 'Java navigation and code assistance may be limited until analysis finishes.'
-					: phase === 'error' ? 'Check Java Setup and the Java output before retrying.' : '';
+					: phase === 'error' ? 'Check Java Setup and the Java output before retrying.' : '' :
+					phase === 'limited' ? 'Some SQL files were not analyzed within the project source limits.' :
+					phase === 'error' ? 'Trust the project and inspect the local SQL source files before retrying.' :
+					result?.active === true ? 'SQL source analysis is processing project files. Editing remains available.' : '';
 			} catch {
 				if (!closed) { task.textContent = 'Project analysis status is unavailable.';
 					progress.hidden = true; pause.hidden = true; detail.textContent = ''; }
@@ -11561,7 +11590,8 @@ class RocketbrainWorkbench {
 	}
 
 	private openInvalidateCachesDialog(): void {
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const mode = this.currentMode();
+		if (this.closeDialog || this.disposed || !['java', 'database'].includes(mode)) return;
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-clone-backdrop rb-cache-backdrop');
@@ -11575,13 +11605,16 @@ class RocketbrainWorkbench {
 		header.append(title, closeButton);
 		const body = this.element('div', 'rb-cache-body');
 		const description = this.element('p', 'rb-cache-description');
-		description.textContent = 'Invalidate and Restart clears only this project’s main Rocketbrain Java index after restart. Other projects, source-only indexes, Local History, VCS Log, browser data, and installed Java engines are not changed.';
+		description.textContent = mode === 'java'
+			? 'Invalidate and Restart clears only this project’s main Rocketbrain Java index after restart. Other projects, source-only indexes, Local History, VCS Log, browser data, and installed Java engines are not changed.'
+			: 'Invalidate and Restart reloads the workbench and rebuilds this DataGrip project’s local SQL source analysis. Database connections, saved project files, and Local History are not cleared.';
 		body.append(description);
 		for (const labelText of ['Clear file system cache and Local History',
 			'Clear VCS Log caches and indexes', 'Delete embedded browser engine cache and cookies']) {
 			const label = this.element('label', 'rb-cache-choice');
 			const input = this.element('input', ''); input.type = 'checkbox'; input.disabled = true;
-			input.title = 'This optional cache is outside the reviewed Rocketbrain Java index scope.';
+			input.title = mode === 'java' ? 'This optional cache is outside the reviewed Rocketbrain Java index scope.' :
+				'This optional cache is outside the reviewed DataGrip SQL source analysis scope.';
 			const text = this.element('span', ''); text.textContent = labelText;
 			label.append(input, text); body.append(label);
 		}
@@ -11594,7 +11627,8 @@ class RocketbrainWorkbench {
 		const restart = button('Just Restart');
 		const invalidate = button('Invalidate and Restart');
 		invalidate.classList.add('rb-clone-primary');
-		invalidate.title = 'Clear this project’s main Rocketbrain Java index after restart.';
+		invalidate.title = mode === 'java' ? 'Clear this project’s main Rocketbrain Java index after restart.' :
+			'Rebuild this DataGrip project’s SQL source analysis after restart.';
 		actions.append(cancel, restart, invalidate); footer.append(status, actions);
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		let busy = false, closed = false;
@@ -11609,11 +11643,12 @@ class RocketbrainWorkbench {
 		restart.addEventListener('click', () => {
 			if (busy || closed) return;
 			setBusy(true); status.textContent = 'Restarting without clearing caches…';
-			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.justRestart')
+			void this.commands.executeCommand<{ status: string; message?: string }>(
+				mode === 'java' ? 'rocketbrain.recovery.justRestart' : 'workbench.action.reloadWindow')
 				.then(result => {
 					setBusy(false);
 					if (closed) return;
-					if (result?.status === 'scheduled') finish();
+					if (mode === 'database' || result?.status === 'scheduled') finish();
 					else status.textContent = `Restart failed; caches were not changed. ${result?.message || 'Try again.'}`;
 				})
 				.catch(error => { setBusy(false); if (!closed) status.textContent =
@@ -11621,8 +11656,11 @@ class RocketbrainWorkbench {
 		});
 		invalidate.addEventListener('click', () => {
 			if (busy || closed) return;
-			setBusy(true); status.textContent = 'Reviewing this project’s Rocketbrain Java cache before restart…';
-			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.invalidateAndRestart')
+			setBusy(true); status.textContent = mode === 'java'
+				? 'Reviewing this project’s Rocketbrain Java cache before restart…'
+				: 'Rebuilding this DataGrip project’s SQL source analysis after restart…';
+			void this.commands.executeCommand<{ status: string; message?: string }>(mode === 'java'
+				? 'rocketbrain.recovery.invalidateAndRestart' : 'rocketbrain.db.projectAnalysis.invalidateAndRestart')
 				.then(result => {
 					setBusy(false);
 					if (closed) return;
