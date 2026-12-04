@@ -205,27 +205,35 @@ test('header run configuration selection persists and expires after edit or remo
 });
 
 function runAnythingPicker(vscode) {
- const shown = new vscode.EventEmitter(), context = new Map();
+ const shown = new vscode.EventEmitter(), context = new Map(), routes = [], terminals = [];
  vscode.QuickPickItemKind = { Separator: -1 };
  vscode.commands.executeCommand = async (command, key, value) => {
-  assert.equal(command, 'setContext');
-  context.set(key, value);
+  if (command === 'setContext') context.set(key, value);
+  else if (command === 'workbench.action.showCommands' || command === 'workbench.action.openRecent') routes.push(command);
+  else throw Error('Unexpected Run Anything command ' + command);
+ };
+ vscode.window.createTerminal = options => {
+  const terminal = { options, shown: false, text: undefined, show() { this.shown = true; },
+   sendText(value) { this.text = value; } };
+  terminals.push(terminal);
+  return terminal;
  };
  vscode.window.createQuickPick = () => {
-  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter();
+  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter(), changed = new vscode.EventEmitter();
   return {
    activeItems: [], selectedItems: [],
-   onDidAccept: accepted.event, onDidHide: hidden.event,
+   onDidAccept: accepted.event, onDidHide: hidden.event, onDidChangeValue: changed.event,
    show() { shown.fire(this); }, hide() { hidden.fire(); },
+   type(value) { this.value = value; changed.fire(value); },
    focus(label) { this.activeItems = this.items.filter(item => item.label === label); },
    choose(label) { this.focus(label); this.selectedItems = this.activeItems; accepted.fire(); },
-   dispose() { accepted.dispose(); hidden.dispose(); }
+   dispose() { accepted.dispose(); hidden.dispose(); changed.dispose(); }
   };
  };
  const next = () => new Promise(resolve => {
   const sub = shown.event(picker => { sub.dispose(); resolve(picker); });
  });
- return { next, context };
+ return { next, context, routes, terminals };
 }
 
 test('Run Anything selects saved Java runs, Shift dispatches debug, and Maven accepts known goals', async t => {
@@ -286,6 +294,50 @@ test('Run Anything discovers Gradle only after a selection, searches exact obser
  await result;
  assert.equal(picker.context.get('rocketbrain.java.runAnythingVisible'), false);
  assert.equal(s.specs.length, 2);
+});
+
+test('Run Anything routes explicit ?, open, and terminal input while Escape runs nothing', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ popup.type('?');
+ popup.choose('? List Commands');
+ await result;
+ assert.deepEqual(picker.routes, ['workbench.action.showCommands']);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('open');
+ popup.choose('open Recent Projects');
+ await result;
+ assert.deepEqual(picker.routes, ['workbench.action.showCommands', 'workbench.action.openRecent']);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo rocketbrain-run-anything-fixture');
+ assert.equal(picker.terminals.length, 0, 'typing alone must not execute a command');
+ popup.hide();
+ await result;
+ assert.equal(picker.terminals.length, 0, 'Escape must not execute a command');
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo rocketbrain-run-anything-fixture');
+ popup.choose('echo rocketbrain-run-anything-fixture');
+ await result;
+ assert.equal(picker.terminals.length, 1);
+ assert.equal(picker.terminals[0].shown, true);
+ assert.equal(picker.terminals[0].text, 'echo rocketbrain-run-anything-fixture');
+ assert.equal(picker.terminals[0].options.cwd, f.root);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo blocked-after-trust-change');
+ s.vscode.workspace.isTrusted = false;
+ popup.choose('echo blocked-after-trust-change');
+ await result;
+ assert.equal(picker.terminals.length, 1, 'a command must not run after trust is removed');
+ assert.ok(s.messages.some(message => message.includes('Trust the workspace')));
 });
 
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{
