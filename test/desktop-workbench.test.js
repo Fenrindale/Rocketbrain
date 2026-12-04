@@ -1539,6 +1539,40 @@ test('Search Everywhere Text filter exposes case, word and regex controls to its
   assert.equal(findCommand[2].matchWholeWord, true);
 });
 
+test('Search Everywhere Text handoff preserves file types and starts a scoped Find search', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [] }),
+    'rocketbrain.searchEverywhere.closeSession': () => {}
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'text' });
+  await flush();
+  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
+  input.value = 'order'; input.listeners.get('input')(); button('Text').click(); await flush();
+  button('Filter').click();
+  for (const label of ['Java', 'Kotlin', 'Other']) {
+    const option = find(element => element.tag === 'label' && element.children.some(child => child.textContent === label));
+    assert.ok(option, label);
+    const checkbox = option.children.find(child => child.tag === 'input');
+    checkbox.checked = false; checkbox.listeners.get('change')(); await flush();
+  }
+  const sqlOption = find(element => element.tag === 'label' && element.children.some(child => child.textContent === 'SQL'));
+  const sqlCheckbox = sqlOption.children.find(child => child.tag === 'input');
+  sqlCheckbox.checked = false; sqlCheckbox.listeners.get('change')(); await flush();
+  assert.equal(button('Open in Find').disabled, true);
+  sqlCheckbox.checked = true; sqlCheckbox.listeners.get('change')(); await flush();
+  assert.equal(button('Open in Find').disabled, false);
+  button('Open in Find').click(); await flush();
+  const findCommand = workbench.events.find(event => event[1] === 'workbench.action.findInFiles');
+  assert.deepEqual(JSON.parse(JSON.stringify(findCommand[2])), { query: 'order', isCaseSensitive: false,
+    matchWholeWord: false, isRegex: false, filesToInclude: '**/*.{sql}',
+    filesToExclude: '**/{node_modules,.git}/**', showIncludesExcludes: true,
+    triggerSearch: true });
+});
+
 test('Search Everywhere discards late results and Escape closes the popup session', async () => {
   let workbench, releaseOld;
   const closed = [];

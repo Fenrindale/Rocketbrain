@@ -9317,7 +9317,7 @@ class RocketbrainWorkbench {
 			footer.textContent = message || (busy ? 'Searching…' : recent
 				? rows.length ? `${rows.length} recent files` : 'No recent files in this project.'
 				: rows.length ? `${rows.length} results` : query.trim() ? 'No results. The project index may still be loading.' : 'Type to search.');
-			findButton.disabled = currentTab === 'actions' || !query.trim() || busy;
+			findButton.disabled = currentTab === 'actions' || !query.trim() || busy || currentTab === 'text' && fileTypes.size === 0;
 		};
 		const renderRows = () => {
 			results.replaceChildren();
@@ -9462,9 +9462,21 @@ class RocketbrainWorkbench {
 		findButton.addEventListener('click', () => {
 			if (findButton.disabled) return;
 			const term = query.trim(); finish(false);
+			// The popup scans only these text file extensions. Pass the same type
+			// selection to Find in Files instead of silently searching every file.
+			const textExtensions: Record<string, string[]> = {
+				java: ['java'], kotlin: ['kt', 'kts'], sql: ['sql'],
+				other: ['xml', 'json', 'yaml', 'yml', 'properties', 'gradle', 'md', 'txt',
+					'js', 'jsx', 'ts', 'tsx', 'html', 'css', 'scss', 'py', 'sh']
+			};
+			const selectedExtensions = Object.entries(textExtensions)
+				.filter(([family]) => fileTypes.has(family)).flatMap(([, extensions]) => extensions);
 			const options = currentTab === 'text'
 				? { query: term, isCaseSensitive: textOptions.matchCase,
-					matchWholeWord: textOptions.wholeWords, isRegex: textOptions.regex }
+					matchWholeWord: textOptions.wholeWords, isRegex: textOptions.regex,
+					filesToInclude: `**/*.{${selectedExtensions.join(',')}}`,
+					filesToExclude: '**/{node_modules,.git}/**', showIncludesExcludes: true,
+					triggerSearch: true }
 				: { query: term };
 			void this.commands.executeCommand('workbench.action.findInFiles', options);
 		});
