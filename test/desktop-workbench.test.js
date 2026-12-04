@@ -1449,6 +1449,118 @@ test('Keymap stages edits, checks conflicts, applies through persistent bindings
   assert.equal(dialog(), undefined);
 });
 
+test('DataGrip Quick Lists settings create and rearrange actions, apply, cancel, and delete', async () => {
+  const setting = 'rocketbrain.workbench.quickLists';
+  const stored = new Map([[setting, []]]);
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: [] }), inspect: () => ({}),
+    getValue: key => stored.get(key),
+    async updateValue(key, value, target) { writes.push([key, value, target]); stored.set(key, value); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-lists' });
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Appearance & Behavior › Quick Lists'));
+  button('Add Quick List').click();
+  field('Display name').value = 'Database Tasks'; field('Display name').listeners.get('input')();
+  field('Description').value = 'Query review'; field('Description').listeners.get('input')();
+  field('Description').listeners.get('change')();
+  button('Add Actions…').click();
+  const chooser = () => workbench.root.querySelector('.rb-settings-backdrop')?.querySelector('.rb-quick-list-action-backdrop');
+  assert.equal(chooser()?.children[0].attributes.get('aria-label'), 'Add Actions to Quick List');
+  const chooserField = label => descendants(chooser()).find(element => element.attributes.get('aria-label') === label);
+  const chooserButton = label => descendants(chooser()).find(element => element.tag === 'button' && element.textContent === label);
+  chooserField('Search actions').value = 'workbench.action.files.openFolder';
+  chooserField('Search actions').listeners.get('input')();
+  chooserField('Select workbench.action.files.openFolder').click();
+  chooserButton('Add').click();
+  assert.equal(chooser(), undefined);
+  button('Add Separator').click();
+  const actionRows = () => descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Quick List actions').children
+    .filter(element => element.tag === 'button');
+  assert.equal(actionRows().length, 2);
+  actionRows()[1].click(); button('Move Up').click();
+  assert.match(actionRows()[0].textContent, /Separator/);
+  button('Apply').click(); await flush();
+  assert.equal(dialog() !== undefined, true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], setting);
+  assert.equal(stored.get(setting)[0].name, 'Database Tasks');
+  assert.equal(stored.get(setting)[0].description, 'Query review');
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.get(setting)[0].items)),
+    [{ separator: true }, { command: 'workbench.action.files.openFolder' }]);
+  const commandId = `rocketbrain.quickList.open.${stored.get(setting)[0].id}`;
+  assert.ok(workbench.commandRegistry.getCommands().has(commandId));
+
+  field('Display name').value = 'Unsaved'; field('Display name').listeners.get('input')();
+  button('Cancel').click();
+  assert.equal(stored.get(setting)[0].name, 'Database Tasks');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-lists' });
+  assert.equal(field('Display name').value, 'Database Tasks');
+  button('Remove Quick List').click(); button('Apply').click(); await flush();
+  assert.equal(stored.get(setting).length, 0);
+  assert.equal(workbench.commandRegistry.getCommands().has(commandId), false);
+  button('Cancel').click();
+});
+
+test('DataGrip Quick List has a Keymap action and invokes numbered actions from its popup', async () => {
+  const setting = 'rocketbrain.workbench.quickLists';
+  const list = { id: 'ql-sample-001', name: 'Launch Tools', description: '', items: [
+    { command: 'workbench.action.files.openFolder' }, { separator: true }, { command: 'rocketbrain.desktop.focusProjectToolWindow' },
+  ] };
+  const keybindings = [];
+  const saved = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    configurationService: { keys: () => ({ default: [] }), inspect: () => ({}), getValue: key => key === setting ? [list] : undefined,
+      async updateValue() {} },
+    keybindingService: { getKeybindings: () => keybindings, customKeybindingsCount: () => keybindings.length,
+      resolveUserBinding: value => [{ getUserSettingsLabel: () => value }] },
+    keybindingEditingService: { async addKeybinding(item, key) {
+      saved.push([item.command, key]); keybindings.push({ command: item.command, isDefault: false,
+        resolvedKeybinding: { getUserSettingsLabel: () => key } });
+    } },
+  });
+  const commandId = 'rocketbrain.quickList.open.ql-sample-001';
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+  const search = field('Search actions and shortcuts'); search.value = 'Launch Tools'; search.listeners.get('input')();
+  assert.ok(field(`Add Shortcut: ${commandId}`));
+  field(`Add Shortcut: ${commandId}`).click();
+  const shortcut = field(`Shortcut for ${commandId}`);
+  shortcut.listeners.get('keydown')({ key: 'q', ctrlKey: true, shiftKey: true, altKey: false, metaKey: false,
+    preventDefault() {}, stopPropagation() {} });
+  button('Apply').click(); await flush();
+  assert.deepEqual(saved, [[commandId, 'ctrl+shift+q']]);
+  button('Cancel').click();
+
+  await workbench.commands.executeCommand(commandId);
+  const popup = () => workbench.root.querySelector('.rb-quick-list-backdrop');
+  assert.equal(popup()?.children[0].attributes.get('role'), 'menu');
+  assert.equal(descendants(popup()).filter(element => element.attributes.get('role') === 'menuitem').length, 2);
+  popup().listeners.get('keydown')({ key: '1', preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(popup(), undefined);
+  assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'rocketbrain.desktop.focusProjectToolWindow'));
+  await workbench.commands.executeCommand(commandId);
+  popup().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(popup(), undefined);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-lists' });
+  button('Remove Quick List').click(); button('Apply').click(); await flush();
+  const status = descendants(dialog()).find(element => element.attributes.get('role') === 'status');
+  assert.match(status.textContent, /Remove the deleted Quick List shortcut in Keymap/);
+  assert.ok(workbench.commandRegistry.getCommands().has(commandId));
+  button('Cancel').click();
+});
+
 test('JetBrains Keymap import previews selections, blocks collisions, and rolls back failed native writes', async () => {
   const when = { serialize: () => 'editorTextFocus' };
   const binding = (command, key, isDefault = true) => ({ command, isDefault, when,
@@ -2408,7 +2520,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       (id === 'workbench.action.openSettings' ? undefined : { id }); },
     getCommands() {
       const commands = ['workbench.action.files.openFolder', ...exclusiveNativeCommands].map(id => this.getCommand(id)).filter(Boolean);
-      return new Map(commands.map(command => [command.id, command]));
+      return new Map([...commands.map(command => [command.id, command]),
+        ...[...registeredCommands].filter(([id]) => id.startsWith('rocketbrain.quickList.open.'))]);
     },
   };
   let contextListener;
@@ -2975,7 +3088,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       containerListener({ id: 'workbench.view.explorer', visible: true });
     },
     hidePart(part) { visible.delete(locations.get(part)); partListener({ partId: part, visible: false }); },
-    commands, menuRegistry, quickAccess, startupCommands, visible, windowListeners, documentListeners,
+    commands, commandRegistry, menuRegistry, quickAccess, startupCommands, visible, windowListeners, documentListeners,
     part: id => parts.get(id),
     get sidebarPosition() { return sidebarPosition; },
     get picker() { return picker; },

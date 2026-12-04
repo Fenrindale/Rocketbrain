@@ -65,6 +65,35 @@ type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
 type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
+interface RocketbrainQuickListItem { command?: string; separator?: true }
+interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
+const quickListsSetting = 'rocketbrain.workbench.quickLists';
+const quickListCommandPrefix = 'rocketbrain.quickList.open.';
+const quickListActionNumber = (index: number): string => index < 10 ? String(index) : String.fromCharCode(65 + index - 10);
+function readQuickLists(value: unknown): RocketbrainQuickList[] {
+	if (!Array.isArray(value)) return [];
+	const lists: RocketbrainQuickList[] = [], ids = new Set<string>();
+	for (const entry of value.slice(0, 32)) {
+		if (!entry || typeof entry !== 'object') continue;
+		const raw = entry as Partial<RocketbrainQuickList>;
+		if (typeof raw.id !== 'string' || !/^ql-[a-z0-9-]{8,60}$/.test(raw.id) || ids.has(raw.id) ||
+			typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 80 ||
+			typeof raw.description !== 'string' || raw.description.length > 200 || !Array.isArray(raw.items)) continue;
+		const items: RocketbrainQuickListItem[] = [];
+		for (const item of raw.items.slice(0, 36)) {
+			if (!item || typeof item !== 'object') continue;
+			if ((item as RocketbrainQuickListItem).separator === true) items.push({ separator: true });
+			else if (typeof (item as RocketbrainQuickListItem).command === 'string' &&
+				/^[A-Za-z0-9_.-]{1,180}$/.test((item as RocketbrainQuickListItem).command!) &&
+				!(item as RocketbrainQuickListItem).command!.startsWith(quickListCommandPrefix)) {
+				items.push({ command: (item as RocketbrainQuickListItem).command });
+			}
+		}
+		ids.add(raw.id);
+		lists.push({ id: raw.id, name: raw.name.trim(), description: raw.description.trim(), items });
+	}
+	return lists;
+}
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
 const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
@@ -472,6 +501,8 @@ const settingsPages: SettingsPage[] = [
 	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
+	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
+		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
 	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database', fields: [
 		{ key: 'rocketbrain.datagrip.openProjectIn', label: 'Open project in', kind: 'select',
 			description: 'Choose how to open a second or subsequent DataGrip project.',
@@ -1109,6 +1140,8 @@ MenuRegistry.appendMenuItems([
 
 class RocketbrainWorkbench {
 	private readonly disposables = new DisposableStore();
+	private quickLists: RocketbrainQuickList[] = [];
+	private readonly quickListCommands = new Map<string, { dispose(): void }>();
 	private readonly root: HTMLElement;
 	private readonly titleBar: HTMLElement | undefined;
 	private readonly commonActions: WorkbenchAction[];
@@ -1298,6 +1331,12 @@ class RocketbrainWorkbench {
 		@IWebviewService private readonly webviews: IWebviewService,
 	) {
 		this.root = layout.mainContainer;
+		this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
+		this.syncQuickListCommands();
+		this.disposables.add({ dispose: () => {
+			for (const entry of this.quickListCommands.values()) entry.dispose();
+			this.quickListCommands.clear();
+		} });
 		this.zenModeActive = this.context.getContextKeyValue('inZenMode') === true;
 		const window = this.root.ownerDocument.defaultView!;
 		let layoutStorage: Storage | undefined;
@@ -2040,6 +2079,10 @@ class RocketbrainWorkbench {
 			}
 		}));
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
+			if (event.affectsConfiguration(quickListsSetting)) {
+				this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
+				this.syncQuickListCommands();
+			}
 			if (event.affectsConfiguration('rocketbrain.database.showResultsIn')) {
 				if (this.configuredQueryResultsLocation() !== 'editor') this.hideInlineResults();
 				this.placeQueryResults(this.configuredQueryResultsLocation());
@@ -11688,6 +11731,93 @@ class RocketbrainWorkbench {
 		document.defaultView?.requestAnimationFrame(() => invalidate.focus());
 	}
 
+	private syncQuickListCommands(): void {
+		const wanted = new Set(this.quickLists.map(list => quickListCommandPrefix + list.id));
+		for (const [id, disposable] of this.quickListCommands) {
+			if (wanted.has(id)) continue;
+			disposable.dispose(); this.quickListCommands.delete(id);
+		}
+		for (const id of wanted) {
+			if (this.quickListCommands.has(id)) continue;
+			try {
+				const disposable = CommandsRegistry.registerCommand(id, () => this.openQuickList(id));
+				this.quickListCommands.set(id, disposable);
+			} catch { /* A conflicting command ID cannot replace an existing action. */ }
+		}
+	}
+
+	private openQuickList(commandId: string): void {
+		if (this.closeDialog || this.disposed) return;
+		const list = this.quickLists.find(entry => quickListCommandPrefix + entry.id === commandId);
+		if (!list) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-quick-list-backdrop');
+		const popup = this.element('div', 'rb-quick-list-popup');
+		popup.setAttribute('role', 'menu'); popup.setAttribute('aria-label', list.name);
+		popup.tabIndex = -1;
+		const title = this.element('div', 'rb-quick-list-title'); title.textContent = list.name;
+		popup.append(title);
+		const buttons: HTMLButtonElement[] = [];
+		const buttonCommands: string[] = [];
+		let selected = 0;
+		let closed = false;
+		const finish = () => {
+			if (closed) return;
+			closed = true; if (this.closeDialog === finish) this.closeDialog = undefined;
+			backdrop.remove(); previous?.focus?.();
+		};
+		const execute = (index: number) => {
+			const item = buttons[index];
+			if (!item || item.disabled) return;
+			const command = buttonCommands[index];
+			finish();
+			if (command) void this.commands.executeCommand(command).catch(error => this.notifications.error(error));
+		};
+		let number = 0;
+		for (const item of list.items) {
+			if (item.separator) {
+				const separator = this.element('hr', 'rb-quick-list-separator'); separator.setAttribute('role', 'separator');
+				popup.append(separator); continue;
+			}
+			if (!item.command || number >= 36) continue;
+			const label = MenuRegistry.getCommand(item.command)?.title ||
+				CommandsRegistry.getCommand(item.command)?.metadata?.description;
+			const text = typeof label === 'string' ? label : label?.value || item.command;
+			const key = quickListActionNumber(number++);
+			const button = this.element('button', 'rb-quick-list-item'); button.type = 'button';
+			button.setAttribute('role', 'menuitem'); button.setAttribute('aria-keyshortcuts', key);
+			button.textContent = `${key}  ${text}`;
+			button.disabled = !CommandsRegistry.getCommand(item.command);
+			button.addEventListener('click', () => execute(buttons.indexOf(button)));
+			buttons.push(button); buttonCommands.push(item.command); popup.append(button);
+		}
+		if (!buttons.length) {
+			const empty = this.element('p', 'rb-settings-note'); empty.textContent = 'This quick list has no actions.'; popup.append(empty);
+		}
+		backdrop.append(popup); this.root.append(backdrop); this.closeDialog = finish;
+		const select = (index: number, direction: 1 | -1) => {
+			if (!buttons.length) return;
+			for (let visited = 0; visited < buttons.length; visited++) {
+				const candidate = (index + visited * direction + buttons.length * 2) % buttons.length;
+				if (!buttons[candidate].disabled) { selected = candidate; buttons[selected].focus(); return; }
+			}
+		};
+		backdrop.addEventListener('click', event => { if (event.target === backdrop) finish(); });
+		backdrop.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); return; }
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); select(selected + (event.key === 'ArrowDown' ? 1 : -1),
+					event.key === 'ArrowDown' ? 1 : -1); return;
+			}
+			if (event.key === 'Enter') { event.preventDefault(); execute(selected); return; }
+			const index = [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].indexOf(event.key.toUpperCase());
+			if (index >= 0 && index < buttons.length) { event.preventDefault(); execute(index); }
+		});
+		const first = buttons.findIndex(button => !button.disabled);
+		if (first >= 0) select(first, 1); else popup.focus();
+	}
+
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
@@ -11729,7 +11859,7 @@ class RocketbrainWorkbench {
 			(!page.mode || this.currentMode() === page.mode) &&
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
-			page.id === 'plugins' || page.id === 'keymap' ||
+			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' ||
 			page.note || page.fields.some(fieldAvailable)));
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
@@ -11775,6 +11905,10 @@ class RocketbrainWorkbench {
 		let toolbarSection: ToolbarSection = this.currentMode() === 'database' ? 'database' : 'java';
 		let toolbarIndex = -1;
 		let mainMenuDraft: MainMenuState | undefined;
+		let quickListDraft: RocketbrainQuickList[] | undefined;
+		let quickListSelectedId: string | undefined;
+		let quickListSelectedItem = -1;
+		let closeQuickListActionPicker: (() => void) | undefined;
 		let mainMenuSection: MainMenuSection = 'view';
 		let mainMenuIndex = -1;
 		let customizationKind: 'toolbar' | 'menu' = 'toolbar';
@@ -11803,13 +11937,14 @@ class RocketbrainWorkbench {
 		if (options.settingKey && !settingPage) message = `${options.settingKey} is not available in this Settings screen.`;
 		const subscriptions = new DisposableStore();
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
-			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft);
+			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
+			Boolean(quickListDraft);
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
-				(databaseMappingDraft ? 1 : 0)} pending changes` : '');
+				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -11817,6 +11952,7 @@ class RocketbrainWorkbench {
 		};
 		const finish = () => {
 			if (closed || busy) return;
+			closeQuickListActionPicker?.();
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			closeGithubAccountDialog?.();
 			closed = true; this.closeDialog = undefined;
@@ -11827,6 +11963,7 @@ class RocketbrainWorkbench {
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
 			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
 			mainMenuDraft = undefined; ideaMappingDraft = undefined; databaseMappingDraft = undefined;
+			quickListDraft = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
@@ -12019,8 +12156,187 @@ class RocketbrainWorkbench {
 			return 'Other';
 		};
 		const keymapActionLabel = (command: string): string => {
+			if (command.startsWith(quickListCommandPrefix)) {
+				const list = this.quickLists.find(entry => quickListCommandPrefix + entry.id === command);
+				if (list) return list.name;
+			}
 			const candidate = MenuRegistry.getCommand(command)?.title || CommandsRegistry.getCommand(command)?.metadata?.description;
 			return typeof candidate === 'string' ? candidate : candidate?.value || command;
+		};
+		const renderQuickListsPage = () => {
+			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Appearance & Behavior › Quick Lists';
+			content.append(heading);
+			const note = this.element('p', 'rb-settings-note');
+			note.textContent = 'Create an action popup here, then assign its shortcut in Keymap › Quick Lists. Changes take effect after Apply or OK.';
+			content.append(note);
+			const state = quickListDraft ?? this.quickLists;
+			const clone = () => {
+				if (!quickListDraft) quickListDraft = this.quickLists.map(list => ({ ...list,
+					items: list.items.map(item => ({ ...item })) }));
+				return quickListDraft;
+			};
+			if (!quickListSelectedId || !state.some(list => list.id === quickListSelectedId)) {
+				quickListSelectedId = state[0]?.id; quickListSelectedItem = -1;
+			}
+			const selected = state.find(list => list.id === quickListSelectedId);
+			const columns = this.element('div', 'rb-settings-quick-lists');
+			const left = this.element('div', 'rb-settings-quick-list-names');
+			left.setAttribute('role', 'listbox'); left.setAttribute('aria-label', 'Quick Lists');
+			for (const list of state) {
+				const row = this.element('button', 'rb-settings-quick-list-row'); row.type = 'button';
+				row.textContent = list.name || '(unnamed)'; row.setAttribute('role', 'option');
+				row.setAttribute('aria-selected', String(list.id === quickListSelectedId));
+				row.addEventListener('click', () => { quickListSelectedId = list.id; quickListSelectedItem = -1; renderPage(); });
+				left.append(row);
+			}
+			const listTools = this.element('div', 'rb-settings-quick-list-tools');
+			const addList = this.element('button', 'rb-clone-button'); addList.type = 'button'; addList.textContent = 'Add Quick List';
+			addList.setAttribute('aria-label', 'Add Quick List'); addList.disabled = state.length >= 32;
+			addList.addEventListener('click', () => {
+				const next = clone();
+				let id: string;
+				do { id = `ql-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`; }
+				while (next.some(list => list.id === id));
+				let number = 1;
+				while (next.some(list => list.name === `New Quick List ${number}`)) number++;
+				next.push({ id, name: `New Quick List ${number}`, description: '', items: [] });
+				quickListSelectedId = id; quickListSelectedItem = -1; message = ''; renderPage(); updateFooter();
+			});
+			const removeList = this.element('button', 'rb-clone-button'); removeList.type = 'button';
+			removeList.textContent = 'Remove Quick List'; removeList.disabled = !selected;
+			removeList.addEventListener('click', () => {
+				if (!selected) return;
+				const next = clone(); next.splice(next.findIndex(list => list.id === selected.id), 1);
+				quickListSelectedId = next[0]?.id; quickListSelectedItem = -1;
+				message = ''; renderPage(); updateFooter();
+			});
+			listTools.append(addList, removeList); left.append(listTools);
+			left.addEventListener('keydown', event => {
+				if (!event.altKey) return;
+				if (event.key === 'Insert') { event.preventDefault(); addList.click(); }
+				else if (event.key === 'Delete') { event.preventDefault(); removeList.click(); }
+			});
+			const right = this.element('div', 'rb-settings-quick-list-detail');
+			if (selected) {
+				const field = (labelText: string, value: string, save: (value: string) => void) => {
+					const label = this.element('label', 'rb-settings-field');
+					const name = this.element('span', 'rb-settings-field-name'); name.textContent = labelText;
+					const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = value;
+					input.setAttribute('aria-label', labelText);
+					input.addEventListener('input', () => { save(input.value); message = ''; updateFooter(); });
+					input.addEventListener('change', () => renderPage());
+					label.append(name, input); right.append(label);
+				};
+				field('Display name', selected.name, value => { clone().find(list => list.id === selected.id)!.name = value; });
+				field('Description', selected.description, value => { clone().find(list => list.id === selected.id)!.description = value; });
+				const items = this.element('div', 'rb-settings-quick-list-items');
+				items.setAttribute('role', 'listbox'); items.setAttribute('aria-label', 'Quick List actions');
+				let number = 0;
+				for (const [index, item] of selected.items.entries()) {
+					const row = this.element('button', 'rb-settings-quick-list-row'); row.type = 'button';
+					row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(index === quickListSelectedItem));
+					row.textContent = item.separator ? '──────── Separator' :
+						`${quickListActionNumber(number++)}  ${keymapActionLabel(item.command!)}`;
+					row.addEventListener('click', () => { quickListSelectedItem = index; renderPage(); });
+					items.append(row);
+				}
+				const tools = this.element('div', 'rb-settings-quick-list-tools');
+				const addActions = this.element('button', 'rb-clone-button'); addActions.type = 'button';
+				addActions.textContent = 'Add Actions…'; addActions.disabled = selected.items.length >= 36;
+				addActions.addEventListener('click', () => {
+					const chooserBackdrop = this.element('div', 'rb-clone-backdrop rb-quick-list-action-backdrop');
+					const chooser = this.element('div', 'rb-clone-dialog rb-quick-list-action-dialog');
+					chooser.setAttribute('role', 'dialog'); chooser.setAttribute('aria-modal', 'true');
+					chooser.setAttribute('aria-label', 'Add Actions to Quick List');
+					const title = this.element('h3', 'rb-settings-heading'); title.textContent = 'Add Actions to Quick List';
+					const filter = this.element('input', 'rb-settings-input'); filter.type = 'search';
+					filter.placeholder = 'Search actions'; filter.setAttribute('aria-label', 'Search actions');
+					const choices = this.element('div', 'rb-settings-quick-list-catalog');
+					const chosen = new Set<string>();
+					const catalog = [...CommandsRegistry.getCommands().keys()]
+						.filter(command => /^[A-Za-z0-9_.-]{1,180}$/.test(command) &&
+							!command.startsWith(quickListCommandPrefix) && !command.startsWith('_'))
+						.map(command => ({ command, label: keymapActionLabel(command) }))
+						.sort((a, b) => a.label.localeCompare(b.label));
+					const renderChoices = () => {
+						choices.replaceChildren();
+						const query = filter.value.trim().toLocaleLowerCase();
+						for (const action of catalog.filter(row => !query ||
+							(row.label + ' ' + row.command).toLocaleLowerCase().includes(query)).slice(0, 80)) {
+							const row = this.element('button', 'rb-settings-quick-list-catalog-row'); row.type = 'button';
+							row.textContent = action.label;
+							row.setAttribute('aria-label', `Select ${action.command}`);
+							row.setAttribute('aria-pressed', String(chosen.has(action.command)));
+							row.addEventListener('click', () => { if (chosen.has(action.command)) chosen.delete(action.command);
+								else chosen.add(action.command); row.setAttribute('aria-pressed', String(chosen.has(action.command)));
+								add.disabled = !chosen.size; });
+							choices.append(row);
+						}
+					};
+					const controls = this.element('div', 'rb-clone-actions');
+					const add = this.element('button', 'rb-clone-button rb-clone-primary'); add.type = 'button';
+					add.textContent = 'Add'; add.disabled = true;
+					const cancelChooser = this.element('button', 'rb-clone-button'); cancelChooser.type = 'button';
+					cancelChooser.textContent = 'Cancel';
+					const closeChooser = () => { chooserBackdrop.remove(); closeQuickListActionPicker = undefined; };
+					closeQuickListActionPicker = closeChooser;
+					cancelChooser.addEventListener('click', closeChooser);
+					add.addEventListener('click', () => {
+						if (!chosen.size) return;
+						const list = clone().find(entry => entry.id === selected.id);
+						if (!list) { closeChooser(); return; }
+						const at = quickListSelectedItem < 0 ? list.items.length : quickListSelectedItem + 1;
+						const actions = [...chosen].slice(0, 36 - list.items.length).map(command => ({ command }));
+						list.items.splice(at, 0, ...actions); quickListSelectedItem = at + actions.length - 1;
+						closeChooser(); message = ''; renderPage(); updateFooter();
+					});
+					filter.addEventListener('input', renderChoices);
+					chooserBackdrop.addEventListener('keydown', event => {
+						if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeChooser(); }
+					});
+					controls.append(cancelChooser, add); chooser.append(title, filter, choices, controls);
+					chooserBackdrop.append(chooser); backdrop.append(chooserBackdrop); renderChoices(); filter.focus();
+				});
+				const addSeparator = this.element('button', 'rb-clone-button'); addSeparator.type = 'button';
+				addSeparator.textContent = 'Add Separator'; addSeparator.disabled = selected.items.length >= 36;
+				addSeparator.addEventListener('click', () => {
+					const list = clone().find(entry => entry.id === selected.id)!;
+					const at = quickListSelectedItem < 0 ? list.items.length : quickListSelectedItem + 1;
+					list.items.splice(at, 0, { separator: true });
+					quickListSelectedItem = at; message = ''; renderPage(); updateFooter();
+				});
+				const removeItem = this.element('button', 'rb-clone-button'); removeItem.type = 'button';
+				removeItem.textContent = 'Remove Action'; removeItem.disabled = quickListSelectedItem < 0;
+				removeItem.addEventListener('click', () => {
+					const list = clone().find(entry => entry.id === selected.id)!;
+					list.items.splice(quickListSelectedItem, 1); quickListSelectedItem = Math.min(quickListSelectedItem, list.items.length - 1);
+					message = ''; renderPage(); updateFooter();
+				});
+				const move = (offset: number) => {
+					const list = clone().find(entry => entry.id === selected.id)!;
+					const index = quickListSelectedItem, next = index + offset;
+					if (index < 0 || next < 0 || next >= list.items.length) return;
+					[list.items[index], list.items[next]] = [list.items[next], list.items[index]];
+					quickListSelectedItem = next; message = ''; renderPage(); updateFooter();
+				};
+				const up = this.element('button', 'rb-clone-button'); up.type = 'button'; up.textContent = 'Move Up';
+				up.disabled = quickListSelectedItem <= 0; up.addEventListener('click', () => move(-1));
+				const down = this.element('button', 'rb-clone-button'); down.type = 'button'; down.textContent = 'Move Down';
+				down.disabled = quickListSelectedItem < 0 || quickListSelectedItem >= selected.items.length - 1;
+				down.addEventListener('click', () => move(1));
+				tools.append(addActions, addSeparator, removeItem, up, down);
+				items.addEventListener('keydown', event => {
+					if (!event.altKey) return;
+					const action = event.key === 'Insert' ? addActions : event.key === 'Delete' ? removeItem :
+						event.key.toLocaleLowerCase() === 'u' ? up : event.key.toLocaleLowerCase() === 'd' ? down : undefined;
+					if (action) { event.preventDefault(); action.click(); }
+				});
+				right.append(items, tools);
+			} else {
+				const empty = this.element('p', 'rb-settings-note'); empty.textContent = 'Create a Quick List to choose actions.';
+				right.append(empty);
+			}
+			columns.append(left, right); content.append(columns);
 		};
 		const keymapConflicts = (draft: KeybindingDraft): string[] => {
 			const label = draft.key?.trim().toLocaleLowerCase();
@@ -13104,6 +13420,7 @@ class RocketbrainWorkbench {
 			if (!page) return;
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
+			if (page.id === 'quick-lists') { renderQuickListsPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
@@ -13182,6 +13499,20 @@ class RocketbrainWorkbench {
 		};
 		const applyChanges = async (): Promise<boolean> => {
 			if (busy || closed) return false;
+			if (quickListDraft) {
+				const normalized = readQuickLists(quickListDraft);
+				if (normalized.length !== quickListDraft.length ||
+					new Set(normalized.map(list => list.name.toLocaleLowerCase())).size !== normalized.length) {
+					message = 'Quick List names must be unique and contain 1 to 80 characters.';
+					updateFooter(); return false;
+				}
+				const deleted = new Set(this.quickLists.filter(list => !normalized.some(next => next.id === list.id))
+					.map(list => quickListCommandPrefix + list.id));
+				if (keybindings.getKeybindings().some(item => item.command && deleted.has(item.command) && !item.isDefault)) {
+					message = 'Remove the deleted Quick List shortcut in Keymap before applying this change.';
+					updateFooter(); return false;
+				}
+			}
 			for (const draft of drafts.values()) {
 				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {
 					const parent = String(draft.value).trim();
@@ -13243,6 +13574,14 @@ class RocketbrainWorkbench {
 			if (mainMenuDraft) {
 				try { this.saveMainMenuState(mainMenuDraft); mainMenuDraft = undefined; applied++; }
 				catch (error) { failed++; message = `Main Menu: ${String(error)}`; }
+			}
+			if (quickListDraft) {
+				try {
+					const next = readQuickLists(quickListDraft);
+					await configuration.updateValue(quickListsSetting, next, ConfigurationTarget.USER);
+					this.quickLists = next; this.syncQuickListCommands();
+					quickListDraft = undefined; applied++;
+				} catch (error) { failed++; message = `Quick Lists: ${String(error)}`; }
 			}
 			if (ideaMappingDraft) {
 				try {

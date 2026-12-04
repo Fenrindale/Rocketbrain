@@ -3209,6 +3209,13 @@
     "configuration": {
       "title": "Rocketbrain",
       "properties": {
+        "rocketbrain.workbench.quickLists": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "description": "Appearance & Behavior | Quick Lists: named action popups. Edit them in the Rocketbrain Settings dialog and assign shortcuts in Keymap.",
+          "items": { "type": "object" }
+        },
         "rocketbrain.datagrip.openProjectIn": {
           "type": "string",
           "enum": ["ask", "newWindow", "thisWindow"],
