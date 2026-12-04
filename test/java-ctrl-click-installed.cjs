@@ -12,6 +12,9 @@ const { collectDefinitionPhases } = require('./helpers/java-navigation-log.cjs')
 const [executable, evidenceParent] = process.argv.slice(2);
 const databaseMode = process.env.RB_CTRL_CLICK_MODE === 'datagrip';
 const expectBlocked = process.env.RB_CTRL_CLICK_EXPECT_BLOCKED === '1';
+const multiCursorModifier = process.env.RB_CTRL_CLICK_MULTI_CURSOR_MODIFIER;
+assert.ok(multiCursorModifier === undefined || ['alt', 'ctrlCmd'].includes(multiCursorModifier),
+  'RB_CTRL_CLICK_MULTI_CURSOR_MODIFIER must be alt or ctrlCmd.');
 const earlyClick = process.env.RB_CTRL_CLICK_EARLY === '1';
 const verifyBackAndShortcut = process.env.RB_CTRL_CLICK_VERIFY_BACK === '1';
 const gradle84 = process.env.RB_CTRL_CLICK_FIXTURE === 'gradle84';
@@ -87,6 +90,7 @@ fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
   'rocketbrain.java.enabled': true,
   'rocketbrain.java.javaHome': javaHome,
   'rocketbrain.java.serverPath': serverPath,
+  ...(multiCursorModifier && { 'editor.multiCursorModifier': multiCursorModifier }),
   ...(gradle84 && { 'rocketbrain.java.gradleHome': fs.realpathSync(process.env.RB_CTRL_CLICK_GRADLE_HOME) }),
   'security.workspace.trust.enabled': false,
   'telemetry.telemetryLevel': 'off',
@@ -289,8 +293,10 @@ async function main() {
       const report = readMonitor();
       return report?.state?.ready && report.definitionTargets?.some(item => item.uri.includes(definitionFile)) && report;
     }, 180000, 'Java definition provider did not resolve ' + methodCall + '.');
-    assert.equal(before.modifier, 'alt', 'The default modifier must allow Ctrl+click navigation.');
-    assert.equal(before.modifierGlobal, undefined, 'The test must use the unmodified default gesture.');
+    assert.equal(before.modifier, multiCursorModifier || 'alt',
+      'The isolated profile must apply the requested multi-cursor modifier.');
+    assert.equal(before.modifierGlobal, multiCursorModifier,
+      'The isolated profile must expose the requested global gesture setting.');
     if (developmentExtension) assert.equal(fs.realpathSync(before.extensionPath), developmentExtension,
       'The installed test must activate the rebuilt development extension.');
     if (gradle84) {
