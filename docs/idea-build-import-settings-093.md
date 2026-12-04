@@ -4,7 +4,7 @@ The reference is the public [IntelliJ IDEA Maven import guide](https://www.jetbr
 
 ## Added
 
-- File > New Projects Setup > Settings for New Projects opens the Maven Build Tools page. The optional new Maven project settings dialog can be enabled there.
+- File > Settings > Build Tools > Maven contains the optional new Maven project settings dialog preference. File > New Projects Setup > Settings for New Projects now opens the separate defaults scope described in `idea-new-project-settings-096.md`.
 - When enabled, a Maven import reviews the user `settings.xml` path before the final project import review. The path is checked as a physical local file and passed to `java.configuration.maven.userSettings` for JDT LS.
 - Gradle import reviews distribution and Gradle JVM. Wrapper properties remain the default. Specified location requires a local Gradle distribution with one launcher JAR. A selected Gradle JVM must be a supported JDK. These choices are passed to JDT LS before synchronization.
 - Back returns to project model selection. Cancel and final review cancellation do not write staged choices. A new-window import writes approved choices before opening the folder so the continuing Java session reads them.

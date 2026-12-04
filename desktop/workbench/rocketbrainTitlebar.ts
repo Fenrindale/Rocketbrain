@@ -412,7 +412,8 @@ interface SettingField {
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number';
 }
 interface SettingsPage {
-	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: 'database';
+	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: WorkspaceMode;
+	newProjectOnly?: boolean;
 }
 
 type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
@@ -518,6 +519,24 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.java.enabled', label: 'Enable Java language engine', kind: 'checkbox',
 			description: 'Start the Java language engine in trusted projects.' },
 	] },
+	{ id: 'new-project-defaults', path: ['Project Defaults', 'New Project'], mode: 'java', newProjectOnly: true,
+		fields: [
+			{ key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
+				source: 'application', description: 'Leave blank to use IdeaProjects or your home directory.' },
+			{ key: 'rocketbrain.java.newProject.defaultBuildSystem', label: 'Build system', kind: 'select',
+				source: 'application', description: 'Initial build system in the New Project dialog.',
+				options: [{ value: 'intellij', label: 'IntelliJ' }, { value: 'maven', label: 'Maven' },
+					{ value: 'gradle', label: 'Gradle' }] },
+			{ key: 'rocketbrain.java.newProject.defaultGradleDsl', label: 'Gradle DSL', kind: 'select',
+				source: 'application', description: 'Initial Gradle DSL for new Gradle projects.',
+				options: [{ value: 'kotlin', label: 'Kotlin' }, { value: 'groovy', label: 'Groovy' }] },
+			{ key: 'rocketbrain.java.newProject.defaultGroupId', label: 'GroupId', kind: 'text',
+				source: 'application', description: 'Initial Maven or Gradle group identifier.' },
+			{ key: 'rocketbrain.java.newProject.defaultCreateGitRepository', label: 'Create Git repository',
+				kind: 'checkbox', source: 'application', description: 'Initial Git repository choice for new projects.' },
+			{ key: 'rocketbrain.java.newProject.defaultAddSampleCode', label: 'Add sample code',
+				kind: 'checkbox', source: 'application', description: 'Initial sample code choice for new projects.' },
+		], note: 'These defaults initialize future New Project dialogs. Changes to an existing project stay separate.' },
 	{ id: 'build-tools-maven', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven'], fields: [
 		{ key: 'rocketbrain.java.maven.showSettingsDialogForNewProjects', label: 'Show settings dialog for new Maven projects',
 			kind: 'checkbox', source: 'application',
@@ -1843,13 +1862,13 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', accessor =>
 			this.openGitConflicts(accessor.get(ISCMService))));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects' }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsForNewProjects', () =>
-			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'build-tools-maven' })));
+			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'new-project-defaults', scope: 'newProjects' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importSettingsDialog', () =>
 			this.openManualSettingsImport()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.invalidateCachesDialog', () =>
@@ -4567,6 +4586,7 @@ class RocketbrainWorkbench {
 			createdPath: '', pendingTrust: 'trust' as 'trust' | 'safeMode',
 			busy: false, error: '', info: ''
 		};
+		const editedDefaults = new Set<string>();
 		let closed = false;
 		let pollTimer: number | undefined;
 		const win = document.defaultView;
@@ -4764,47 +4784,47 @@ class RocketbrainWorkbench {
 				});
 				content.append(makeRow('Name:', name));
 				const location = makeInput('Location', state.location, value => {
-					state.location = value; state.locationEdited = true; updateCreateButton();
+					state.location = value; state.locationEdited = true; editedDefaults.add('parent'); updateCreateButton();
 				});
 				location.classList.add('rb-new-project-location');
 				const locationControl = this.element('div', 'rb-new-project-path');
 				const pickLocation = makeButton('Browse', () => { void this.commands.executeCommand<string | undefined>(
 					'rocketbrain.java.newProject.pickParent').then(parent => {
-						if (!closed && parent) { state.parent = parent; state.locationEdited = false; updateLocation(); location.value = state.location; updateCreateButton(); }
+						if (!closed && parent) { state.parent = parent; state.locationEdited = false; editedDefaults.add('parent'); updateLocation(); location.value = state.location; updateCreateButton(); }
 					}).catch(error => { state.error = String(error); setStatus(); }); });
 				pickLocation.setAttribute('aria-label', 'Choose project location');
 				locationControl.append(location, pickLocation); content.append(makeRow('Location:', locationControl));
 				content.append(makeCheck('Create Git repository', state.createGitRepository,
-					checked => { state.createGitRepository = checked; }));
+					checked => { state.createGitRepository = checked; editedDefaults.add('createGitRepository'); }));
 				if (state.kind !== 'empty') {
 					content.append(makeRow('Build system:', makeSelect('Build system', state.buildSystem,
 						[{ value: 'intellij', label: 'IntelliJ' }, { value: 'maven', label: 'Maven' },
 							{ value: 'gradle', label: 'Gradle' }], value => {
-							state.buildSystem = value as 'intellij' | 'maven' | 'gradle'; render();
+							state.buildSystem = value as 'intellij' | 'maven' | 'gradle'; editedDefaults.add('buildSystem'); render();
 						})));
 					if (state.buildSystem === 'gradle') content.append(makeRow('Gradle DSL:', makeSelect('Gradle DSL', state.gradleDsl,
 						[{ value: 'kotlin', label: 'Kotlin' }, { value: 'groovy', label: 'Groovy' }],
-						value => { state.gradleDsl = value as 'kotlin' | 'groovy'; })));
-				const jdk = makeInput('JDK', state.jdkHome, value => { state.jdkHome = value; updateCreateButton(); });
+						value => { state.gradleDsl = value as 'kotlin' | 'groovy'; editedDefaults.add('gradleDsl'); })));
+				const jdk = makeInput('JDK', state.jdkHome, value => { state.jdkHome = value; editedDefaults.add('jdkHome'); updateCreateButton(); });
 					const jdkControl = this.element('div', 'rb-new-project-path');
 					jdkControl.append(jdk, makeButton('Add JDK from Disk…', () => {
 						void this.commands.executeCommand<string | undefined>('rocketbrain.java.newProject.pickJdk').then(chosen => {
-							if (!closed && chosen) { state.jdkHome = chosen; jdk.value = chosen; updateCreateButton(); }
+							if (!closed && chosen) { state.jdkHome = chosen; editedDefaults.add('jdkHome'); jdk.value = chosen; updateCreateButton(); }
 						}).catch(error => { state.error = String(error); setStatus(); });
 					}));
 					content.append(makeRow('JDK:', jdkControl));
 					if (state.detectedJdkHome && state.detectedJdkHome !== state.jdkHome) {
-						const useDetected = makeButton('Use detected JDK', () => { state.jdkHome = state.detectedJdkHome; jdk.value = state.jdkHome; updateCreateButton(); });
+						const useDetected = makeButton('Use detected JDK', () => { state.jdkHome = state.detectedJdkHome; editedDefaults.add('jdkHome'); jdk.value = state.jdkHome; updateCreateButton(); });
 						useDetected.classList.add('rb-new-project-link'); content.append(useDetected);
 					}
 					const download = makeButton('Download JDK…', () => { finish(); void this.commands.executeCommand('rocketbrain.java.setup'); });
 					download.classList.add('rb-new-project-link'); content.append(download);
-					content.append(makeCheck('Add sample code', state.addSampleCode, checked => { state.addSampleCode = checked; }));
+					content.append(makeCheck('Add sample code', state.addSampleCode, checked => { state.addSampleCode = checked; editedDefaults.add('addSampleCode'); }));
 					if (state.buildSystem !== 'intellij') {
 						const advanced = this.element('details', 'rb-new-project-advanced');
 						const summary = this.element('summary', ''); summary.textContent = 'Advanced Settings'; advanced.append(summary);
 						advanced.append(makeRow('GroupId:', makeInput('GroupId', state.groupId,
-							value => { state.groupId = value; })));
+							value => { state.groupId = value; editedDefaults.add('groupId'); })));
 						advanced.append(makeRow('ArtifactId:', makeInput('ArtifactId', state.artifactId,
 							value => { state.artifactId = value; state.artifactEdited = true; })));
 						content.append(advanced);
@@ -4828,11 +4848,18 @@ class RocketbrainWorkbench {
 			}
 		});
 		render();
-		void this.commands.executeCommand<{ parent?: string; jdkHome?: string }>('rocketbrain.java.newProject.defaults').then(defaults => {
+		void this.commands.executeCommand<{ parent?: string; jdkHome?: string; buildSystem?: 'intellij' | 'maven' | 'gradle';
+			gradleDsl?: 'kotlin' | 'groovy'; groupId?: string; createGitRepository?: boolean;
+			addSampleCode?: boolean }>('rocketbrain.java.newProject.defaults').then(defaults => {
 			if (closed || !defaults) return;
-			state.parent = defaults.parent || '';
+			if (!editedDefaults.has('parent')) state.parent = defaults.parent || '';
 			state.detectedJdkHome = defaults.jdkHome || '';
-			if (!state.jdkHome) state.jdkHome = state.detectedJdkHome;
+			if (!editedDefaults.has('jdkHome') && !state.jdkHome) state.jdkHome = state.detectedJdkHome;
+			if (!editedDefaults.has('buildSystem') && defaults.buildSystem) state.buildSystem = defaults.buildSystem;
+			if (!editedDefaults.has('gradleDsl') && defaults.gradleDsl) state.gradleDsl = defaults.gradleDsl;
+			if (!editedDefaults.has('groupId') && defaults.groupId) state.groupId = defaults.groupId;
+			if (!editedDefaults.has('createGitRepository') && defaults.createGitRepository !== undefined) state.createGitRepository = defaults.createGitRepository;
+			if (!editedDefaults.has('addSampleCode') && defaults.addSampleCode !== undefined) state.addSampleCode = defaults.addSampleCode;
 			updateLocation();
 			if (state.stage === 'form') render();
 		}).catch(() => { /* The user can choose a location and JDK manually. */ });
@@ -11450,7 +11477,7 @@ class RocketbrainWorkbench {
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
 		fileDialog: IFileDialogService, keybindings: IKeybindingService,
-		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string } = {}): Promise<void> {
+		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects' } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -11458,9 +11485,11 @@ class RocketbrainWorkbench {
 		const backdrop = this.element('div', 'rb-clone-backdrop rb-settings-backdrop');
 		const dialog = this.element('div', 'rb-clone-dialog rb-settings-dialog');
 		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', 'Settings');
+		const forNewProjects = options.scope === 'newProjects';
+		dialog.setAttribute('aria-label', forNewProjects ? 'Settings for New Projects' : 'Settings');
 		const header = this.element('div', 'rb-clone-header');
-		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Settings';
+		const title = this.element('h2', 'rb-clone-title');
+		title.textContent = forNewProjects ? 'Settings for New Projects' : 'Settings';
 		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
 		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
 		header.append(title, closeButton);
@@ -11483,7 +11512,8 @@ class RocketbrainWorkbench {
 		const available = new Set(configuration.keys().default);
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
 		const pages = settingsPages.filter(page =>
-			(!page.mode || this.currentMode() === page.mode) && (
+			(!page.mode || this.currentMode() === page.mode) &&
+			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' ||
 			page.note || page.fields.some(fieldAvailable)));
@@ -12877,16 +12907,21 @@ class RocketbrainWorkbench {
 			if (!fields.length) return;
 			const scope = this.element('label', 'rb-settings-scope');
 			const caption = this.element('span', ''); caption.textContent = 'Settings for';
-			const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Settings scope');
-			for (const [value, label] of [[ConfigurationTarget.USER, 'This application'],
-				[ConfigurationTarget.WORKSPACE, 'Current project']] as const) {
-				if (value === ConfigurationTarget.WORKSPACE && Number(this.context.getContextKeyValue('workspaceFolderCount')) === 0) continue;
-				const option = this.element('option', ''); option.value = String(value); option.textContent = label;
-				select.append(option);
+			if (forNewProjects) {
+				const label = this.element('span', ''); label.textContent = 'New projects';
+				scope.append(caption, label);
+			} else {
+				const select = this.element('select', 'rb-clone-select'); select.setAttribute('aria-label', 'Settings scope');
+				for (const [value, label] of [[ConfigurationTarget.USER, 'This application'],
+					[ConfigurationTarget.WORKSPACE, 'Current project']] as const) {
+					if (value === ConfigurationTarget.WORKSPACE && Number(this.context.getContextKeyValue('workspaceFolderCount')) === 0) continue;
+					const option = this.element('option', ''); option.value = String(value); option.textContent = label;
+					select.append(option);
+				}
+				select.value = String(target);
+				select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
+				scope.append(caption, select);
 			}
-			select.value = String(target);
-			select.addEventListener('change', () => { target = Number(select.value) as Target; renderPage(); });
-			scope.append(caption, select);
 			if (fields.some(field => field.source !== 'layout')) content.append(scope);
 			for (const field of fields) {
 				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
@@ -12934,6 +12969,15 @@ class RocketbrainWorkbench {
 		const applyChanges = async (): Promise<boolean> => {
 			if (busy || closed) return false;
 			for (const draft of drafts.values()) {
+				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {
+					const parent = String(draft.value).trim();
+					const absolute = isWindows ? /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/u.test(parent)
+						: parent.startsWith('/');
+					if (parent && !absolute) {
+						message = 'Default project directory must be an absolute path.';
+						updateFooter(); return false;
+					}
+				}
 				if (draft.field.kind !== 'number') continue;
 				const number = Number(draft.value);
 				if (!String(draft.value).trim() || !Number.isFinite(number) ||

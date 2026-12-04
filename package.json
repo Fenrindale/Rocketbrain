@@ -4093,6 +4093,44 @@
           "scope": "application",
           "description": "Show Maven user settings for review before opening a new Maven project."
         },
+        "rocketbrain.java.newProject.defaultParent": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Parent directory initially shown when creating a new project. Leave blank to use IdeaProjects or the home directory."
+        },
+        "rocketbrain.java.newProject.defaultBuildSystem": {
+          "type": "string",
+          "enum": ["intellij", "maven", "gradle"],
+          "default": "intellij",
+          "scope": "application",
+          "description": "Build system initially selected in the New Project dialog."
+        },
+        "rocketbrain.java.newProject.defaultGradleDsl": {
+          "type": "string",
+          "enum": ["kotlin", "groovy"],
+          "default": "kotlin",
+          "scope": "application",
+          "description": "Gradle DSL initially selected for a new Gradle project."
+        },
+        "rocketbrain.java.newProject.defaultGroupId": {
+          "type": "string",
+          "default": "org.example",
+          "scope": "application",
+          "description": "GroupId initially shown for new Maven and Gradle projects."
+        },
+        "rocketbrain.java.newProject.defaultCreateGitRepository": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Initial Create Git repository choice in the New Project dialog."
+        },
+        "rocketbrain.java.newProject.defaultAddSampleCode": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Initial Add sample code choice in the New Project dialog."
+        },
         "rocketbrain.java.maven.userSettings": {
           "type": "string",
           "default": "",

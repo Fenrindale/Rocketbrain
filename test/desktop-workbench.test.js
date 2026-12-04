@@ -7340,7 +7340,7 @@ test('Build Tools settings stages Maven preference and Gradle distribution at th
   };
   const workbench = createWorkbench('intellij', false, 1, [], { configurationService });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsForNewProjects');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'build-tools-maven' });
   const dialog = workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const all = () => descendants(dialog);
   assert.ok(all().some(item => item.attributes.get('aria-label') === 'Build, Execution, Deployment > Build Tools > Maven'));
@@ -7355,6 +7355,121 @@ test('Build Tools settings stages Maven preference and Gradle distribution at th
   all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
   await flush();
   assert.deepEqual(writes.at(-1), [gradleDistribution, 'local', 2]);
+});
+
+test('Settings for New Projects keeps a separate application scope and initializes later Java projects', async () => {
+  const prefix = 'rocketbrain.java.newProject.';
+  const defaults = new Map([
+    ['defaultParent', ''], ['defaultBuildSystem', 'intellij'], ['defaultGradleDsl', 'kotlin'],
+    ['defaultGroupId', 'org.example'], ['defaultCreateGitRepository', false], ['defaultAddSampleCode', true],
+  ]);
+  const stored = new Map();
+  const writes = [];
+  const reviews = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()].map(key => prefix + key) }),
+    inspect: key => ({ defaultValue: defaults.get(key.slice(prefix.length)), userValue: stored.get(key),
+      workspaceValue: undefined }),
+    async updateValue(key, value, target) {
+      writes.push([key, value, target]); stored.set(key, value);
+    },
+  };
+  const newProjectDefaults = () => ({
+    parent: stored.get(prefix + 'defaultParent') || 'C:\\Projects', jdkHome: 'C:\\JDK',
+    buildSystem: stored.get(prefix + 'defaultBuildSystem') || 'intellij',
+    gradleDsl: stored.get(prefix + 'defaultGradleDsl') || 'kotlin',
+    groupId: stored.get(prefix + 'defaultGroupId') || 'org.example',
+    createGitRepository: stored.get(prefix + 'defaultCreateGitRepository') === true,
+    addSampleCode: stored.get(prefix + 'defaultAddSampleCode') !== false,
+  });
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService, externalCommands: {
+    'rocketbrain.java.newProject.defaults': newProjectDefaults,
+    'rocketbrain.java.newProject.review': request => {
+      reviews.push(request); return { status: 'ready', reviewId: 'new-project-review' };
+    },
+    'rocketbrain.java.newProject.create': () => ({ status: 'failed', message: 'Stop after review.' }),
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const all = () => descendants(dialog());
+  const field = label => all().find(item => item.attributes.get('aria-label') === label);
+  const button = label => all().find(item => item.tag === 'button' && item.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsForNewProjects');
+  assert.equal(dialog().attributes.get('aria-label'), 'Settings for New Projects');
+  assert.ok(all().some(item => item.textContent === 'New projects'));
+  assert.equal(field('Settings scope'), undefined, 'new-project defaults cannot target the opened project');
+  assert.equal(field('Show settings dialog for new Maven projects'), undefined,
+    'the new-project route no longer opens the Maven page');
+  field('Build system').value = 'gradle'; field('Build system').listeners.get('change')();
+  button('Cancel').click();
+  assert.equal(writes.length, 0);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsForNewProjects');
+  assert.equal(field('Build system').value, 'intellij', 'Cancel discards the pending default');
+  field('Default project directory').value = 'relative/folder';
+  field('Default project directory').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.equal(writes.length, 0, 'a relative default directory cannot be silently ignored by the wizard');
+  field('Default project directory').value = 'C:\\NewProjects';
+  field('Default project directory').listeners.get('input')();
+  field('Build system').value = 'gradle'; field('Build system').listeners.get('change')();
+  field('Gradle DSL').value = 'groovy'; field('Gradle DSL').listeners.get('change')();
+  field('GroupId').value = 'com.example'; field('GroupId').listeners.get('input')();
+  field('Create Git repository').checked = true; field('Create Git repository').listeners.get('change')();
+  field('Add sample code').checked = false; field('Add sample code').listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.equal(writes.length, 6);
+  assert.ok(writes.every(([, , target]) => target === 2), 'future defaults persist at application scope');
+  assert.equal(field('Build system').value, 'gradle', 'Apply persists values while keeping the dialog open');
+  button('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsForNewProjects');
+  assert.equal(field('Build system').value, 'gradle', 'a new Settings dialog reads persisted defaults');
+  assert.equal(field('Default project directory').value, 'C:\\NewProjects');
+  button('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
+  await flush();
+  const wizard = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'New Project');
+  const wizardField = label => descendants(wizard).find(item => item.attributes.get('aria-label') === label);
+  const wizardCheck = label => descendants(wizard).find(item => item.className === 'rb-new-project-check' &&
+    item.children[1]?.textContent === label)?.children[0];
+  assert.equal(wizardField('Build system').value, 'gradle');
+  assert.equal(wizardField('Gradle DSL').value, 'groovy');
+  assert.equal(wizardField('Location').value, 'C:\\NewProjects\\untitled');
+  assert.equal(wizardField('GroupId').value, 'com.example');
+  assert.equal(wizardCheck('Create Git repository').checked, true);
+  assert.equal(wizardCheck('Add sample code').checked, false);
+  descendants(wizard).find(item => item.tag === 'button' && item.textContent === 'Create').click();
+  await flush();
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].buildSystem, 'gradle');
+  assert.equal(reviews[0].gradleDsl, 'groovy');
+  assert.equal(reviews[0].groupId, 'com.example');
+  assert.equal(reviews[0].createGitRepository, true);
+  assert.equal(reviews[0].addSampleCode, false);
+});
+
+test('late new-project defaults do not replace choices already made in the wizard', async () => {
+  let resolveDefaults;
+  const pendingDefaults = new Promise(resolve => { resolveDefaults = resolve; });
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.java.newProject.defaults': () => pendingDefaults,
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
+  const wizard = descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'New Project');
+  const field = label => descendants(wizard).find(item => item.attributes.get('aria-label') === label);
+  const check = label => descendants(wizard).find(item => item.className === 'rb-new-project-check' &&
+    item.children[1]?.textContent === label)?.children[0];
+  field('Build system').value = 'maven'; field('Build system').listeners.get('change')();
+  field('GroupId').value = 'org.chosen'; field('GroupId').listeners.get('input')();
+  field('Location').value = 'C:\\Chosen\\Ledger'; field('Location').listeners.get('input')();
+  check('Create Git repository').checked = true; check('Create Git repository').listeners.get('change')();
+  resolveDefaults({ parent: 'C:\\Defaults', jdkHome: 'C:\\JDK', buildSystem: 'gradle',
+    groupId: 'org.default', createGitRepository: false });
+  await flush();
+  assert.equal(field('Build system').value, 'maven');
+  assert.equal(field('GroupId').value, 'org.chosen');
+  assert.equal(field('Location').value, 'C:\\Chosen\\Ledger');
+  assert.equal(check('Create Git repository').checked, true);
 });
 
 test('Open Project trust dialog keeps cancel free of trust changes and supports Safe Mode', async () => {

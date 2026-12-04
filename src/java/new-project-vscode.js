@@ -67,6 +67,21 @@ function registerNewProject(vscode, options = {}) {
     const projects = path.join(home, 'IdeaProjects');
     let parent = home;
     try { if ((await fs.stat(projects)).isDirectory()) parent = projects; } catch { /* Use the home folder. */ }
+    const newProjectSettings = vscode.workspace?.getConfiguration?.('rocketbrain.java.newProject');
+    const configuredParent = newProjectSettings?.get?.('defaultParent', '');
+    if (typeof configuredParent === 'string' && path.isAbsolute(configuredParent.trim())) {
+      parent = path.resolve(configuredParent.trim());
+    }
+    const configuredBuildSystem = newProjectSettings?.get?.('defaultBuildSystem', 'intellij');
+    const configuredGradleDsl = newProjectSettings?.get?.('defaultGradleDsl', 'kotlin');
+    const configuredGroupId = newProjectSettings?.get?.('defaultGroupId', 'org.example');
+    const buildSystem = ['intellij', 'maven', 'gradle'].includes(configuredBuildSystem)
+      ? configuredBuildSystem : 'intellij';
+    const gradleDsl = ['kotlin', 'groovy'].includes(configuredGradleDsl) ? configuredGradleDsl : 'kotlin';
+    const groupId = typeof configuredGroupId === 'string' && configuredGroupId.trim()
+      ? configuredGroupId.trim() : 'org.example';
+    const createGitRepository = newProjectSettings?.get?.('defaultCreateGitRepository', false) === true;
+    const addSampleCode = newProjectSettings?.get?.('defaultAddSampleCode', true) !== false;
     let jdk;
     try {
       const configured = vscode.workspace?.getConfiguration?.('rocketbrain.java')?.get?.('javaHome');
@@ -77,7 +92,8 @@ function registerNewProject(vscode, options = {}) {
       try { jdk = (options.detectJdk || discoverDesktopJdk)(storage ? path.join(storage, 'java-engine') : ''); }
       catch { /* The wizard will require the user to choose a JDK. */ }
     }
-    return { parent, jdkHome: jdk?.path, javaVersion: jdk?.version };
+    return { parent, jdkHome: jdk?.path, javaVersion: jdk?.version,
+      buildSystem, gradleDsl, groupId, createGitRepository, addSampleCode };
   });
   register(COMMANDS.open, async input => {
     const folder = String(input?.path || '');
