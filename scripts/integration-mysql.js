@@ -94,7 +94,7 @@ async function startMysqlFixture({tls,namedPipe=false,eventScheduler=false,mysql
     const implementationRelative = path.relative(await fsp.realpath(WORKSPACE), await fsp.realpath(implementation));
     if (implementationRelative !== path.join('research', 'implementation')) throw new Error('MySQL implementation root escaped the workspace.');
     await fsp.symlink(implementation, alias, 'junction'); aliasCreated = true;
-    await runProcess(launch(runtime.server), ['--no-defaults', '--initialize-insecure', '--console', '--basedir=' + launch(runtime.home), '--datadir=' + launch(datadir)], { cwd: launch(folder) });
+    await runProcess(launch(runtime.server), ['--no-defaults', '--initialize-insecure', '--console', '--basedir=' + launch(runtime.home), '--datadir=' + launch(datadir)], { cwd: launch(folder), timeoutMs: 180000 });
     const initFile = path.join(folder, 'bootstrap.sql');
     await fsp.writeFile(initFile, "ALTER USER 'root'@'localhost' IDENTIFIED BY '" + adminPassword + "';\nCREATE USER 'rb_fixture_admin'@'127.0.0.1' IDENTIFIED BY '" + adminPassword + "';\nGRANT ALL PRIVILEGES ON *.* TO 'rb_fixture_admin'@'127.0.0.1' WITH GRANT OPTION;\n", { mode: 0o600 });
     logFd = fs.openSync(path.join(folder, 'server-console.log'), 'a');

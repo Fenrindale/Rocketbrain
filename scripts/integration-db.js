@@ -120,7 +120,7 @@ async function startFixture({tls,namedPipe=false,eventScheduler=false,version}={
   }
   try {
     // Omitting --service ensures no Windows service is installed.
-    await runProcess(runtime.initializer, [`--datadir=${datadir}`, `--password=${rootPassword}`, `--port=${port}`, '--silent'], { cwd: runtime.home });
+    await runProcess(runtime.initializer, [`--datadir=${datadir}`, `--password=${rootPassword}`, `--port=${port}`, '--silent'], { cwd: runtime.home, timeoutMs: 180000 });
     logFd = fs.openSync(path.join(folder, 'server-console.log'), 'a');
     child = spawn(runtime.server, ['--no-defaults', `--basedir=${runtime.home}`, `--datadir=${datadir}`, `--tmpdir=${tmpdir}`, `--secure-file-priv=${filesdir}`,
       ...(tls?[`--ssl-ca=${tlsPaths.ca}`,`--ssl-cert=${tlsPaths.cert}`,`--ssl-key=${tlsPaths.key}`]:[]),

@@ -43,12 +43,16 @@ function request(url, redirects = 0) {
 }
 
 function runProcess(program, args, options = {}) {
+  const { timeoutMs = 90000, ...spawnOptions } = options;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 180000) {
+    throw new Error('Choose a bounded fixture helper timeout.');
+  }
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { cwd: WORKSPACE, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...options });
+    const child = spawn(program, args, { cwd: WORKSPACE, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...spawnOptions });
     let output = '';
     const capture = data => { output = (output + data.toString()).slice(-16000); };
     child.stdout?.on('data', capture); child.stderr?.on('data', capture);
-    const timer = setTimeout(() => { child.kill(); reject(new Error('Fixture helper timed out.')); }, 90000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error('Fixture helper timed out.')); }, timeoutMs);
     child.once('error', error => { clearTimeout(timer); reject(error); });
     child.once('exit', code => {
       clearTimeout(timer);

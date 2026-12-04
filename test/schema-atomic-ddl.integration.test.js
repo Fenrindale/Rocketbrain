@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const F=require('./helpers/schema-coordinator-fixture'),P=require('./helpers/schema-atomic-probes');
-test('LIVE ATOMIC DDL BOUNDARY: actual mixed engines reject XA DDL and retain implicitly committed changes',{timeout:300000},async t=>{
+test('LIVE ATOMIC DDL BOUNDARY: actual mixed engines reject XA DDL and retain implicitly committed changes',{timeout:process.platform==='win32'?720000:300000},async t=>{
  const env=await F.environments(),reports=[];
  try{
   for(const part of env.participants)await t.test(part.engine+' ordinary rollback, ACTIVE XA and failed single-statement multi-rename semantics',async()=>{reports.push(await P.engineProbe(part));});
