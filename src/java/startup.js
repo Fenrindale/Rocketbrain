@@ -22,9 +22,13 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
     if (!eligible()) return;
     admitted=true;
     void start().then(started => {
-      if (started === false && !closed) {
+      const incomplete = started === false || started && typeof started.state === 'string' &&
+        !['starting', 'running'].includes(started.state);
+      if (incomplete && !closed) {
+        // A configuration-required or disabled engine is not an admitted Java
+        // session. Wait for a settings, workspace or mode event before retrying;
+        // retrying immediately here would spin on the same missing setting.
         admitted=false;
-        check();
       }
     }).catch(error => {
       // A failed launch must not permanently consume the automatic start slot.
@@ -52,6 +56,11 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
     closed=true;
     for(const subscription of subscriptions)subscription.dispose();
   }};
+}
+
+function shouldRestartJavaAfterSettings({ desktop, modeActive, admitted, hasClient, canStart, state }) {
+  return !desktop || modeActive && (admitted || hasClient || canStart &&
+    ['configuration-required', 'disabled', 'error'].includes(state));
 }
 
 function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, onAttempt = () => {} }) {
@@ -152,6 +161,7 @@ function createProjectModelRefresh({ eligible, refresh, retryable = () => false,
   return schedule;
 }
 
-module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+module.exports = {registerJavaAutostart, shouldRestartJavaAfterSettings,
+  registerJavaDefinitionStartup, createDefinitionReadiness,
   javaDocumentSelector,
   createProjectModelRefresh, javaEngineAllowed};

@@ -15,7 +15,8 @@ const { resolveNullChecks, nullCheckUpdates } = require('./null-checks');
 const { configureNullChecks } = require('./null-checks-vscode');
 const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-index');
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
-const { registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+const { registerJavaAutostart, shouldRestartJavaAfterSettings,
+  registerJavaDefinitionStartup, createDefinitionReadiness,
   createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
@@ -622,7 +623,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(api.codeHints);
   api.coroutines=require('./kotlin-coroutines-vscode').registerKotlinCoroutines(vscode,api);
   const reloadSetup = () => {
-    if (!desktop || javaModeActive() && (autostart?.admitted || client)) return api.restart();
+    if (shouldRestartJavaAfterSettings({ desktop, modeActive: javaModeActive(),
+      admitted: Boolean(autostart?.admitted), hasClient: Boolean(client),
+      canStart: canStartDesktop(), state: state.state })) return api.restart();
     return api.getState();
   };
   async function writeEngineSettings(values) {
@@ -738,7 +741,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   autostart = registerJavaAutostart(vscode, async () => {
     try {
       const started = await serial(() => javaModeActive() ? startNow() : false);
-      if (started === false) return false;
+      return started;
     }
     finally {
       if (setup && javaModeActive() && ['configuration-required', 'error'].includes(state.state))
