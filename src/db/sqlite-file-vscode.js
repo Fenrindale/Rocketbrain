@@ -212,7 +212,7 @@ function registerSqliteFile(context, vscode, database) {
     return result;
   });
   command('close', close);
-  command('newQuery', () => newQuery());
+  command('newQuery', name => newQuery(name));
   command('browse', async () => {
     const session = active();
     const { objects, truncated } = await progress('Reading SQLite Catalog', api.catalog);

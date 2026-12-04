@@ -11,6 +11,7 @@ const { createDataSourceTemplates } = require('./data-source-templates');
 const { safeJdbcError } = require('./jdbc-safe-error');
 const { providers } = require('./data-source-provider-catalog');
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
+const { createDemoSqliteSource } = require('./demo-sqlite-source');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
 const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
@@ -401,6 +402,25 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')
    ?safeJdbcError(error) : error.message;
   await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
+ let demoSqlite;
+ command('rocketbrain.connections.demoSqlite',async()=>{
+  trusted();
+  if(!sqliteAdapter||!sqlite)throw Error('The SQLite data source adapter is unavailable.');
+  if(!context.globalStorageUri?.fsPath)throw Error('The Demo SQLite storage directory is unavailable.');
+  demoSqlite??=createDemoSqliteSource({directory:context.globalStorageUri.fsPath,
+   wasmFile:require('node:path').join(context.extensionPath,'dist','sql-wasm.wasm'),
+   adapter:sqliteAdapter,sqlite,isTrusted:()=>vscode.workspace.isTrusted,
+   openQuery:name=>vscode.commands.executeCommand('rocketbrain.sqlite.newQuery',name)});
+  const controller=new AbortController();
+  return vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
+   title:'Creating Demo SQLite',cancellable:true},async(_progress,token)=>{
+    const cancellation=token.onCancellationRequested(()=>controller.abort());
+    if(token.isCancellationRequested)controller.abort();
+    try{return await demoSqlite(controller.signal);}
+    catch(error){if(error.code==='ROCKETBRAIN_SQLITE_CANCELED')return;throw error;}
+    finally{cancellation.dispose();}
+  });
+ });
  command('rocketbrain.connections.homeState',()=>{
   if(closed)throw Error('Connection management is closed.');
   let jdbcProfiles=[],customJdbcSources=[];

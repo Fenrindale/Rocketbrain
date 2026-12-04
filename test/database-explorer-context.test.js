@@ -353,6 +353,8 @@ test('empty desktop Database Explorer groups observed quick entries without inve
       arguments: [{ engine: 'Microsoft SQL Server' }] });
   assert.equal(quick[3].description, undefined);
   assert.equal(quick[4].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
+  assert.deepEqual(quick.at(-1).command,
+    { command: 'rocketbrain.connections.demoSqlite', title: 'Demo SQLite' });
   for (const item of quick.filter(item => item.kind === 'quickSource' && item.description === 'Unavailable')) {
     assert.equal(item.command, undefined);
     assert.match(item.tooltip, /not implemented|not bundled|no central data source adapter/);

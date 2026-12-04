@@ -48,14 +48,14 @@ class SchemaTree {
       item.kind = 'quickSourceHeading';
       return item;
     };
-    const source = ({ name, engine, menu, supported, reason }) => {
+    const source = ({ name, engine, menu, command, supported, reason }) => {
       const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
       item.id = `rocketbrain.quickSource.${engine || (menu ? 'all' : name.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`;
       item.kind = 'quickSource';
       item.contextValue = supported ? 'rocketbrain.quickSource' : 'rocketbrain.quickSourceUnavailable';
       item.iconPath = new this.vscode.ThemeIcon(menu ? 'ellipsis' : 'database');
-      if (supported) item.command = { command: menu ? 'rocketbrain.desktop.allDataSourcesMenu' :
-        'rocketbrain.desktop.dataSourcesDialog', title: name,
+      if (supported) item.command = { command: command || (menu ? 'rocketbrain.desktop.allDataSourcesMenu' :
+        'rocketbrain.desktop.dataSourcesDialog'), title: name,
       ...(engine && { arguments: [{ engine }] }) };
       else { item.description = 'Unavailable'; item.tooltip = reason || 'This provider has no central data source adapter.'; }
       return item;
@@ -70,8 +70,9 @@ class SchemaTree {
       ...['Google Cloud', 'AWS', 'Azure Cloud Explorer'].map(name => source({ name, supported: false,
         reason: 'Cloud provider discovery is not implemented.' })),
       heading('Explore Demo Databases'),
-      ...['Demo PostgreSQL', 'Demo MySQL', 'Demo SQLite'].map(name => source({ name, supported: false,
-        reason: 'This ready-to-use demo database is not bundled.' }))
+      ...['Demo PostgreSQL', 'Demo MySQL'].map(name => source({ name, supported: false,
+        reason: 'This ready-to-use demo database is not bundled.' })),
+      source({ name: 'Demo SQLite', command: 'rocketbrain.connections.demoSqlite', supported: true })
     ];
   }
   catalogBinding() {
