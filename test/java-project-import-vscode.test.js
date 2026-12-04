@@ -24,6 +24,9 @@ test('failed Gradle import offers reviewed source-only index without writing the
   fs.writeFileSync(path.join(root, 'app/build.gradle'), 'plugins { id "java" }\n');
   fs.writeFileSync(path.join(root, 'app/src/main/java/example/App.java'), 'package example; class App {}\n');
   const before = fs.readdirSync(root).sort();
+  // CI can expose os.tmpdir() through an 8.3 alias while project review
+  // resolves the same directory to its long physical path.
+  const openWorkspaceRoot = fs.realpathSync.native(root);
   const warnings = [], selected = [];
   const vscode = {
     Uri: { file: fsPath => ({ fsPath }) },
@@ -35,6 +38,7 @@ test('failed Gradle import offers reviewed source-only index without writing the
           title === 'Gradle model import did not complete.' ? 'Index Java Sources' : undefined;
       },
       async showInformationMessage() {},
+      async showQuickPick() { throw Error('An already open project must not request a window choice.'); },
       async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); },
     },
     commands: { registerCommand() { return { dispose() {} }; } },
@@ -48,7 +52,7 @@ test('failed Gradle import offers reviewed source-only index without writing the
         return { status: 'source-indexed', root, sourceRoots: plan.sourceRoots.length };
       }
     },
-    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+    workspaceRoots: () => [openWorkspaceRoot], configuredJdks: () => [], autoResume: false,
     async resyncProject() { throw Error('Gradle project model failed'); }
   });
   try {
