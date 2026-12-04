@@ -236,6 +236,7 @@ const newBindings = [
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],
   ['ctrl+f6', 'rocketbrain.sql.changeRoutineSignature', sqlStatement],
   ['ctrl+alt+m', 'rocketbrain.java.extractMethod', javaExtraction],
+  ['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaExtraction],
   ['ctrl+alt+v', 'rocketbrain.java.extractVariable', javaExtraction],
   ['ctrl+alt+v', 'rocketbrain.sql.introduceRoutineVariable', sqlStatement + ' && editorHasSelection'],
   ['ctrl+alt+f', 'rocketbrain.java.extractField', javaExtraction],

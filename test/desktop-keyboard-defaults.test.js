@@ -174,6 +174,23 @@ test('IntelliJ Java Ctrl+Shift+I uses Quick Definition in an editor', () => {
   assert.match(binding?.[2] ?? '', /editorTextFocus.*rocketbrain.workspaceMode == intellij.*editorLangId == java.*isWorkspaceTrusted/);
 });
 
+test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable workspace', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.java.extractConstant'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.java.extractConstant'));
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    const rows = bindings.filter(row => row[0] === 'ctrl+alt+c');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0][1], 'rocketbrain.java.extractConstant');
+    for (const clause of ['editorTextFocus', 'rocketbrain.workspaceMode == intellij',
+      'editorLangId == java', '!editorReadonly', 'isWorkspaceTrusted', 'editorHasSelection',
+      '!editorHasMultipleSelections', 'workspaceFolderCount > 0']) {
+      assert.ok(rows[0][2].includes(clause), `Extract Constant lacks ${clause}`);
+    }
+  }
+});
+
 test('Desktop source and bundled resolvers select the same familiar defaults', () => {
   const source = evaluateProfile(false);
   assert.deepEqual(source, evaluateProfile(true));

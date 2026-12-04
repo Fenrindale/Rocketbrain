@@ -23,6 +23,7 @@
     "onCommand:rocketbrain.searchEverywhere",
     "onCommand:rocketbrain.findAction",
     "onCommand:rocketbrain.java.showUsagesPopup",
+    "onCommand:rocketbrain.java.extractConstant",
     "onCommand:rocketbrain.java.thirdBasicCompletion",
     "onCommand:rocketbrain.editor.quickDefinition",
     "onCommand:rocketbrain.java.testing.showResults",
