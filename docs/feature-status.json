@@ -1,5 +1,5 @@
 {
-  "version": "0.230.0",
+  "version": "0.231.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
@@ -315,10 +315,36 @@
       "docs/desktop-0790-ci-fixed-candidate-20261204.md"
     ]
   },
+  "desktop080SourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-isolated-package-and-native-input-comparison",
+    "mavenCloneZeroJdtJavaRootsReviewGuardSourceTested": true,
+    "mavenCloneOriginPreservedSourceTested": true,
+    "javaSameFileAliasDefinitionOwnershipSourceTested": true,
+    "userReportedAllCtrlClickFailureCause": "unconfirmed",
+    "projectHeaderObservedTopLevelEntriesSourceWired": ["Behavior", "Appearance", "Sort By", "Group Tabs", "View Mode", "Move to"],
+    "projectHeaderOriginalSubmenuAndInstalledInputCompared": false,
+    "datagripActiveSourceRowClickSeparatedFromSchemaActionSourceTested": true,
+    "datagripSchemaCountTextSeparateHitTargetImplemented": false,
+    "enterpriseLargeFixtureHeadlessJdtFirstRun": { "javaFiles": 4994, "gradleProjects": 15, "sourceRoots": 44, "serviceReady": true, "oneDefinitionResponded": true },
+    "enterpriseLargeFixtureHeadlessImportContinuation": { "zeroRootStatus": "review-required", "observedRootStatus": "observed-after-timeout", "completeness": "partial", "gradleConfigurationReplay": false, "scratchRemoved": true },
+    "enterpriseCloneAndFullModelImportInstalledVerified": false,
+    "offlineSourceTests": { "files": 654, "total": 3625, "passed": 3310, "skipped": 315, "failed": 0 },
+    "originalAndInstalledSameInputCompared": false,
+    "installedPairedScreenGates": 0,
+    "installedPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/desktop-0800-source-status-20261204.md",
+      "docs/java-source-index-alias-080-source.md",
+      "docs/java-ctrl-click-input-audit-080.md",
+      "docs/project-header-options-080-source.md",
+      "docs/datagrip-source-inline-schema-080-source.md"
+    ]
+  },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.79.0",
-    "extensionVersion": "0.230.0",
-    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.80.0",
+    "extensionVersion": "0.231.0",
+    "scope": "source-tested-awaiting-isolated-package-and-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
@@ -506,6 +532,8 @@
   },
   "workflowScreenTraceability050": {
     "date": "2026-12-03",
+    "isHistoricalSnapshot": true,
+    "currentCountsAreIn": "requirementsCensusCurrent",
     "status": "requirements-audit-only",
     "canonicalWorkflowGroups": 181,
     "selectedScreenContracts": 45,
@@ -793,6 +821,8 @@
   },
   "p0ScreenContractAudit": {
     "date": "2026-12-03",
+    "isHistoricalSnapshot": true,
+    "currentCountsAreIn": "requirementsCensusCurrent",
     "documentedScreens": 45,
     "sevenCheckpointSlots": 315,
     "sameFlowOriginalAndInstalledVerified": 0,
