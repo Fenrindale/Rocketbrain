@@ -1,5 +1,7 @@
 # 기능별 현재 상태
 
+2026-12-04 요구사항 감사에서는 현재 원장의 미정리 작업 흐름 159개 중 기존 후보 18개를 제외한 141개를 63개 계열의 일곱 관문과 흐름별 관찰 사례로 구체화했다. 이는 원본에서 확인할 질문이며 기능 구현이나 설치본 동등성 판정이 아니다. 선택 화면 45개·315관문과 DB 공급자 51계열·357관문의 동일 조건 설치본 완료는 각각 0/315, 0/357이다. [관찰 계약 후보](workflow-contract-candidates-067.md)
+
 Desktop 0.66.0·내장 확장 0.217.0 설치 후보는 DataGrip Directory Mappings의 Add·Edit·Remove와 미등록 Git 루트의 Ignore·Unignore를 Settings Apply/OK·Cancel에 연결한다. 첨부된 디렉터리만 대상으로 하고, 오래된 초안·동시 저장·모드/신뢰/첨부 변경을 거부하며 실패한 저장을 복구한다. 전체 오프라인 소스 시험은 3,402건 중 통과 3,088건·건너뜀 314건·실패 0건, GitHub CI는 8/8 통과했다. 격리 설치물 해시를 확인했으나 원본·설치본 동일 조건 검증은 0/315 화면·0/357 공급자 연결로 남아 있다. [설치 후보 기록](desktop-0660-package-candidate-20261204.md) · [소스 범위](datagrip-directory-mappings-066-source.md)
 
 Desktop 0.65.0·내장 확장 0.216.0 설치 후보는 Java 정의 공급자를 디버거·리팩터링·도구 초기화보다 먼저 등록하고, 보조 Quick Definition 명령 등록 실패만 기록하며 Java 활성화를 계속한다. DataGrip 빈 `default` 프로젝트는 Clone 후 Don't Open으로 남긴 디렉터리를 Files에 붙이면 Directory Mappings에서 명시적으로 Git Add할 수 있다. 분리·재첨부와 비동기 모드·신뢰 변경을 처리한다. 집중 시험 222건과 격리 설치물 해시를 확인했지만 사용자의 전면 Ctrl+클릭 실패와 Enterprise 가져오기 오류의 원인은 아직 설치본에서 재현하지 못했다. [설치 후보 기록](desktop-0650-package-candidate-20261204.md) · [Java 등록 범위](java-definition-registration-065-source.md) · [DataGrip Clone 범위](datagrip-default-clone-mapping-065-source.md)

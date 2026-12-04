@@ -18,7 +18,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/notifications.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -55,7 +55,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/absolute-path-variables.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -95,7 +95,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -134,7 +134,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/language-servers.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/textmate.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -189,7 +189,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/working-with-xml.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/xml-refactorings.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -256,7 +256,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/json.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/yaml.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -303,7 +303,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/markdown.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/shell-scripts.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -347,7 +347,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/shebang-scripts.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -406,7 +406,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/test-react-applications.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/vitest.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -463,7 +463,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/tailwind-css.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/transpiling-sass-less-and-scss-to-css.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -517,7 +517,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/next.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/nuxt.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -563,7 +563,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/live-editing.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/viewing-actual-html-dom.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -606,7 +606,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/properties-files.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/resource-bundle.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -653,7 +653,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -699,7 +699,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -743,7 +743,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/javadocs.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -782,7 +782,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/command-completion.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/full-line-code-completion.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -826,7 +826,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -867,7 +867,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/completing-punctuation.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/surrounding-blocks-of-code-with-language-constructs.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -918,7 +918,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/bytecode-viewer.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -955,26 +955,26 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
       "acceptance": {
-        "entryPoint": "전역 설정 백업/복원과 기본 설정 복원 진입점을 찾는다",
-        "enabledConditions": "현재 사용자 설정과 새 프로필, 백업 파일 유무를 비교한다",
-        "dialogOrPopup": "백업 대상 선택·복원 미리보기·재시작 안내 화면을 기록한다",
-        "inputAndCancel": "복원 확인을 취소하여 설정·파일이 변하지 않는지 확인한다",
-        "errorOutcome": "손상된 백업·쓰기 불가 대상·누락 파일의 메시지와 복구 경로를 기록한다",
-        "successOutcome": "백업 파일과 복원 후 설정 항목을 비교하고 누락 항목을 기록한다",
-        "restartOrPersistence": "재시작 후 복원 설정 적용과 원래 설정의 되돌리기 경로를 확인한다"
+        "entryPoint": "기본 설정 복원 진입점, 그 과정의 자동 백업 위치, Import Settings의 복원 진입점을 각각 찾는다",
+        "enabledConditions": "변경된 사용자 설정, 새 프로필, 기본값 복원으로 생성된 백업의 유무를 비교한다",
+        "dialogOrPopup": "기본값 복원 확인과 Import Settings의 파일 선택·재시작 안내가 실제로 어떻게 표시되는지 기록한다",
+        "inputAndCancel": "기본값 복원과 설정 가져오기를 각각 취소하여 설정·백업이 변하지 않는지 확인한다",
+        "errorOutcome": "손상되거나 누락된 가져오기 파일과 쓰기 불가 대상의 메시지 및 복구 경로를 기록한다",
+        "successOutcome": "기본값 복원 과정의 자동 백업과 Import Settings 복원 후 설정 항목을 비교한다",
+        "restartOrPersistence": "재시작 후 기본값과 가져온 설정의 적용 범위, 자동 백업을 통한 되돌리기 경로를 확인한다"
       },
       "workflowCases": [
         {
           "workflowId": "IDEA-OFFICIAL-GAP-120",
           "title": "IDE 전역 기본 설정 백업·복원",
-          "entry": "전역 설정 백업을 만들고 별도 프로필에서 복원/기본값 복원",
-          "distinguishingCondition": "유효/손상 백업·설정 충돌·재시작 필요 여부",
-          "successEvidence": "백업 내용·설정 값 변화·재시작 후 상태"
+        "entry": "기본값 복원으로 자동 백업을 만들고 Import Settings 복원을 별도 프로필에서 확인",
+        "distinguishingCondition": "자동 백업 유무·유효/손상된 가져오기 파일·재시작 필요 여부",
+        "successEvidence": "자동 백업 위치·설정 값 변화·가져오기와 재시작 후 상태"
         }
       ]
     },
@@ -997,7 +997,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/reference-ide-settings-password-safe.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -1055,7 +1055,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/validation-tab.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/working-with-artifacts.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -1090,7 +1090,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/http-client-cli.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -1128,7 +1128,7 @@
         "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html.md",
         "https://www.jetbrains.com/help/idea/2026.3/gui-designer.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -1166,7 +1166,7 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html.md"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,

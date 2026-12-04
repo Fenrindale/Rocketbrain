@@ -29,7 +29,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/command-line-formatter.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/command-line-merge-tool.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -91,7 +91,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/sticky-lines.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -157,7 +157,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/regular-expression-syntax-reference.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/yaml.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -216,7 +216,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -264,7 +264,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -313,7 +313,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -368,7 +368,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -431,7 +431,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/xslt-run-configurations.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -496,7 +496,7 @@
         "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
         "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
@@ -575,25 +575,25 @@
       "officialUrls": [
         "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html"
       ],
-      "evidenceBasis": "official-documentation-and-existing-census",
+      "evidenceBasis": "canonical-official-url-pointers-and-existing-census",
       "referenceInstalled": "not-observed",
       "rocketbrainInstalled": "not-observed",
       "pairedInstalledAcceptedGateCount": 0,
       "acceptance": {
-        "entryPoint": "Database 탐색기에서 테이블·뷰를 선택한 뒤 코드 생성/Java POJO 생성 메뉴와 관련 템플릿 설정을 연다.",
+        "entryPoint": "DB 개체 생성은 SQL 편집기의 Code > Generate 또는 Alt+Insert에서, Java POJO 생성은 Database 탐색기 우클릭 > Tools > Scripted Extensions > Generate POJOs.groovy에서 각각 시작한다.",
         "enabledConditions": "단일·복수 테이블, PK/FK, nullable·특수 타입, 이름 충돌, 출력 디렉터리 유무를 준비한다.",
-        "dialogOrPopup": "생성 유형·대상·템플릿 선택, 파일 덮어쓰기 확인과 결과 미리보기의 실제 위치를 관찰한다.",
-        "inputAndCancel": "테이블·출력 위치·생성 옵션을 바꿔 미리보기/생성/취소를 구분하고 원본 파일 보존을 확인한다.",
+        "dialogOrPopup": "두 경로의 생성 유형·대상·템플릿 선택과 파일 덮어쓰기 확인이 실제로 나타나는 위치를 따로 관찰한다.",
+        "inputAndCancel": "DB 개체 생성과 POJO 스크립트에서 각각 대상·출력 위치·옵션을 바꾸고 생성/취소 후 원본 보존을 확인한다.",
         "errorOutcome": "매핑 불가 타입, 누락된 키, 잘못된 출력 경로, 파일 충돌에서 메시지와 부분 생성 파일을 기록한다.",
-        "successOutcome": "생성된 클래스·필드·관계·타입과 대상 경로를 실제 스키마에서 비교한다.",
+        "successOutcome": "SQL 편집기의 생성된 DB 개체 코드와 스크립트가 만든 POJO 클래스·필드·타입·대상 경로를 각각 비교한다.",
         "restartOrPersistence": "템플릿·출력 옵션의 유지 범위와 스키마 수정 후 재생성/덮어쓰기 동작을 확인한다."
       },
       "workflowCases": [
         {
           "workflowId": "DG-NEW-GENERATE-DB-ENTITY-CODE",
-          "entry": "Database 탐색기에서 테이블을 선택해 코드 생성/POJO 생성 명령을 연다.",
-          "distinguishingCondition": "단일/복수 테이블, PK/FK, 특수 타입, 기존 파일 충돌을 나눈다.",
-          "successEvidence": "생성 파일 위치·클래스/필드/타입·참조와 취소 시 무변경을 확인한다."
+        "entry": "SQL 편집기의 Code > Generate와 탐색기 우클릭의 Generate POJOs.groovy를 별개로 연다.",
+        "distinguishingCondition": "DB 개체 코드/POJO 산출물을 나누고 단일·복수 테이블, PK/FK, 특수 타입, 파일 충돌을 비교한다.",
+        "successEvidence": "생성 SQL과 POJO 파일의 위치·필드·타입을 별도 확인하고 취소 시 무변경을 검사한다."
         }
       ]
     }
