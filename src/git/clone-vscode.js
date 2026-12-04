@@ -4,10 +4,13 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { normalizedServer, validateCloneRequest, validationFailureMessage, runGitClone } = require('./clone-core');
-const { accountScope, githubCliToken, tokenGitEnvironment } = require('./clone-auth');
+const { accountId, accountScope, githubCliToken, tokenGitEnvironment } = require('./clone-auth');
 
 const ACCOUNT_PROVIDERS = new Set(['github', 'githubEnterprise', 'gitlab']);
 const ACCOUNT_INDEX_KEY = 'rocketbrain.clone.accounts.v1';
+const ACCOUNT_INDEX_V2_KEY = 'rocketbrain.clone.accounts.v2';
+const DEFAULT_ACCOUNT_KEY = 'rocketbrain.clone.defaultAccount.v1';
+const VALID_ACCOUNT_ID = /^[a-f0-9]{64}$/;
 
 function failed(code, message, diagnostic) {
   return { status: 'failed', code, message, ...(diagnostic && { diagnostic }) };
@@ -22,7 +25,12 @@ function accountFrom(input) {
   if (provider === 'github' && server !== 'https://github.com') {
     throw Error('Use GitHub Enterprise for a custom GitHub server.');
   }
-  return { provider, server, scope: accountScope(provider, server) };
+  if (input?.accountId !== undefined &&
+      (typeof input.accountId !== 'string' || !VALID_ACCOUNT_ID.test(input.accountId))) {
+    throw Error('Choose a valid account.');
+  }
+  return { provider, server, scope: accountScope(provider, server),
+    ...(input?.accountId && { accountId: input.accountId }) };
 }
 
 function apiBase(account) {
@@ -116,7 +124,8 @@ function accountError(error, phase = 'account-validation') {
     'account-access-denied': ['authorization-or-rate-limit',
       'The account server denied this request. Check repository access and API rate limits.'],
     'account-network-error': ['transport', 'The account server could not be reached.'],
-    'account-api-error': ['server', 'The account server did not complete the request.']
+    'account-api-error': ['server', 'The account server did not complete the request.'],
+    'account-selection-required': ['account-selection', 'Choose an account for this server.']
   };
   if (Object.hasOwn(failures, error?.code)) {
     const [category, message] = failures[error.code];
@@ -133,10 +142,12 @@ function registerCloneRepository(context, vscode, options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   const cloneImpl = options.runClone || runGitClone;
   const cliTokenImpl = options.githubCliToken || githubCliToken;
-  const transientTokens = new Map();
+  const transientAccounts = new Map();
+  const lastAuthenticated = new Map();
   const disposables = [];
   let active;
   let activeAuthentication;
+  let activeAccountMutation = false;
   let disposed = false;
   let state = { phase: 'idle' };
 
@@ -146,55 +157,273 @@ function registerCloneRepository(context, vscode, options = {}) {
       typeof row.server === 'string' && typeof row.accountLabel === 'string').slice(0, 100) : [];
   }
 
-  async function rememberAccount(account, accountLabel) {
-    if (!context.globalState?.update) return;
-    const rows = savedAccounts().filter(row => row.provider !== account.provider || row.server !== account.server);
-    rows.push({ provider: account.provider, server: account.server, accountLabel: accountLabel.slice(0, 128) });
-    await context.globalState.update(ACCOUNT_INDEX_KEY, rows);
+  function savedAccountsV2() {
+    const rows = context.globalState?.get(ACCOUNT_INDEX_V2_KEY, []);
+    return Array.isArray(rows) ? rows.filter(row => row && VALID_ACCOUNT_ID.test(row.id) &&
+      ACCOUNT_PROVIDERS.has(row.provider) && typeof row.server === 'string' &&
+      typeof row.accountLabel === 'string').slice(0, 100) : [];
   }
 
-  async function forgetAccount(account) {
+  function indexedAccountRecords() {
+    const rows = [];
+    for (const row of savedAccounts()) {
+      try {
+        const account = accountFrom(row), id = accountId(account.provider, account.server, row.accountLabel);
+        rows.push({ id, provider: account.provider, server: account.server,
+          accountLabel: row.accountLabel, scope: account.scope, indexKey: ACCOUNT_INDEX_KEY, source: 'legacy' });
+      } catch { /* Ignore a stale invalid account index row. */ }
+    }
+    for (const row of savedAccountsV2()) {
+      try {
+        const account = accountFrom(row);
+        if (accountId(account.provider, account.server, row.accountLabel) !== row.id) continue;
+        rows.push({ id: row.id, provider: account.provider, server: account.server,
+          accountLabel: row.accountLabel, scope: accountScope(account.provider, account.server, row.id),
+          indexKey: ACCOUNT_INDEX_V2_KEY, source: 'saved' });
+      } catch { /* Ignore a stale invalid account index row. */ }
+    }
+    return rows;
+  }
+
+  function indexedAccounts() {
+    const rows = new Map();
+    for (const row of indexedAccountRecords()) rows.set(row.id, row);
+    return [...rows.values()];
+  }
+
+  function accountForIdentity(account, accountLabel) {
+    const id = accountId(account.provider, account.server, accountLabel);
+    return indexedAccounts().find(row => row.id === id) || {
+      id, provider: account.provider, server: account.server, accountLabel,
+      scope: accountScope(account.provider, account.server, id),
+      indexKey: ACCOUNT_INDEX_V2_KEY, source: 'saved'
+    };
+  }
+
+  async function rememberAccount(row) {
     if (!context.globalState?.update) return;
-    await context.globalState.update(ACCOUNT_INDEX_KEY,
-      savedAccounts().filter(row => row.provider !== account.provider || row.server !== account.server));
+    const current = row.indexKey === ACCOUNT_INDEX_KEY ? savedAccounts() : savedAccountsV2();
+    const rows = current.filter(item => row.indexKey === ACCOUNT_INDEX_KEY ?
+      item.provider !== row.provider || item.server !== row.server : item.id !== row.id);
+    if (rows.length >= 100) throw Error('Too many saved accounts.');
+    rows.push(row.indexKey === ACCOUNT_INDEX_KEY ?
+      { provider: row.provider, server: row.server, accountLabel: row.accountLabel } :
+      { id: row.id, provider: row.provider, server: row.server, accountLabel: row.accountLabel });
+    await context.globalState.update(row.indexKey, rows);
+  }
+
+  async function forgetAccount(row) {
+    if (!context.globalState?.update) return;
+    const current = row.indexKey === ACCOUNT_INDEX_KEY ? savedAccounts() : savedAccountsV2();
+    const rows = current.filter(item => row.indexKey === ACCOUNT_INDEX_KEY ?
+      item.provider !== row.provider || item.server !== row.server : item.id !== row.id);
+    if (rows.length !== current.length) await context.globalState.update(row.indexKey, rows);
+  }
+
+  async function availableAccounts() {
+    const rows = new Map();
+    for (const row of indexedAccountRecords()) {
+      if (await context.secrets.get(row.scope)) rows.set(row.id, row);
+    }
+    for (const row of transientAccounts.values()) rows.set(row.id, { ...row, source: 'session' });
+    const session = await gitHubSession(vscode, false);
+    if (session?.accessToken && session.account?.label) {
+      const provider = 'github', server = 'https://github.com';
+      const accountLabel = String(session.account.label).slice(0, 128);
+      const id = accountId(provider, server, accountLabel);
+      if (!rows.has(id)) rows.set(id, { id, provider, server, accountLabel, source: 'external',
+        token: session.accessToken });
+    }
+    return [...rows.values()];
+  }
+
+  async function accountsForServer(account) {
+    const rows = new Map();
+    for (const row of indexedAccountRecords()) {
+      if (row.provider === account.provider && row.server === account.server &&
+          await context.secrets.get(row.scope)) rows.set(row.id, row);
+    }
+    for (const row of transientAccounts.values()) {
+      if (row.provider === account.provider && row.server === account.server) {
+        rows.set(row.id, { ...row, source: 'session' });
+      }
+    }
+    if (account.provider === 'github' && account.server === 'https://github.com') {
+      const session = await gitHubSession(vscode, false);
+      if (session?.accessToken && session.account?.label) {
+        const accountLabel = String(session.account.label).slice(0, 128);
+        const id = accountId(account.provider, account.server, accountLabel);
+        if (!rows.has(id)) rows.set(id, { id, provider: account.provider, server: account.server,
+          accountLabel, source: 'external', token: session.accessToken });
+      }
+    }
+    return [...rows.values()];
   }
 
   async function cloneKnownAccounts() {
-    const accounts = [];
-    for (const row of savedAccounts()) {
-      let account;
-      try { account = accountFrom(row); } catch { continue; }
-      if (await context.secrets.get(account.scope)) {
-        accounts.push({ provider: account.provider, server: account.server, accountLabel: row.accountLabel });
-      }
+    return { status: 'listed', accounts: (await availableAccounts()).map(row => ({
+      provider: row.provider, server: row.server, accountLabel: row.accountLabel,
+      accountId: row.id
+    })) };
+  }
+
+  async function cloneAccountsDetailed() {
+    const selected = context.workspaceState?.get(DEFAULT_ACCOUNT_KEY);
+    return { status: 'listed', accounts: (await availableAccounts()).map(row => ({
+      id: row.id, provider: row.provider, server: row.server, accountLabel: row.accountLabel,
+      source: row.source,
+      defaultForProject: selected?.accountId === row.id && selected?.provider === row.provider &&
+        selected?.server === row.server
+    })) };
+  }
+
+  async function cloneSetDefaultAccount(input) {
+    if (activeAuthentication || activeAccountMutation) {
+      return failed('account-operation-in-progress', 'Finish the account change before setting a default.');
     }
-    if (!accounts.some(account => account.provider === 'github' && account.server === 'https://github.com')) {
-      const session = await gitHubSession(vscode, false);
-      if (session?.accessToken && session.account?.label) {
-        accounts.push({ provider: 'github', server: 'https://github.com',
-          accountLabel: String(session.account.label).slice(0, 128) });
-      }
+    if (!vscode.workspace?.workspaceFolders?.length || !context.workspaceState?.update) {
+      return failed('project-required', 'Open a project before setting its default GitHub account.');
     }
-    return { status: 'listed', accounts };
+    let account;
+    try { account = accountFrom(input); }
+    catch { return failed('invalid-account', 'Choose a valid account.'); }
+    if (!account.accountId) return failed('invalid-account', 'Choose a specific account.');
+    activeAccountMutation = true;
+    try {
+      const row = (await accountsForServer(account)).find(item => item.id === account.accountId &&
+        item.provider === account.provider && item.server === account.server);
+      if (!row) return failed('account-not-found', 'Choose an available account.');
+      if (row.source === 'session') {
+        let savedCredential = false;
+        for (const saved of indexedAccountRecords()) {
+          if (saved.id === row.id && saved.provider === row.provider && saved.server === row.server &&
+              await context.secrets.get(saved.scope)) { savedCredential = true; break; }
+        }
+        if (!savedCredential) {
+          return failed('session-only-account', 'Save this account before making it the project default.');
+        }
+      }
+      await context.workspaceState.update(DEFAULT_ACCOUNT_KEY,
+        { accountId: row.id, provider: row.provider, server: row.server });
+      return { status: 'selected', accountId: row.id };
+    } catch {
+      return failed('account-default-failed', 'The project default account could not be saved.');
+    } finally { activeAccountMutation = false; }
+  }
+
+  async function cloneClearDefaultAccount() {
+    if (activeAuthentication || activeAccountMutation) {
+      return failed('account-operation-in-progress', 'Finish the account change before clearing the default.');
+    }
+    if (!context.workspaceState?.update) {
+      return failed('project-state-unavailable', 'The project default account could not be changed.');
+    }
+    activeAccountMutation = true;
+    try {
+      await context.workspaceState.update(DEFAULT_ACCOUNT_KEY, undefined);
+      return { status: 'cleared' };
+    } catch {
+      return failed('account-default-failed', 'The project default account could not be cleared.');
+    } finally { activeAccountMutation = false; }
+  }
+
+  async function cloneRemoveAccount(input) {
+    if (activeAuthentication || activeAccountMutation) {
+      return failed('account-operation-in-progress', 'Finish the account change before removing an account.');
+    }
+    let account;
+    try { account = accountFrom(input); }
+    catch { return failed('invalid-account', 'Choose a valid account.'); }
+    if (!account.accountId) return failed('invalid-account', 'Choose a specific account.');
+    activeAccountMutation = true;
+    try {
+      const available = (await accountsForServer(account)).find(row => row.id === account.accountId &&
+        row.provider === account.provider && row.server === account.server);
+      if (!available) return failed('account-not-found', 'Choose an available account.');
+      const indexed = indexedAccountRecords().filter(row => row.id === available.id &&
+        row.provider === available.provider && row.server === available.server);
+      if (!indexed.length && !transientAccounts.has(available.id)) {
+        return failed('external-account', 'Manage this account in its sign-in provider.');
+      }
+      const snapshots = [];
+      for (const row of indexed) {
+        snapshots.push({ row, secret: await context.secrets.get(row.scope),
+          index: context.globalState?.get(row.indexKey, []) });
+      }
+      const previousTransient = transientAccounts.get(available.id);
+      const previousDefault = context.workspaceState?.get(DEFAULT_ACCOUNT_KEY);
+      const sessionKey = `${available.provider}|${available.server}`;
+      const previousLast = lastAuthenticated.get(sessionKey);
+      let changedDefault = false;
+      try {
+        for (const { row } of snapshots) {
+          await context.secrets.delete(row.scope);
+          await forgetAccount(row);
+        }
+        transientAccounts.delete(available.id);
+        if (previousDefault?.accountId === available.id &&
+            previousDefault.provider === available.provider && previousDefault.server === available.server) {
+          if (!context.workspaceState?.update) throw Error('Project state unavailable.');
+          changedDefault = true;
+          await context.workspaceState.update(DEFAULT_ACCOUNT_KEY, undefined);
+        }
+        if (previousLast === available.id) lastAuthenticated.delete(sessionKey);
+        return { status: 'removed', accountId: available.id };
+      } catch {
+        if (previousTransient) transientAccounts.set(available.id, previousTransient);
+        else transientAccounts.delete(available.id);
+        if (previousLast) lastAuthenticated.set(sessionKey, previousLast);
+        const restores = snapshots.flatMap(({ row, secret, index }) => [
+          Promise.resolve().then(() => secret === undefined ?
+            context.secrets.delete(row.scope) : context.secrets.store(row.scope, secret)),
+          Promise.resolve().then(() => context.globalState?.update(row.indexKey, index))
+        ]);
+        if (changedDefault) restores.push(Promise.resolve().then(() =>
+          context.workspaceState.update(DEFAULT_ACCOUNT_KEY, previousDefault)));
+        if ((await Promise.allSettled(restores)).some(result => result.status === 'rejected')) {
+          return failed('account-remove-rollback-failed', 'Account removal failed and its saved state could not be restored.');
+        }
+        return failed('account-remove-failed', 'The account could not be removed.');
+      }
+    } catch {
+      return failed('account-remove-failed', 'The account could not be read or removed.');
+    } finally { activeAccountMutation = false; }
   }
 
   function register(name, fn) { disposables.push(vscode.commands.registerCommand(name, fn)); }
 
   async function tokenFor(account, explicitToken) {
     if (explicitToken) return String(explicitToken);
-    const transient = transientTokens.get(account.scope);
-    if (transient) return transient;
-    const stored = await context.secrets.get(account.scope);
-    if (stored) return stored;
-    if (account.provider === 'github') {
-      return (await gitHubSession(vscode, false))?.accessToken;
+    const candidates = await accountsForServer(account);
+    let selected;
+    if (account.accountId) {
+      selected = candidates.find(row => row.id === account.accountId);
+      if (!selected) return undefined;
+    } else {
+      const preferred = context.workspaceState?.get(DEFAULT_ACCOUNT_KEY);
+      selected = candidates.find(row => row.id === preferred?.accountId &&
+        row.provider === preferred?.provider && row.server === preferred?.server);
+      if (!selected) selected = candidates.find(row => row.id ===
+        lastAuthenticated.get(`${account.provider}|${account.server}`));
+      if (!selected && candidates.length === 1) selected = candidates[0];
+      if (!selected && candidates.length > 1) {
+        throw Object.assign(Error('Choose an account for this server.'), { code: 'account-selection-required' });
+      }
     }
-    return undefined;
+    if (!selected && !account.accountId && candidates.length === 0) {
+      // Older installs and direct clone saves may have a server-scoped secret
+      // without an account-index row. Keep that credential path readable.
+      return context.secrets.get(account.scope);
+    }
+    if (!selected) return undefined;
+    if (selected.source === 'session' || selected.source === 'external') return selected.token;
+    return context.secrets.get(selected.scope);
   }
 
   async function cloneAuthenticate(input) {
     if (disposed) return { status: 'cancelled' };
     if (activeAuthentication) return failed('authentication-in-progress', 'Account sign-in is already in progress.');
+    if (activeAccountMutation) return failed('account-operation-in-progress', 'Finish the account change before signing in.');
     const controller = new AbortController();
     activeAuthentication = controller;
     const cancelled = () => controller.signal.aborted;
@@ -247,65 +476,70 @@ function registerCloneRepository(context, vscode, options = {}) {
       const identity = await apiGet(account, token, '/user', fetchImpl, controller.signal);
       if (cancelled()) return cancelledResult();
       const accountLabel = String(identity.login || identity.username || identity.name || '').trim();
-      if (!accountLabel) return failed('account-api-error', 'The account server did not return an account name.',
+      if (!accountLabel || accountLabel.length > 128 || /[\x00-\x1f\x7f]/.test(accountLabel)) {
+        return failed('account-api-error', 'The account server did not return a valid account name.',
         { phase: 'account-identity', category: 'invalid-response' });
+      }
+      const row = { ...accountForIdentity(account, accountLabel), accountLabel };
+      if (account.accountId && account.accountId !== row.id) {
+        return failed('account-identity-mismatch', 'The selected account does not match the signed-in identity.');
+      }
       operationPhase = 'account-persistence';
-      const previousSecret = await context.secrets.get(account.scope);
+      const previousSecret = await context.secrets.get(row.scope);
       if (cancelled()) return cancelledResult();
-      const previousTransient = transientTokens.get(account.scope);
-      const previousAccounts = context.globalState?.get(ACCOUNT_INDEX_KEY, []);
+      const previousTransient = transientAccounts.get(row.id);
+      const previousAccounts = context.globalState?.get(row.indexKey, []);
       let touchedSecret = false, touchedTransient = false, touchedAccounts = false;
       try {
         if (useCli) {
           touchedTransient = true;
-          transientTokens.set(account.scope, token);
+          transientAccounts.set(row.id, { ...row, token });
         } else if (input?.token) {
           if (input.rememberToken === true) {
             touchedSecret = true;
-            await context.secrets.store(account.scope, token);
+            await context.secrets.store(row.scope, token);
             if (cancelled()) throw accountCancelled();
             touchedTransient = true;
-            transientTokens.delete(account.scope);
+            transientAccounts.delete(row.id);
             touchedAccounts = true;
-            await rememberAccount(account, accountLabel);
+            await rememberAccount(row);
           } else {
             touchedSecret = true;
-            await context.secrets.delete(account.scope);
+            await context.secrets.delete(row.scope);
             if (cancelled()) throw accountCancelled();
             touchedTransient = true;
-            transientTokens.set(account.scope, token);
+            transientAccounts.set(row.id, { ...row, token });
             touchedAccounts = true;
-            await forgetAccount(account);
+            await forgetAccount(row);
           }
         } else if (input?.rememberToken === true && previousSecret) {
           touchedAccounts = true;
-          await rememberAccount(account, accountLabel);
+          await rememberAccount(row);
         }
         if (cancelled()) throw accountCancelled();
       } catch (error) {
-        if (cancelled()) {
-          if (touchedTransient) {
-            if (disposed || previousTransient === undefined) transientTokens.delete(account.scope);
-            else transientTokens.set(account.scope, previousTransient);
-          }
-          const restores = [];
-          if (touchedSecret) {
-            restores.push(Promise.resolve().then(() => previousSecret === undefined ?
-              context.secrets.delete(account.scope) : context.secrets.store(account.scope, previousSecret)));
-          }
-          if (touchedAccounts && context.globalState?.update) {
-            restores.push(Promise.resolve().then(() => context.globalState.update(ACCOUNT_INDEX_KEY, previousAccounts)));
-          }
-          if ((await Promise.allSettled(restores)).some(result => result.status === 'rejected')) {
-            return failed('cancel-rollback-failed', 'Account sign-in was cancelled, but its saved state could not be restored. Review saved accounts.');
-          }
-          return cancelledResult();
+        if (touchedTransient) {
+          if (disposed || previousTransient === undefined) transientAccounts.delete(row.id);
+          else transientAccounts.set(row.id, previousTransient);
         }
+        const restores = [];
+        if (touchedSecret) restores.push(Promise.resolve().then(() => previousSecret === undefined ?
+          context.secrets.delete(row.scope) : context.secrets.store(row.scope, previousSecret)));
+        if (touchedAccounts && context.globalState?.update) restores.push(Promise.resolve().then(() =>
+          context.globalState.update(row.indexKey, previousAccounts)));
+        if ((await Promise.allSettled(restores)).some(result => result.status === 'rejected')) {
+          return cancelled() ?
+            failed('cancel-rollback-failed', 'Account sign-in was cancelled, but its saved state could not be restored. Review saved accounts.') :
+            failed('account-rollback-failed', 'Account details could not be restored. Review saved accounts.');
+        }
+        if (cancelled()) return cancelledResult();
         throw error;
       }
+      lastAuthenticated.set(`${account.provider}|${account.server}`, row.id);
       return { status: 'connected', accountLabel };
     } catch (error) {
       if (cancelled()) return cancelledResult();
+      if (error?.code === 'account-selection-required') return accountError(error, operationPhase);
       if (operationPhase === 'account-credential') {
         return failed('credential-unavailable', 'Saved account credentials could not be read.',
           { phase: operationPhase, category: 'credential-store' });
@@ -325,8 +559,10 @@ function registerCloneRepository(context, vscode, options = {}) {
     catch (error) { return accountError(error); }
     let token;
     try { token = await tokenFor(account, undefined); }
-    catch { return failed('credential-unavailable', 'Saved account credentials could not be read.',
-      { phase: 'repository-credential', category: 'credential-store' }); }
+    catch (error) { return error?.code === 'account-selection-required' ?
+      accountError(error, 'repository-credential') :
+      failed('credential-unavailable', 'Saved account credentials could not be read.',
+        { phase: 'repository-credential', category: 'credential-store' }); }
     if (!token) return failed('authentication-required', 'Connect this account before listing repositories.');
     const query = input?.query === undefined ? '' : String(input.query).trim();
     if (query && (query.length < 2 || query.length > 200)) {
@@ -429,14 +665,22 @@ function registerCloneRepository(context, vscode, options = {}) {
         code: result.code, ...(result.diagnostic && { diagnostic: result.diagnostic })
       } : {}) };
       if (result.status === 'cloned' && input?.token && input?.rememberToken === true && request.provider !== 'url') {
-        const account = accountFrom(input);
-        try { await context.secrets.store(account.scope, String(input.token)); } catch { /* Clone remains successful. */ }
+        // The clone URL does not identify the token owner. Verify the account
+        // before writing any SecretStorage key, especially a legacy key shared
+        // by every user on the same server.
+        try { await cloneAuthenticate({ provider: request.provider, server: request.server,
+          accountId: input.accountId, token: String(input.token), rememberToken: true }); }
+        catch { /* Clone remains successful even when saving sign-in fails. */ }
       }
       return result;
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) {
         state = { phase: 'cancelled' };
         return { status: 'cancelled' };
+      }
+      if (error?.code === 'account-selection-required') {
+        state = { phase: 'failed', code: error.code };
+        return accountError(error, operationPhase);
       }
       const code = operationPhase === 'credential-preparation' ? 'credential-unavailable' : 'clone-failed';
       const message = code === 'credential-unavailable'
@@ -523,6 +767,12 @@ function registerCloneRepository(context, vscode, options = {}) {
   register('rocketbrain.cloneKnownAccounts', () => cloneKnownAccounts().catch(() =>
     failed('account-list-unavailable', 'Saved accounts could not be listed.',
       { phase: 'account-list', category: 'credential-store' })));
+  register('rocketbrain.cloneAccountsDetailed', () => cloneAccountsDetailed().catch(() =>
+    failed('account-list-unavailable', 'Saved accounts could not be listed.',
+      { phase: 'account-list', category: 'credential-store' })));
+  register('rocketbrain.cloneSetDefaultAccount', cloneSetDefaultAccount);
+  register('rocketbrain.cloneClearDefaultAccount', cloneClearDefaultAccount);
+  register('rocketbrain.cloneRemoveAccount', cloneRemoveAccount);
   register('rocketbrain.cloneListRepositories', cloneListRepositories);
   register('rocketbrain.cloneDefaultParent', () => path.join(os.homedir(), 'IdeaProjects'));
   register('rocketbrain.pickCloneDestination', async () => {
@@ -533,7 +783,8 @@ function registerCloneRepository(context, vscode, options = {}) {
   register('rocketbrain.openClonedProject', input => openClonedProject(input).catch(() =>
     failed('open-failed', 'The cloned project could not be opened.',
       { phase: 'project-open', category: 'unexpected' })));
-  return { dispose() { disposed = true; active?.abort(); activeAuthentication?.abort(); transientTokens.clear();
+  return { dispose() { disposed = true; active?.abort(); activeAuthentication?.abort(); transientAccounts.clear();
+    lastAuthenticated.clear();
     for (const item of disposables) item.dispose(); } };
 }
 

@@ -6,20 +6,28 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { registerCloneRepository, apiBase } = require('../src/git/clone-vscode');
-const { githubCliToken } = require('../src/git/clone-auth');
+const { accountId, accountScope, githubCliToken } = require('../src/git/clone-auth');
 
 function harness(options = {}) {
   const commands = new Map();
   const secrets = options.secrets || new Map();
   const globalValues = options.globalValues || new Map();
+  const workspaceValues = options.workspaceValues || new Map();
   const calls = [];
   const context = { secrets: {
-    get: async key => secrets.get(key),
+    get: async key => { await options.beforeSecretGet?.(key); return secrets.get(key); },
     store: async (key, value) => { secrets.set(key, value); await options.afterSecretStore?.(key, value); },
     delete: async key => { secrets.delete(key); await options.afterSecretDelete?.(key); }
   }, globalState: {
     get: (key, fallback) => globalValues.get(key) ?? fallback,
     update: async (key, value) => { globalValues.set(key, value); await options.afterGlobalUpdate?.(key, value); }
+  }, workspaceState: {
+    get: (key, fallback) => workspaceValues.get(key) ?? fallback,
+    update: async (key, value) => {
+      if (value === undefined) workspaceValues.delete(key);
+      else workspaceValues.set(key, value);
+      await options.afterWorkspaceUpdate?.(key, value);
+    }
   } };
   const vscode = {
     Uri: { file: fsPath => ({ fsPath }) },
@@ -28,10 +36,13 @@ function harness(options = {}) {
       executeCommand: async (...args) => { calls.push(args); return options.commandResult?.(...args); }
     },
     window: { showOpenDialog: async () => [{ fsPath: path.join(os.tmpdir(), 'projects') }] },
+    workspace: { workspaceFolders: options.workspaceFolders === undefined ? [{ uri: 'fixture-project' }] :
+      options.workspaceFolders },
     authentication: { getSession: options.getSession || (async () => undefined) }
   };
   const registration = registerCloneRepository(context, vscode, options);
-  return { commands, secrets, globalValues, calls, registration, execute: (name, ...args) => commands.get(name)(...args) };
+  return { commands, secrets, globalValues, workspaceValues, calls, registration,
+    execute: (name, ...args) => commands.get(name)(...args) };
 }
 
 function deferred() {
@@ -443,7 +454,9 @@ test('Enterprise GitHub CLI sign-in lists and clones without persisting its toke
       ...account, authSource: 'cli', rememberToken: true
     }), { status: 'connected', accountLabel: 'cli-user' });
     assert.equal(app.secrets.size, 0);
-    assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts, []);
+    assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts,
+      [{ provider: 'githubEnterprise', server: 'https://team.ghe.com', accountLabel: 'cli-user',
+        accountId: accountId('githubEnterprise', 'https://team.ghe.com', 'cli-user') }]);
     assert.equal((await app.execute('rocketbrain.cloneListRepositories', account)).repositories.length, 1);
     const destination = path.join(os.tmpdir(), 'rocketbrain-cli-clone-fixture');
     const result = await app.execute('rocketbrain.cloneRepository', {
@@ -573,11 +586,289 @@ test('saved Enterprise accounts restore after a new window without exposing toke
   try {
     const result = await next.execute('rocketbrain.cloneKnownAccounts');
     assert.deepEqual(result, { status: 'listed', accounts: [{ provider: 'githubEnterprise',
-      server: 'https://ghe.example.invalid', accountLabel: 'tester' }] });
+      server: 'https://ghe.example.invalid', accountLabel: 'tester',
+      accountId: accountId('githubEnterprise', 'https://ghe.example.invalid', 'tester') }] });
     assert.equal(JSON.stringify(result).includes('saved-test-secret'), false);
     secrets.clear();
     assert.deepEqual((await next.execute('rocketbrain.cloneKnownAccounts')).accounts, []);
   } finally { next.registration.dispose(); }
+});
+
+test('legacy Enterprise credentials and a second user on the same server stay separate across restart', async () => {
+  const server = 'https://ghe.example.invalid';
+  const provider = 'githubEnterprise';
+  const legacyKey = accountScope(provider, server);
+  const secrets = new Map([[legacyKey, 'legacy-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v1',
+    [{ provider, server, accountLabel: 'legacy-user' }]]]);
+  const requests = [];
+  const fetch = async (url, init) => {
+    requests.push({ url: String(url), authorization: init.headers.Authorization });
+    const token = init.headers.Authorization?.slice('Bearer '.length);
+    return { ok: true, status: 200, json: async () => String(url).endsWith('/user') ?
+      { login: token === 'second-fixture-token' ? 'second-user' : 'legacy-user' } :
+      [{ full_name: 'team/project', clone_url: `${server}/team/project.git` }] };
+  };
+  const first = harness({ secrets, globalValues, fetch });
+  let legacy, second;
+  try {
+    assert.deepEqual(await first.execute('rocketbrain.cloneAuthenticate',
+      { provider, server, token: 'second-fixture-token', rememberToken: true }),
+    { status: 'connected', accountLabel: 'second-user' });
+    const rows = (await first.execute('rocketbrain.cloneAccountsDetailed')).accounts;
+    assert.equal(rows.length, 2);
+    legacy = rows.find(row => row.accountLabel === 'legacy-user');
+    second = rows.find(row => row.accountLabel === 'second-user');
+    assert.equal(legacy.source, 'legacy');
+    assert.equal(second.source, 'saved');
+    assert.notEqual(legacy.id, second.id);
+    assert.equal(secrets.get(legacyKey), 'legacy-fixture-token');
+    assert.equal(secrets.get(accountScope(provider, server, second.id)), 'second-fixture-token');
+    assert.equal((await first.execute('rocketbrain.cloneListRepositories',
+      { provider, server, accountId: legacy.id })).status, 'listed');
+    assert.equal(requests.at(-1).authorization, 'Bearer legacy-fixture-token');
+    assert.equal((await first.execute('rocketbrain.cloneListRepositories',
+      { provider, server, accountId: second.id })).status, 'listed');
+    assert.equal(requests.at(-1).authorization, 'Bearer second-fixture-token');
+    assert.equal(JSON.stringify([...globalValues.values()]).includes('fixture-token'), false);
+  } finally { first.registration.dispose(); }
+  const restarted = harness({ secrets, globalValues, fetch });
+  try {
+    assert.equal((await restarted.execute('rocketbrain.cloneAccountsDetailed')).accounts.length, 2);
+    assert.equal((await restarted.execute('rocketbrain.cloneListRepositories',
+      { provider, server })).code, 'account-selection-required');
+    assert.equal((await restarted.execute('rocketbrain.cloneListRepositories',
+      { provider, server, accountId: second.id })).status, 'listed');
+    assert.equal(requests.at(-1).authorization, 'Bearer second-fixture-token');
+  } finally { restarted.registration.dispose(); }
+});
+
+test('project default chooses one saved Enterprise identity after restart without changing another project', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const secrets = new Map(), globalValues = new Map();
+  const projectOne = new Map(), projectTwo = new Map();
+  const requests = [];
+  const fetch = async (url, init) => {
+    const token = init.headers.Authorization.slice('Bearer '.length);
+    requests.push(token);
+    return { ok: true, status: 200, json: async () => String(url).endsWith('/user') ?
+      { login: token === 'alpha-fixture-token' ? 'alpha' : 'beta' } :
+      [{ full_name: 'team/project', clone_url: `${server}/team/project.git` }] };
+  };
+  const initial = harness({ secrets, globalValues, workspaceValues: projectOne, fetch });
+  let alpha, beta;
+  try {
+    for (const token of ['alpha-fixture-token', 'beta-fixture-token']) {
+      assert.equal((await initial.execute('rocketbrain.cloneAuthenticate',
+        { provider, server, token, rememberToken: true })).status, 'connected');
+    }
+    const rows = (await initial.execute('rocketbrain.cloneAccountsDetailed')).accounts;
+    alpha = rows.find(row => row.accountLabel === 'alpha');
+    beta = rows.find(row => row.accountLabel === 'beta');
+    assert.deepEqual(await initial.execute('rocketbrain.cloneSetDefaultAccount',
+      { provider, server, accountId: alpha.id }), { status: 'selected', accountId: alpha.id });
+  } finally { initial.registration.dispose(); }
+  const reopened = harness({ secrets, globalValues, workspaceValues: projectOne, fetch });
+  try {
+    assert.equal((await reopened.execute('rocketbrain.cloneAccountsDetailed')).accounts.find(row =>
+      row.id === alpha.id).defaultForProject, true);
+    assert.equal((await reopened.execute('rocketbrain.cloneListRepositories', { provider, server })).status, 'listed');
+    assert.equal(requests.at(-1), 'alpha-fixture-token');
+    assert.deepEqual(await reopened.execute('rocketbrain.cloneClearDefaultAccount'), { status: 'cleared' });
+    assert.equal((await reopened.execute('rocketbrain.cloneListRepositories',
+      { provider, server })).code, 'account-selection-required');
+  } finally { reopened.registration.dispose(); }
+  const other = harness({ secrets, globalValues, workspaceValues: projectTwo, fetch });
+  try {
+    assert.equal((await other.execute('rocketbrain.cloneSetDefaultAccount',
+      { provider, server, accountId: beta.id })).status, 'selected');
+    assert.equal((await other.execute('rocketbrain.cloneListRepositories', { provider, server })).status, 'listed');
+    assert.equal(requests.at(-1), 'beta-fixture-token');
+    assert.equal(projectOne.size, 0);
+  } finally { other.registration.dispose(); }
+  const emptyWindow = harness({ secrets, globalValues, workspaceFolders: [], fetch });
+  try {
+    assert.equal((await emptyWindow.execute('rocketbrain.cloneSetDefaultAccount',
+      { provider, server, accountId: alpha.id })).code, 'project-required');
+  } finally { emptyWindow.registration.dispose(); }
+});
+
+test('removing one saved Enterprise account clears only its credential and project default', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const secrets = new Map(), globalValues = new Map(), workspaceValues = new Map();
+  const fetch = async (url, init) => ({ ok: true, status: 200, json: async () =>
+    String(url).endsWith('/user') ?
+      { login: init.headers.Authorization === 'Bearer alpha-fixture-token' ? 'alpha' : 'beta' } :
+      [{ full_name: 'team/project', clone_url: `${server}/team/project.git` }] });
+  const app = harness({ secrets, globalValues, workspaceValues, fetch });
+  let alpha, beta;
+  try {
+    for (const token of ['alpha-fixture-token', 'beta-fixture-token']) {
+      assert.equal((await app.execute('rocketbrain.cloneAuthenticate',
+        { provider, server, token, rememberToken: true })).status, 'connected');
+    }
+    const rows = (await app.execute('rocketbrain.cloneAccountsDetailed')).accounts;
+    alpha = rows.find(row => row.accountLabel === 'alpha');
+    beta = rows.find(row => row.accountLabel === 'beta');
+    await app.execute('rocketbrain.cloneSetDefaultAccount', { provider, server, accountId: alpha.id });
+    assert.deepEqual(await app.execute('rocketbrain.cloneRemoveAccount',
+      { provider, server, accountId: alpha.id }), { status: 'removed', accountId: alpha.id });
+    assert.equal(secrets.has(accountScope(provider, server, alpha.id)), false);
+    assert.equal(secrets.get(accountScope(provider, server, beta.id)), 'beta-fixture-token');
+    assert.equal(workspaceValues.size, 0);
+    assert.deepEqual((await app.execute('rocketbrain.cloneAccountsDetailed')).accounts.map(row => row.id), [beta.id]);
+  } finally { app.registration.dispose(); }
+  const reopened = harness({ secrets, globalValues, workspaceValues, fetch });
+  try {
+    assert.equal((await reopened.execute('rocketbrain.cloneListRepositories', { provider, server })).status, 'listed');
+    assert.equal((await reopened.execute('rocketbrain.cloneRemoveAccount',
+      { provider, server, accountId: alpha.id })).code, 'account-not-found');
+  } finally { reopened.registration.dispose(); }
+});
+
+test('CLI Enterprise account is visible only in its session and never enters SecretStorage', async () => {
+  const provider = 'githubEnterprise', server = 'https://team.ghe.com';
+  const secrets = new Map(), globalValues = new Map();
+  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ login: 'cli-user' }) });
+  const app = harness({ secrets, globalValues, fetch, githubCliToken: async () => 'cli-fixture-token' });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate',
+      { provider, server, authSource: 'cli' })).status, 'connected');
+    const row = (await app.execute('rocketbrain.cloneAccountsDetailed')).accounts[0];
+    assert.equal(row.accountLabel, 'cli-user');
+    assert.equal(row.source, 'session');
+    assert.equal((await app.execute('rocketbrain.cloneSetDefaultAccount',
+      { provider, server, accountId: row.id })).code, 'session-only-account');
+    assert.equal(secrets.size, 0);
+    assert.equal(globalValues.size, 0);
+    assert.deepEqual(await app.execute('rocketbrain.cloneRemoveAccount',
+      { provider, server, accountId: row.id }), { status: 'removed', accountId: row.id });
+    assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts, []);
+  } finally { app.registration.dispose(); }
+  const restarted = harness({ secrets, globalValues, fetch });
+  try { assert.deepEqual((await restarted.execute('rocketbrain.cloneKnownAccounts')).accounts, []); }
+  finally { restarted.registration.dispose(); }
+});
+
+test('selected Enterprise identity supplies the clone token and a direct clone never overwrites a legacy account', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const legacyKey = accountScope(provider, server);
+  const secrets = new Map([[legacyKey, 'legacy-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v1',
+    [{ provider, server, accountLabel: 'legacy-user' }]]]);
+  const clones = [];
+  const app = harness({ secrets, globalValues,
+    fetch: async (url, init) => ({ ok: true, status: 200, json: async () =>
+      String(url).endsWith('/user') ?
+        { login: init.headers.Authorization === 'Bearer second-fixture-token' ? 'second-user' : 'legacy-user' } :
+        [] }),
+    runClone: async (request, options) => {
+      clones.push({ request, options });
+      return { status: 'cloned', destination: request.destination, opened: false };
+    }
+  });
+  try {
+    const destination = path.join(os.tmpdir(), 'rocketbrain-selected-account-clone-fixture');
+    const base = { provider, server, url: `${server}/team/project.git`, destination, credentialMode: 'account' };
+    const legacyId = accountId(provider, server, 'legacy-user');
+    assert.equal((await app.execute('rocketbrain.cloneRepository', {
+      ...base, accountId: legacyId })).status, 'cloned');
+    const firstHeader = Object.entries(clones[0].options.env).find(([key, value]) =>
+      /^GIT_CONFIG_VALUE_\d+$/.test(key) && value.startsWith('AUTHORIZATION: Basic '))[1];
+    assert.ok(Buffer.from(firstHeader.slice('AUTHORIZATION: Basic '.length), 'base64')
+      .toString('utf8').endsWith(':legacy-fixture-token'));
+    assert.equal((await app.execute('rocketbrain.cloneRepository', {
+      ...base, token: 'second-fixture-token', rememberToken: true })).status, 'cloned');
+    const secondId = accountId(provider, server, 'second-user');
+    assert.equal(secrets.get(legacyKey), 'legacy-fixture-token');
+    assert.equal(secrets.get(accountScope(provider, server, secondId)), 'second-fixture-token');
+    assert.equal((await app.execute('rocketbrain.cloneAccountsDetailed')).accounts.length, 2);
+    assert.equal((await app.execute('rocketbrain.cloneRepository', {
+      ...base, accountId: secondId })).status, 'cloned');
+    const selectedHeader = Object.entries(clones[2].options.env).find(([key, value]) =>
+      /^GIT_CONFIG_VALUE_\d+$/.test(key) && value.startsWith('AUTHORIZATION: Basic '))[1];
+    assert.ok(Buffer.from(selectedHeader.slice('AUTHORIZATION: Basic '.length), 'base64')
+      .toString('utf8').endsWith(':second-fixture-token'));
+  } finally { app.registration.dispose(); }
+});
+
+test('failed Enterprise account removal restores the selected credential without touching another user', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const alphaId = accountId(provider, server, 'alpha'), betaId = accountId(provider, server, 'beta');
+  const alphaKey = accountScope(provider, server, alphaId), betaKey = accountScope(provider, server, betaId);
+  const secrets = new Map([[alphaKey, 'alpha-fixture-token'], [betaKey, 'beta-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v2', [
+    { id: alphaId, provider, server, accountLabel: 'alpha' },
+    { id: betaId, provider, server, accountLabel: 'beta' }
+  ]]]);
+  const workspaceValues = new Map([['rocketbrain.clone.defaultAccount.v1',
+    { provider, server, accountId: alphaId }]]);
+  let failOnce = true;
+  const app = harness({ secrets, globalValues, workspaceValues,
+    afterSecretDelete: async key => { if (key === alphaKey && failOnce) {
+      failOnce = false; throw Error('fixture removal failure');
+    } }
+  });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneRemoveAccount',
+      { provider, server, accountId: alphaId })).code, 'account-remove-failed');
+    assert.equal(secrets.get(alphaKey), 'alpha-fixture-token');
+    assert.equal(secrets.get(betaKey), 'beta-fixture-token');
+    assert.equal((await app.execute('rocketbrain.cloneAccountsDetailed')).accounts.length, 2);
+    assert.equal(workspaceValues.get('rocketbrain.clone.defaultAccount.v1').accountId, alphaId);
+  } finally { app.registration.dispose(); }
+});
+
+test('cancelled second Enterprise account save rolls back its index and keeps the legacy account', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const legacyKey = accountScope(provider, server);
+  const secrets = new Map([[legacyKey, 'legacy-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v1',
+    [{ provider, server, accountLabel: 'legacy-user' }]]]);
+  const reachedIndex = deferred(), release = deferred();
+  let pauseOnce = true;
+  const app = harness({ secrets, globalValues,
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({ login: 'second-user' }) }),
+    afterGlobalUpdate: async key => {
+      if (key === 'rocketbrain.clone.accounts.v2' && pauseOnce) {
+        pauseOnce = false; reachedIndex.resolve(); await release.promise;
+      }
+    }
+  });
+  try {
+    const pending = app.execute('rocketbrain.cloneAuthenticate',
+      { provider, server, token: 'second-fixture-token', rememberToken: true });
+    await reachedIndex.promise;
+    assert.equal((await app.execute('rocketbrain.cancelCloneAuthentication')).status, 'cancel-requested');
+    release.resolve();
+    assert.deepEqual(await pending, { status: 'cancelled' });
+    assert.equal(secrets.get(legacyKey), 'legacy-fixture-token');
+    assert.equal(secrets.has(accountScope(provider, server, accountId(provider, server, 'second-user'))), false);
+    assert.deepEqual((await app.execute('rocketbrain.cloneAccountsDetailed')).accounts.map(row => row.accountLabel),
+      ['legacy-user']);
+  } finally { release.resolve(); app.registration.dispose(); }
+});
+
+test('one Enterprise server can use its saved account while another credential store read fails', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid', other = 'https://other.example.invalid';
+  const id = accountId(provider, server, 'tester');
+  const secrets = new Map([[accountScope(provider, server, id), 'test-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v2', [
+    { id, provider, server, accountLabel: 'tester' },
+    { id: accountId(provider, other, 'elsewhere'), provider, server: other, accountLabel: 'elsewhere' }
+  ]]]);
+  const app = harness({ secrets, globalValues,
+    beforeSecretGet: async key => {
+      if (key === accountScope(provider, other, accountId(provider, other, 'elsewhere'))) {
+        throw Error('fixture unavailable credential store');
+      }
+    },
+    fetch: async () => ({ ok: true, status: 200, json: async () => [] })
+  });
+  try {
+    assert.equal((await app.execute('rocketbrain.cloneListRepositories',
+      { provider, server, accountId: id })).status, 'listed');
+  } finally { app.registration.dispose(); }
 });
 
 test('cancelled browser sign-in is not reported as connected', async () => {
@@ -643,7 +934,8 @@ test('cancel during delayed SecretStorage write restores the previous Enterprise
     assert.deepEqual([...secrets.entries()], previousSecrets);
     assert.deepEqual([...globalValues.entries()], previousIndex);
     assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts,
-      [{ provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'previous' }]);
+      [{ provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'previous',
+        accountId: accountId('githubEnterprise', 'https://ghe.example.invalid', 'previous') }]);
   } finally { release.resolve(); app.registration.dispose(); }
 });
 
@@ -694,7 +986,8 @@ test('cancel a one-time login during credential deletion restores the earlier sa
     assert.deepEqual(await pending, { status: 'cancelled' });
     assert.deepEqual([...secrets.values()], ['earlier-test-token']);
     assert.deepEqual((await app.execute('rocketbrain.cloneKnownAccounts')).accounts,
-      [{ provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'same-account' }]);
+      [{ provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'same-account',
+        accountId: accountId('githubEnterprise', 'https://ghe.example.invalid', 'same-account') }]);
   } finally { release.resolve(); app.registration.dispose(); }
 });
 

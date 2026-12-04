@@ -3,8 +3,16 @@
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 
-function accountScope(provider, server) {
-  return `rocketbrain.clone.account.${crypto.createHash('sha256').update(`${provider}|${server}`).digest('hex')}`;
+function accountId(provider, server, label) {
+  return crypto.createHash('sha256').update(`${provider}|${server}|${label.toLowerCase()}`).digest('hex');
+}
+
+function accountScope(provider, server, id) {
+  // The two-argument form is the original server-scoped SecretStorage key.
+  // Keep reading it so an upgrade never strands an existing saved token.
+  const value = id === undefined ? `${provider}|${server}` : `${provider}|${server}|${id}`;
+  const prefix = id === undefined ? 'rocketbrain.clone.account.' : 'rocketbrain.clone.account.v2.';
+  return `${prefix}${crypto.createHash('sha256').update(value).digest('hex')}`;
 }
 
 function githubCliToken(server, options = {}) {
@@ -55,4 +63,4 @@ function tokenGitEnvironment({ provider, server, token }, base = process.env) {
   };
 }
 
-module.exports = { accountScope, githubCliToken, tokenGitEnvironment };
+module.exports = { accountId, accountScope, githubCliToken, tokenGitEnvironment };
