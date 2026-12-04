@@ -235,7 +235,8 @@ interface DataSourceDialogState {
 	selectedDriverId?: string | null;
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
-	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean; hasSavedPassword: boolean }[];
+	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
+		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
 	pendingRemovals?: string[];
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
@@ -246,7 +247,7 @@ interface DataSourceDialogState {
 			problem?: { kind: string; message: string } } | null } | null;
 	selected: { profile: Record<string, unknown>; revision: string | null; engine: string; passwordPolicy: string;
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string } | null;
-		problems: { kind: string; message: string }[] } | null;
+		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed' } | null;
 	passwordPolicies: { id: string; enabled: boolean }[];
 	actions: { test: boolean; apply: boolean; ok: boolean; cancel: boolean };
 	problem: { kind: string; message: string } | null;
@@ -1830,6 +1831,10 @@ class RocketbrainWorkbench {
 		let localError = '', pendingPolicy: string | undefined;
 		let pendingPatch: Record<string, unknown> = {}, pendingDriverPatch: Record<string, unknown> = {};
 		let driverTestOwner: string | null = null, driverTestUrl = '', driverTestUser = '', driverTestPassword = '';
+		let dialogAddButton: HTMLButtonElement | undefined;
+		let dialogDuplicateButton: HTMLButtonElement | undefined;
+		let dialogRemoveButton: HTMLButtonElement | undefined;
+		let dialogGoToDriverButton: HTMLButtonElement | undefined;
 		const passwords = new Map<string, string>();
 		const finish = () => {
 			if (closed) return;
@@ -1881,7 +1886,7 @@ class RocketbrainWorkbench {
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
 				for (const [id, password] of passwords) {
-					if (!['postgresql', 'sqlserver', 'oracle'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
+					if (!['postgresql', 'sqlserver', 'oracle', 'custom-jdbc'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
 						credentialsById[id] = { password };
 				}
 			}
@@ -1979,7 +1984,19 @@ class RocketbrainWorkbench {
 			})(); }, false,
 				!(state.section === 'Drivers' ? state.selectedDriverId : state.selectedId) || state.restricted || busy);
 			remove.setAttribute('aria-label', state.section === 'Drivers' ? 'Remove driver' : 'Remove data source');
-			tools.append(add, duplicate, remove); sidebar.append(tools);
+			const linkedDriver = state.selected?.engine === 'custom-jdbc' ?
+				state.customDrivers?.find(driver => driver.id === state?.selected?.profile.driverId && !driver.created) :
+				state.drivers.find(driver => driver.dialogAdapter === state?.selected?.engine);
+			const goToDriver = makeButton('↗', () => { void (async () => {
+				if (!await flush() || !linkedDriver) return;
+				await command(state?.selected?.engine === 'custom-jdbc' ? 'driverSelect' : 'driver',
+					{ id: linkedDriver.id });
+			})(); }, false, state.section !== 'Data Sources' || !linkedDriver || busy);
+			goToDriver.setAttribute('aria-label', 'Go to Driver');
+			goToDriver.setAttribute('title', 'Go to Driver (Ctrl+B)');
+			dialogAddButton = add; dialogDuplicateButton = duplicate; dialogRemoveButton = remove;
+			dialogGoToDriverButton = goToDriver;
+			tools.append(add, remove, duplicate, goToDriver); sidebar.append(tools);
 			const list = this.element('div', 'rb-datasources-list');
 			if (state.section === 'Data Sources' && !showingProviders) {
 				const heading = this.element('div', 'rb-datasources-list-heading');
@@ -2083,6 +2100,11 @@ class RocketbrainWorkbench {
 						fields.append(note);
 					}
 					content.append(fields);
+					if (!driver.created) content.append(makeButton('Add Data Source', () => { void (async () => {
+						if (!await flush()) return;
+						if (state?.actions.apply) { localError = 'Apply pending driver changes before adding a data source.'; render(); return; }
+						await command('addCustomSource', { driverId: state?.selectedDriverId });
+					})(); }, false, state.restricted || busy));
 					if (!driver.created) content.append(makeButton('Open Connection', () => { void (async () => {
 						if (!await flush()) return;
 						if (state?.actions.apply) { localError = 'Apply pending driver changes before opening a connection.'; render(); return; }
@@ -2115,6 +2137,7 @@ class RocketbrainWorkbench {
 				const sqlServer = state.selected.engine === 'sqlserver';
 				const oracle = state.selected.engine === 'oracle';
 				const h2 = state.selected.engine === 'h2';
+				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
 						String(profile[key] ?? ''), value => {
@@ -2127,7 +2150,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2) {
+				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2 || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -2149,7 +2172,61 @@ class RocketbrainWorkbench {
 				const field = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					fields.append(profileField(name, key, type));
 				if (state.tab === 'General') {
-					if (sqlite || duckdb) {
+					if (customJdbc) {
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driverChoices = (state.customDrivers || []).filter(item => !item.created)
+							.map(item => ({ value: item.id, label: item.name }));
+						const selectedDriverId = String(profile.driverId || '');
+						if (selectedDriverId && !driverChoices.some(item => item.value === selectedDriverId))
+							driverChoices.unshift({ value: selectedDriverId, label: 'Missing approved driver' });
+						const driver = makeField('Driver', selectedDriverId, value => { pendingPatch.driverId = value; },
+							'text', driverChoices);
+						row(driver, makeButton('Go to Driver', () => { void (async () => {
+							if (await flush() && state?.selected?.profile.driverId)
+								await command('driverSelect', { id: state.selected.profile.driverId });
+						})(); }, false, !driverChoices.some(item => item.value === selectedDriverId)));
+						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const connectionLabel = this.element('span', 'rb-datasources-field-label');
+						connectionLabel.textContent = 'Connection type';
+						connectionRow.append(connectionLabel, makeButton('URL only', () => {}));
+						general.append(connectionRow);
+						row(profileField('User', 'user'));
+						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
+						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
+						if (saveSelect) saveSelect.disabled = true;
+						row(profileField('Password', 'password', 'password'), save);
+						row(profileField('URL', 'jdbcUrl'));
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'The JDBC URL is saved as plain text. Enter credentials in the Password field.';
+						general.append(note);
+						if (state.selected.driverStatus && state.selected.driverStatus !== 'ready') {
+							const warning = this.element('p', 'rb-datasources-note');
+							warning.textContent = state.selected.driverStatus === 'missing' ?
+								'The approved driver is missing. Choose another driver.' :
+								'The approved driver changed. Review its current version before reconnecting.';
+							general.append(warning);
+							if (state.selected.driverStatus === 'changed')
+								general.append(makeButton('Use Current Driver Version', () => { void (async () => {
+									if (await flush()) await command('rebindCustomSource');
+								})(); }, false, state.restricted || busy));
+						}
+						fields.append(general);
+						const saved = state.dataSources.find(item => item.id === state?.selectedId);
+						if (saved && !saved.created) fields.append(makeButton('Open Connection', () => { void (async () => {
+							if (!await flush()) return;
+							if (state?.actions.apply) { localError = 'Apply pending data source changes before opening a connection.'; render(); return; }
+							const id = state?.selectedId;
+							if (id && await command('cancel')) {
+								try { await this.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: id }); }
+								catch { this.notifications.error('Could not open the saved JDBC data source.'); }
+							}
+						})(); }, false, state.restricted || busy || saved.driverStatus !== 'ready'));
+					} else if (sqlite || duckdb) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
@@ -2483,9 +2560,11 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || h2) {
+					} else if (postgreSql || sqlServer || h2 || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
+						note.textContent = customJdbc ?
+							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
+							'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
 						fields.append(note);
 					} else {
 						field('Group', 'group');
@@ -2498,9 +2577,10 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer || oracle || h2) {
+					} else if (sqlServer || oracle || h2 || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' : sqlServer ?
+						note.textContent = customJdbc ? 'SSH and TLS settings for this JDBC source are unavailable here.' :
+							h2 ? 'H2 remote connections are currently limited to loopback TCP. SSH and TLS configuration are unavailable.' : sqlServer ?
 							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
 							'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
@@ -2525,10 +2605,11 @@ class RocketbrainWorkbench {
 					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
 					}
 				} else if (state.tab === 'Schemas') {
-					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !customJdbc) field('Database', 'database');
 					if (postgreSql) field('Schema', 'schema');
 					const note = this.element('p', 'rb-datasources-note');
-					note.textContent = h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
+						note.textContent = customJdbc ? 'The JDBC Explorer shows schemas reported by the approved driver; schema selection is unavailable here.' :
+							h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
@@ -2552,6 +2633,10 @@ class RocketbrainWorkbench {
 						fields.append(browse);
 						const note = this.element('p', 'rb-datasources-note');
 							note.textContent = 'Test and Apply inspect and request approval for the exact local Oracle JDBC JAR. No driver is downloaded automatically.';
+						fields.append(note);
+					} else if (customJdbc) {
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Driver files and class are managed in the Drivers section. Additional source properties are unavailable.';
 						fields.append(note);
 					} else if (postgreSql || sqlServer || h2) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
@@ -2623,6 +2708,21 @@ class RocketbrainWorkbench {
 		closeButton.addEventListener('click', () => { void cancel(); });
 		dialog.addEventListener('keydown', event => {
 			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void cancel(); }
+			else if (event.altKey && event.key === 'Insert' && !event.ctrlKey && !event.shiftKey) {
+				event.preventDefault(); event.stopPropagation();
+				dialogAddButton?.click();
+			}
+			else if ((event.key === 'Delete' && !event.altKey && !event.ctrlKey && !event.shiftKey ||
+				event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') &&
+				(event.target as HTMLElement | null)?.classList?.contains('rb-datasources-list-item')) {
+				event.preventDefault(); event.stopPropagation();
+				if (event.ctrlKey) dialogDuplicateButton?.click(); else dialogRemoveButton?.click();
+			}
+			else if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b' &&
+				(event.target as HTMLElement | null)?.classList?.contains('rb-datasources-list-item') &&
+				state?.section === 'Data Sources' && !dialogGoToDriverButton?.disabled) {
+				event.preventDefault(); event.stopPropagation(); dialogGoToDriverButton?.click();
+			}
 			else if (event.key === 'Tab') {
 				const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')];
 				const first = focusable[0], last = focusable.at(-1);

@@ -5725,7 +5725,9 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
   button('Drivers').click(); await flush();
   assert.equal(labeled('Add driver').length, 1);
-  labeled('Add driver')[0].click(); await flush();
+  dialog().listeners.get('keydown')({ key: 'Insert', altKey: true, ctrlKey: false, shiftKey: false,
+    preventDefault() {}, stopPropagation() {} });
+  await flush();
   assert.equal(labeled('Class').length, 1);
   for (const [label, value] of [['Name', 'H2 local'], ['Class', 'org.h2.Driver'],
     ['URL template', 'jdbc:h2:file:{database}'], ['User', 'sa']]) {
@@ -5747,6 +5749,71 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
   assert.equal(saved.size, 1);
   assert.ok(button('Open Connection'));
   const id = [...saved.keys()][0];
+  button('Open Connection').click(); await flush(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(calls.find(call => call[0] === 'open'), ['open', id]);
+});
+
+test('a saved custom driver creates a central read-only data source with Test and Apply', async () => {
+  const driverId = '33333333-3333-4333-8333-333333333333';
+  const driver = { id: driverId, revision: 'd1', profile: { id: driverId, name: 'Fixture JDBC',
+    driverClass: 'fixture.sql.Driver', jar: 'C:\\fixture.jar', libraries: [],
+    urlTemplate: 'jdbc:fixture:{database}', user: 'reader' } };
+  const stored = new Map(), calls = [];
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const driverAdapter = { list: () => [structuredClone(driver)], normalize: profile => profile };
+  const customJdbcAdapter = {
+    list: () => [...stored.values()].map(row => structuredClone(row)),
+    normalize: profile => structuredClone(profile),
+    async test({ profile, password }) {
+      calls.push(['test', profile.jdbcUrl, password]);
+      return { database: 'fixture', serverVersion: '1' };
+    },
+    async save({ profile }) {
+      calls.push(['save', profile.name]);
+      const row = { id: profile.id, profile: structuredClone(profile), revision: 's1',
+        engine: 'custom-jdbc', driverStatus: 'ready', hasSavedPassword: false };
+      stored.set(row.id, row); return structuredClone(row);
+    },
+    async remove({ id }) { stored.delete(id); return { removed: true }; }
+  };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { driverAdapter, customJdbcAdapter });
+      return { sessionId: 'custom-source-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.jdbc.openSource'(request) { calls.push(['open', request.sourceId]); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
+  button('Drivers').click(); await flush();
+  input('Fixture JDBC custom driver').click(); await flush();
+  button('Add Data Source').click(); await flush();
+  assert.equal(session.snapshot().selected.engine, 'custom-jdbc');
+  assert.equal(input('Driver').value, driverId);
+  assert.equal(input('Save').value, 'never');
+  const url = input('URL'); url.value = 'jdbc:fixture:reports'; url.listeners.get('input')();
+  const password = input('Password'); password.value = 'one-time-secret'; password.listeners.get('input')();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.deepEqual(calls.find(call => call[0] === 'test'), ['test', 'jdbc:fixture:reports', 'one-time-secret']);
+  assert.equal(stored.size, 0);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored.size, 1);
+  assert.equal(JSON.stringify([...stored.values()]).includes('one-time-secret'), false);
+  const id = [...stored.keys()][0];
+  const sourceItem = descendants(dialog()).find(child => child.attributes.get('aria-label') ===
+    'New Fixture JDBC Data Source data source');
+  dialog().listeners.get('keydown')({ key: 'b', ctrlKey: true, altKey: false, shiftKey: false,
+    target: sourceItem, preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.equal(session.snapshot().selectedDriverId, driverId);
+  button('Data Sources').click(); await flush();
+  assert.ok(button('Open Connection'));
   button('Open Connection').click(); await flush(); await flush();
   assert.equal(dialog(), undefined);
   assert.deepEqual(calls.find(call => call[0] === 'open'), ['open', id]);

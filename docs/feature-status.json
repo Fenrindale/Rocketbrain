@@ -1022,6 +1022,12 @@
         "version": "0.7.0",
         "scope": "Java 편집기 Ctrl+B로 JDT 선언을 열고 같은 키로 메서드의 사용처를 찾는다.",
         "evidence": "docs/desktop-keymap-070-verification.json"
+      },
+      "currentSourceCandidate070": {
+        "state": "source-tested-installed-input-pending",
+        "scope": "Java 편집기의 Ctrl+클릭이 multiCursorModifier 설정에 따라 Alt+클릭으로 바뀌지 않도록 고정 Code OSS 제스처를 보정했다. 사용자 프로필의 전면 실패 원인은 미확인이다.",
+        "evidence": ["desktop/patch-workbench.cjs", "test/java-definition-gesture.test.js"],
+        "pairedInstalledAccepted": false
       }
     },
     {
@@ -4423,6 +4429,12 @@
           "test/jdbc-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "currentSourceCandidate070": {
+        "state": "source-and-h2-jdbc-tested-installed-ui-pending",
+        "scope": "중앙 Drivers에서 사용자 JAR·Class를 만들고 별도 Data Source Test·Apply·조회에 연결했다. 공급자 전체 동등성은 확인하지 않았다.",
+        "evidence": ["src/db/custom-driver-dialog-adapter.js", "src/db/custom-jdbc-source-adapter.js", "docs/datagrip-custom-jdbc-070-source.md"],
+        "pairedInstalledAccepted": false
       }
     },
     {
@@ -4454,6 +4466,12 @@
           "test/jdbc-versions-host.js"
         ],
         "originalProductParityVerified": false
+      },
+      "currentSourceCandidate070": {
+        "state": "source-and-h2-jdbc-tested-installed-ui-pending",
+        "scope": "중앙 Drivers에서 추가 JAR·복제·수정·제거를 연결하고, 바뀐 승인 버전의 소스 재연결을 명시적으로 확인한다. Advanced 속성과 버전 UI 목록·롤백은 남아 있다.",
+        "evidence": ["src/db/data-source-dialog-session.js", "desktop/workbench/rocketbrainTitlebar.ts", "docs/datagrip-custom-jdbc-070-source.md"],
+        "pairedInstalledAccepted": false
       }
     },
     {
