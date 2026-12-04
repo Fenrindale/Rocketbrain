@@ -30,6 +30,7 @@ function publicPath(name) {
   if (name === 'media/jdbc.tmLanguage.json' || name === 'media/scala.tmLanguage.json' || name === 'media/jpql.tmLanguage.json' ||
       name === 'media/java-regex.tmLanguage.json') return true;
   if (name === 'test/fixtures/java/scala-sbt/build.sbt') return true;
+  if (name === 'test/fixtures/code-oss-click-link-gesture.ts') return true;
   if (reviewedGradleJars.has(name) ||
       /^test\/fixtures\/gradle-offline-mirror\/(?:junit\/junit\/4\.13\.2\/junit-4\.13\.2\.pom|org\/hamcrest\/hamcrest-core\/1\.3\/hamcrest-core-1\.3\.pom|org\/hamcrest\/hamcrest-parent\/1\.3\/hamcrest-parent-1\.3\.pom)$/u.test(name)) return true;
   if (name === 'test/fixtures/android-debug/build-apk.sh') return true;
