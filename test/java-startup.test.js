@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {registerJavaAutostart, shouldRestartJavaAfterSettings,
-  registerJavaDefinitionStartup, createDefinitionReadiness,
+  registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
   createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector}=require('../src/java/startup');
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -395,6 +395,31 @@ test('native definition abandons requests when setup is missing or source change
   allowed = true;
   assert.equal(await definition(document, {}, token), undefined);
   assert.equal(starts, 1);
+});
+
+test('unavailable definition diagnostics identify the blocked startup gate without source paths', async () => {
+  const ready = { disposed: false, containerOwner: false, modeActive: true, trusted: true,
+    enabled: true, hasClient: false, javaHome: 'configured', serverPath: 'configured' };
+  assert.equal(definitionUnavailableReason(ready), undefined);
+  for (const [change, expected] of [
+    [{ modeActive: false }, 'java-mode-inactive'],
+    [{ trusted: false }, 'workspace-untrusted'],
+    [{ enabled: false }, 'java-disabled'],
+    [{ javaHome: undefined }, 'engine-unconfigured'],
+    [{ serverPath: undefined }, 'engine-unconfigured'],
+    [{ disposed: true }, 'disposed'],
+    [{ containerOwner: true }, 'container-owned'],
+  ]) assert.equal(definitionUnavailableReason({ ...ready, ...change }), expected);
+  assert.equal(definitionUnavailableReason({ ...ready, hasClient: true, javaHome: undefined, serverPath: undefined }), undefined);
+  let definition;
+  const phases = [];
+  registerJavaDefinitionStartup({ languages: { registerDefinitionProvider(_selector, provider) {
+    definition = provider.provideDefinition;
+  } } }, { start: async () => assert.fail('unavailable request must not start JDT'), provider: () => undefined,
+    isAvailable: () => false, unavailableReason: () => 'workspace-untrusted',
+    onAttempt: (phase, reason) => phases.push([phase, reason]) });
+  assert.equal(await definition({ version: 1 }, {}, { isCancellationRequested: false }), undefined);
+  assert.deepEqual(phases, [['request', undefined], ['unavailable', 'workspace-untrusted']]);
 });
 
 test('a definition request can retry after a language server start error', async () => {

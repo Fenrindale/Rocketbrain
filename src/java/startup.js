@@ -63,12 +63,22 @@ function shouldRestartJavaAfterSettings({ desktop, modeActive, admitted, hasClie
     ['configuration-required', 'disabled', 'error'].includes(state));
 }
 
-function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, onAttempt = () => {} }) {
+function definitionUnavailableReason({ disposed, containerOwner, modeActive, trusted, enabled, hasClient, javaHome, serverPath }) {
+  if (disposed) return 'disposed';
+  if (containerOwner) return 'container-owned';
+  if (!modeActive) return 'java-mode-inactive';
+  if (!trusted) return 'workspace-untrusted';
+  if (!enabled) return 'java-disabled';
+  if (!hasClient && (!javaHome || !serverPath)) return 'engine-unconfigured';
+  return undefined;
+}
+
+function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, unavailableReason = () => 'unknown', onAttempt = () => {} }) {
   return vscode.languages.registerDefinitionProvider(javaDocumentSelector, {
     async provideDefinition(document, position, token) {
       onAttempt('request');
       if (token.isCancellationRequested) { onAttempt('cancelled'); return; }
-      if (!isAvailable()) { onAttempt('unavailable'); return; }
+      if (!isAvailable()) { onAttempt('unavailable', unavailableReason()); return; }
       if (provider(document)) { onAttempt('provider-ready'); return; }
       const version = document.version;
       try {
@@ -162,6 +172,6 @@ function createProjectModelRefresh({ eligible, refresh, retryable = () => false,
 }
 
 module.exports = {registerJavaAutostart, shouldRestartJavaAfterSettings,
-  registerJavaDefinitionStartup, createDefinitionReadiness,
+  registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
   javaDocumentSelector,
   createProjectModelRefresh, javaEngineAllowed};

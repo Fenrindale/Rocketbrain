@@ -16,7 +16,7 @@ const { configureNullChecks } = require('./null-checks-vscode');
 const { hash, indexScope, indexStorage, readGeneration } = require('./workspace-index');
 const { registerWorkspaceIndex } = require('./workspace-index-vscode');
 const { registerJavaAutostart, shouldRestartJavaAfterSettings,
-  registerJavaDefinitionStartup, createDefinitionReadiness,
+  registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
   createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
@@ -52,13 +52,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   let disposed = false, configuring = false, installing = false, pending = Promise.resolve();
   let state = { state: 'stopped', message: 'Java server is stopped.' };
   const definitionPhaseCounts = new Map();
-  function reportDefinitionPhase(phase) {
+  function reportDefinitionPhase(phase, reason) {
     if (disposed) return;
-    const count = (definitionPhaseCounts.get(phase) || 0) + 1;
-    definitionPhaseCounts.set(phase, count);
+    const knownReasons = new Set(['disposed', 'container-owned', 'java-mode-inactive', 'workspace-untrusted',
+      'java-disabled', 'engine-unconfigured']);
+    const safeReason = phase === 'unavailable' ? (knownReasons.has(reason) ? reason : 'unknown') : undefined;
+    const key = safeReason ? `${phase}:${safeReason}` : phase;
+    const count = (definitionPhaseCounts.get(key) || 0) + 1;
+    definitionPhaseCounts.set(key, count);
     // Keep source paths, symbols and SQL text out of the diagnostic output.
     if (count <= 3 || (count & (count - 1)) === 0) {
-      output.appendLine(`definition ${phase}; count ${count}; engine ${state.state}; mode ${workspaceMode || 'unknown'}`);
+      output.appendLine(`definition ${phase};${safeReason ? ` reason ${safeReason};` : ''} count ${count}; engine ${state.state}; mode ${workspaceMode || 'unknown'}`);
     }
   }
   const subscriptions = [output, status, analysisStatus];
@@ -396,8 +400,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   // Register native Ctrl+click before the secondary Java tools. The optional
   // Quick Definition command below can fail without removing this provider;
   // failures in required Java initialization still abort activation visibly.
+  const definitionAvailability = () => {
+    const paths = client ? {} : enginePaths();
+    return definitionUnavailableReason({ disposed, containerOwner, modeActive: javaModeActive(),
+      trusted: vscode.workspace.isTrusted, enabled: config().get('enabled', true), hasClient: Boolean(client),
+      javaHome: paths.javaHome, serverPath: paths.serverPath });
+  };
   subscriptions.push(registerJavaDefinitionStartup(vscode, {
     onAttempt: reportDefinitionPhase,
+    unavailableReason: () => definitionAvailability() || 'unknown',
     async start(token) {
       // An unexpected JDT exit sets state to error. Let a subsequent native
       // definition request recover the server without requiring a palette command.
@@ -411,13 +422,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       }
     },
     provider: document => client?.getFeature('textDocument/definition')?.getProvider(document),
-    isAvailable: () => {
-      if (disposed || containerOwner || !javaModeActive() || !vscode.workspace.isTrusted) return false;
-      if (!config().get('enabled', true)) return false;
-      if (client) return true;
-      const paths = enginePaths();
-      return Boolean(paths.javaHome && paths.serverPath);
-    }
+    isAvailable: () => !definitionAvailability()
   }));
   const refactoringRequest=async(method,params,cancellation)=>{
     if(!['textDocument/codeAction','codeAction/resolve','textDocument/documentSymbol','textDocument/definition','textDocument/references','textDocument/prepareRename','textDocument/rename','workspace/willRenameFiles','java/getChangeSignatureInfo','java/getRefactorEdit','java/move','java/getMoveDestinations'].includes(method)&&!(method==='workspace/executeCommand'&&['java.project.getClasspaths','java.project.getSettings','java.project.getAll'].includes(params?.command)))throw new Error('Unsupported Java refactoring request.');
