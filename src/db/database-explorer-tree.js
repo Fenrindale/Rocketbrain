@@ -271,17 +271,10 @@ class SchemaTree {
     const pages = await Promise.all(kinds.map(kind => this.catalogObjects(parent, kind)));
     return pages.flat().sort((a, b) => a.label.localeCompare(b.label));
   }
-  getChildren(parent) {
+  profileItems(group, atRoot = false) {
     const { state, vscode } = this;
-    if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
-    if (parent?.kind === 'catalogSchema') return this.catalogKindItems(parent);
-    if (parent?.kind === 'catalogKind' || parent?.kind === 'catalogMore') return this.catalogObjects(parent);
-    if (parent?.kind === 'activeKind') {
-      if (!this.selectedCatalogNode(parent)) return [];
-      return parent.objectKind === 'routine' ? this.activeRoutineItems(parent) :
-        this.tableItems(parent, parent.objectKind);
-    }
-    if (parent?.kind === 'group') return (this.connectionTree?.getChildren(parent) || []).map(item => {
+    return (this.connectionTree?.getChildren(group) || []).map(item => {
+      if (atRoot) item.parent = undefined;
       if (state.mysql && item.profileId === state.profile?.id) {
         item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
         if (state.desktop && this.schemaCatalog && !state.offlineMetadata) {
@@ -292,6 +285,18 @@ class SchemaTree {
       }
       return item;
     });
+  }
+  getChildren(parent) {
+    const { state, vscode } = this;
+    if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
+    if (parent?.kind === 'catalogSchema') return this.catalogKindItems(parent);
+    if (parent?.kind === 'catalogKind' || parent?.kind === 'catalogMore') return this.catalogObjects(parent);
+    if (parent?.kind === 'activeKind') {
+      if (!this.selectedCatalogNode(parent)) return [];
+      return parent.objectKind === 'routine' ? this.activeRoutineItems(parent) :
+        this.tableItems(parent, parent.objectKind);
+    }
+    if (parent?.kind === 'group') return this.profileItems(parent);
     if (parent?.kind === 'profile') {
       const sessions = this.connectionTree?.getChildren(parent) || [];
       return state.mysql && state.profile?.id === parent.profileId
@@ -299,6 +304,8 @@ class SchemaTree {
     }
     if (!parent) {
       const groups = this.connectionTree?.getChildren() || [];
+      const sources = state.desktop ? groups.flatMap(group => group.kind === 'group' && group.group === ''
+        ? this.profileItems(group, true) : [group]) : groups;
       const savedActive = state.profile?.id && groups.some(group => group.kind === 'group' &&
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];
@@ -309,7 +316,7 @@ class SchemaTree {
       if (state.desktop && !state.mysql && !state.sampleData && !groups.length && !jdbc.length && !sqlite.length && !sqlServer.length && !oracle.length && !h2.length) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -317,7 +324,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
+      return [root, ...sources, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];

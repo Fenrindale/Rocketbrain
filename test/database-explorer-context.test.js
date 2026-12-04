@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
+const { createProfileTree } = require('../src/db/profile-session-view');
 const { commands, createDatabaseExplorerActions, registerDatabaseExplorerActions } =
   require('../src/db/database-explorer-actions-vscode');
 const manifest = require('../package.json');
@@ -101,6 +102,67 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   assert.deepEqual(f.tree.getChildren(groups[0]), []);
   assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }), undefined);
   f.tree.dispose();
+});
+
+test('Desktop Explorer keeps ungrouped sources at root while preserving grouped sources and session actions', async () => {
+  const source = (id, name, group = '') => ({ id, revision: 4, profile: {
+    id, name, group, color: 'none', host: '127.0.0.1', port: 3306, user: 'dev',
+    database: 'app', tls: { mode: 'disabled' }
+  } });
+  const profiles = [source('alpha', 'Alpha'), source('beta', 'Beta'), source('team', 'Team source', 'Team')];
+  const sessions = [{ id: 'console-beta-1', profileId: 'beta', connected: false, needsReconnect: true,
+    openEditors: 0, linkedEditors: 0 }];
+  let active = profiles[1].profile;
+  const state = { desktop: true, mysql: true, sampleData: false, profile: active, label: 'Live source',
+    tableLayoutConnection: 'connection-1', epoch: 7, metadata: { database: 'app' }, schema: [] };
+  const vscode = { EventEmitter, TreeItem, ThemeIcon, TreeItemCollapsibleState: {
+    None: 0, Collapsed: 1, Expanded: 2
+  } };
+  const connectionTree = createProfileTree(vscode, {
+    changes: () => ({ dispose() {} }), listProfiles: () => profiles,
+    activeProfile: () => active, listSessions: () => sessions
+  });
+  const tree = new SchemaTree(state, vscode);
+  tree.attachConnectionTree(connectionTree);
+  tree.attachSchemaCatalog({ selection: () => ({ schemas: ['app'] }),
+    onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app', 'audit', 'reporting'], kinds: [] }; } });
+  const root = tree.getChildren();
+  assert.deepEqual(root.map(item => [item.kind, item.label]),
+    [['profile', 'Alpha'], ['profile', 'Beta'], ['group', 'Team']]);
+  assert.deepEqual(root.slice(0, 2).map(item => item.id), ['profile:alpha', 'profile:beta']);
+  assert.equal(root[1].contextValue, 'rocketbrain.connectionProfile');
+  assert.equal(tree.getParent(root[1]), undefined);
+  assert.equal(root[1].description, '1 of ?');
+  assert.equal(root[1].command.command, 'rocketbrain.schemaCatalog.select');
+  await new Promise(resolve => setImmediate(resolve));
+  const current = tree.getChildren();
+  assert.equal(current[1].id, root[1].id);
+  assert.equal(current[1].description, '1 of 3');
+  const children = tree.getChildren(current[1]);
+  assert.deepEqual(children.map(item => item.kind), ['schema', 'session']);
+  assert.equal(tree.getParent(children[0]), current[1]);
+  assert.equal(tree.getParent(children[1]), current[1]);
+  assert.match(children[1].description, /Reconnect required/);
+  assert.equal(children[1].command.command, 'rocketbrain.connections.revealSession');
+  assert.deepEqual(children[1].command.arguments, [{ profileId: 'beta', sessionId: 'console-beta-1' }]);
+  const grouped = tree.getChildren(current[2]);
+  assert.deepEqual(grouped.map(item => item.id), ['profile:team']);
+  assert.equal(tree.getParent(grouped[0]), current[2]);
+  sessions.length = 0;
+  active = null;
+  state.mysql = false;
+  state.profile = null;
+  const disconnected = tree.getChildren();
+  assert.deepEqual(disconnected.map(item => item.label), ['Alpha', 'Beta', 'Team']);
+  assert.deepEqual(disconnected[1].command, { command: 'rocketbrain.connections.connect', title: 'Connect',
+    arguments: [{ profileId: 'beta' }] });
+  assert.equal(disconnected[1].id, current[1].id);
+  const extensionTree = new SchemaTree({ ...state, desktop: false }, vscode);
+  extensionTree.attachConnectionTree(connectionTree);
+  assert.deepEqual(extensionTree.getChildren().map(item => item.label), ['Connections', 'Team']);
+  extensionTree.dispose();
+  tree.dispose();
 });
 
 test('Confirm Drop is reached from Object Actions or Delete and never executes on Cancel or Open in console', async () => {
