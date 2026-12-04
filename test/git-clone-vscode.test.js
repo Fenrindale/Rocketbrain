@@ -295,6 +295,33 @@ test('Enterprise identity and repository API failures retain safe, distinct stag
   } finally { app.registration.dispose(); }
 });
 
+test('Enterprise SSO response never presents an incomplete repository list as complete', async () => {
+  const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+  for (const [status, marker, diagnostic] of [
+    [403, 'required; url=https://hidden.example.invalid/secret?token=fake-secret',
+      { phase: 'repository-list', category: 'sso-authorization', httpStatus: 403 }],
+    [200, 'partial-results; organizations=12345',
+      { phase: 'repository-list', category: 'sso-authorization' }]
+  ]) {
+    const app = harness({ fetch: async url => String(url).endsWith('/user') ?
+      { ok: true, status: 200, json: async () => ({ login: 'tester' }) } :
+      { ok: status === 200, status,
+        headers: { get: name => name === 'x-github-sso' ? marker : null },
+        json: async () => [{ full_name: 'team/partial', clone_url: `${account.server}/team/partial.git` }] } });
+    try {
+      assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+        ...account, token: 'private-test-token'
+      })).status, 'connected');
+      const result = await app.execute('rocketbrain.cloneListRepositories', account);
+      assert.deepEqual(result, { status: 'failed', code: 'sso-authorization-required',
+        message: 'Authorize this token for the organization in GitHub SSO, then retry.', diagnostic });
+      assert.equal(JSON.stringify(result).includes('fake-secret'), false);
+      assert.equal(JSON.stringify(result).includes('hidden.example.invalid'), false);
+      assert.equal(JSON.stringify(result).includes('team/partial'), false);
+    } finally { app.registration.dispose(); }
+  }
+});
+
 test('saved credential failures identify their stage without returning secret values', async () => {
   const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
   const privateError = Error('private-test-token https://ghe.example.invalid/team/private.git');

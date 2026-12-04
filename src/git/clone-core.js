@@ -98,12 +98,14 @@ function progressFromLine(line) {
 
 function gitFailure(flags, code) {
   const exitCode = Number.isInteger(code) && code >= 0 && code <= 255 ? code : undefined;
-  const category = flags.submodule ? 'submodule' : flags.auth ? 'authentication' :
+  const category = flags.sso ? 'sso-authorization' : flags.submodule ? 'submodule' : flags.auth ? 'authentication' :
     flags.certificate ? 'certificate' : flags.notFound ? 'repository-access' :
     flags.network ? 'transport' : 'unknown';
   const diagnostic = { phase: 'git-clone', category, ...(exitCode === undefined ? {} : { exitCode }) };
   const details = {
     authentication: ['authentication-failed', 'Repository authentication failed. Sign in to the selected account or check its token and repository permission.'],
+    'sso-authorization': ['sso-authorization-required',
+      'Authorize the selected token or SSH key for the organization in GitHub SSO, then retry the clone.'],
     certificate: ['certificate-error', 'The Git server certificate could not be verified. Check the trusted certificate configuration for this server.'],
     'repository-access': ['repository-not-found', 'The repository was not found or access was denied. Check the repository URL and account permission.'],
     transport: ['network-error', 'The Git server could not be reached. Check the network, proxy, and server address.'],
@@ -176,7 +178,7 @@ async function runGitClone(request, options = {}) {
       cwd: parent, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, ...(options.env || {}) }
     });
-    const flags = { auth: false, certificate: false, notFound: false, network: false, submodule: false };
+    const flags = { auth: false, sso: false, certificate: false, notFound: false, network: false, submodule: false };
     let fragment = '';
     const onText = chunk => {
       fragment = (fragment + String(chunk)).slice(-2048);
@@ -184,6 +186,7 @@ async function runGitClone(request, options = {}) {
       fragment = lines.pop() || '';
       for (const line of lines) {
         flags.auth ||= /Authentication failed|could not read Username|HTTP 401|HTTP 403|HTTP Basic: Access denied|terminal prompts disabled|permission denied \(publickey\)/i.test(line);
+        flags.sso ||= /SAML\s*(?:SSO|single.sign.on)|single.sign.on.*(?:required|authorized)|(?:authorize|authorized).*SSO/i.test(line);
         flags.certificate ||= /SSL certificate problem|certificate verify failed/i.test(line);
         flags.notFound ||= /repository not found|not found or you do not have permission/i.test(line);
         flags.network ||= /Could not resolve host|Connection timed out|Failed to connect|network is unreachable|Connection refused/i.test(line);

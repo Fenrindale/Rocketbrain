@@ -219,6 +219,21 @@ test('Git failure returns only safe categories and exit code, never raw stderr o
   assert.equal(JSON.stringify(auth).includes(secret), false);
   assert.equal(JSON.stringify(auth).includes('ghe.example.invalid'), false);
 
+  const sso = await failedCloneFromGitStderr([
+    'remote: The organization requires SAML SSO for https://hidden.example.invalid/team/private.git\n',
+    'fatal: unable to access a private repository: HTTP 403\n'
+  ]);
+  assert.equal(sso.code, 'sso-authorization-required');
+  assert.deepEqual(sso.diagnostic, { phase: 'git-clone', category: 'sso-authorization', exitCode: 128 });
+  assert.match(sso.message, /authorize.*SSO/i);
+  assert.equal(JSON.stringify(sso).includes('hidden.example.invalid'), false);
+
+  const submoduleSso = await failedCloneFromGitStderr([
+    'remote: SAML SSO authorization required for a private submodule\n',
+    'fatal: Failed to clone submodule a second time, aborting\n'
+  ]);
+  assert.equal(submoduleSso.code, 'sso-authorization-required');
+
   const transport = await failedCloneFromGitStderr([
     'fatal: unable to access a private repository: Could not resolve host: hidden.example.invalid\n'
   ]);

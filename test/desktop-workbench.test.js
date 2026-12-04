@@ -4747,6 +4747,32 @@ test('Enterprise Clone shows safe account, list, search, and Git failure stages 
   assert.doesNotMatch(status().textContent, /secret-token|private\.example/);
 });
 
+test('Enterprise Clone explains an SSO restricted repository list without showing its server header', async () => {
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': () => ({ status: 'connected', accountLabel: 'Team' }),
+    'rocketbrain.cloneListRepositories': () => ({ status: 'failed', code: 'sso-authorization-required',
+      message: 'private-token https://private.example.invalid/authorize',
+      diagnostic: { phase: 'repository-list', category: 'sso-authorization', httpStatus: 403 } })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Server').value = 'https://git.example.invalid'; field('Server').listeners.get('input')();
+  field('Token').value = 'fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush(); await flush();
+  const status = descendants(dialog).find(element => element.className === 'rb-clone-status');
+  assert.match(status.textContent, /^Repository list: Authorize the selected token or SSH key/);
+  assert.doesNotMatch(status.textContent, /private-token|private\.example/);
+  assert.ok(action('Use Repository URL…'), 'a Git credential path remains available');
+});
+
 test('Clone shows Java import stage without rendering a raw importer error', async () => {
   const workbench = createWorkbench('intellij', false, 0, [], {
     externalCommands: {

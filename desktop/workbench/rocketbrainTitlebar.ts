@@ -220,6 +220,7 @@ const cloneFailureStages: Record<string, string> = {
 
 const cloneFailureReasons: Record<string, string> = {
 	'authentication': 'Authentication failed. Reconnect the account or check its token.',
+	'sso-authorization': 'Authorize the selected token or SSH key for the organization in GitHub SSO, then retry.',
 	'authorization-or-rate-limit': 'Access was denied or an API limit was reached. Check permissions and rate limits.',
 	'transport': 'The server could not be reached. Check network and proxy settings.',
 	'server': 'The server did not complete the request.',

@@ -71,6 +71,13 @@ async function apiGet(account, token, route, fetchImpl, cancellationSignal) {
     throw Object.assign(Error('The account server could not be reached.'), { code: 'account-network-error' });
   }
   if (cancellationSignal?.aborted) throw accountCancelled();
+  // GitHub can return a successful but incomplete repository list when the token
+  // has not been authorized for an organization's SSO. Do not present it as complete.
+  const ssoHeader = account.provider !== 'gitlab' && response.headers?.get?.('x-github-sso');
+  if (typeof ssoHeader === 'string' && /^(?:required|partial-results)\s*(?:;|$)/i.test(ssoHeader.trim())) {
+    throw Object.assign(Error('Authorize this token for the organization in GitHub SSO, then retry.'),
+      { code: 'sso-authorization-required', ...(response.ok ? {} : { httpStatus: response.status }) });
+  }
   if (response.status === 401) {
     throw Object.assign(Error('Account authentication failed. Reconnect the account or check its token.'),
       { code: 'authentication-failed', httpStatus: 401 });
@@ -104,6 +111,8 @@ function accountError(error, phase = 'account-validation') {
   if (error?.code === 'account-cancelled') return { status: 'cancelled' };
   const failures = {
     'authentication-failed': ['authentication', 'Account authentication failed. Reconnect the account or check its token.'],
+    'sso-authorization-required': ['sso-authorization',
+      'Authorize this token for the organization in GitHub SSO, then retry.'],
     'account-access-denied': ['authorization-or-rate-limit',
       'The account server denied this request. Check repository access and API rate limits.'],
     'account-network-error': ['transport', 'The account server could not be reached.'],
