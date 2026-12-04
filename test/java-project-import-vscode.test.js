@@ -189,7 +189,7 @@ test('Maven reactor sources in child modules keep clone import pending until JDT
 });
 
 for (const model of ['maven', 'gradle']) {
-  test(`${model} clone import waits for every reviewed module reported by JDT`, async t => {
+  test(`${model} clone import waits for every reviewed module of the selected model`, async t => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `rb-${model}-modules-`)));
     t.after(() => {
       assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
@@ -229,6 +229,9 @@ for (const model of ['maven', 'gradle']) {
       natures: [model === 'maven' ? 'org.eclipse.m2e.core.maven2Nature' :
         'org.eclipse.buildship.core.gradleprojectnature'],
       sourceRoots: [{ path: path.join(member, 'src/main/java'), scope: 'main', unavailable: false }] });
+    const oppositeNature = model === 'maven' ? 'org.eclipse.buildship.core.gradleprojectnature' :
+      'org.eclipse.m2e.core.maven2Nature';
+    const wrongModel = { ...project(members[1]), natures: [oppositeNature] };
     let allObserved = false, resyncs = 0;
     const vscode = { Uri: { file: fsPath => ({ fsPath }) },
       workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
@@ -246,14 +249,15 @@ for (const model of ['maven', 'gradle']) {
     const importer = registerProjectImport(vscode, {
       java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
       workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
-      async resyncProject() { resyncs++; return { projects: [project(members[0])] }; },
-      async refresh() { return { projects: members.slice(0, allObserved ? 2 : 1).map(project) }; }
+      async resyncProject() { resyncs++; return { projects: [project(members[0]), wrongModel] }; },
+      async refresh() { return { projects: allObserved ? members.map(project) : [project(members[0]), wrongModel] }; }
     });
     try {
       const first = await importer.importProject({ uri: vscode.Uri.file(root) }, undefined,
         { origin: 'clone' });
       assert.equal(first.status, 'review-required');
       assert.equal(first.reason, 'modules-unobserved');
+      assert.equal(first.observedModules, 1);
       assert.equal(first.unobservedReviewedModules, 1);
       assert.equal(pending.get(key).reason, 'indeterminate');
       assert.equal(pending.get(key).origin, 'clone');
@@ -269,6 +273,48 @@ for (const model of ['maven', 'gradle']) {
     } finally { importer.dispose(); }
   });
 }
+
+test('a project root reported only under the opposite build model is not imported', async t => {
+  for (const model of ['maven', 'gradle']) {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `rb-${model}-wrong-model-`)));
+    t.after(() => {
+      assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+      assert.match(path.basename(root), new RegExp(`^rb-${model}-wrong-model-`));
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    const javaRoot = path.join(root, 'src/main/java');
+    fs.mkdirSync(javaRoot, { recursive: true });
+    fs.writeFileSync(path.join(root, model === 'maven' ? 'pom.xml' : 'build.gradle'),
+      model === 'maven' ? '<project><modelVersion>4.0.0</modelVersion></project>' :
+        'plugins { id "java" }\n');
+    fs.writeFileSync(path.join(javaRoot, 'App.java'), 'class App {}\n');
+    const oppositeNature = model === 'maven' ? 'org.eclipse.buildship.core.gradleprojectnature' :
+      'org.eclipse.m2e.core.maven2Nature';
+    const vscode = { Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
+      ProgressLocation: { Notification: 1 },
+      window: { async showWarningMessage(title) {
+        return title === 'Review Java project import' ? 'Continue' : undefined;
+      }, async withProgress(_options, run) {
+        return run(undefined, { isCancellationRequested: false });
+      } },
+      commands: { registerCommand() { return { dispose() {} }; },
+        async executeCommand(name) {
+          if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+          throw Error('Unexpected command ' + name);
+        } }
+    };
+    const importer = registerProjectImport(vscode, {
+      java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+      workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+      async resyncProject() { return { projects: [{ root, uri: pathToFileURL(root).href,
+        natures: [oppositeNature], sourceRoots: [{ path: javaRoot, scope: 'main' }] }] }; }
+    });
+    try {
+      await assert.rejects(importer.importProject({ uri: vscode.Uri.file(root) }),
+        /did not report the reviewed project or its modules/);
+    } finally { importer.dispose(); }
+  }
+});
 
 test('Gradle build-only root with no reviewed Java source remains a valid model import', async t => {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-build-only-')));
@@ -293,7 +339,8 @@ test('Gradle build-only root with no reviewed Java source remains a valid model 
   const importer = registerProjectImport(vscode, {
     java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
     workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
-    async resyncProject() { return { projects: [{ root, uri: pathToFileURL(root).href, sourceRoots: [] }] }; }
+    async resyncProject() { return { projects: [{ root, uri: pathToFileURL(root).href,
+      natures: ['org.eclipse.buildship.core.gradleprojectnature'], sourceRoots: [] }] }; }
   });
   try {
     const result = await importer.importProject({ uri: vscode.Uri.file(root) });
@@ -702,7 +749,8 @@ test('clone folder opening persists Java continuation across a new window withou
       assert.equal(pending.get(key).reason, 'indeterminate',
         'a restart during Java configuration must not automatically replay the build');
       imports++;
-      return { projects: [{ root, uri: pathToFileURL(root).href, sourceRoots: [] }] };
+      return { projects: [{ root, uri: pathToFileURL(root).href,
+        natures: ['org.eclipse.m2e.core.maven2Nature'], sourceRoots: [] }] };
     },
   });
   t.after(() => resumed.dispose());
@@ -754,7 +802,8 @@ test('opened clone keeps a changed model pending until a fresh model review impo
       assert.equal(pending.get(key).reason, 'indeterminate');
       assert.equal(pending.get(key).model.model, 'gradle');
       resyncs.push(options);
-      return { projects: [{ root, uri: pathToFileURL(root).href, sourceRoots: [] }] };
+      return { projects: [{ root, uri: pathToFileURL(root).href,
+        natures: ['org.eclipse.buildship.core.gradleprojectnature'], sourceRoots: [] }] };
     },
   });
   t.after(() => importer.dispose());

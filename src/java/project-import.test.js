@@ -40,6 +40,7 @@ function fixture(t, files = ['pom.xml'], { conventionalSources = true } = {}) {
 function fakeVscode(root, options = {}) {
   const commands = new Map(), calls = [], project = {
     id: 'project-id', uri: pathToFileURL(root).href, root, name: path.basename(root), tool: 'maven',
+    natures: ['org.eclipse.m2e.core.maven2Nature'],
     sourceRoots: [{ path: path.join(root, 'src', 'main', 'java'), name: 'src/main/java', scope: 'main', packages: [] }]
   };
   const trustListeners = new Set(), folderListeners = new Set();
@@ -508,7 +509,8 @@ test('Project from Existing Sources imports the selected Gradle model when Maven
       assert.equal(options.expectedModel, 'gradle');
       assert.equal(options.configurationFile, path.join(root, 'build.gradle'));
       assert.equal(options.expectedDescriptorDigest, reviewProjectSelection(root).available[1].digest);
-      return { projects: [{ ...project, tool: 'gradle' }] };
+      return { projects: [{ ...project, tool: 'gradle',
+        natures: ['org.eclipse.buildship.core.gradleprojectnature'] }] };
     },
     output: { appendLine() {} }, autoResume: false
   });
@@ -962,7 +964,8 @@ test('nested Gradle selection imports only the chosen module and cancellation le
   assert.equal(cancelled.calls.some(call => call[0] === 'vscode.openFolder' || call[0] === 'warning'), false);
 
   const selected = fakeVscode(root, { quickPick: rows => rows.find(row => row.descriptor?.model === 'gradle') });
-  const project = { ...selected.project, root: gradle, uri: pathToFileURL(gradle).href, tool: 'gradle' };
+  const project = { ...selected.project, root: gradle, uri: pathToFileURL(gradle).href, tool: 'gradle',
+    natures: ['org.eclipse.buildship.core.gradleprojectnature'] };
   let synced = 0;
   const second = registerProjectImport(selected.vscode, {
     java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
@@ -1154,6 +1157,7 @@ test('opens an existing Java file and reports only source roots observed by the 
   const javaFile = path.join(root, 'src', 'main', 'java', 'Example.java');
   fs.writeFileSync(javaFile, 'class Example {}');
   project.tool = 'java';
+  project.natures = ['org.eclipse.jdt.core.javanature'];
   let syncs = 0, refreshes = 0;
   const controller = registerProjectImport(vscode, {
     java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },
@@ -1229,6 +1233,7 @@ test('a general Java project can mark and unmark a physical Sources Root through
     warning: (_text, actions) => actions[0]
   });
   project.tool = 'java';
+  project.natures = ['org.eclipse.jdt.core.javanature'];
   const requests = [];
   const java = { getState: () => ({ state: 'running' }),
     async requestWorkspaceCommand(name, args) {
@@ -1301,6 +1306,7 @@ test('build-managed source roots and unconfirmed JDT edits are never reported as
     quickPick: items => items[0], warning: (_text, actions) => actions[0]
   });
   second.project.tool = 'java';
+  second.project.natures = ['org.eclipse.jdt.core.javanature'];
   const failed = registerProjectImport(second.vscode, {
     java: { getState: () => ({ state: 'running' }), async requestWorkspaceCommand(name) {
       if (name === 'java.project.getSettings') return {
@@ -1327,6 +1333,7 @@ test('source-root edit stops when live JDT provider differs from the reviewed ge
     warning: (_text, actions) => actions[0]
   });
   project.tool = 'java';
+  project.natures = ['org.eclipse.jdt.core.javanature'];
   const names = [];
   const controller = registerProjectImport(vscode, {
     java: { getState: () => ({ state: 'running' }), async requestWorkspaceCommand(name) {
@@ -1507,6 +1514,7 @@ test('an approved external Gradle import resumes once in the opened workspace wi
     warning: () => { throw Error('review should not be repeated'); } });
   next.vscode.window.showInformationMessage = () => new Promise(() => {});
   next.project.tool = 'gradle';
+  next.project.natures = ['org.eclipse.buildship.core.gradleprojectnature'];
   const sync = [];
   const newWindow = registerProjectImport(next.vscode, {
     java: { getState: () => ({ state: 'running', javaHome: 'configured' }) },
@@ -1911,6 +1919,7 @@ test('multiple build models import the explicitly selected Gradle descriptor', a
     quickPick: items => items.find(item => item.item?.model === 'gradle') || items[0]
   });
   project.tool = 'gradle';
+  project.natures = ['org.eclipse.buildship.core.gradleprojectnature'];
   const sync = [];
   const controller = registerProjectImport(vscode, {
     java: { getState: () => ({ state: 'running', javaHome: 'configured' }), start: async () => ({ state: 'running' }) },

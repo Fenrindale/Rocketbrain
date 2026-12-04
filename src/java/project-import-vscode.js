@@ -970,17 +970,21 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       selectedModel.moduleReview && !selectedModel.moduleReview.complete;
     const modules = selectedModel.moduleGraph?.members ||
       (partialReview ? selectedModel.moduleReview.members.map(member => member.root) : []);
+    const matchesSelectedModel = project => {
+      if (selectedModel.model !== 'maven' && selectedModel.model !== 'gradle') return true;
+      return projectToolFromNatures(project.natures) === selectedModel.model;
+    };
     const imported = result.projects.find(item => same(item.root, review.root) &&
-      (!partialReview || projectToolFromNatures(item.natures) === 'gradle'));
+      matchesSelectedModel(item));
     const components = result.projects.filter(item => same(item.root, review.root) ||
       modules.some(member => same(member, item.root)))
-      .filter(item => !partialReview || projectToolFromNatures(item.natures) === 'gradle');
+      .filter(matchesSelectedModel);
     if (!imported && !components.length) {
       throw Error('The Java engine did not report the reviewed project or its modules after import. Check Java output.');
     }
     const requiredMembers = requiredReviewedMembers(selectedModel);
     const observedMembers = requiredMembers.filter(member =>
-      components.some(project => same(project.root, member)));
+      components.some(project => !project.buildOnly && same(project.root, member)));
     if (observedMembers.length < requiredMembers.length) {
       if (!pending && !onBeforeConfiguration && pendingState) {
         await persistPending(indeterminateRecord(), 'indeterminate', 'review-required');
