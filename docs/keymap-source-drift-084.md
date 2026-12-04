@@ -24,3 +24,5 @@
 | DataGrip F5 → Copy Table to | [DataGrip Database Explorer](https://www.jetbrains.com/help/datagrip/database-explorer.html?keymap=primary_default_for_windows) | 조사한 Database Explorer 키와 확장 명령 경로에 없음. 복사 대상 선택·스키마/데이터 전송 흐름을 포함한 별도 기능 구현 필요. |
 
 `Ctrl+Alt+C`는 선택 400행 밖이므로 이번 연결로 400행의 현재 설치본 검증률을 올리지 않는다. 원본·설치본 입력 재생은 Windows 잠금 해제 후 같은 프로젝트·선택·모드에서 수행해야 한다.
+
+이 문서의 9행은 최초 발견 목록이다. [400행 전수 소스 대조](keymap-source-snapshot-086.md)에서 추가 명령명 drift 6행을 확인해 총 15행을 기록했다.
