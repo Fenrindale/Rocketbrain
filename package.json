@@ -120,6 +120,7 @@
     "onView:rocketbrain.gradleProjects",
     "onView:rocketbrain.java.testResults",
     "onView:rocketbrain.java.debugTool",
+    "onView:rocketbrain.java.bytecode",
     "onView:rocketbrain.gitLog",
     "onView:rocketbrain.gitCommit",
     "onView:rocketbrain.kotlinCoroutines",
@@ -588,6 +589,8 @@
       { "command": "rocketbrain.java.generateMembers", "title": "Generate Java Members", "category": "Rocketbrain", "enablement": "editorLangId == java && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.implementMethods", "title": "Implement Methods", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && !editorReadonly && isWorkspaceTrusted" },
       { "command": "rocketbrain.java.overrideMethods", "title": "Override Methods", "category": "Code", "enablement": "editorLangId == java && resourceScheme == file && !editorReadonly && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.showBytecode", "title": "Show Bytecode", "category": "View", "enablement": "rocketbrain.workspaceMode == intellij && editorLangId == java && resourceScheme == file && isWorkspaceTrusted" },
+      { "command": "rocketbrain.java.refreshBytecode", "title": "Refresh Bytecode", "category": "View", "icon": "$(refresh)" },
       { "command": "rocketbrain.java.recordJvmProfile", "title": "Record JVM Profile", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.inspectJvmRecording", "title": "Inspect JVM Flight Recording", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.java.captureJvmThreads", "title": "Capture JVM Threads", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
@@ -1928,6 +1931,11 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-java-bytecode",
+          "title": "Bytecode",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-git-log",
           "title": "Git Log",
           "icon": "media/rocketbrain.svg"
@@ -1949,6 +1957,14 @@
           "name": "Debug",
           "type": "webview",
           "when": "rocketbrain.workspaceMode != datagrip"
+        }
+      ],
+      "rocketbrain-java-bytecode": [
+        {
+          "id": "rocketbrain.java.bytecode",
+          "name": "Bytecode",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode == intellij"
         }
       ],
       "rocketbrain-git-log": [
@@ -2375,6 +2391,7 @@
         { "submenu": "rocketbrain.sql.sessionMenu", "when": "editorLangId == sql && (rocketbrain.mysqlConnected || rocketbrain.profileConsole) && isWorkspaceTrusted", "group": "rocketbrainSql@2" },
         { "submenu": "rocketbrain.java.navigateMenu", "when": "isWorkspaceTrusted && resourceScheme == file && (editorLangId == java || editorLangId == kotlin)", "group": "navigation@5" },
         { "submenu": "rocketbrain.java.refactorMenu", "when": "isWorkspaceTrusted && resourceScheme == file && editorLangId == java", "group": "refactor" },
+        { "command": "rocketbrain.java.showBytecode", "when": "rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && resourceScheme == file && editorLangId == java", "group": "navigation@6" },
         { "submenu": "rocketbrain.java.testsMenu", "when": "isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && editorLangId == java", "group": "rocketbrainTests" },
         { "command": "rocketbrain.contextActions", "when": "editorLangId =~ /^(java|kotlin|sql|xml|properties|yaml)$/", "group": "navigation@9" },
         { "command": "rocketbrain.groovy.runSpecification", "when": "editorLangId == groovy && resourceScheme == file && isWorkspaceTrusted", "group": "navigation" },
@@ -2427,6 +2444,7 @@
         }
       ],
       "view/title": [
+        { "command": "rocketbrain.java.refreshBytecode", "when": "view == rocketbrain.java.bytecode && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.vcs.log.refresh", "when": "view == rocketbrain.gitLog && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.vcs.commit.refresh", "when": "view == rocketbrain.gitCommit && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.verifySelection", "when": "view == rocketbrain.java.refactorPreview && rocketbrain.java.refactorPreviewPending", "group": "navigation@1" },

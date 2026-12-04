@@ -218,6 +218,8 @@ async function activate(context) {
   context.subscriptions.push(javaEditing);
   const javaImplementOverride = require('./java/implement-override-vscode').registerJavaImplementOverride(context,vscode,{java});
   context.subscriptions.push(javaImplementOverride);
+  if (desktop) context.subscriptions.push(require('./java/bytecode-viewer-vscode')
+    .registerJavaBytecodeViewer(context,vscode,{java,getMode:()=>workspaceMode}));
   const javaUtilities = require('./java/utilities-vscode').registerJavaUtilities(context, vscode, { java });
   activeJavaUtilities = javaUtilities;
   context.subscriptions.push(javaUtilities);
