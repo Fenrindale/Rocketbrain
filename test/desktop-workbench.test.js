@@ -6271,6 +6271,7 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     { status: 'opening', requiresContinuation: true },
     { status: 'opening', model: 'folder', requiresContinuation: false },
     { status: 'imported' },
+    { status: 'source-indexed' },
     { status: 'review-required' },
   ]) {
     const workbench = createWorkbench('intellij', false, 0, [], {
@@ -6292,6 +6293,7 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     assert.ok(notice);
     if (result.requiresContinuation) assert.match(notice, /Java import continues.*Java Projects/);
     else if (result.model === 'folder') assert.match(notice, /build file with Import Project/);
+    else if (result.status === 'source-indexed') assert.match(notice, /source index attached.*model import remains incomplete/);
     else if (result.status === 'review-required') assert.match(notice, /Java import needs review.*no new module was confirmed/);
     else assert.match(notice, /Java project imported/);
   }
@@ -8044,6 +8046,35 @@ test('late manual ZIP preview is discarded after Cancel without changing first-r
   await flush();
   assert.deepEqual(cancelled, ['late-manual']);
   assert.equal(profileStorage.get('rocketbrain.workbench.firstRunComplete.java.v1'), 'true');
+});
+
+test('manual ZIP cancel reports a rollback failure after the dialog closes', async () => {
+  const profileStorage = new Map([['rocketbrain.workbench.firstRunComplete.java.v1', 'true']]);
+  let rejectApply;
+  const workbench = createWorkbench('intellij', false, 0, [], { profileStorage, firstRun: true,
+    externalCommands: {
+      'rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview': () => ({
+        token: 'manual-in-flight', source: 'settings.zip',
+        entries: [{ key: 'editor.tabSize', label: 'Indent width', value: 4, changed: true }],
+        components: [{ id: 'code-style', label: 'Code Style', supported: true, note: 'Basic indentation only.' }],
+      }),
+      'rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents': () =>
+        new Promise((_resolve, reject) => { rejectApply = reject; }),
+    } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const button = label => descendants(workbench.firstRun).find(item =>
+    item.tag === 'button' && item.textContent === label);
+  const click = async label => { assert.ok(button(label), label); button(label).click(); await flush(); };
+  await workbench.commands.executeCommand('rocketbrain.desktop.importSettingsDialog');
+  await flush();
+  await click('OK');
+  assert.equal(typeof rejectApply, 'function');
+  await click('Cancel');
+  rejectApply(Error('Code style import stopped and these settings could not be restored: editor.tabSize.'));
+  await flush();
+  assert.equal(workbench.firstRun, undefined);
+  assert.ok(workbench.events.some(event => event[0] === 'error' &&
+    String(event[1]).includes('could not be restored')));
 });
 
 test('manual import Escape and mode switch close the dialog without completing the other mode', async () => {
