@@ -10,6 +10,58 @@ const { pathToFileURL } = require('node:url');
 const { registerProjectImport } = require('../src/java/project-import-vscode');
 const { reviewProjectSelection, verifyProjectReview } = require('../src/java/project-import');
 
+test('failed Gradle import offers reviewed source-only index without writing the original project', async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-gradle-import-fallback-'));
+  t.after(() => {
+    assert.equal(path.dirname(fs.realpathSync.native(base)), fs.realpathSync.native(os.tmpdir()));
+    assert.ok(path.basename(base).startsWith('rb-gradle-import-fallback-'));
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  const root = path.join(base, 'project');
+  fs.mkdirSync(path.join(root, 'app/src/main/java/example'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "java" }\n');
+  fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app'\n");
+  fs.writeFileSync(path.join(root, 'app/build.gradle'), 'plugins { id "java" }\n');
+  fs.writeFileSync(path.join(root, 'app/src/main/java/example/App.java'), 'package example; class App {}\n');
+  const before = fs.readdirSync(root).sort();
+  const warnings = [], selected = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ fsPath }) },
+    workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
+    window: {
+      async showWarningMessage(title, detail) {
+        warnings.push([title, detail]);
+        return title === 'Review Java project import' ? 'Continue' :
+          title === 'Gradle model import did not complete.' ? 'Index Java Sources' : undefined;
+      },
+      async showInformationMessage() {},
+      async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); },
+    },
+    commands: { registerCommand() { return { dispose() {} }; } },
+  };
+  const importer = registerProjectImport(vscode, {
+    java: {
+      getState: () => ({ state: 'running', javaHome: 'fixture JDK' }),
+      getSourceFallback: () => null,
+      async activateSourceFallback(plan) {
+        selected.push(plan);
+        return { status: 'source-indexed', root, sourceRoots: plan.sourceRoots.length };
+      }
+    },
+    workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
+    async resyncProject() { throw Error('Gradle project model failed'); }
+  });
+  try {
+    const result = await importer.importProject({ uri: vscode.Uri.file(root) });
+    assert.equal(result.status, 'source-indexed');
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].sourceRoots.length, 1);
+    assert.equal(warnings.at(-1)[0], 'Gradle model import did not complete.');
+    assert.match(warnings.at(-1)[1].detail, /separate JDT source index/);
+    assert.deepEqual(fs.readdirSync(root).sort(), before);
+  } finally { importer.dispose(); }
+});
+
 test('Home Open requests the observed Windows project chooser and cancel leaves the window unchanged', async () => {
   const dialogs = [];
   const vscode = {

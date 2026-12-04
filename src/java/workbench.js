@@ -231,6 +231,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  async function ensureProject(value){if(!snapshot.projects.length)await refresh();return project(value);}
  async function resyncProject(options){
   trusted();
+  if (java.getSourceFallback?.()) {
+   throw M.fail('Detach the source-only Java index before importing another project model.');
+  }
   if(options?.allowProjectExecution!==true)throw M.fail('Choose explicit project import/update before executing build configuration.');
   if(busy||tasks.running)throw M.fail('Finish the current managed Java operation first.');
   const operation={kind:'explicit-project-configuration',deadline:Date.now()+IMPORT_BUDGET_MS};

@@ -12,6 +12,7 @@ const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
 const { inspectJdk } = require('./new-project-core');
 const { existingSourceLibraries, prepareExistingSourcesProject,
   createExistingSourcesProject } = require('./existing-sources-create');
+const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
 
 const IMPORT_COMMAND = 'rocketbrain.java.importProject';
 const REVIEW_PENDING_MODEL_COMMAND = 'rocketbrain.java.reviewPendingImportModel';
@@ -860,13 +861,15 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       model: { model: selectedModel.model, file: selectedModel.file,
         digest: selectedModel.digest }, createdAt: now(),
       ...(priorObservedRoots?.length && { priorObservedRoots }) });
-    let result;
+    let result, importCancellation;
     try {
       result = await window.withProgress({
         location: vscode.ProgressLocation.Notification,
         title: 'Import ' + review.name + ' · ' + selectedModel.label,
         cancellable: true
-      }, (_, cancellation) => resyncProject({
+      }, (_, cancellation) => {
+        importCancellation = cancellation;
+        return resyncProject({
         projectUri: pathToFileURL(review.root).href,
         configurationFile: selectedModel.path,
         expectedDescriptorDigest: selectedModel.digest,
@@ -877,11 +880,29 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         expectedModel: selectedModel.model,
         allowProjectExecution: true,
         cancellation
-      }));
+      });
+      });
     } catch (error) {
       if (!pending && !onBeforeConfiguration && pendingState &&
           /may still be running/i.test(error.message || '')) {
         await persistPending(indeterminateRecord(), 'indeterminate', 'review-required');
+      }
+      if (selectedModel.model === 'gradle' && !importCancellation?.isCancellationRequested &&
+          java.activateSourceFallback && !java.getSourceFallback?.() &&
+          !/\b(?:cancelled|changed|stale|untrusted)\b/i.test(error.message || '')) {
+        let plan;
+        try { plan = reviewGradleSourceFallback(selectedModel.path); }
+        catch (reviewError) { output?.appendLine('Source-only Gradle review: ' + reviewError.message); }
+        if (plan) {
+          const action = await window.showWarningMessage('Gradle model import did not complete.',
+            { modal: true, detail: `${error.message}\n\nCreate a separate JDT source index for ${plan.sourceRoots.length} statically reviewed Java roots in Rocketbrain app data. This recovery action writes no metadata into the project. The earlier Gradle import may already have created local files. Gradle dependencies, custom source sets and build results remain unavailable through this index. ${plan.missingModules} declarations are missing and ${plan.unverifiedEntries} settings entries are unverified.` },
+            'Index Java Sources');
+          if (action === 'Index Java Sources') {
+            const indexed = await java.activateSourceFallback(plan);
+            await window.showInformationMessage(`Java source index attached for ${indexed.sourceRoots} source roots. Gradle project import remains incomplete.`);
+            return indexed;
+          }
+        }
       }
       throw error;
     }

@@ -22,13 +22,26 @@ const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat'
 const { compactJavaDefinitionHover } = require('./definition-hover');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
+const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
+  removeGradleSourceShadow } = require('./gradle-source-fallback');
+const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
 
 function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java', { log: true });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 29);
   const analysisStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
+  const sourceFallbackStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 28);
   const desktop = isRocketbrainDesktop(vscode) && !vscode.env?.remoteName;
   const localStorage = resolveJavaStorage(context, vscode);
+  const sourceFallbackStorage = path.join(localStorage.workspacePath, 'source-fallback');
+  const sourceFallbackKey = 'rocketbrain.gradleSourceFallback';
+  let sourceFallbackRecord = context.workspaceState?.get?.(sourceFallbackKey);
+  const workspacePaths = () => (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
+  const sourceContains = (root, file) => {
+    const relative = path.relative(root, file);
+    return relative === '' || relative !== '..' &&
+      !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+  };
   const managedEngine = path.join(localStorage.globalPath, 'java-engine');
   const config = () => vscode.workspace.getConfiguration('rocketbrain.java');
   const detectJdk = () => discoverDesktopJdk(managedEngine);
@@ -42,6 +55,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     return { javaHome: settings.get('javaHome'), serverPath: settings.get('serverPath'), debugBundlePath: settings.get('debugBundlePath') };
   };
   let client, lastSettings, fileWatcher, debuggerController, disposing, containerOwner, definitionReadiness, epoch = 0;
+  let sourceFallbackClient, sourceFallbackStarting, sourceFallbackError;
   let workspaceMode, setup, autostart, workspaceResetting = false;
   let definitionRetryAt = 0;
   const projectAnalysis = createProjectAnalysisMonitor(() => showStatus());
@@ -65,7 +79,58 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       output.appendLine(`definition ${phase};${safeReason ? ` reason ${safeReason};` : ''} count ${count}; engine ${state.state}; mode ${workspaceMode || 'unknown'}`);
     }
   }
-  const subscriptions = [output, status, analysisStatus];
+  sourceFallbackStatus.text = '$(link) Java source index';
+  sourceFallbackStatus.command = 'rocketbrain.java.stopSourceFallback';
+  const subscriptions = [output, status, analysisStatus, sourceFallbackStatus];
+  function showSourceFallback() {
+    if (sourceFallbackRecord) {
+      const valid = validGradleSourceShadow(sourceFallbackRecord,
+        sourceFallbackStorage, workspacePaths());
+      sourceFallbackStatus.text = !valid || sourceFallbackError ? '$(warning) Java source index unavailable' :
+        sourceFallbackClient ? '$(link) Java source index' : '$(sync~spin) Java source index';
+      sourceFallbackStatus.tooltip = !valid || sourceFallbackError ?
+        'The saved cache source index changed. Gradle import remains paused. Click to detach after review.' :
+        sourceFallbackClient ?
+          'Source-only Java navigation is active. Click to detach the cache index. Gradle build model and dependencies are not verified.' :
+          'The cache source index is waiting for its separate Java engine. Click to detach it.';
+      sourceFallbackStatus.show();
+    } else sourceFallbackStatus.hide();
+  }
+  function fallbackOptions(record) {
+    const { javaHome, serverPath } = enginePaths();
+    return { vscode, record, output, javaHome, serverPath,
+      storagePath: path.join(sourceFallbackStorage, 'jdt', path.basename(record.shadowRoot)),
+      projectJdks: config().get('projectJdks', []) };
+  }
+  async function startSourceFallback(record) {
+    if (!validGradleSourceShadow(record, sourceFallbackStorage, workspacePaths())) {
+      throw Error('The saved Java source index is unavailable or outside this workspace. Review Gradle import again.');
+    }
+    const current = reviewGradleSourceFallback(record.descriptor);
+    if (current.review.reviewId !== record.reviewId ||
+        JSON.stringify(current.sourceRoots.map(item => item.path)) !== JSON.stringify(record.sourceRoots)) {
+      throw Error('The Gradle source review changed. Detach the old index and review project import again.');
+    }
+    if (sourceFallbackClient) return sourceFallbackClient;
+    if (sourceFallbackStarting) return sourceFallbackStarting;
+    sourceFallbackStarting = (async () => {
+      const service = createGradleSourceFallbackClient(fallbackOptions(record));
+      try {
+        await service.start();
+        if (sourceFallbackRecord !== record || disposed) {
+          await service.stop();
+          throw Error('The Java source index workspace changed during startup.');
+        }
+        sourceFallbackClient = service;
+        sourceFallbackError = undefined;
+        showSourceFallback();
+        return service;
+      } catch (error) { sourceFallbackError = error.message; showSourceFallback();
+        await service.stop().catch(() => {}); throw error; }
+    })();
+    try { return await sourceFallbackStarting; }
+    finally { sourceFallbackStarting = undefined; }
+  }
   const spring = registerSpringFeatures(vscode, context, output, { verifiedLocalPid: session => debuggerController?.verifiedLocalPid(session) });
   subscriptions.push(spring);
   function update(next, message) {
@@ -177,6 +242,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const config = vscode.workspace.getConfiguration('rocketbrain.java');
     if (!config.get('enabled', true)) { update('disabled', 'Enable rocketbrain.java.enabled to start Java support.'); return { ...state }; }
     if (!vscode.workspace.isTrusted) { update('restricted', 'Java project import requires a trusted workspace.'); return { ...state }; }
+    if (sourceFallbackRecord && !validGradleSourceShadow(sourceFallbackRecord,
+      sourceFallbackStorage, workspacePaths())) {
+      output.appendLine('Saved Java source index is unavailable; automatic Gradle/Maven import remains paused.');
+      showSourceFallback();
+    }
     const { javaHome, serverPath, debugBundlePath, problems } = enginePaths();
     if (!serverPath || !javaHome) {
       update('configuration-required', desktop ? problems.join(' ') || 'Open Java Setup to finish configuring the Java engine.' :
@@ -207,6 +277,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
         gradleJavaHome,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
+      if (sourceFallbackRecord) {
+        settings.java.import.gradle.enabled = false;
+        settings.java.import.maven.enabled = false;
+        output.appendLine('Source-only Java index: automatic Gradle/Maven model import disabled in the main Java session.');
+      }
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
       const { LanguageClient, ErrorAction, CloseAction } = require('vscode-languageclient/node');
@@ -233,6 +308,17 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           async provideDefinition(document, position, token, provide) {
             reportDefinitionPhase('jdt-request');
             const version = document.version;
+            if (sourceFallbackClient && sourceFallbackRecord &&
+                document.uri.scheme === 'file' &&
+                sourceContains(sourceFallbackRecord.root, document.uri.fsPath)) {
+              try {
+                const sourceResult = await sourceFallbackClient.definition(document, position, token);
+                if (sourceResult && (!Array.isArray(sourceResult) || sourceResult.length)) {
+                  reportDefinitionPhase('source-index-result');
+                  return sourceResult;
+                }
+              } catch (error) { output.appendLine('Source-only Java definition: ' + error.message); }
+            }
             const indexed = await readiness.wait(token);
             if (!indexed || token.isCancellationRequested || client !== next || document.isClosed ||
                 document.version !== version || !vscode.workspace.isTrusted) {
@@ -310,6 +396,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       await next.start();
       await next.sendNotification('workspace/didChangeConfiguration', { settings });
       lastSettings=settings;
+      if (sourceFallbackRecord && !sourceFallbackClient && validGradleSourceShadow(
+        sourceFallbackRecord, sourceFallbackStorage, workspacePaths())) {
+        void startSourceFallback(sourceFallbackRecord).then(() => {
+          output.appendLine('Source-only Java index restored from the app cache.');
+        }, error => { sourceFallbackError = error.message; showSourceFallback();
+          output.appendLine('Source-only Java index restore: ' + error.message); });
+      }
+      showSourceFallback();
       epoch++;
       const processing = launch.annotationProcessing;
       output.appendLine('Java editor annotation processing: Maven follows the POM, Gradle processor sync '+
@@ -329,6 +423,51 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     return { ...state };
   }
   const api = {
+    getSourceFallback: () => sourceFallbackRecord ? { root: sourceFallbackRecord.root,
+      sourceRoots: sourceFallbackRecord.sourceRoots.length,
+      completeness: sourceFallbackRecord.completeness } : null,
+    async activateSourceFallback(plan) {
+      if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before indexing Java sources.');
+      if (!client?.isRunning() || state.state !== 'running') throw Error('Start the Java engine before indexing sources.');
+      if (vscode.debug.activeDebugSession) throw Error('Stop the active debug session before switching to the source-only Java index.');
+      if (sourceFallbackRecord) throw Error('Detach the current Java source index before creating another.');
+      const record = createGradleSourceShadow(plan, sourceFallbackStorage);
+      try {
+        await context.workspaceState.update(sourceFallbackKey, record);
+        sourceFallbackRecord = record;
+        sourceFallbackError = undefined;
+        showSourceFallback();
+        await serial(async () => { await stopNow(true); return startNow(); });
+        await startSourceFallback(record);
+        output.appendLine(`Source-only Java index attached: ${record.sourceRoots.length} reviewed source roots. Gradle build model and external dependencies remain unverified.`);
+        return { status: 'source-indexed', root: record.root,
+          sourceRoots: record.sourceRoots.length, completeness: record.completeness };
+      } catch (error) {
+        if (sourceFallbackClient) await sourceFallbackClient.stop().catch(() => {});
+        sourceFallbackClient = undefined;
+        sourceFallbackRecord = undefined;
+        sourceFallbackError = undefined;
+        await context.workspaceState.update(sourceFallbackKey, undefined);
+        showSourceFallback();
+        try { removeGradleSourceShadow(record, sourceFallbackStorage, workspacePaths()); }
+        catch (cleanupError) { output.appendLine('Source index cache retained: ' + cleanupError.message); }
+        throw error;
+      }
+    },
+    async stopSourceFallback() {
+      const record = sourceFallbackRecord;
+      if (!record) return { status: 'inactive' };
+      if (sourceFallbackClient) await sourceFallbackClient.stop();
+      sourceFallbackClient = undefined;
+      await context.workspaceState.update(sourceFallbackKey, undefined);
+      sourceFallbackRecord = undefined;
+      sourceFallbackError = undefined;
+      showSourceFallback();
+      try { removeGradleSourceShadow(record, sourceFallbackStorage, workspacePaths()); }
+      catch (error) { output.appendLine('Detached source index; cache retained: ' + error.message); }
+      await api.restart();
+      return { status: 'detached' };
+    },
     start: () => serial(startNow),
     stop: () => serial(stopNow),
     restart: () => serial(async () => {
@@ -392,7 +531,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     dispose() {
       if (!disposing) {
         disposed = true;
-        disposing = serial(async()=>{await api.workbench?.dispose();await api.groovy?.dispose();await api.quarkus?.dispose();await api.jakarta?.dispose();await api.micronaut?.dispose();await api.scalaEditor?.dispose();await api.scala?.dispose();await api.kotlinMultiplatform?.dispose();await api.androidDebug?.dispose();await api.kotlinEditor?.dispose();await api.coroutines?.dispose();await api.typeRename?.dispose();await api.move?.dispose();await api.memberMove?.dispose();await api.changeSignature?.dispose();await api.safeDelete?.dispose();await api.refactoring?.dispose();await stopNow();}).finally(() => { for (const item of subscriptions) item.dispose(); });
+        disposing = serial(async()=>{await api.workbench?.dispose();await api.groovy?.dispose();await api.quarkus?.dispose();await api.jakarta?.dispose();await api.micronaut?.dispose();await api.scalaEditor?.dispose();await api.scala?.dispose();await api.kotlinMultiplatform?.dispose();await api.androidDebug?.dispose();await api.kotlinEditor?.dispose();await api.coroutines?.dispose();await api.typeRename?.dispose();await api.move?.dispose();await api.memberMove?.dispose();await api.changeSignature?.dispose();await api.safeDelete?.dispose();await api.refactoring?.dispose();await stopNow();await sourceFallbackStarting?.catch(()=>{});await sourceFallbackClient?.stop();sourceFallbackClient=undefined;}).finally(() => { for (const item of subscriptions) item.dispose(); });
       }
       return disposing;
     }
@@ -521,6 +660,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     workspaceResetting=true;
     refreshProjectModel.cancelAll();
+    if (sourceFallbackRecord && !validGradleSourceShadow(sourceFallbackRecord,
+      sourceFallbackStorage, workspacePaths())) {
+      const service = sourceFallbackClient;
+      sourceFallbackClient = undefined;
+      sourceFallbackRecord = undefined;
+      showSourceFallback();
+      void service?.stop().catch(error => output.appendLine('Source-only Java index stop: ' + error.message));
+      void context.workspaceState?.update(sourceFallbackKey, undefined);
+    }
   }));
   api.buildToolWindows=require('./build-tool-windows-vscode').registerBuildToolWindows(vscode,api.workbench,output);
   subscriptions.push(api.buildToolWindows);
@@ -717,6 +865,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     vscode.commands.registerCommand('rocketbrain.java.start', () => api.start().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.restart', () => api.restart().catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.status', api.getState),
+    vscode.commands.registerCommand('rocketbrain.java.stopSourceFallback', async () => {
+      if (!sourceFallbackRecord) return { status: 'inactive' };
+      const answer = await vscode.window.showWarningMessage('Detach the source-only Java index?',
+        { modal: true, detail: 'The cache index will be removed and the Java engine will restart with Gradle import enabled. Gradle may create local project metadata during that import.' },
+        'Detach Source Index');
+      if (answer !== 'Detach Source Index') return { status: 'cancelled' };
+      try { return await api.stopSourceFallback(); }
+      catch (error) { await reportSetupError(error); return { status: 'error', message: error.message }; }
+    }),
     vscode.commands.registerCommand('rocketbrain.java.projectAnalysis.snapshot', () => projectAnalysis.snapshot()),
     vscode.commands.registerCommand('rocketbrain.javaSupport', async () => {
     if (desktop) return setup.open();
@@ -743,6 +900,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     void Promise.resolve(reloadSetup()).catch(error => output.appendLine(error.message));
   }));
   update('stopped', 'Java server is stopped.');
+  showSourceFallback();
   autostart = registerJavaAutostart(vscode, async () => {
     try {
       const started = await serial(() => javaModeActive() ? startNow() : false);

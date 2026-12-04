@@ -80,7 +80,9 @@ function createGradleSourceFallbackClient({ vscode, record, output, javaHome, se
   };
   const targetAllowed = uri => {
     const physical = typeof uri === 'string' && filePath(uri);
-    return Boolean(physical && contained(root, physical) && fs.statSync(physical).isFile());
+    if (!physical || !contained(root, physical)) return false;
+    try { return fs.statSync(physical).isFile(); }
+    catch { return false; }
   };
   const queue = task => {
     const result = pending.then(task, task);
