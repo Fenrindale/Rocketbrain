@@ -1,5 +1,5 @@
 {
-  "version": "0.246.0",
+  "version": "0.247.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,34 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop096SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-tested-awaiting-installed-input-comparison",
+    "desktopVersion": "0.96.0",
+    "extensionVersion": "0.247.0",
+    "javaCompletion": "Enter and Tab differ for guarded expanded candidates; ordinary JDT suggestions retain native command arguments; installed keys remain unverified",
+    "ideaNewProjectDefaults": "six future-project defaults use a separate application scope with Apply and Cancel; other default-project pages and installed parity remain open",
+    "datagripResultWindow": "auxiliary result webview and bounded draft recovery are source-tested; actual OS focus, Services subpanes and live MySQL/MariaDB grid handoff remain open",
+    "datagripProjectAnalysis": "bounded local SQL/DDL scanning, Processes progress/pause/resume and Files exclusions are source-tested; broader DataGrip analysis and installed parity remain open",
+    "enterpriseHeadlessJava": "latest private Gradle checkout: 16 reviewed and JDT source roots, same-root method definition resolved; one JDT project-discovery timeout; cross-root and installed Control-click remain open",
+    "workflowCensus": { "frozenWorkflows": 184, "selectedScreenLinked": 22, "sourceOnly": 24, "missingOrUncertain": 138 },
+    "p1SourceTriage": { "rows": 50, "boundedSource": 3, "partialSource": 18, "noDedicatedRoute": 21, "hostUnknown": 8, "pairedInstalledAccepted": 0 },
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/java-completion-acceptance-source-proof-096.md",
+      "docs/idea-new-project-settings-096.md",
+      "docs/datagrip-result-window-host-096.md",
+      "docs/datagrip-project-analysis-source-096.md",
+      "docs/workflow-census-delta-096.md",
+      "docs/p1-workflow-source-triage-096.md",
+      "docs/enterprise-gradle-navigation-check-096.md",
+      "docs/desktop-0960-source-status-20261205.md",
+      "docs/desktop-0960-package-candidate-20261205.md"
+    ]
   },
   "desktop095SourceRound": {
     "date": "2026-12-05",

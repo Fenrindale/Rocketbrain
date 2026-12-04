@@ -4,7 +4,8 @@
   "sourceHead": "09d4f52407739895f19ada8822380c6d131fb757",
   "input": "docs/workflow-census-delta-096.json",
   "scope": "Rocketbrain package commands, desktop workbench and relevant src modules only. No original or installed application input was sent. A missing route in this search is not proof that an inherited Code OSS command cannot exist.",
-  "counts": {"rows":50,"bounded-source":2,"partial-source":19,"no-dedicated-route":21,"host-unknown":8,"pairedInstalledAccepted":0},
+  "postIntegrationRecheck": {"id":"DG-NEW-PROJECT-ANALYSIS","sourceHead":"3de560b0","scope":"This row alone was rechecked after the DataGrip SQL project-analysis source implementation was integrated."},
+  "counts": {"rows":50,"bounded-source":3,"partial-source":18,"no-dedicated-route":21,"host-unknown":8,"pairedInstalledAccepted":0},
   "classificationMeaning": {
     "bounded-source": "A specific Rocketbrain entry and functional source path were found; installed outcome is still unobserved.",
     "partial-source": "Related source exists, but one or more defining workflow steps are absent in the reviewed path.",
@@ -16,7 +17,7 @@
     {"id":"DG-CAND-HELP-DIAGNOSTICS","classification":"no-dedicated-route","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Help menu adds update checking; no diagnostics/support bundle collection route was found."},
     {"id":"DG-CAND-LANGUAGE-REGION","classification":"host-unknown","sourcePaths":[],"finding":"No Rocketbrain language-and-region settings page was found; packaged Code OSS locale behavior was not audited."},
     {"id":"DG-CAND-NOTIFICATIONS","classification":"partial-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Workbench notifications are emitted; notification history, placement and routing settings were not found."},
-    {"id":"DG-NEW-PROJECT-ANALYSIS","classification":"partial-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"The source-head Processes view polls Java project analysis; its Pause control is explicitly disabled, and no DataGrip analysis state was found at this head. A separate implementation is in progress after this census base."},
+    {"id":"DG-NEW-PROJECT-ANALYSIS","classification":"bounded-source","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts","src/db/project-analysis-core.js","src/db/project-analysis-vscode.js","src/db/datagrip-files-vscode.js"],"finding":"After the base census, DataGrip SQL/DDL scanning gained a Processes progress view, analysis-phase Pause/Resume, Files exclusions and restart. This is a bounded local source route; broader language/provider analysis and installed screen behavior remain unverified."},
     {"id":"DG-NEW-QUICK-LISTS","classification":"no-dedicated-route","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Quick Lists occurs as an action-category label; create, edit, launch and shortcut flows were not found."},
     {"id":"DG-NEW-SMART-KEYS","classification":"host-unknown","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts"],"finding":"Generic editor options exist, but no DataGrip Smart Keys page or packaged host behavior was verified."},
     {"id":"DG-WF-CLOUD-DISCOVERY-001","classification":"no-dedicated-route","sourcePaths":["desktop/workbench/rocketbrainTitlebar.ts","src/db/database-explorer-tree.js"],"finding":"Google Cloud, AWS and Azure entries explicitly say cloud discovery is not implemented."},
