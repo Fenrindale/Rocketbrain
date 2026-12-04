@@ -12,12 +12,20 @@
     "javaExtractConstantWindowsKey": "ctrl-alt-c-source-bound-with-context",
     "datagripExplorerDuplicateAddButton": "removed-from-view-title-source",
     "postgresqlDraftName": "observed-display-name-only-loopback-host-unchanged",
+    "dataSourcesAuxiliaryWindow": "source-tested-separate-window-native-modal-and-installed-input-unverified",
+    "dataSourcesAuxiliaryWindowFocusedWorkbenchTestsPassed": 268,
+    "dataSourcesAuxiliaryWindowFocusedTestFiles": [
+      "test/desktop-workbench.test.js",
+      "test/desktop-extension-profile.test.js",
+      "test/data-source-dialog-session.test.js"
+    ],
     "combinedFocusedSourceTestsPassed": 162,
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-0840-source-status-20261205.md",
+      "docs/data-sources-separate-window-084.md",
       "docs/ui-static-coverage-audit-084.md",
       "docs/keymap-source-drift-084.md",
       "docs/method-hierarchy-085-boundary.md"
@@ -428,6 +436,8 @@
     "desktopVersion": "0.84.0",
     "extensionVersion": "0.235.0",
     "scope": "source-tested-package-and-installed-input-pending",
+    "dataSourcesAuxiliaryWindowSourceTested": true,
+    "dataSourcesNativeModalAndAltTabParityVerified": false,
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
@@ -561,7 +571,8 @@
       "docs/desktop-0820-package-candidate-20261204.md",
       "docs/desktop-0830-source-status-20261204.md",
       "docs/desktop-0830-package-candidate-20261204.md",
-      "docs/desktop-0840-source-status-20261205.md"
+      "docs/desktop-0840-source-status-20261205.md",
+      "docs/data-sources-separate-window-084.md"
     ]
   },
   "sourceAudit056RepairIde": {
@@ -7879,8 +7890,8 @@
       "id": "DG-095",
       "currentSourceCandidate084": {
         "state": "partial-source-placement-installed-input-pending",
-        "scope": "The extra Explorer plus button was removed and the new PostgreSQL draft label matches one observed original screen. Its numeric loopback host, URL and password lifetime still differ from that screen; the Data Sources dialog is still an in-window overlay in this source snapshot.",
-        "evidence": ["docs/ui-static-coverage-audit-084.md", "src/db/data-source-dialog-session.js"],
+        "scope": "The extra Explorer plus button was removed and the new PostgreSQL draft label matches one observed original screen. Data Sources and Drivers now opens in a separate Code OSS auxiliary window with the existing draft session, close cancellation and busy-close veto. This is not a proven native OS modal; the numeric loopback host, URL and password lifetime still differ from the observed original screen.",
+        "evidence": ["docs/ui-static-coverage-audit-084.md", "docs/data-sources-separate-window-084.md", "src/db/data-source-dialog-session.js", "desktop/workbench/rocketbrainTitlebar.ts"],
         "sameInputPairedScreenGates": 0
       },
       "product": "DataGrip",
