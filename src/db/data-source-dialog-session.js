@@ -525,8 +525,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of drafts){
      if(!row.dirty)continue;
-     if(row.engine==='postgresql'&&row.passwordPolicy!=='never')
-      throw dialogFail('PostgreSQL passwords are never stored by this dialog. Choose Never.');
+     if(row.engine==='postgresql'&&!['never','forever'].includes(row.passwordPolicy))
+      throw dialogFail('Choose Never or Forever for the PostgreSQL password.');
      if(row.engine==='sqlite'&&row.passwordPolicy!=='never')
       throw dialogFail('SQLite snapshot profiles do not store passwords. Choose Never.');
      if(row.engine==='duckdb'&&row.passwordPolicy!=='never')

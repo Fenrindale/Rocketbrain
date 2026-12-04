@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { createJdbcProfiles } = require('./jdbc-profiles');
+const { createPostgreSqlPasswordStore } = require('./postgresql-password-store');
 const { maxLibraries } = require('./jdbc');
 const { postgresqlRoute, postgresJdbcEndpointUrl } = require('./postgresql-jdbc');
 const { renderPostgreSqlPlan, renderPostgreSqlPlanReview } = require('./postgresql-plan');
@@ -19,6 +20,9 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
     getJavaHome });
+  const passwordStore = createPostgreSqlPasswordStore(profileState, context.secrets);
+  const removeProfile = api.remove.bind(api);
+  api.remove = (id, ...args) => passwordStore.remove(id, () => removeProfile(id, ...args));
   const sourceAdapter = createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
     changed: () => database?.refreshDatabaseExplorer() });
@@ -157,7 +161,9 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (url === undefined) return;
     const user = await vscode.window.showInputBox({ title: 'JDBC User Name', value: profile.user || '' });
     if (user === undefined) return;
-    const password = await vscode.window.showInputBox({ title: 'JDBC Password', password: true });
+    const savedPassword = profile.postgresql ? await passwordStore.read(profile.id) : undefined;
+    const password = savedPassword === undefined ?
+      await vscode.window.showInputBox({ title: 'JDBC Password', password: true }) : savedPassword;
     if (password === undefined) return;
     const catalog = await progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password }, { signal }));
     await vscode.window.showInformationMessage('Opened ' + profile.name + ' · ' + catalog.connection.product + '.');
@@ -272,7 +278,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
           postgresqlGridEditing: item.postgresqlGridEditing === true
         },
         revision: JSON.stringify([item.name, item.user || '', item.postgresql, item.selectedVersion]),
-        hasSavedPassword: false, engine: 'postgresql'
+        hasSavedPassword: passwordStore.has(item.id), engine: 'postgresql'
       }));
     },
     normalize(profile) {
@@ -293,6 +299,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     },
     async test({ profile, password }) {
       const draft = this.normalize(profile);
+      if (password === undefined) password = await passwordStore.read(draft.id);
       if (typeof password !== 'string') throw dialogError('Enter a PostgreSQL password for this test.');
       const existing = api.list().find(item => item.id === draft.id);
       const plan = await api.prepare({ name: draft.name, user: draft.user, jar: draft.jar,
@@ -303,26 +310,36 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       return { database: catalog.connection.catalog || draft.route.database,
         serverVersion: catalog.connection.version };
     },
-    async save({ profile, expectedRevision }) {
+    async save({ profile, expectedRevision, password, rememberPassword = false, verify = false }) {
       const draft = this.normalize(profile);
       const existing = this.list().find(row => row.id === draft.id);
+      if (existing && (existing.revision !== expectedRevision || existing.profile.jar !== draft.jar ||
+          existing.profile.postgresqlGridEditing !== draft.postgresqlGridEditing))
+        throw dialogError('The PostgreSQL driver approval or profile changed. Reopen the data source.');
+      if (!existing && expectedRevision !== undefined && expectedRevision !== null)
+        throw dialogError('The PostgreSQL source changed. Reopen it.');
+      if (rememberPassword && !passwordStore.available)
+        throw dialogError('PostgreSQL password storage is unavailable. Choose Never.');
+      const credential = typeof password === 'string' ? password :
+        rememberPassword && existing ? await passwordStore.read(draft.id) : undefined;
+      if (rememberPassword && typeof credential !== 'string')
+        throw dialogError('Enter a PostgreSQL password before saving it.');
+      if (verify && rememberPassword) await this.test({ profile, password: credential });
+      let saved;
       if (existing) {
-        if (existing.revision !== expectedRevision || existing.profile.jar !== draft.jar ||
-            existing.profile.postgresqlGridEditing !== draft.postgresqlGridEditing) {
-          throw dialogError('The PostgreSQL driver approval or profile changed. Reopen the data source.');
-        }
-        await api.updatePostgreSql(draft.id, { name: draft.name, user: draft.user,
-          postgresql: draft.route, expectedRevision });
+        saved = await passwordStore.withChange(draft.id, rememberPassword ? credential : undefined,
+          () => api.updatePostgreSql(draft.id, { name: draft.name, user: draft.user,
+            postgresql: draft.route, expectedRevision }));
       } else {
-        if (expectedRevision !== undefined && expectedRevision !== null) throw dialogError('The PostgreSQL source changed. Reopen it.');
         const plan = await api.prepare({ name: draft.name, user: draft.user, jar: draft.jar,
           driverClass: 'org.postgresql.Driver', libraries: [], postgresql: draft.route,
           postgresqlGridEditing: draft.postgresqlGridEditing });
         if (!await approve(plan)) throw dialogError('The PostgreSQL driver approval was cancelled.');
-        await api.save(plan.id, true);
+        saved = await passwordStore.withChange(plan.id, rememberPassword ? credential : undefined,
+          () => api.save(plan.id, true));
       }
       database?.refreshDatabaseExplorer();
-      return this.list().find(row => row.profile.name === draft.name);
+      return this.list().find(row => row.id === saved.id);
     },
     async remove({ id, expectedRevision }) {
       const existing = this.list().find(row => row.id === id);

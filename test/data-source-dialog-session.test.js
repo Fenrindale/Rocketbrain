@@ -369,14 +369,22 @@ test('PostgreSQL stays in the central draft, tests without persistence, and surv
  assert.deepEqual(calls.map(row=>row[0]),['test','save']);
 });
 
-test('PostgreSQL central dialog refuses password persistence and unsupported driver fields',async()=>{
- const jdbc={list:()=>[],normalize:profile=>profile,async test(){throw Error('No server');},
-  async save(){throw Error('Apply must not reach storage.');},async remove(){}};
+test('PostgreSQL central dialog forwards Forever only to its credential adapter and rejects unsupported fields',async()=>{
+ const saved=[],profiles=new Map();
+ const jdbc={list:()=>[...profiles.values()],normalize:profile=>profile,async test(){throw Error('No server');},
+  async save(request){saved.push(request);const row={id:request.profile.id,profile:request.profile,revision:1,
+   engine:'postgresql',hasSavedPassword:request.rememberPassword};profiles.set(row.id,row);return row;},async remove(){}};
  const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
  await assert.rejects(dialog.dispatch({action:'edit',values:{group:'hidden'}}),/unsupported/);
  await dialog.dispatch({action:'passwordPolicy',value:'forever'});
- const state=await dialog.dispatch({action:'apply'});
- assert.match(state.problem.message,/never stored/);
+ let state=await dialog.dispatch({action:'apply',credentialsById:{[dialog.snapshot().selectedId]:{password:'secret-value'}}});
+ assert.equal(state.problem,null);
+ assert.equal(saved.length,1);
+ assert.equal(saved[0].rememberPassword,true);
+ assert.equal(saved[0].verify,true);
+ assert.equal(saved[0].password,'secret-value');
+ assert.equal(state.selected.passwordPolicy,'forever');
+ assert.doesNotMatch(JSON.stringify(state),/secret-value/);
 });
 
 test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, and Cancel',async()=>{

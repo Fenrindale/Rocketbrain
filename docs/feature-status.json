@@ -15,6 +15,16 @@
     "pairedInstalledProviderConnectionGates": 0,
     "evidence": ["docs/p0-viewmode-toolbar-contract-071.md"]
   },
+  "postgresSqlPassword073": {
+    "date": "2026-12-04",
+    "status": "source-tested",
+    "centralNeverForeverSecretStorage": true,
+    "testApplyCancelReconnectRemoveSourceTested": true,
+    "currentChangeLiveServerTested": false,
+    "pairedInstalledScreenGates": 0,
+    "pairedInstalledProviderConnectionGates": 0,
+    "evidence": "docs/postgresql-password-073-source.md"
+  },
   "sourceAudit071": {
     "date": "2026-12-04",
     "status": "source-and-isolated-package-candidate",

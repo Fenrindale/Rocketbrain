@@ -2114,7 +2114,7 @@ class RocketbrainWorkbench {
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
 				for (const [id, password] of passwords) {
-					if (!['postgresql', 'sqlserver', 'oracle', 'custom-jdbc'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
+					if (!['sqlserver', 'oracle', 'custom-jdbc'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
 						credentialsById[id] = { password };
 				}
 			}
@@ -2672,10 +2672,8 @@ class RocketbrainWorkbench {
 						row(authentication);
 						row(profileField('User', 'user'));
 						const save = makeField('Save password', state.selected.passwordPolicy, value => { pendingPolicy = value; }, 'text',
-							[{ value: 'never', label: 'Never' }]);
+							[{ value: 'never', label: 'Never' }, { value: 'forever', label: 'Forever' }]);
 						save.children[0].textContent = 'Save';
-						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-						if (saveSelect) { saveSelect.disabled = true; saveSelect.setAttribute('title', 'PostgreSQL passwords are not stored'); }
 						row(profileField('Password', 'password', 'password'), save);
 						const database = profileField('Database', 'database');
 						if (connectionType === 'url-only') {

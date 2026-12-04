@@ -5685,8 +5685,10 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   const jdbc = { list: () => [...stored.values()].map(row => structuredClone(row)), normalize: value => value,
     async test({ profile, password }) { assert.equal(password, 'temporary');
       return { database: profile.database, serverVersion: '17.0' }; },
-    async save({ profile }) { const row = { id: profile.id, profile: structuredClone(profile),
-      revision: 1, engine: 'postgresql', hasSavedPassword: false };
+    async save({ profile, password, rememberPassword }) {
+      assert.equal(password, 'temporary'); assert.equal(rememberPassword, true);
+      const row = { id: profile.id, profile: structuredClone(profile),
+      revision: 1, engine: 'postgresql', hasSavedPassword: true };
       stored.set(row.id, row); return row; }, async remove() {} };
   let session, legacyOpened = false;
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
@@ -5718,7 +5720,8 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   assert.equal(button('Save as Template').disabled, true);
   assert.equal(input('Driver').disabled, true);
   assert.equal(input('Authentication').disabled, true);
-  assert.equal(input('Save password').disabled, true);
+  assert.equal(input('Save password').disabled, undefined);
+  assert.deepEqual(input('Save password').children.map(child => child.attributes.get('value')), ['never', 'forever']);
   assert.equal(input('URL').readOnly, true);
   assert.equal(button('Test Connection').parentElement.className, 'rb-datasources-test-action');
   assert.deepEqual(descendants(dialog()).find(child => child.className === 'rb-clone-actions').children.map(child => child.textContent),
@@ -5743,11 +5746,13 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
   button('General').click(); await flush();
   input('User').value = 'reader'; input('User').listeners.get('input')();
   input('Password').value = 'temporary'; input('Password').listeners.get('input')();
+  input('Save password').value = 'forever'; input('Save password').listeners.get('change')();
   button('Test Connection').click(); await flush(); await flush();
   assert.equal(session.snapshot().selected.test.ok, true);
   assert.equal(stored.size, 0);
   button('Apply').click(); await flush(); await flush();
   assert.equal(stored.size, 1);
+  assert.equal(session.snapshot().selected.hasSavedPassword, true);
   assert.equal(JSON.stringify([...stored.values()]).includes('temporary'), false);
   assert.equal(button('Apply').disabled, true);
   button('Close').click(); await flush();
