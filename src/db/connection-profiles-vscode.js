@@ -7,6 +7,7 @@ const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
+const { safeJdbcError } = require('./jdbc-safe-error');
 const { providers } = require('./data-source-provider-catalog');
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
@@ -371,7 +372,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(message.editorId!==id||!['test','save','connect'].includes(message.type))throw Error('Invalid connection editor action.');record.busy=true;
   try{if(!message.profile||typeof message.profile!=='object'||Object.hasOwn(message.profile,'id'))throw Error('Reopen the connection editor.');const draft={...structuredClone(message.profile),id:record.profile.id};const reviewed=await reviewAzureMysqlProfile(vscode,draft,record.profile);if(!reviewed)throw Error('The Azure CLI account was not approved.');const profile=await reviewOpenBaoProfile(vscode,reviewed,record.profile);if(!profile)throw Error('The OpenBao reference was not approved.');const openBaoToken=usesOpenBao(profile)?await promptOpenBaoToken(vscode,profile):undefined;if(usesOpenBao(profile)&&openBaoToken===undefined)throw Error('The OpenBao token entry was cancelled.');let result;if(message.type==='test')result=await manager.test({profile,password:message.password,openBaoToken,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential});else{result=await manager.save({profile,password:message.password,openBaoToken,clientIdentityPassphrase:message.clientIdentityPassphrase,trustStorePassphrase:message.trustStorePassphrase,sshCredential:message.sshCredential,rememberPassword:message.rememberPassword===true,expectedRevision:record.revision,connectAfterSave:message.type==='connect' });record.profile=result.profile;record.revision=result.revision;record.hasSavedPassword=result.hasSavedPassword;}await record.panel.webview.postMessage({type:'result',result});return result;}catch(error){const persisted=persistedProfileOnFailure(error),saved=persisted&&persisted.id===record.profile.id?manager.list().find(row=>row.id===persisted.id&&row.revision===persisted.revision):null,changed=Boolean(saved);if(saved){record.profile=saved.profile;record.revision=saved.revision;record.hasSavedPassword=saved.hasSavedPassword;}await record.panel.webview.postMessage({type:'result',error:(changed?'Profile saved. Connection setup did not finish: ':'')+error.message});throw error;}finally{record.busy=false;}}
  async function openEditor(value,draft){trusted();const saved=value?await choose(value):null;if(value&&!saved)throw Error('This connection profile no longer exists.');const id=randomUUID(),profile=saved?.profile||{id:randomUUID(),name:'My database',group:'',color:'none',host:'127.0.0.1',port:3306,user:'',database:'',tls:{mode:'disabled'},ssh:null,...draft};const panel=vscode.window.createWebviewPanel('rocketbrain.connectionEditor',saved?'Edit '+profile.name:'New database connection',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]});panel.webview.html=connectionHtml(randomBytes(24).toString('hex'));editors.set(id,{panel,profile,revision:saved?.revision,hasSavedPassword:saved?.hasSavedPassword,busy:false});subscriptions.push(panel.onDidDispose(()=>editors.delete(id)),panel.webview.onDidReceiveMessage(message=>handle(id,message).catch(()=>{})));return{editorId:id,profile:structuredClone(profile)};}
- const command=(id,action)=>subscriptions.push(vscode.commands.registerCommand(id,async(...args)=>{try{return await action(...args);}catch(error){await vscode.window.showErrorMessage('Rocketbrain: '+error.message);}}));
+ const command=(id,action)=>subscriptions.push(vscode.commands.registerCommand(id,async(...args)=>{try{return await action(...args);}catch(error){
+  const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')
+   ?safeJdbcError(error) : error.message;
+  await vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
  command('rocketbrain.connections.homeState',()=>{
   if(closed)throw Error('Connection management is closed.');
   let jdbcProfiles=[];
@@ -394,7 +398,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const session=createDataSourceDialogSession(manager,{
    isTrusted:()=>vscode.workspace.isTrusted,
    selectedId:options?.selectedId,engine:options?.engine,startDuplicate:options?.startDuplicate,
-   jdbcAdapter:jdbc?.dialogAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter
+   jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
+   sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};

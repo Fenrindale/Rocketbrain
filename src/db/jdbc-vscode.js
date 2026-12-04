@@ -8,11 +8,12 @@ const { postgresqlRoute, postgresJdbcEndpointUrl } = require('./postgresql-jdbc'
 const { renderPostgreSqlPlan, renderPostgreSqlPlanReview } = require('./postgresql-plan');
 const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
 const { observedPostgreSqlObject, openPostgreSqlObjectData } = require('./postgresql-object-data');
+const { createCustomDriverDialogAdapter } = require('./custom-driver-dialog-adapter');
+const { safeJdbcError } = require('./jdbc-safe-error');
 
 const language = 'rocketbrain-jdbc';
 const scheme = 'rocketbrain-jdbc-output';
 const dialogError = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_DIALOG' });
-
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
     getJavaHome: () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome') });
@@ -21,7 +22,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const command = (name, fn) => context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.jdbc.' + name, async (...args) => {
     try { return await fn(...args); }
     catch (cause) {
-      if (cause.code !== 'ROCKETBRAIN_JDBC_CANCELLED') void vscode.window.showErrorMessage('Rocketbrain JDBC: ' + cause.message);
+      if (cause?.code !== 'ROCKETBRAIN_JDBC_CANCELLED')
+        void vscode.window.showErrorMessage('Rocketbrain JDBC: ' + safeJdbcError(cause));
     } finally {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.jdbcConnected', Boolean(api.active()));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlPlans', api.supportsPostgreSqlPlans());
@@ -229,6 +231,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const plan = await progress('Reviewing JDBC Driver JARs', signal => api.prepare(draft, { signal }));
     if (await approve(plan)) return api.save(plan.id, true);
   });
+  api.dialogDriverAdapter = createCustomDriverDialogAdapter(api, { approve });
   api.dialogAdapter = {
     list() {
       return api.list().filter(item => item.postgresql).map(item => ({
@@ -306,6 +309,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const [picked] = await vscode.window.showOpenDialog({ title: 'Select PostgreSQL JDBC driver JAR',
       canSelectFiles: true, canSelectFolders: false, canSelectMany: false, filters: { JAR: ['jar'] } }) || [];
     return picked?.scheme === 'file' && !picked.authority ? picked.fsPath : undefined;
+  });
+  command('dialogPickCustomDriverJars', async () => {
+    const picked = await vscode.window.showOpenDialog({ title: 'Select JDBC driver and library JARs',
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: true, filters: { JAR: ['jar'] } });
+    if (!picked?.length) return;
+    if (picked.length > maxLibraries + 1 || picked.some(item => item.scheme !== 'file' || item.authority ||
+      !/\.jar$/iu.test(item.fsPath || ''))) throw dialogError('Select at most seven local JAR files.');
+    return picked.map(item => item.fsPath);
   });
   command('profiles', async () => {
     const items = api.list();
