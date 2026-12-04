@@ -305,6 +305,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const sessionActions = Boolean(action?.run && vscode.workspace.isTrusted &&
       (dedicated ? session : state.mysql) && !session?.needsReconnect && !session?.outcomeUnknown);
     const toolbar = {
+      sqlInEditorResults: document?.languageId === 'sql' &&
+        results.resultsLocation(document.uri.toString()) === 'editor',
       sqlToolbarRunnable: Boolean(action?.run),
       sqlToolbarActiveCatalog: Boolean(action?.live),
       sqlToolbarIdleSession: sessionActions && !session?.inTransaction,
@@ -1188,7 +1190,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         afterLineNumber = document.positionAt(end).line + 1;
         queryAnchor = { uri: document.uri.toString(), afterLineNumber };
       }
-      inlineQuery = Boolean(queryAnchor && results.resultsLocation() === 'editor');
+      inlineQuery = Boolean(queryAnchor && results.resultsLocation(document.uri.toString()) === 'editor');
       if (!inlineQuery && outputOpenOption === 'allOutput') {
         await results.show(queryAnchor);
         if (!inlineQuery && editor && (!dedicated || editor.document === document && vscode.window.activeTextEditor === editor)) {
@@ -1296,7 +1298,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const name = state.schema[0]?.name;
     const sql = state.mysql ? `-- ${state.label}\n-- This editor owns an independent read-only session.\n-- Use Change Console Mode to enable writes; transactions are explicit.\n${name ? `SELECT * FROM \`${name.replace(/`/g, '``')}\` LIMIT 100;` : 'SELECT VERSION() AS server_version;'}` : '-- Offline sample · SQLite\nSELECT * FROM projects;\n\n-- Select SQL or place the cursor in a statement, then press Ctrl+Enter.\n';
     const editor = await openSql(sql);
-    if (results.resultsLocation() !== 'editor') await results.show();
+    if (results.resultsLocation(editor.document.uri.toString()) !== 'editor') await results.show();
     await vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false });
   });
   command('rocketbrain.openSharedConsole', resource => openSharedConsole(sqlEditorForAction(vscode, resource)?.document));
@@ -1305,6 +1307,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.focusQueryEditor', () => results.returnToQuery());
   command('rocketbrain.showQueryResults', () => results.show());
   command('rocketbrain.results.canChangeLocation', location => results.canChangeLocation(location));
+  command('rocketbrain.results.enableInEditorForFile', resource => {
+    const document = sqlEditorForAction(vscode, resource)?.document;
+    if (document?.languageId !== 'sql') throw Error('Open a SQL file before changing its result location.');
+    return results.setInEditorForFile(document.uri.toString(), true);
+  });
+  command('rocketbrain.results.disableInEditorForFile', resource => {
+    const document = sqlEditorForAction(vscode, resource)?.document;
+    if (document?.languageId !== 'sql') throw Error('Open a SQL file before changing its result location.');
+    return results.setInEditorForFile(document.uri.toString(), false);
+  });
   command('rocketbrain.results.returnToQuery', expected => results.returnToQuery(results.requireActionTarget(expected).id));
   command('rocketbrain.results.copyTsv', expected => {
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
@@ -1911,6 +1923,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     context.subscriptions.push(vscode.window.registerTreeDataProvider('rocketbrain.databases', schemaTree),
       vscode.window.registerTreeDataProvider('rocketbrain.project', project));
   }
+  const outputLocationListener = vscode.workspace.onDidChangeConfiguration?.(event => {
+    if (event.affectsConfiguration('rocketbrain.database.showResultsIn')) updateStatus();
+  });
+  if (outputLocationListener) context.subscriptions.push(outputLocationListener);
   context.subscriptions.push(project, schemaTree, output, status, tableEditor, connectionEvents,
     vscode.window.registerWebviewViewProvider('rocketbrain.results', results, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.onDidChangeActiveTextEditor(updateStatus),

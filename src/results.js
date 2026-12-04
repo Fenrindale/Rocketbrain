@@ -68,6 +68,10 @@ class ResultsView {
     this.viewReady = false;
     this.focusRequested = false;
     this.resultSequence = 0;
+    const savedFileLocations = context.workspaceState?.get?.('rocketbrain.database.fileResultsLocations', []);
+    this.fileResultsLocations = new Map(Array.isArray(savedFileLocations) ? savedFileLocations.filter(entry =>
+      Array.isArray(entry) && typeof entry[0] === 'string' && Boolean(entry[0]) && entry[0].length <= 2048 &&
+      typeof entry[1] === 'boolean').slice(-200) : []);
     this.layouts = createResultLayouts(context.workspaceState);
     this.filters = createResultFilters(context.workspaceState);
     this.sorts = createResultSorts(context.workspaceState);
@@ -102,39 +106,58 @@ class ResultsView {
     });
     if (inlineCommand) context.subscriptions.push(inlineCommand);
   }
-  resultsLocation() {
+  globalResultsLocation() {
     const location = this.vscode.workspace?.getConfiguration?.('rocketbrain.database')?.get?.('showResultsIn', 'databaseOutput');
     if (this.lastLocation === undefined) this.lastLocation = location;
     return location;
+  }
+  resultsLocation(uri = this.vscode.window?.activeTextEditor?.document?.uri?.toString?.()) {
+    const global = this.globalResultsLocation();
+    const override = this.fileResultsLocations.get(uri);
+    return override === true ? 'editor' : override === false && global === 'editor' ? 'databaseOutput' : global;
+  }
+  async setInEditorForFile(uri, enabled) {
+    if (typeof uri !== 'string' || !uri || uri.length > 2048 || typeof enabled !== 'boolean') {
+      throw Error('Open a SQL file before changing its result location.');
+    }
+    if ((this.resultsLocation(uri) === 'editor') === enabled) return;
+    if (this.history.some(record => record.surface !== 'table' && this.queryEditors.get(record)?.uri === uri &&
+        this.protectedResult(record))) {
+      throw Error('Submit or discard the pending result changes in this SQL file before changing its result location.');
+    }
+    if (enabled && !this.inlineViews.size && this.panelView &&
+        this.history.some(record => record.surface !== 'table' && this.protectedResult(record))) {
+      throw Error('Submit or discard pending result changes in the tool window before enabling in-editor results.');
+    }
+    const next = new Map(this.fileResultsLocations);
+    if (enabled === (this.globalResultsLocation() === 'editor')) next.delete(uri);
+    else next.set(uri, enabled);
+    while (next.size > 200) next.delete(next.keys().next().value);
+    await this.context.workspaceState?.update?.('rocketbrain.database.fileResultsLocations', [...next]);
+    this.fileResultsLocations = next;
+    this.followQueryEditor(this.vscode.window?.activeTextEditor);
+    this.send();
   }
   hasProtectedQueryResult() {
     return this.history.some(record => record.surface !== 'table' && this.protectedResult(record));
   }
   canChangeLocation(location) {
     return ['editor', 'services', 'databaseOutput'].includes(location) &&
-      (location === this.resultsLocation() || !this.hasProtectedQueryResult());
+      (location === this.globalResultsLocation() || !this.hasProtectedQueryResult());
   }
   onResultsLocationChanged() {
-    const location = this.resultsLocation();
+    const location = this.globalResultsLocation();
     if (location !== this.lastLocation && this.hasProtectedQueryResult()) {
       const previous = this.lastLocation;
       void this.vscode.workspace?.getConfiguration?.('rocketbrain.database')?.update?.('showResultsIn', previous);
       return;
     }
     this.lastLocation = location;
-    if (location === 'editor') {
-      this.followQueryEditor(this.vscode.window?.activeTextEditor);
-      return;
-    }
-    this.inlineVisible = false;
-    for (const view of this.inlineViews.values()) view.inlineVisible = false;
-    void this.vscode.commands?.executeCommand?.('rocketbrain.desktop.inlineResults.hide');
-    this.view = this.panelView;
-    this.viewReady = Boolean(this.panelViewReady);
+    this.followQueryEditor(this.vscode.window?.activeTextEditor);
     this.send();
   }
   async openInline(queryEditor, resultId) {
-    if (this.resultsLocation() !== 'editor' || !queryEditor?.uri ||
+    if (!queryEditor?.uri || this.resultsLocation(queryEditor.uri) !== 'editor' ||
         !Number.isSafeInteger(queryEditor.afterLineNumber) || !this.context.extensionUri) return false;
     const record = Number.isSafeInteger(resultId) ? this.history.find(item => item.id === resultId) :
       this.history.findLast(item => this.queryEditors.get(item) === queryEditor ||
@@ -683,9 +706,10 @@ class ResultsView {
     return id;
   }
   async show(queryEditor, resultId) {
-    if (this.resultsLocation() === 'editor' && await this.openInline(queryEditor ||
-        this.queryEditors.get(this.activeResult()), resultId)) return;
-    if (this.resultsLocation() === 'editor') {
+    const owner = queryEditor || this.queryEditors.get(this.activeResult());
+    if (this.resultsLocation(owner?.uri) === 'editor' && await this.openInline(owner,
+        resultId)) return;
+    if (this.resultsLocation(owner?.uri) === 'editor') {
       if (this.inlineViews.size) {
         await this.vscode.window?.showWarningMessage?.('In-editor results remain in their original editor window. Move this SQL editor back to that window to view the retained grid and drafts.');
         return;
@@ -836,14 +860,13 @@ class ResultsView {
   followQueryEditor(editor) {
     const uri = editor?.document?.uri?.toString?.();
     if (!uri) {
-      if (this.resultsLocation() === 'editor') {
-        this.inlineVisible = false;
-        for (const view of this.inlineViews.values()) view.inlineVisible = false;
-        this.inlineView = null;
-        this.view = this.panelView;
-        this.viewReady = Boolean(this.panelViewReady);
-        void this.vscode.commands?.executeCommand?.('rocketbrain.desktop.inlineResults.hide');
-      }
+      this.inlineVisible = false;
+      for (const view of this.inlineViews.values()) view.inlineVisible = false;
+      this.inlineView = null;
+      this.view = this.panelView;
+      this.viewReady = Boolean(this.panelViewReady);
+      if (this.inlineViews.size) void this.vscode.commands?.executeCommand?.('rocketbrain.desktop.inlineResults.hide');
+      this.send();
       return;
     }
     const sessionId = this.querySessionForEditor?.(editor);
@@ -862,7 +885,7 @@ class ResultsView {
         this.send();
       }
     }
-    if (this.resultsLocation() === 'editor') {
+    if (this.resultsLocation(uri) === 'editor') {
       const matching = this.history.filter(item => item.surface !== 'table' && !item.closing &&
         this.queryEditors.get(item)?.uri === uri && Number.isSafeInteger(this.queryEditors.get(item)?.afterLineNumber) &&
         (sessionId === undefined || item.sessionId === sessionId));
@@ -883,6 +906,15 @@ class ResultsView {
           }
         })();
       } else void this.vscode.commands?.executeCommand?.('rocketbrain.desktop.inlineResults.hide');
+    } else {
+      this.inlineFollowGeneration = (this.inlineFollowGeneration || 0) + 1;
+      this.inlineVisible = false;
+      for (const view of this.inlineViews.values()) view.inlineVisible = false;
+      this.inlineView = null;
+      this.view = this.panelView;
+      this.viewReady = Boolean(this.panelViewReady);
+      if (this.inlineViews.size) void this.vscode.commands?.executeCommand?.('rocketbrain.desktop.inlineResults.hide');
+      this.send();
     }
   }
   activeResult() {
@@ -947,7 +979,7 @@ class ResultsView {
   }
   begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity } = {}) {
     const active = this.activeResult();
-    const editorResults = this.resultsLocation() === 'editor';
+    const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
     const clientId = queryEditor?.uri && !table ? sqlClientId(queryEditor.uri, sessionId) :
       crypto.createHash('sha256').update(String(clientKey)).digest('hex').slice(0, 16);
@@ -1224,6 +1256,11 @@ class ResultsView {
   }
   send(showResults = false) {
     const history = this.history.filter(record => record.surface !== 'table').map(record => this.webviewRecord(record));
+    const panelVisibleResultIds = this.inlineViews.size ? this.history.filter(record => {
+      if (record.surface === 'table' || record.closing) return false;
+      const owner = this.queryEditors.get(record);
+      return !(owner?.uri && this.resultsLocation(owner.uri) === 'editor' && this.inlineViews.has(record.id));
+    }).map(record => record.id) : undefined;
     for (const inlineView of this.inlineViews.values()) {
       if (!inlineView.inlineReady) continue;
       inlineView.webview.postMessage({ type: 'results', history, visibleResultIds: [inlineView.inlineResultId],
@@ -1232,6 +1269,7 @@ class ResultsView {
     }
     if (this.panelView) this.panelView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
+      ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
       outputOnly: this.resultsLocation() === 'editor' && this.inlineViews.size > 0,
       ...(showResults && this.panelView === this.view && { showResults: true }) });
     for (const entry of this.tablePanels.values()) this.sendTablePanel(entry);

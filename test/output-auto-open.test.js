@@ -78,3 +78,41 @@ test('DataGrip auto-open choices distinguish result sets, execution errors, and 
     await fs.rm(actual, { recursive: true, force: true });
   }
 });
+
+test('SQL editor toolbar commands change only the active file result location', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-inline-file-'));
+  const values = new Map(), shell = workstation(directory, values);
+  const contexts = new Map();
+  const execute = shell.vscode.commands.executeCommand.bind(shell.vscode.commands);
+  shell.vscode.commands.executeCommand = (id, ...args) => {
+    if (id === 'setContext') contexts.set(args[0], args[1]);
+    return execute(id, ...args);
+  };
+  const files = ['first.sql', 'second.sql'].map(name => path.join(directory, name));
+  let workbench;
+  try {
+    await Promise.all(files.map(file => fs.writeFile(file, 'SELECT 1;\n')));
+    workbench = await registerDatabaseWorkbench(shell.context, shell.vscode, Tree, Tree);
+    const documents = await Promise.all(files.map(file => shell.vscode.workspace.openTextDocument(shell.vscode.Uri.file(file))));
+    await shell.vscode.window.showTextDocument(documents[0]);
+    assert.equal(contexts.get('rocketbrain.sqlInEditorResults'), false);
+    await shell.run('rocketbrain.results.enableInEditorForFile', documents[0].uri);
+    assert.equal(contexts.get('rocketbrain.sqlInEditorResults'), true);
+    assert.deepEqual(values.get('rocketbrain.database.fileResultsLocations'), [[documents[0].uri.toString(), true]]);
+    await shell.vscode.window.showTextDocument(documents[1]);
+    assert.equal(contexts.get('rocketbrain.sqlInEditorResults'), false);
+    await shell.run('rocketbrain.results.enableInEditorForFile', documents[0].uri);
+    assert.match(shell.errors.at(-1), /Activate this SQL editor/);
+    assert.deepEqual(values.get('rocketbrain.database.fileResultsLocations'), [[documents[0].uri.toString(), true]]);
+    await shell.vscode.window.showTextDocument(documents[0]);
+    await shell.run('rocketbrain.results.disableInEditorForFile', documents[0].uri);
+    assert.equal(contexts.get('rocketbrain.sqlInEditorResults'), false);
+    assert.deepEqual(values.get('rocketbrain.database.fileResultsLocations'), []);
+  } finally {
+    await workbench?.dispose();
+    const actual = await fs.realpath(directory);
+    assert.equal(path.dirname(actual), await fs.realpath(os.tmpdir()));
+    assert.match(path.basename(actual), /^rocketbrain-inline-file-/);
+    await fs.rm(actual, { recursive: true, force: true });
+  }
+});

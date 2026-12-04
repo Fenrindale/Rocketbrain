@@ -524,7 +524,7 @@ const settingsPages: SettingsPage[] = [
 	] },
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
 		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in', kind: 'select',
-			description: 'Place results below the SQL statement, in Services, or in Database Output. Editor currently shows one selected result at a time.',
+			description: 'Place results below the SQL statement, in Services, or in Database Output. Editor stacks each statement result below its SQL.',
 			options: [
 				{ value: 'editor', label: 'Editor' },
 				{ value: 'services', label: 'Services tool window' },

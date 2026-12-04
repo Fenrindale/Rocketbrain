@@ -730,6 +730,8 @@
         "title": "Focus Query Results",
         "category": "Rocketbrain"
       },
+      { "command": "rocketbrain.results.enableInEditorForFile", "title": "Show Results in Editor for This File", "category": "Database", "icon": "$(open-preview)" },
+      { "command": "rocketbrain.results.disableInEditorForFile", "title": "Show Results in Tool Window for This File", "category": "Database", "icon": "$(layout-panel)" },
       {
         "command": "rocketbrain.focusQueryEditor",
         "title": "Focus Query Editor",
@@ -2580,6 +2582,8 @@
         { "command": "rocketbrain.commit", "when": "resourceLangId == sql && rocketbrain.sqlToolbarPendingTransaction", "group": "navigation@3" },
         { "command": "rocketbrain.rollback", "when": "resourceLangId == sql && rocketbrain.sqlToolbarPendingTransaction", "group": "navigation@4" },
         { "command": "rocketbrain.showQueryResults", "when": "resourceLangId == sql", "group": "navigation@5" },
+        { "command": "rocketbrain.results.enableInEditorForFile", "when": "resourceLangId == sql && rocketbrain.workspaceMode == datagrip && !rocketbrain.sqlInEditorResults", "group": "navigation@6" },
+        { "command": "rocketbrain.results.disableInEditorForFile", "when": "resourceLangId == sql && rocketbrain.workspaceMode == datagrip && rocketbrain.sqlInEditorResults", "group": "navigation@6" },
         { "submenu": "rocketbrain.sql.queryMenu", "when": "resourceLangId == sql", "group": "rocketbrainSql@1" },
         { "submenu": "rocketbrain.sql.sessionMenu", "when": "resourceLangId == sql && (rocketbrain.mysqlConnected || rocketbrain.profileConsole) && isWorkspaceTrusted", "group": "rocketbrainSql@2" },
         { "command": "rocketbrain.java.workbench.configureRun", "when": "resourceLangId == java && resourceScheme == file && workspaceFolderCount > 0 && isWorkspaceTrusted && rocketbrain.workspaceMode != datagrip", "group": "navigation@1" },

@@ -196,6 +196,98 @@ test('Editor stacks two statement results in one SQL file without sharing drafts
   assert.ok(calls.some(([id, value]) => id === 'rocketbrain.desktop.inlineResults.dispose' && value === second.id));
 });
 
+test('per-file In-Editor Results toggles independently and retains another SQL file draft', async () => {
+  const values = new Map(), calls = [];
+  let globalLocation = 'databaseOutput', active = 'file:///first.sql';
+  const uri = value => ({ path: value, toString: () => value });
+  const workspaceState = {
+    get(key, fallback) { return values.get(key) ?? fallback; },
+    async update(key, value) { values.set(key, value); }
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    window: { get activeTextEditor() { return { document: { uri: uri(active) } }; } },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get(key, fallback) {
+      return key === 'showResultsIn' ? globalLocation : fallback;
+    } }) },
+    commands: { registerCommand() { return { dispose() {} }; }, async executeCommand(id, value) {
+      calls.push([id, value]);
+      if (id === 'rocketbrain.desktop.inlineResults.open') return {
+        script: 'https://webview.test/results.js', style: 'https://webview.test/results.css',
+        cspSource: "'self' https://webview.test" };
+      return true;
+    } }
+  };
+  const context = () => ({ extensionUri: uri('file:///extension'), subscriptions: [], workspaceState });
+  const host = new ResultsView(vscode, context());
+  const run = (name, sql) => {
+    const id = host.begin(sql, name, { sessionId: name, queryEditor: { uri: active, afterLineNumber: 2 } });
+    host.finish(id, { columns: ['value'], rows: [[name]], rowCount: 1 });
+    return id;
+  };
+  const first = run('first', 'SELECT 1');
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  await host.setInEditorForFile(active, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.resultsLocation(active), 'editor');
+  assert.ok(host.inlineViews.has(first));
+  host.editState(first, { hasDraft: true });
+
+  active = 'file:///second.sql';
+  host.followQueryEditor(vscode.window.activeTextEditor);
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  const second = run('second', 'SELECT 2');
+  await host.setInEditorForFile(active, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(host.inlineViews.has(second));
+  host.editState(second, { hasDraft: true });
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  await assert.rejects(host.setInEditorForFile(active, false), /pending result changes/);
+  host.editState(second, { hasDraft: false });
+  await host.setInEditorForFile(active, false);
+  assert.equal(host.resultsLocation(active), 'databaseOutput');
+  assert.equal(host.inlineViews.get(second).inlineVisible, false);
+  assert.ok(calls.some(([id]) => id === 'rocketbrain.desktop.inlineResults.hide'));
+  const panelMessages = [];
+  host.panelView = { webview: { postMessage(message) { panelMessages.push(message); } } };
+  host.send();
+  assert.deepEqual(panelMessages.at(-1).visibleResultIds, [second],
+    'the ordinary tool window cannot act on an inline grid draft from another file');
+
+  active = 'file:///first.sql';
+  host.followQueryEditor(vscode.window.activeTextEditor);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.resultsLocation(active), 'editor');
+  assert.equal(host.history.find(item => item.id === first).hasDraft, true);
+  assert.ok(host.inlineViews.get(first).inlineVisible);
+  await assert.rejects(host.setInEditorForFile(active, false), /pending result changes/);
+  const reopened = new ResultsView(vscode, context());
+  assert.equal(reopened.resultsLocation('file:///first.sql'), 'editor');
+  assert.equal(reopened.resultsLocation('file:///second.sql'), 'databaseOutput');
+
+  globalLocation = 'editor';
+  const globallyInline = new ResultsView(vscode, context());
+  await globallyInline.setInEditorForFile('file:///third.sql', false);
+  assert.equal(globallyInline.resultsLocation('file:///third.sql'), 'databaseOutput');
+  assert.equal(globallyInline.resultsLocation('file:///fourth.sql'), 'editor');
+  await globallyInline.setInEditorForFile('file:///third.sql', true);
+  assert.equal(globallyInline.fileResultsLocations.has('file:///third.sql'), false,
+    'returning to the global default removes the per-file override');
+
+  globalLocation = 'databaseOutput';
+  active = 'file:///tool-window.sql';
+  const toolWindow = new ResultsView(vscode, context());
+  const toolResult = toolWindow.begin('SELECT 3', 'tool window', { sessionId: 'tool-window',
+    queryEditor: { uri: active, afterLineNumber: 2 } });
+  toolWindow.finish(toolResult, { columns: ['value'], rows: [[3]], rowCount: 1 });
+  toolWindow.editState(toolResult, { hasDraft: true });
+  toolWindow.panelView = { webview: { postMessage() {} } };
+  active = 'file:///new-file.sql';
+  await assert.rejects(toolWindow.setInEditorForFile(active, true), /tool window/,
+    'a panel draft cannot be hidden by another file enabling its first inline grid');
+  assert.equal(toolWindow.resultsLocation(active), 'databaseOutput');
+});
+
 test('inline grid keeps a staged row while another SQL file and Output are shown',
   { skip: runtime.skip, timeout: 15000 }, async t => {
     const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
