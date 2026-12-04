@@ -294,4 +294,4 @@ function createWorkspaceIndex({ context, current, observe, stop, start, memento,
   return { review: reviewRebuild, apply, clear() { review = undefined; } };
 }
 
-module.exports = { createWorkspaceIndex, indexScope, indexStorage, readGeneration, hash };
+module.exports = { createWorkspaceIndex, indexScope, indexStorage, readGeneration, hash, pointerKey };

@@ -11,6 +11,16 @@ let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,active
 let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
+  if (desktop) {
+    const cache = await require('./java/cache-invalidation').applyPendingCacheInvalidation(context, vscode);
+    if (cache.status === 'completed') {
+      void vscode.window.showInformationMessage(cache.removed
+        ? 'Rocketbrain cleared this project’s Java index after restart. Java will rebuild it as needed.'
+        : 'Rocketbrain found no saved Java index for this project after restart.');
+    } else if (cache.status === 'failed' || cache.status === 'partial') {
+      void vscode.window.showWarningMessage(`Java cache invalidation: ${cache.message}`);
+    }
+  }
   if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
   if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode);
   if (desktop) require('./jetbrains-keymap-import').registerJetBrainsKeymapImport(context, vscode);

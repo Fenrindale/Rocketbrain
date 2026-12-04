@@ -7150,11 +7150,12 @@ test('File Data Sources and the Windows settings chord route to the central dial
     event[2]?.startAdd === true));
 });
 
-test('Repair IDE menu and cache dialog keep restart separate from index mutation', async () => {
+test('Invalidate Caches dialog keeps Cancel, Just Restart, and current-project Java cache review separate', async () => {
   const calls = [];
+  let invalidation = { status: 'failed', message: 'Temporary review failure' };
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
-    'rocketbrain.recovery.rebuildAndRestart': () => { calls.push('rebuild'); return { status: 'cancelled' }; },
-    'workbench.action.reloadWindow': () => { calls.push('restart'); }
+    'rocketbrain.recovery.invalidateAndRestart': () => { calls.push('invalidate'); return invalidation; },
+    'rocketbrain.recovery.justRestart': () => { calls.push('restart'); return { status: 'scheduled' }; }
   } });
   const fileItems = workbench.menus.filter(row => (row.id?.id ?? row.id) === 'file');
   assert.ok(fileItems.some(row => row.item.submenu?.id === 'RocketbrainCacheRecoveryMenu'));
@@ -7167,16 +7168,40 @@ test('Repair IDE menu and cache dialog keep restart separate from index mutation
   await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
   assert.equal(dialog().attributes.get('aria-modal'), 'true');
   assert.equal(descendants(dialog()).filter(child => child.tag === 'input' && child.disabled).length, 3);
-  assert.equal(button('Invalidate and Restart').disabled, true);
+  assert.notEqual(button('Invalidate and Restart').disabled, true);
+  assert.equal(button('Rebuild Java Index and Restart'), undefined);
+  assert.ok(descendants(dialog()).some(child => String(child.textContent).includes('only this project’s main Rocketbrain Java index')));
   button('Cancel').click();
   assert.equal(dialog(), undefined);
   assert.deepEqual(calls, []);
   await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
-  button('Rebuild Java Index and Restart').click(); await flush();
-  assert.deepEqual(calls, ['rebuild']);
-  assert.ok(dialog(), 'cancelled review leaves the dialog open for another choice');
+  button('Invalidate and Restart').click(); await flush();
+  assert.deepEqual(calls, ['invalidate']);
+  assert.ok(dialog(), 'failed review keeps the dialog open and reports its status');
+  assert.ok(descendants(dialog()).some(child => String(child.textContent).includes('Temporary review failure')));
   button('Just Restart').click(); await flush();
-  assert.deepEqual(calls, ['rebuild', 'restart']);
+  assert.deepEqual(calls, ['invalidate', 'restart']);
+  assert.equal(dialog(), undefined);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  invalidation = { status: 'scheduled' };
+  button('Invalidate and Restart').click(); await flush();
+  assert.deepEqual(calls, ['invalidate', 'restart', 'invalidate']);
+  assert.equal(dialog(), undefined);
+});
+
+test('Invalidate Caches restart failure leaves the dialog and recovery choices available', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.recovery.justRestart': () => { throw Error('mock restart failure'); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-cache-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.invalidateCachesDialog');
+  button('Just Restart').click(); await flush();
+  assert.ok(dialog());
+  assert.ok(descendants(dialog()).some(child => String(child.textContent).includes('mock restart failure')));
+  assert.notEqual(button('Invalidate and Restart').disabled, true);
+  button('Cancel').click();
   assert.equal(dialog(), undefined);
 });
 

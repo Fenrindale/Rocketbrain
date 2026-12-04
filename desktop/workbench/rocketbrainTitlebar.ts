@@ -10905,12 +10905,13 @@ class RocketbrainWorkbench {
 		header.append(title, closeButton);
 		const body = this.element('div', 'rb-cache-body');
 		const description = this.element('p', 'rb-cache-description');
-		description.textContent = 'Cache invalidation applies after restart. Rocketbrain can rebuild the current Java workspace index; clearing all projects and other IDE caches is not available yet.';
+		description.textContent = 'Invalidate and Restart clears only this project’s main Rocketbrain Java index after restart. Other projects, source-only indexes, Local History, VCS Log, browser data, and installed Java engines are not changed.';
 		body.append(description);
 		for (const labelText of ['Clear file system cache and Local History',
 			'Clear VCS Log caches and indexes', 'Delete embedded browser engine cache and cookies']) {
 			const label = this.element('label', 'rb-cache-choice');
 			const input = this.element('input', ''); input.type = 'checkbox'; input.disabled = true;
+			input.title = 'This optional cache is outside the reviewed Rocketbrain Java index scope.';
 			const text = this.element('span', ''); text.textContent = labelText;
 			label.append(input, text); body.append(label);
 		}
@@ -10921,11 +10922,10 @@ class RocketbrainWorkbench {
 			result.type = 'button'; result.textContent = label; return result; };
 		const cancel = button('Cancel');
 		const restart = button('Just Restart');
-		const rebuild = button('Rebuild Java Index and Restart');
 		const invalidate = button('Invalidate and Restart');
-		invalidate.disabled = true;
-		invalidate.title = 'All-project cache invalidation is not implemented.';
-		actions.append(cancel, restart, rebuild, invalidate); footer.append(status, actions);
+		invalidate.classList.add('rb-clone-primary');
+		invalidate.title = 'Clear this project’s main Rocketbrain Java index after restart.';
+		actions.append(cancel, restart, invalidate); footer.append(status, actions);
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		let busy = false, closed = false;
 		const finish = () => { if (busy || closed) return; closed = true; this.closeDialog = undefined;
@@ -10933,25 +10933,39 @@ class RocketbrainWorkbench {
 		this.closeDialog = finish;
 		cancel.addEventListener('click', finish);
 		closeButton.addEventListener('click', finish);
+		const setBusy = (value: boolean) => {
+			busy = value; cancel.disabled = closeButton.disabled = restart.disabled = invalidate.disabled = value;
+		};
 		restart.addEventListener('click', () => {
-			finish();
-			void this.commands.executeCommand('workbench.action.reloadWindow')
-				.catch(error => this.notifications.error(error));
-		});
-		rebuild.addEventListener('click', () => {
 			if (busy || closed) return;
-			busy = true; cancel.disabled = restart.disabled = rebuild.disabled = true;
-			status.textContent = 'Reviewing the current Java workspace index…';
-			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.rebuildAndRestart')
-				.then(result => { if (!closed) status.textContent = result?.status === 'cancelled'
-					? 'Index rebuild cancelled; no cache was changed.' : result?.message || 'Restart was not completed.'; })
-				.catch(error => { if (!closed) status.textContent = error instanceof Error ? error.message : String(error); })
-				.finally(() => { busy = false; if (!closed) cancel.disabled = restart.disabled = rebuild.disabled = false; });
+			setBusy(true); status.textContent = 'Restarting without clearing caches…';
+			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.justRestart')
+				.then(result => {
+					setBusy(false);
+					if (closed) return;
+					if (result?.status === 'scheduled') finish();
+					else status.textContent = `Restart failed; caches were not changed. ${result?.message || 'Try again.'}`;
+				})
+				.catch(error => { setBusy(false); if (!closed) status.textContent =
+					`Restart failed; caches were not changed. ${error instanceof Error ? error.message : String(error)}`; });
+		});
+		invalidate.addEventListener('click', () => {
+			if (busy || closed) return;
+			setBusy(true); status.textContent = 'Reviewing this project’s Rocketbrain Java cache before restart…';
+			void this.commands.executeCommand<{ status: string; message?: string }>('rocketbrain.recovery.invalidateAndRestart')
+				.then(result => {
+					setBusy(false);
+					if (closed) return;
+					if (result?.status === 'scheduled') finish();
+					else status.textContent = `Cache invalidation did not start. ${result?.message || 'Review the project and try again.'}`;
+				})
+				.catch(error => { setBusy(false); if (!closed) status.textContent =
+					`Cache invalidation did not start. ${error instanceof Error ? error.message : String(error)}`; });
 		});
 		dialog.addEventListener('keydown', event => {
 			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(); }
 			else if (event.key === 'Tab') {
-				const focusable = [closeButton, cancel, restart, rebuild];
+				const focusable = [closeButton, cancel, restart, invalidate];
 				if (event.shiftKey && document.activeElement === focusable[0]) {
 					event.preventDefault(); focusable.at(-1)?.focus();
 				} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
@@ -10959,7 +10973,7 @@ class RocketbrainWorkbench {
 				}
 			}
 		});
-		document.defaultView?.requestAnimationFrame(() => restart.focus());
+		document.defaultView?.requestAnimationFrame(() => invalidate.focus());
 	}
 
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
