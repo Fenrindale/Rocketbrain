@@ -1216,6 +1216,8 @@ class RocketbrainWorkbench {
 	private readonly defaultSideBarWidths = new Map<WorkspaceMode, number>();
 	private toolWindowBarsHidden = false;
 	private singleToolWindowBar = true;
+	private showDatabaseToolWindowNames = false;
+	private databaseExplorerToolbarVisible = true;
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
 	private hiddenToolWindows: { parts: ToolWindowPart[]; maximizedAuxiliaryBar: boolean } | undefined;
@@ -1322,6 +1324,10 @@ class RocketbrainWorkbench {
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
 			if (savedStatusBar === 'true' || savedStatusBar === 'false') this.statusBarHidden = savedStatusBar === 'true';
 			this.singleToolWindowBar = layoutStorage.getItem('rocketbrain.workbench.singleToolWindowBar') !== 'false';
+			this.showDatabaseToolWindowNames =
+				layoutStorage.getItem('rocketbrain.workbench.databaseToolWindowNames') === 'true';
+			this.databaseExplorerToolbarVisible =
+				layoutStorage.getItem('rocketbrain.workbench.databaseExplorerToolbarVisible') !== 'false';
 			for (const mode of ['java', 'database'] as const) {
 				const saved = layoutStorage.getItem(`rocketbrain.workbench.toolWindowBarsHidden.${mode}`);
 				this.sideToolWindowBarsHidden.set(mode, saved === 'true' || (saved === null &&
@@ -1550,6 +1556,7 @@ class RocketbrainWorkbench {
 			for (const id of databaseToolIds) this.pinnedDatabaseTools.add(id);
 		}
 		this.databaseTopTools = this.group('Database tool window bar', 'rb-database-top-tools');
+		this.databaseTopTools.classList.toggle('rb-show-tool-window-names', this.showDatabaseToolWindowNames);
 		this.databasePinnedTools = this.group('Pinned database tool windows', 'rb-database-pinned-tools');
 		this.databaseTopActions = this.databaseToolActions.map((action, index) => {
 			const id = databaseToolIds[index];
@@ -1568,6 +1575,13 @@ class RocketbrainWorkbench {
 		this.databaseTopTools.append(this.databasePinnedTools,
 			this.button({ label: 'More Database Tool Windows', icon: 'ellipsis', compact: true,
 				run: () => this.openDatabaseTopMore() }));
+		const databaseBarContext = (event: MouseEvent) => {
+			if (this.currentMode() !== 'database' || !this.singleToolWindowBar) return;
+			event.preventDefault(); event.stopPropagation();
+			this.showDatabaseToolWindowBarMenu({ x: event.clientX, y: event.clientY });
+		};
+		this.databaseTopTools.addEventListener('contextmenu', databaseBarContext);
+		this.disposables.add({ dispose: () => this.databaseTopTools.removeEventListener('contextmenu', databaseBarContext) });
 		this.updateDatabasePinnedTools();
 		header.append(projectGroup, branchGroup, this.runConfigurationGroup, this.databaseTopTools,
 			this.javaNavigation, this.databaseNavigation, modes, this.utilityNavigation);
@@ -9074,6 +9088,51 @@ class RocketbrainWorkbench {
 		this.updateToolButtons();
 	}
 
+	private showDatabaseToolWindowBarMenu(point: { x: number; y: number }): void {
+		this.closeToolWindowMenu?.();
+		const opener = this.databaseTopTools.lastElementChild as HTMLButtonElement | null;
+		if (!opener) return;
+		const document = this.databaseTopTools.ownerDocument;
+		const viewport = document.defaultView!;
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-database-bar-context-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Tool window bar');
+		menu.style.left = `${Math.max(8, Math.min(point.x, viewport.innerWidth - 234))}px`;
+		menu.style.top = `${Math.max(8, Math.min(point.y, viewport.innerHeight - 36))}px`;
+		const names = this.element('button', 'rb-tool-window-context-item');
+		names.type = 'button'; names.textContent = 'Show Tool Window Names';
+		names.setAttribute('role', 'menuitemcheckbox');
+		names.setAttribute('aria-checked', String(this.showDatabaseToolWindowNames));
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
+		};
+		const outside = (event: PointerEvent) => {
+			if (!menu.contains(event.target as Node)) close();
+		};
+		const keydown = (event: KeyboardEvent) => {
+			if (!menu.contains(document.activeElement)) return;
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation(); close(); opener.focus();
+			} else if (event.key === 'Tab') close();
+		};
+		names.addEventListener('click', () => {
+			this.showDatabaseToolWindowNames = !this.showDatabaseToolWindowNames;
+			this.databaseTopTools.classList.toggle('rb-show-tool-window-names', this.showDatabaseToolWindowNames);
+			try { this.layoutStorage?.setItem('rocketbrain.workbench.databaseToolWindowNames',
+				String(this.showDatabaseToolWindowNames)); }
+			catch { /* Keep the current window choice. */ }
+			close(); opener.focus();
+		});
+		menu.append(names); this.root.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeToolWindowMenu = close;
+		names.focus();
+	}
+
 	private async openDatabaseTopMore(): Promise<void> {
 		if (this.currentMode() !== 'database') return;
 		const ids = [databaseContainer, resultsContainer, filesContainer, 'rocketbrain.agentSessions.view'];
@@ -13412,6 +13471,8 @@ class RocketbrainWorkbench {
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
 				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
 				header.classList.toggle('rb-database-explorer-header', databaseExplorer && name === 'Database Explorer');
+				header.classList.toggle('rb-database-explorer-toolbar-hidden',
+					databaseExplorer && name === 'Database Explorer' && !this.databaseExplorerToolbarVisible);
 			}
 			button.hidden = !target;
 			if (target) {
@@ -13601,6 +13662,21 @@ class RocketbrainWorkbench {
 			groupTabs.addEventListener('click', () => { close(); this.toggleProjectGroupTabs(); });
 			row.append(groupTabs);
 			menu.append(row);
+		}
+		if (kind === 'container' && id === databaseContainer && this.currentMode() === 'database') {
+			const showToolbar = this.element('button', 'rb-tool-window-context-item');
+			showToolbar.type = 'button'; showToolbar.textContent = 'Show Toolbar';
+			showToolbar.setAttribute('role', 'menuitemcheckbox');
+			showToolbar.setAttribute('aria-checked', String(this.databaseExplorerToolbarVisible));
+			showToolbar.addEventListener('click', () => {
+				close();
+				this.databaseExplorerToolbarVisible = !this.databaseExplorerToolbarVisible;
+				try { this.layoutStorage?.setItem('rocketbrain.workbench.databaseExplorerToolbarVisible',
+					String(this.databaseExplorerToolbarVisible)); }
+				catch { /* Keep the current window choice. */ }
+				this.updateToolWindowHeaders();
+			});
+			menu.append(showToolbar);
 		}
 		if (kind === 'container' && ((id === projectContainer && this.currentMode() === 'java') ||
 			(id === javaRunContainer && this.currentMode() === 'java') ||

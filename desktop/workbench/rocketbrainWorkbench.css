@@ -599,6 +599,14 @@
 	align-items: center;
 	gap: 3px;
 }
+.monaco-workbench.rb-workbench .rb-database-top-tools.rb-show-tool-window-names
+  .rb-database-pinned-tools .rb-workbench-button.rb-workbench-compact > .rb-workbench-label {
+	display: inline;
+	max-width: 112px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .monaco-workbench.rb-workbench .rb-workbench-actions { grid-column: 4; }
 .monaco-workbench.rb-workbench .rb-workbench-modes { grid-column: 5; }
 .monaco-workbench.rb-workbench .rb-workbench-utilities { grid-column: 6; }
@@ -894,6 +902,10 @@
 	justify-content: flex-start;
 }
 
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-database-explorer-header.rb-database-explorer-toolbar-hidden {
+	display: none !important;
+}
+
 /* The empty Database Explorer uses DataGrip's grouped, full-width quick actions. */
 .monaco-workbench.rb-workbench .rb-database-quick-start-host {
 	position: relative;
@@ -1023,6 +1035,9 @@
 	box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
 	-webkit-app-region: no-drag;
 }
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-database-bar-context-menu {
+	width: 226px;
+}
 
 .monaco-workbench.rb-workbench .rb-tool-window-context-parent {
 	position: relative;
@@ -1054,11 +1069,11 @@
 	opacity: .5;
 }
 
-.monaco-workbench.rb-workbench .rb-tool-window-context-item[role='menuitemradio'] {
+.monaco-workbench.rb-workbench .rb-tool-window-context-item:is([role='menuitemradio'], [role='menuitemcheckbox']) {
 	padding-left: 26px;
 }
 
-.monaco-workbench.rb-workbench .rb-tool-window-context-item[role='menuitemradio'][aria-checked='true']::before {
+.monaco-workbench.rb-workbench .rb-tool-window-context-item:is([role='menuitemradio'], [role='menuitemcheckbox'])[aria-checked='true']::before {
 	content: '✓';
 	position: absolute;
 	left: 10px;

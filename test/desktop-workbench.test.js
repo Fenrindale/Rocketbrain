@@ -3222,6 +3222,40 @@ test('DataGrip header tool bar opens tools, unpins and pins icons, and toggles i
   assert.equal(topBar.hidden, false);
 });
 
+test('DataGrip header tool window bar right-click toggles names and persists the choice', async () => {
+  const first = createWorkbench('datagrip');
+  await flush();
+  const bar = first.header.children.find(group => group.className === 'rb-database-top-tools');
+  let prevented = false;
+  bar.listeners.get('contextmenu')({ clientX: 300, clientY: 40,
+    preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  const menu = () => first.root.children.find(child => child.className.includes('rb-database-bar-context-menu'));
+  assert.ok(menu());
+  assert.equal(menu().children[0].textContent, 'Show Tool Window Names');
+  assert.equal(menu().children[0].attributes.get('aria-checked'), 'false');
+  menu().children[0].listeners.get('click')();
+  assert.equal(menu(), undefined);
+  assert.equal(bar.classList.contains('rb-show-tool-window-names'), true);
+  assert.equal(first.profileStorage.get('rocketbrain.workbench.databaseToolWindowNames'), 'true');
+
+  const restored = createWorkbench('datagrip', false, 1, [], { profileStorage: first.profileStorage });
+  await flush();
+  const restoredBar = restored.header.children.find(group => group.className.includes('rb-database-top-tools'));
+  assert.equal(restoredBar.classList.contains('rb-show-tool-window-names'), true);
+  restoredBar.listeners.get('contextmenu')({ clientX: 300, clientY: 40,
+    preventDefault() {}, stopPropagation() {} });
+  const restoredMenu = restored.root.children.find(child => child.className.includes('rb-database-bar-context-menu'));
+  assert.equal(restoredMenu.children[0].attributes.get('aria-checked'), 'true');
+  let escaped = false;
+  restored.documentListeners.get('keydown')({ key: 'Escape',
+    preventDefault() { escaped = true; }, stopPropagation() {} });
+  assert.equal(escaped, true);
+  assert.equal(restored.root.children.some(child => child.className.includes('rb-database-bar-context-menu')), false);
+  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /\.rb-database-top-tools\.rb-show-tool-window-names/);
+});
+
 test('DataGrip top tool buttons retain their dragged order across a profile restart', async () => {
   const first = createWorkbench('datagrip');
   await flush();
@@ -3560,6 +3594,41 @@ test('DataGrip Explorer keeps one visible title while retaining its view action 
   workbench.button('Database Mode').click();
   await flush();
   assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
+});
+
+test('DataGrip Explorer Options toggles its view toolbar without hiding the tool window', async () => {
+  const first = createWorkbench('datagrip', false, 1, [], {
+    sidebarPaneTitles: ['Database Explorer'],
+  });
+  await flush();
+  const host = first.part('workbench.parts.sidebar');
+  const pane = host.querySelectorAll('.monaco-pane-view .pane-header')[0];
+  const options = first.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.listeners.get('click')({ stopPropagation() {} });
+  const menu = () => first.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const show = menu().children.find(child => child.textContent === 'Show Toolbar');
+  assert.equal(show.attributes.get('aria-checked'), 'true');
+  show.listeners.get('click')();
+  assert.equal(pane.classList.contains('rb-database-explorer-toolbar-hidden'), true);
+  assert.equal(first.profileStorage.get('rocketbrain.workbench.databaseExplorerToolbarVisible'), 'false');
+  assert.equal(options.hidden, false, 'the Options entry remains available to restore the toolbar');
+
+  const restored = createWorkbench('datagrip', false, 1, [], {
+    profileStorage: first.profileStorage, sidebarPaneTitles: ['Database Explorer'],
+  });
+  await flush();
+  const restoredPane = restored.part('workbench.parts.sidebar')
+    .querySelectorAll('.monaco-pane-view .pane-header')[0];
+  assert.equal(restoredPane.classList.contains('rb-database-explorer-toolbar-hidden'), true);
+  const restoredOptions = restored.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  restoredOptions.listeners.get('click')({ stopPropagation() {} });
+  const restoredMenu = restored.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const restore = restoredMenu.children.find(child => child.textContent === 'Show Toolbar');
+  assert.equal(restore.attributes.get('aria-checked'), 'false');
+  restore.listeners.get('click')();
+  assert.equal(restoredPane.classList.contains('rb-database-explorer-toolbar-hidden'), false);
 });
 
 test('empty DataGrip Explorer replaces tree rows with grouped quick actions and restores the live tree', async () => {
@@ -4022,7 +4091,7 @@ test('Database Explorer in an auxiliary window retains its table double-click ac
     child.className.includes('rb-tool-header-options'));
   options.click();
   workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
-    .children[0].children[1].children[3].click();
+    .children.find(child => child.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
   workbench.focus('workbench.parts.sidebar', 'rocketbrain.databases');
   workbench.updateContext('rocketbrain.databaseObjectDataSelected', true);
@@ -4250,7 +4319,7 @@ test('Database Explorer detached mode is independent of Java while switching wor
     child.className.includes('rb-tool-header-options'));
   options.click();
   workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
-    .children[0].children[1].children[3].click();
+    .children.find(child => child.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 1);
   workbench.button('Java Mode').click();
