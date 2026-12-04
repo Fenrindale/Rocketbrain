@@ -1202,6 +1202,7 @@ class RocketbrainWorkbench {
 	private closeDialog: (() => void) | undefined;
 	private closeToolWindowMenu: (() => void) | undefined;
 	private closeToolbarMenu: (() => void) | undefined;
+	private closeMainGearMenu: (() => void) | undefined;
 	private closeJavaGutterMenu: (() => void) | undefined;
 	private javaGutterEditorListener: { dispose(): void } | undefined;
 	private javaGutterModelListener: { dispose(): void } | undefined;
@@ -1394,7 +1395,8 @@ class RocketbrainWorkbench {
 
 		this.commonActions = [
 			{ label: 'Search Everywhere', icon: 'search', command: 'rocketbrain.searchEverywhere', compact: true },
-			{ label: 'Settings', icon: 'settings-gear', command: 'rocketbrain.desktop.settingsDialog', compact: true },
+			{ label: 'Settings', icon: 'settings-gear', run: () => this.currentMode() === 'java'
+				? this.showMainGearMenu() : this.commands.executeCommand('rocketbrain.desktop.settingsDialog'), compact: true },
 			{ label: 'Check for Updates', icon: 'cloud-download', command: 'rocketbrain.desktop.checkForUpdates', compact: true },
 		];
 		// These are public, zero-argument IDE commands with a usable toolbar entry point.
@@ -1622,6 +1624,7 @@ class RocketbrainWorkbench {
 		this.disposables.add({ dispose: () => {
 			this.disposed = true;
 			this.closeToolbarMenu?.();
+			this.closeMainGearMenu?.();
 			this.root.classList.remove('rb-workbench');
 			this.root.classList.remove('rb-main-menu-hamburger');
 			this.root.classList.remove('rb-main-menu-merge');
@@ -5932,6 +5935,59 @@ class RocketbrainWorkbench {
 		this.closeToolbarMenu = close; customize.focus();
 	}
 
+	private showMainGearMenu(): void {
+		if (this.closeMainGearMenu) {
+			this.closeMainGearMenu();
+			return;
+		}
+		const opener = this.toolbarButtons.get('common')?.get('Settings');
+		if (!opener) return;
+		const document = opener.ownerDocument;
+		const viewport = document.defaultView!;
+		const rect = opener.getBoundingClientRect();
+		const menu = this.element('div', 'rb-workbench-toolbar-menu rb-main-gear-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Settings');
+		menu.style.left = `${Math.max(8, Math.min(rect.right - 188, viewport.innerWidth - 188))}px`;
+		menu.style.top = `${rect.bottom}px`;
+		const settings = this.element('button', 'rb-workbench-toolbar-menu-item');
+		settings.type = 'button'; settings.textContent = 'Settings…'; settings.setAttribute('role', 'menuitem');
+		const viewMode = this.element('button', 'rb-workbench-toolbar-menu-item');
+		viewMode.type = 'button'; viewMode.textContent = 'View Mode…'; viewMode.setAttribute('role', 'menuitem');
+		// The original row is observed, but its click destination has not been established.
+		viewMode.disabled = true; viewMode.setAttribute('aria-disabled', 'true');
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			opener.setAttribute('aria-expanded', 'false');
+			if (this.closeMainGearMenu === close) this.closeMainGearMenu = undefined;
+		};
+		const outside = (event: PointerEvent) => {
+			if (!menu.contains(event.target as Node) && !opener.contains(event.target as Node)) close();
+		};
+		const keydown = (event: KeyboardEvent) => {
+			if (!menu.contains(document.activeElement)) return;
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation(); close(); opener.focus();
+			} else if (event.key === 'Tab') {
+				close();
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+				event.preventDefault(); settings.focus();
+			}
+		};
+		settings.addEventListener('click', () => {
+			close(); opener.focus();
+			void this.commands.executeCommand('rocketbrain.desktop.settingsDialog').catch(error => this.notifications.error(error));
+		});
+		menu.append(settings, viewMode); this.root.append(menu);
+		opener.setAttribute('aria-haspopup', 'menu'); opener.setAttribute('aria-expanded', 'true');
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeMainGearMenu = close;
+		settings.focus();
+	}
+
 	private button(action: WorkbenchAction): HTMLButtonElement {
 		const button = this.element('button', 'rb-workbench-button');
 		const icon = this.element('span', 'codicon codicon-' + action.icon);
@@ -7846,6 +7902,7 @@ class RocketbrainWorkbench {
 			if (this.disposed || this.appliedMode === mode) {
 				return;
 			}
+			this.closeMainGearMenu?.();
 			await this.exitFocusViewMode();
 			if (mode === 'database') {
 				this.projectSpacePreview?.close(true);

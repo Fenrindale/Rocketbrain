@@ -485,6 +485,36 @@ test('Services tool window targets the Java and Database panels in their respect
   assert.deepEqual(workbench.events.at(-1), ['open-view', 'rocketbrain.dbServices']);
 });
 
+test('IDEA header gear opens a two-row popup and restores focus on Escape', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  const gear = workbench.button('Settings');
+  const menu = () => workbench.root.querySelector('.rb-main-gear-menu');
+  gear.click(); await flush();
+  assert.ok(menu());
+  assert.equal(gear.attributes.get('aria-expanded'), 'true');
+  assert.equal(workbench.activeElement, menu().children[0]);
+  assert.deepEqual(menu().children.map(row => row.textContent), ['Settings…', 'View Mode…']);
+  assert.equal(menu().children[1].attributes.get('aria-disabled'), 'true');
+  let prevented = false;
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  assert.equal(menu(), undefined);
+  assert.equal(workbench.activeElement, gear);
+  assert.equal(gear.attributes.get('aria-expanded'), 'false');
+  gear.click(); await flush();
+  workbench.documentListeners.get('pointerdown')({ target: workbench.root });
+  assert.equal(menu(), undefined, 'an outside click dismisses the popup');
+  gear.click(); await flush();
+  gear.click(); await flush();
+  assert.equal(menu(), undefined, 'clicking the gear again toggles it closed');
+  gear.click(); await flush();
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip'); await flush();
+  assert.equal(menu(), undefined, 'switching products dismisses the IntelliJ menu');
+  gear.click(); await flush();
+  assert.ok(workbench.root.querySelector('.rb-settings-backdrop'), 'DataGrip keeps its observed Settings route');
+});
+
 test('File, header, native Settings command and Windows shortcut share a staged settings dialog', async () => {
   const writes = [];
   const user = new Map(), workspace = new Map();
@@ -514,6 +544,12 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   assert.deepEqual(writes, []);
 
   workbench.button('Settings').click();
+  await flush();
+  const gearMenu = workbench.root.querySelector('.rb-main-gear-menu');
+  assert.ok(gearMenu);
+  assert.deepEqual(gearMenu.children.map(row => row.textContent), ['Settings…', 'View Mode…']);
+  assert.equal(gearMenu.children[1].disabled, true, 'unobserved View Mode destination stays unassigned');
+  gearMenu.children[0].click();
   await flush();
   assert.ok(dialog());
   action('General').click();
