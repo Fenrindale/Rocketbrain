@@ -56,7 +56,8 @@ test('DataGrip auto-open choices distinguish result sets, execution errors, and 
           const before = revealed;
           const id = await shell.run('rocketbrain.runQuery');
           const record = workbench.results().find(item => item.id === id);
-          assert.equal(record?.state, outcome === 'error' ? 'error' : 'done');
+          assert.equal(record?.state, outcome === 'error' ? 'error' : 'done', JSON.stringify(shell.errors));
+          assert.deepEqual(shell.errors, [], `${policy}: ${outcome} must not fail before the result exists`);
           assert.equal(revealed - before, expected[policy][outcome], `${policy}: ${outcome}`);
         }
         if (policy === 'never') {
