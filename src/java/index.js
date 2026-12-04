@@ -20,6 +20,7 @@ const { registerJavaAutostart, shouldRestartJavaAfterSettings,
   createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector } = require('./startup');
 const { resolveGradleImportJdk, inspectJdk } = require('./gradle-runtime-compat');
 const { compactJavaDefinitionHover } = require('./definition-hover');
+const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
@@ -61,6 +62,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   let disposed = false, configuring = false, installing = false, pending = Promise.resolve();
   let state = { state: 'stopped', message: 'Java server is stopped.' };
   const definitionPhaseCounts = new Map();
+  let navigationFeedback;
   function reportDefinitionPhase(phase, reason) {
     if (disposed) return;
     const knownReasons = new Set(['disposed', 'container-owned', 'java-mode-inactive', 'workspace-untrusted',
@@ -73,6 +75,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if (count <= 3 || (count & (count - 1)) === 0) {
       output.appendLine(`definition ${phase};${safeReason ? ` reason ${safeReason};` : ''} count ${count}; engine ${state.state}; mode ${workspaceMode || 'unknown'}`);
     }
+    const next = definitionFeedback(phase, safeReason, state.state);
+    if (clearsDefinitionFeedback(phase)) {
+      if (navigationFeedback) { navigationFeedback = undefined; showStatus(); }
+    } else if (next) { navigationFeedback = next; showStatus(); }
   }
   sourceFallbackStatus.text = '$(link) Java source index';
   sourceFallbackStatus.command = 'rocketbrain.java.stopSourceFallback';
@@ -131,6 +137,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   function update(next, message) {
     if (next === 'error') projectAnalysis.fail();
     else if (!['starting', 'running'].includes(next)) projectAnalysis.stop();
+    if (next === 'starting' || next === 'stopped' || next === 'container') navigationFeedback = undefined;
     state = { ...state, state: next, message };
     showStatus();
     output.appendLine(`${next}: ${message}`);
@@ -139,7 +146,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const next = state.state;
     const analysis = projectAnalysis.snapshot();
     if (desktop && analysis.active && javaModeActive()) {
-      status.hide();
+      if (navigationFeedback) {
+        status.text = `$(warning) Java · ${navigationFeedback.label}`;
+        status.tooltip = navigationFeedback.message;
+        status.command = navigationFeedback.command;
+        status.show();
+      } else status.hide();
       analysisStatus.text = `$(sync~spin) ${analysis.label}${analysis.percent === null ? '' : ` · ${analysis.percent}%`}`;
       analysisStatus.tooltip = 'Click to view project analysis in Processes. Java navigation may be limited until analysis finishes.';
       analysisStatus.command = 'rocketbrain.desktop.projectAnalysisDialog';
@@ -152,9 +164,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const indexing = (next === 'starting' || next === 'running') && definitionReadiness && !definitionReadiness.isReady;
     const label = indexing ? next === 'starting' ? 'Importing' : 'Indexing' : next === 'running' ? state.gradleImportIssue ? 'Gradle JVM needed' : 'Ready' : next === 'starting' ? 'Starting' :
       next === 'configuration-required' ? 'Setup' : next;
-    status.text = `$(coffee) Rocketbrain Java · ${label}`;
-    status.tooltip = indexing ? 'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message;
-    if (javaModeActive() && !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue)) status.show();
+    status.text = navigationFeedback ? `$(warning) Java · ${navigationFeedback.label}` : `$(coffee) Rocketbrain Java · ${label}`;
+    status.tooltip = navigationFeedback?.message || (indexing ?
+      'Java project import is in progress. Definition links become available when indexing finishes; requests wait up to three minutes.' : state.message);
+    status.command = navigationFeedback?.command || (desktop ? 'rocketbrain.java.setup' : 'rocketbrain.javaSupport');
+    if (navigationFeedback || javaModeActive() &&
+        !(desktop && next === 'running' && analysis.phase === 'ready' && !state.gradleImportIssue)) status.show();
     else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.javaEngineState', indexing ? 'indexing' : next);
     setup?.refresh();
@@ -315,7 +330,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             const indexed = await readiness.wait(token);
             if (!indexed || token.isCancellationRequested || client !== next || document.isClosed ||
                 document.version !== version || !vscode.workspace.isTrusted) {
-              reportDefinitionPhase('jdt-request-abandoned');
+              reportDefinitionPhase(!vscode.workspace.isTrusted ? 'unavailable' :
+                !indexed && !token.isCancellationRequested && client === next &&
+                !document.isClosed && document.version === version && vscode.workspace.isTrusted ?
+                'jdt-indexing-timeout' : 'jdt-request-abandoned',
+              !vscode.workspace.isTrusted ? 'workspace-untrusted' : undefined);
               return;
             }
             try {
@@ -516,6 +535,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       } };
     }),
     getState: () => ({ ...state, projectAnalysis: projectAnalysis.snapshot(),
+      definitionProblem: navigationFeedback?.message,
       ready: state.state === 'running' && Boolean(definitionReadiness?.isReady) && !state.gradleImportIssue,
       indexingPending: (state.state === 'starting' || state.state === 'running') && Boolean(definitionReadiness && !definitionReadiness.isReady),
       springMode: 'local-semantic-index', springLimit: 'Local source/configuration model; runtime and custom Conditions remain unknown. This is not the full Spring Language Server.' }),

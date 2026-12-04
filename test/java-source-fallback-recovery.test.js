@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const { pathToFileURL } = require('node:url');
 const startup = require('../src/java/startup');
 const projectAnalysis = require('../src/java/project-analysis-core');
+const definitionFeedback = require('../src/java/definition-feedback');
 const sourceFallback = require('../src/java/gradle-source-fallback');
 
 test('failed source-only JDT start restores the main Gradle and Maven import session', async t => {
@@ -81,6 +82,7 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
     ['./null-checks', { resolveNullChecks: () => ({ profile: 'default' }) }],
     ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
     ['./project-analysis-core', projectAnalysis],
+    ['./definition-feedback', definitionFeedback],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({
       javaHome: 'C:\\fixture-jdk', selectedAutomatically: false }) }],
     ['./gradle-source-fallback', sourceFallback],

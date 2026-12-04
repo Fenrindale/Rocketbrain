@@ -147,7 +147,7 @@ function registerDesktopJavaSetup(vscode, { runtime, getState, canStart, detectJ
       type: 'setupState', available, status, detail: notice || detail, step, completedSteps,
       javaHome: engine.jdk ? `JDK ${engine.jdk.version} · ${engine.jdk.path}` : engine.configuredJdk || 'No compatible JDK 25 or newer detected',
       serverPath: engine.serverPath || engine.configuredServer || 'Eclipse JDT LS is not installed',
-      problem: lastError || (state.state === 'error' ? state.message : engine.problems.join(' ')),
+      problem: lastError || (state.state === 'error' ? state.message : engine.problems.join(' ')) || state.definitionProblem || '',
       restartLabel: active ? 'Restart Java' : state.state === 'error' ? 'Retry Java' : 'Start Java',
       downloadLabel: configured ? 'Install Managed Engine' : 'Download Java Engine',
       downloadInfo: engine.jdk ? 'Rocketbrain will reuse this JDK and install Eclipse JDT LS and the debugger in its own data folder.' :
