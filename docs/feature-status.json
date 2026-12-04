@@ -3,6 +3,15 @@
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "projectSpacePreview076": {
+    "date": "2026-12-04",
+    "status": "source-tested-awaiting-native-and-installed-comparison",
+    "floatingPopupInsteadOfEditorTabSourceTested": true,
+    "escapeOutsideClickAndOpenInEditorSourceTested": true,
+    "exactNativePopupPlacementVerified": false,
+    "installedPairedScreenGates": 0,
+    "evidence": "docs/idea-project-preview-popup-source-20261203.md"
+  },
   "postgresSqlGridRefresh076": {
     "date": "2026-12-04",
     "status": "source-tested-and-owned-server-backend-retested",
