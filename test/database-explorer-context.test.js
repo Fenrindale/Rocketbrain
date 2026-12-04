@@ -355,6 +355,12 @@ test('empty desktop Database Explorer groups observed quick entries without inve
   assert.equal(quick[4].command.command, 'rocketbrain.desktop.allDataSourcesMenu');
   assert.deepEqual(quick.at(-1).command,
     { command: 'rocketbrain.connections.demoSqlite', title: 'Demo SQLite' });
+  for (const name of ['Demo PostgreSQL', 'Demo MySQL']) {
+    const item = quick.find(entry => entry.label === name);
+    assert.equal(item.command, undefined, name + ' must not claim one-click provisioning');
+    assert.equal(item.contextValue, 'rocketbrain.quickSourceUnavailable');
+    assert.match(item.tooltip, /not bundled/);
+  }
   for (const item of quick.filter(item => item.kind === 'quickSource' && item.description === 'Unavailable')) {
     assert.equal(item.command, undefined);
     assert.match(item.tooltip, /not implemented|not bundled|no central data source adapter/);
