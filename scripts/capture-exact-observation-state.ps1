@@ -1,0 +1,270 @@
+#Requires -Version 7.2
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$RequestPath,
+    [ValidateSet('Before','After')][string]$Phase = 'Before',
+    [switch]$ValidateOnly,
+    [switch]$CompileOnly
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if ($ValidateOnly -and $CompileOnly) { throw 'Choose one validation mode.' }
+$request = Get-Content -Raw -Encoding UTF8 -LiteralPath (Resolve-Path -LiteralPath $RequestPath).Path | ConvertFrom-Json
+function Field([string]$name) {
+    $value = $request.PSObject.Properties[$name]
+    if ($null -eq $value -or $null -eq $value.Value) { throw "Missing field: $name" }
+    return $value.Value
+}
+if ((Field 'schemaVersion') -ne 1) { throw 'Unsupported capture request schema.' }
+$product = [string](Field 'product')
+$names = @{ idea='idea64.exe'; datagrip='datagrip64.exe'; rocketbrain='Rocketbrain.exe' }
+if (-not $names.ContainsKey($product)) { throw 'Unknown product.' }
+$channel = [string](Field 'channel')
+if ($channel -cne $(if ($product -eq 'rocketbrain') { 'rocketbrainInstalled' } else { 'referenceInstalled' })) {
+    throw 'Single-product capture channel is inconsistent.'
+}
+$version = [string](Field 'version')
+$mode = [string](Field 'mode')
+$fixtureId = [string](Field 'fixtureId')
+$requirementId = [string](Field 'requirementId')
+$gate = [string](Field 'gate')
+$recordPath = [string](Field 'recordPath')
+if ($mode -cnotin @('java','database') -or
+    $fixtureId -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]{2,99}$' -or
+    $requirementId -cnotmatch '^[A-Z][A-Z0-9-]{3,79}$' -or
+    $gate -cnotin @('entryPoint','enabledConditions','dialogOrPopup','inputAndCancel',
+        'errorOutcome','successOutcome','restartOrPersistence') -or
+    $recordPath -cnotmatch '^docs/[a-zA-Z0-9._/-]+\.md$' -or $recordPath.Contains('..')) {
+    throw 'Mode, fixture, gate, or public review path is invalid.'
+}
+$expectedPath = [string](Field 'expectedProcessPath')
+if (-not [IO.Path]::IsPathFullyQualified($expectedPath)) { throw 'Expected process path must be absolute.' }
+$expectedPath = [IO.Path]::GetFullPath($expectedPath)
+if ([IO.Path]::GetFileName($expectedPath) -cne $names[$product]) {
+    throw 'Expected process name differs from the selected product.'
+}
+$pidExpected = [int](Field 'expectedPid')
+$hwndExpected = [long](Field 'expectedWindowHandle')
+$titleExpected = [string](Field 'expectedWindowTitle')
+$classExpected = [string](Field 'expectedWindowClass')
+$rawNotBefore = Field 'notBeforeUtc'
+$notBefore = if ($rawNotBefore -is [DateTime]) { $rawNotBefore.ToUniversalTime() } else {
+    [DateTimeOffset]::Parse([string]$rawNotBefore).UtcDateTime
+}
+$rect = Field 'expectedWindowRect'
+$rx = [int]$rect.x; $ry = [int]$rect.y; $rw = [int]$rect.width; $rh = [int]$rect.height
+$action = Field 'action'
+$kind = [string]$action.kind
+if ($kind -cnotin @('none','keyChord','move','click') -or
+    [string]::IsNullOrWhiteSpace([string]$action.intent) -or
+    $pidExpected -le 0 -or $hwndExpected -le 0 -or
+    [string]::IsNullOrWhiteSpace($titleExpected) -or
+    [string]::IsNullOrWhiteSpace($classExpected) -or
+    $rw -lt 100 -or $rh -lt 100 -or $rw -gt 10000 -or $rh -gt 10000 -or
+    $notBefore -gt [DateTime]::UtcNow.AddSeconds(5) -or
+    $notBefore -lt [DateTime]::UtcNow.AddMinutes(-10)) {
+    throw 'Expected window identity, action, or fresh start threshold is invalid.'
+}
+$outputDirectory = [string](Field 'outputDirectory')
+if (-not [IO.Path]::IsPathFullyQualified($outputDirectory)) { throw 'Output directory must be absolute.' }
+$outputDirectory = [IO.Path]::GetFullPath($outputDirectory)
+if (-not (Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($outputDirectory)) -PathType Container)) {
+    throw 'Private output parent does not exist.'
+}
+if ($ValidateOnly) {
+    [pscustomobject]@{ valid=$true; product=$product; channel=$channel; phase=$Phase;
+        requirementId=$requirementId; gate=$gate; capturePerformed=$false } | ConvertTo-Json -Compress
+    return
+}
+if (-not $CompileOnly -and -not (Test-Path -LiteralPath $expectedPath -PathType Leaf)) {
+    throw 'Expected executable is missing.'
+}
+
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ExactObservationCapture {
+    public delegate bool EnumProc(IntPtr hwnd, IntPtr state);
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    public sealed class Window {
+        public long Handle; public string Title, ClassName;
+        public int X, Y, Width, Height;
+    }
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc callback, IntPtr state);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
+    public static List<Window> WindowsFor(uint pid) {
+        var windows=new List<Window>();
+        EnumWindows((hwnd, state) => {
+            uint owner; GetWindowThreadProcessId(hwnd, out owner);
+            Rect rect;
+            if (owner == pid && IsWindowVisible(hwnd) && GetWindowRect(hwnd, out rect)) {
+                var title=new StringBuilder(512); var name=new StringBuilder(128);
+                GetWindowText(hwnd, title, title.Capacity);
+                GetClassName(hwnd, name, name.Capacity);
+                windows.Add(new Window { Handle=hwnd.ToInt64(), Title=title.ToString(),
+                    ClassName=name.ToString(), X=rect.Left, Y=rect.Top,
+                    Width=rect.Right-rect.Left, Height=rect.Bottom-rect.Top });
+            }
+            return true;
+        }, IntPtr.Zero);
+        return windows;
+    }
+}
+'@
+if ($CompileOnly) {
+    [pscustomobject]@{ compiled=$true; product=$product; capturePerformed=$false } | ConvertTo-Json -Compress
+    return
+}
+
+$process = Get-Process -Id $pidExpected -ErrorAction Stop
+if (-not [string]::Equals([IO.Path]::GetFullPath($process.MainModule.FileName), $expectedPath,
+        [StringComparison]::OrdinalIgnoreCase) -or
+    $process.StartTime.ToUniversalTime() -lt $notBefore) {
+    throw 'Process path or start time changed; no capture.'
+}
+function Exact-Window {
+    $windows = @([ExactObservationCapture]::WindowsFor([uint32]$pidExpected))
+    $matches = @($windows | Where-Object {
+        $_.Handle -eq $hwndExpected -and $_.Title -ceq $titleExpected -and
+        $_.ClassName -ceq $classExpected -and $_.X -eq $rx -and $_.Y -eq $ry -and
+        $_.Width -eq $rw -and $_.Height -eq $rh
+    })
+    [uint32]$owner = 0
+    [void][ExactObservationCapture]::GetWindowThreadProcessId([IntPtr]$hwndExpected, [ref]$owner)
+    if ($matches.Count -ne 1 -or $owner -ne $pidExpected -or
+        -not [ExactObservationCapture]::IsWindow([IntPtr]$hwndExpected)) {
+        throw 'Exact visible HWND/title/class/rect/owner is absent; no capture.'
+    }
+    return $matches[0]
+}
+function Take-Image([long]$handle, [string]$file) {
+    [ExactObservationCapture+Rect]$bounds = New-Object ExactObservationCapture+Rect
+    if (-not [ExactObservationCapture]::GetWindowRect([IntPtr]$handle, [ref]$bounds)) {
+        throw 'Could not read exact capture bounds.'
+    }
+    $width = $bounds.Right - $bounds.Left
+    $height = $bounds.Bottom - $bounds.Top
+    if ($width -lt 50 -or $height -lt 50 -or $width -gt 10000 -or $height -gt 10000) {
+        throw 'Capture bounds outside supported range.'
+    }
+    $bitmap = [System.Drawing.Bitmap]::new($width, $height)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $dc = $graphics.GetHdc()
+        try {
+            if (-not [ExactObservationCapture]::PrintWindow([IntPtr]$handle, $dc, 2)) {
+                throw 'PrintWindow failed for the exact window.'
+            }
+        } finally { $graphics.ReleaseHdc($dc) }
+        $bitmap.Save($file, [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $graphics.Dispose(); $bitmap.Dispose() }
+    return [pscustomobject]@{ path=[IO.Path]::GetFileName($file);
+        sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant();
+        width=$width; height=$height }
+}
+function Craft-Ui([string]$file) {
+    $craft = 'C:\Program Files\Craft Anything\craft-anything-cli.exe'
+    if (-not (Test-Path -LiteralPath $craft -PathType Leaf)) { throw 'Craft Anything CLI is unavailable.' }
+    $json = & $craft --clean-room runtime-ui-read --pid $pidExpected --window-id $hwndExpected --max-nodes 2000 --output-format json
+    if ($LASTEXITCODE -ne 0) { throw 'Craft UI read failed.' }
+    $json | Set-Content -LiteralPath $file -Encoding utf8NoBOM
+    return [pscustomobject]@{ path=[IO.Path]::GetFileName($file);
+        sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+
+$null = Exact-Window
+if ($Phase -eq 'Before') {
+    if (Test-Path -LiteralPath $outputDirectory) { throw 'Choose a fresh private output directory.' }
+    $null = New-Item -ItemType Directory -Path $outputDirectory
+    $image = Take-Image $hwndExpected (Join-Path $outputDirectory 'before.png')
+    $tree = Craft-Ui (Join-Path $outputDirectory 'before-craft-ui.json')
+    $initial = [pscustomobject]@{ schemaVersion=1; pid=$pidExpected; hwnd=$hwndExpected;
+        product=$product; channel=$channel; version=$version; mode=$mode;
+        fixtureId=$fixtureId; requirementId=$requirementId; gate=$gate; recordPath=$recordPath;
+        viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action;
+        capture=[pscustomobject]@{ before=$image }; beforeCraftUi=$tree }
+    $initial | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $outputDirectory 'before-state.json') -Encoding utf8NoBOM
+    [pscustomobject]@{ phase='Before'; image=$image.sha256; craftUi=$tree.sha256;
+        assessment='unreviewed' } | ConvertTo-Json -Compress
+    return
+}
+if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
+    throw 'Before capture has not created the private output directory.'
+}
+$beforeFile = Join-Path $outputDirectory 'before-state.json'
+if (-not (Test-Path -LiteralPath $beforeFile -PathType Leaf) -or
+    (Test-Path -LiteralPath (Join-Path $outputDirectory 'observation.json'))) {
+    throw 'Before state is missing or this observation is already sealed.'
+}
+$before = Get-Content -Raw -LiteralPath $beforeFile | ConvertFrom-Json
+if ($before.pid -ne $pidExpected -or $before.hwnd -ne $hwndExpected -or
+    $before.product -cne $product -or $before.fixtureId -cne $fixtureId -or
+    $before.requirementId -cne $requirementId -or $before.gate -cne $gate -or
+    $before.version -cne $version -or $before.mode -cne $mode -or
+    $before.channel -cne $channel -or $before.recordPath -cne $recordPath -or
+    $before.viewport.width -ne $rw -or $before.viewport.height -ne $rh -or
+    ($before.action | ConvertTo-Json -Compress -Depth 8) -cne
+        ($action | ConvertTo-Json -Compress -Depth 8)) {
+    throw 'The after capture does not match the exact before target.'
+}
+$beforeImage = Join-Path $outputDirectory $before.capture.before.path
+if ((Get-FileHash -LiteralPath $beforeImage -Algorithm SHA256).Hash.ToLowerInvariant() -cne $before.capture.before.sha256) {
+    throw 'Before pixels changed after capture.'
+}
+$image = Take-Image $hwndExpected (Join-Path $outputDirectory 'after.png')
+$tree = Craft-Ui (Join-Path $outputDirectory 'after-craft-ui.json')
+$inputSent = 0; $inputExpected = 0
+if ($kind -ne 'none') {
+    $inputFile = Join-Path $outputDirectory 'input.json'
+    if (-not (Test-Path -LiteralPath $inputFile -PathType Leaf)) {
+        throw 'Input log is missing; do not interpret the screen change as an action result.'
+    }
+    $input = Get-Content -Raw -LiteralPath $inputFile | ConvertFrom-Json
+    if ($input.schemaVersion -ne 1 -or $input.product -cne $product -or
+        -not [string]::Equals([string]$input.expectedProcessPath, $expectedPath,
+            [StringComparison]::OrdinalIgnoreCase) -or
+        $input.expectedPid -ne $pidExpected -or $input.expectedWindowHandle -ne $hwndExpected -or
+        $input.kind -cne $kind -or $input.actionOutcome -cne 'unreviewed' -or
+        $input.inputEventsSent -ne $input.inputEventsExpected -or
+        $input.inputEventsExpected -lt 1 -or
+        ($input.action | ConvertTo-Json -Compress -Depth 8) -cne
+            ($action | ConvertTo-Json -Compress -Depth 8)) {
+        throw 'Input log identity or dispatch is incomplete.'
+    }
+    $inputSent = [int]$input.inputEventsSent
+    $inputExpected = [int]$input.inputEventsExpected
+}
+$dialogImage = $null
+if ($null -ne $request.PSObject.Properties['expectedDialog']) {
+    $dialog = $request.expectedDialog
+    $windows = @([ExactObservationCapture]::WindowsFor([uint32]$pidExpected))
+    $matches = @($windows | Where-Object {
+        $_.Handle -ne $hwndExpected -and $_.Title -ceq [string]$dialog.title -and
+        $_.ClassName -ceq [string]$dialog.class
+    })
+    if ($matches.Count -ne 1) { throw 'Exact expected dialog is absent or ambiguous.' }
+    $dialogImage = Take-Image $matches[0].Handle (Join-Path $outputDirectory 'dialog.png')
+}
+$sealed = [pscustomobject]@{
+    schemaVersion=1; assessment='unreviewed'; pairedSameConditionsAccepted=$false
+    product=$product; channel=$channel; version=$version; mode=$mode
+    fixtureId=$fixtureId; requirementId=$requirementId; gate=$gate; recordPath=$recordPath
+    viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action
+    inputEventsSent=$inputSent; inputEventsExpected=$inputExpected
+    capture=[pscustomobject]@{ before=$before.capture.before; after=$image; dialog=$dialogImage }
+    craftUi=[pscustomobject]@{ before=$before.beforeCraftUi; after=$tree }
+}
+$sealed | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $outputDirectory 'observation.json') -Encoding utf8NoBOM
+[pscustomobject]@{ phase='After'; image=$image.sha256; craftUi=$tree.sha256;
+    dialog=$dialogImage?.sha256; assessment='unreviewed'; inputEventsSent=$inputSent } |
+    ConvertTo-Json -Compress

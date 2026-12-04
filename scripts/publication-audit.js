@@ -44,6 +44,10 @@ function publicPath(name) {
   if (name === 'runtime/python/source_inspector.py') return true;
   if (name === 'runtime/ios-debug/simulator_lldb.py') return true;
   if (name === 'test/fixtures/acp-peer.mjs') return true;
+  if (name === 'test/capture-exact-observation-state.test.mjs' ||
+      name === 'test/invoke-exact-window-input.test.mjs' ||
+      name === 'test/list-exact-app-windows.test.mjs' ||
+      name === 'test/pair-installed-observations.test.mjs') return true;
   if (name === 'test/helpers/desktop-java-import-uia.ps1') return true;
   if (name === 'test/helpers/desktop-native-key.ps1' || name === 'test/helpers/desktop-native-windows.ps1' ||
     name === 'test/helpers/desktop-profile-processes.ps1') return true;
@@ -93,6 +97,7 @@ function publicPath(name) {
       name === 'scripts/merge-idea-ui-reference-20261202.mjs' ||
       name === 'scripts/sanitize-idea-reference-excerpts.mjs' ||
       name === 'scripts/write-idea-official-audit-summary-20261202.mjs') return true;
+  if (name === 'scripts/pair-installed-observations.mjs') return true;
   if (/^scripts\/[^/]+\.(?:js|ps1)$/.test(name) && !/^scripts\/(?:record-v|observe-reference\.)/.test(name)) return true;
   if (/^docs\/.+\.(?:md|json)$/.test(name)) return true;
   if (/^desktop\/(?:[^/]+|workbench\/[^/]+)\.(?:cjs|js|ts|json|css|patch|iss|md)$/.test(name)) return true;
