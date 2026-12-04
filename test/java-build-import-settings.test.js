@@ -11,7 +11,9 @@ const { serverSettings } = require('../src/java/runtime');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-build-import-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  return root;
+  // Windows runners may expose the temp directory through an 8.3 alias while
+  // reviewed import paths are resolved to their physical long form.
+  return fs.realpathSync.native(root);
 }
 
 test('Maven user settings are validated and projected into the JDT importer', async t => {
