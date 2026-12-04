@@ -1,5 +1,5 @@
 {
-  "version": "0.248.0",
+  "version": "0.249.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,29 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop098SourceRound": {
+    "date": "2026-12-05",
+    "status": "local-source-tested-isolated-package-verified-public-ci-pending",
+    "desktopVersion": "0.98.0",
+    "extensionVersion": "0.249.0",
+    "javaEncapsulateFields": "JDT-bound simple field reads/writes and generated accessors are reviewed and compiled; external rewrites require a final top-level class without inheritance; installed UI unverified",
+    "javaBytecodeViewer": "View and bottom tool window display verified local primary class javap output; nested/custom build outputs and installed UI unverified",
+    "datagripSmartKeys": "three real editor settings stage/apply/cancel in the expected tree; remaining official options and installed typing unverified",
+    "p1SourceTriage": { "rows": 50, "boundedSource": 8, "partialSource": 18, "noDedicatedRoute": 17, "hostUnknown": 7, "pairedInstalledAccepted": 0 },
+    "offlineTests": { "total": 3751, "passed": 3434, "skipped": 317, "failed": 0 },
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/java-encapsulate-fields-source-098.md",
+      "docs/java-bytecode-viewer-source-098.md",
+      "docs/datagrip-smart-keys-source-098.md",
+      "docs/p1-workflow-source-triage-096.md",
+      "docs/desktop-0980-source-status-20261205.md",
+      "docs/desktop-0980-package-candidate-20261205.md"
+    ]
   },
   "desktop097SourceRound": {
     "date": "2026-12-05",
@@ -805,9 +828,10 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.97.0",
-    "extensionVersion": "0.248.0",
+    "desktopVersion": "0.98.0",
+    "extensionVersion": "0.249.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "historicalCarryForwardFieldsNotRecheckedIn098": true,
     "historicalCarryForwardFieldsNotRecheckedIn097": true,
     "dataSourcesAuxiliaryWindowSourceTested": true,
     "dataSourcesNativeModalAndAltTabParityVerified": false,
