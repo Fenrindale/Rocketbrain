@@ -288,7 +288,7 @@
   },
   "desktop079SourceRound": {
     "date": "2026-12-04",
-    "status": "source-tested-awaiting-isolated-package-and-native-input-comparison",
+    "status": "source-tested-isolated-package-hash-verified-awaiting-native-input-comparison",
     "javaSourceIndexAliasDefinitionSourceTested": true,
     "javaSourceIndexAliasInstalledCtrlClickVerified": false,
     "cloneSourceIndexStatePreservedSourceTested": true,
@@ -308,13 +308,14 @@
       "docs/idea-clone-source-index-continuation-079-source.md",
       "docs/manual-settings-components-079-source.md",
       "docs/datagrip-driver-version-079-source.md",
-      "docs/desktop-0790-source-status-20261204.md"
+      "docs/desktop-0790-source-status-20261204.md",
+      "docs/desktop-0790-package-candidate-20261204.md"
     ]
   },
   "currentDesktopSourceCandidate": {
     "desktopVersion": "0.79.0",
     "extensionVersion": "0.230.0",
-    "scope": "source-tested-awaiting-isolated-package-and-installed-input-comparison",
+    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
     "firstRunVSCodeSelectedEditorSettingsSourceTested": true,
@@ -367,7 +368,7 @@
     "existingSourcesMultiModuleLiveJdtTested": true,
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
-    "isolatedQaPackageHashVerified": false,
+    "isolatedQaPackageHashVerified": true,
     "projectAnalysisProcessesSourceTested": true,
     "javaCtrlClickGestureSourceTested": true,
     "javaCtrlClickLanguageChangeSourceTested": true,
