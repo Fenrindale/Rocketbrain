@@ -300,6 +300,8 @@
     "customJdbcApprovedVersionTestReusesApprovalSourceTested": true,
     "customJdbcVersionAndSourceRebindMixedApplyRejectedSourceTested": true,
     "customJdbcDriverVersionLiveConnectionVerified": false,
+    "gradleExistingObservationRegressionFixedSourceTested": true,
+    "currentCodeCi": { "commit": "0b8b97034bf3c8a2c2f59f7a73136dfbe22f3c28", "workflowsPassed": 10, "workflowsTotal": 10, "windowsTestsPassed": 3248, "windowsTestsSkipped": 339, "windowsTestsFailed": 0 },
     "originalAndInstalledSameInputCompared": false,
     "installedPairedScreenGates": 0,
     "installedPairedProviderConnectionGates": 0,
@@ -309,7 +311,8 @@
       "docs/manual-settings-components-079-source.md",
       "docs/datagrip-driver-version-079-source.md",
       "docs/desktop-0790-source-status-20261204.md",
-      "docs/desktop-0790-package-candidate-20261204.md"
+      "docs/desktop-0790-package-candidate-20261204.md",
+      "docs/desktop-0790-ci-fixed-candidate-20261204.md"
     ]
   },
   "currentDesktopSourceCandidate": {
