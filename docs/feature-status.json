@@ -1,11 +1,11 @@
 {
-  "version": "0.218.0",
+  "version": "0.219.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.67.0",
-    "extensionVersion": "0.218.0",
+    "desktopVersion": "0.68.0",
+    "extensionVersion": "0.219.0",
     "scope": "source-and-package-candidate",
     "enterpriseCloneFailureStagesSourceTested": true,
     "javaReadyDefinitionSourceTested": true,
@@ -17,6 +17,15 @@
     "jetBrainsProfileAndZipCodeStyleSourceTested": true,
     "duckDbCentralDialogAndLiveCliSourceTested": true,
     "isolatedQaPackageHashVerified": true,
+    "projectAnalysisProcessesSourceTested": true,
+    "javaCtrlClickGestureSourceTested": true,
+    "javaCtrlClickLanguageChangeSourceTested": true,
+    "customJdbcDriverAndSourceH2LiveTested": true,
+    "customJdbcRebindRequiresConnectionTestSourceTested": true,
+    "customJdbcCredentialFreeUrlSourceTested": true,
+    "managedJdkForJdbcSourceTested": true,
+    "eclipseWorkspaceImportSourceTested": true,
+    "eclipseTestRootLiveJdtTested": true,
     "historicalCiTenOfTenPassedSourceHead": "3e1365294e1caed6703c14524ab43af54f4e96c0",
     "existingSourcesInterModuleDefinitionLiveJdtTested": true,
     "duckDbSavedExplorerLiveCliSourceTested": true,
@@ -38,7 +47,12 @@
       "docs/desktop-0630-package-candidate-20261204.md",
       "docs/java-ctrl-click-profile-forensics-20261203.md",
       "docs/enterprise-clone-diagnostics-069-source.md",
-      "docs/desktop-0670-package-candidate-20261204.md"
+      "docs/desktop-0670-package-candidate-20261204.md",
+      "docs/desktop-0680-package-candidate-20261204.md",
+      "docs/netbeans-ant-open-070-source.md",
+      "docs/eclipse-workspace-import-070.md",
+      "docs/idea-project-analysis-070-source.md",
+      "docs/datagrip-custom-jdbc-070-source.md"
     ]
   },
   "sourceAudit056RepairIde": {

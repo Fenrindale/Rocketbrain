@@ -25,7 +25,7 @@ const contracts = [
 const gateKeys = ['entryPoint', 'enabledConditions', 'dialogOrPopup',
   'inputAndCancel', 'errorOutcome', 'successOutcome', 'restartOrPersistence'];
 
-test('all 63 families and 141 workflows have one seven-gate candidate contract', () => {
+test('63 legacy families retain seven-gate contracts in the 184-workflow census', () => {
   const byFamily = new Map(families.map(family => [family.id, family]));
   const byWorkflow = new Map(trace.rows.map(row => [row.id, row]));
   assert.equal(families.length, 63);
