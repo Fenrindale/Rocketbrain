@@ -46,7 +46,25 @@
     const actions = document.createElement('nav');
     actions.id = 'table-compact-actions';
     actions.setAttribute('aria-label', 'Table data actions');
+    const transactionLabel = $('transaction-mode-label'), transactionMode = $('transaction-mode');
+    transactionLabel.textContent = 'Tx';
+    actions.append(transactionLabel, transactionMode);
+    const ddl = document.createElement('button');
+    ddl.id = 'table-toolbar-ddl';
+    ddl.type = 'button';
+    ddl.className = 'table-compact-word-command';
+    ddl.textContent = 'DDL';
+    ddl.title = 'Open table DDL';
+    ddl.setAttribute('aria-label', 'Open table DDL');
+    ddl.onclick = () => {
+      const record = current();
+      if (!record?.canOpenTableDdl || record.state !== 'done' || record.editBusy || record.closing) return;
+      vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
+        revision: record.chart?.revision });
+    };
+    actions.append(ddl);
     const commands = [
+      ['show-result-sql', 'Show table SQL', 'SQL'],
       ['reload', 'Refresh table', '↻'],
       ['submit-changes', 'Submit changes', '↑', 'edit-tools'],
       ['add-row', 'Add row', '+', 'edit-tools'],
@@ -64,6 +82,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'table-compact-command';
+      if (id === 'show-result-sql') button.classList.add('table-compact-word-command');
       button.dataset.command = id;
       button.setAttribute('aria-label', label);
       button.title = label;
@@ -137,11 +156,14 @@
       for (const { button, target, group } of proxies) {
         button.hidden = target.hidden || Boolean(group?.hidden);
         button.disabled = target.disabled;
+        if (button.dataset.command === 'show-result-sql') {
+          button.setAttribute('aria-expanded', target.getAttribute('aria-expanded') || 'false');
+        }
       }
     };
     const stateObserver = new MutationObserver(syncCommands);
     for (const { target, group } of proxies) {
-      stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden'] });
+      stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden', 'aria-expanded'] });
       if (group) stateObserver.observe(group, { attributes: true, attributeFilter: ['hidden'] });
     }
     syncCommands();
@@ -1143,7 +1165,7 @@
     $('enable-edit').disabled = blocked || !model.canEdit;
     $('restore-browsing').hidden = record.readOnly;
     $('restore-browsing').disabled = blocked || dirty || cellOpen;
-    $('transaction-mode-label').hidden = $('transaction-mode').hidden = record.readOnly;
+    $('transaction-mode-label').hidden = $('transaction-mode').hidden = !centralTable && record.readOnly;
     $('transaction-mode').value = session?.autocommit === false ? 'manual' : 'auto';
     $('transaction-mode').disabled = !enabled || dirty || Boolean(record.review) || cellOpen;
     $('transaction-mode').title = session?.inTransaction
@@ -2814,7 +2836,7 @@
   }
 
   function renderResultSql(active) {
-    const available = Boolean(active?.state === 'done' && active.sql?.trim());
+    const available = Boolean(active?.sql?.trim() && (centralTable || active.state === 'done'));
     if (!available || sqlPreviewResultId !== active.id) sqlPreviewResultId = undefined;
     const expanded = available && sqlPreviewResultId === active.id;
     const button = $('show-result-sql');
@@ -2883,6 +2905,14 @@
       options(statement,captured.map(item=>({value:statementKey(item),label:item.label})),selected);
     }
     $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('browse-tools').hidden = $('bulk-panel').hidden = true;
+    if (centralTable) {
+      const ddl = $('table-toolbar-ddl');
+      ddl.hidden = !active;
+      ddl.disabled = !active?.canOpenTableDdl || active.state !== 'done' || active.editBusy || active.closing;
+      $('transaction-mode-label').hidden = $('transaction-mode').hidden = !active;
+      $('transaction-mode').value = active?.sessionState?.autocommit === false ? 'manual' : 'auto';
+      $('transaction-mode').disabled = true;
+    }
     $('table-load-error-actions').hidden = true;
     browseQueryBar.hidden = true;
     if (!active) { closeCellEditor(); $('source').textContent = 'No result selected'; $('message').textContent = 'Run SQL from the editor with Ctrl+Enter.'; $('status').textContent = 'Ready'; restoreCellFocus(returnFocus); return; }

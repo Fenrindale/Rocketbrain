@@ -35,6 +35,22 @@ function rowSearchFocusedTable(target, activeItem, { profile, schema }) {
   return selected.table;
 }
 
+function activeDatabaseTreeSchema(schemaTree, state) {
+  const roots = schemaTree.getChildren();
+  let source = state.profile?.id && roots.find(item => item.kind === 'profile' && item.profileId === state.profile.id);
+  if (!source && state.profile?.id) {
+    for (const root of roots.filter(item => item.kind === 'group')) {
+      source = schemaTree.getChildren(root).find(item => item.kind === 'profile' &&
+        item.profileId === state.profile.id);
+      if (source) break;
+    }
+  }
+  source ||= roots.find(item => item.kind === 'database' && item.catalogDatabase === state.metadata?.database);
+  const schema = source && schemaTree.getChildren(source).find(item => item.kind === 'schema' &&
+    item.schemaName === state.metadata?.database);
+  return { source, schema };
+}
+
 async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTree, isVirtualSqlPreview = () => false,
   analysisOnlySql = () => false, { sampleData = true, datasetWorkflows = true, desktop = false, backgroundTasks } = {}) {
   const { isProfileConsole: isVirtualProfileConsole, registerProfileConsoleFiles } = require('./db/profile-console-files');
@@ -1469,21 +1485,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     assertSource();
     return vscode.window.showTextDocument(document, { preview: false, selection: location.range });
   }
-  function activeDatabaseTreeSchema() {
-    const roots = schemaTree.getChildren();
-    let source;
-    if (state.profile?.id) {
-      for (const root of roots.filter(item => item.kind === 'group')) {
-        source = schemaTree.getChildren(root).find(item => item.kind === 'profile' &&
-          item.profileId === state.profile.id);
-        if (source) break;
-      }
-    }
-    source ||= roots.find(item => item.kind === 'database' && item.catalogDatabase === state.metadata?.database);
-    const schema = source && schemaTree.getChildren(source).find(item => item.kind === 'schema' &&
-      item.schemaName === state.metadata?.database);
-    return { source, schema };
-  }
   async function revealDatabaseObject(object, column, document, assertSource) {
     const { validName } = require('./db/join-catalog');
     const catalog = liveCatalogIdentity();
@@ -1504,7 +1505,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw Error('Choose a visible database object or column.');
     }
     if (object.schema === catalog.database && (!object.kind || ['table', 'view'].includes(object.kind)) && databaseTreeView) {
-      const { schema } = activeDatabaseTreeSchema();
+      const { schema } = activeDatabaseTreeSchema(schemaTree, state);
       const item = schemaTree.findActiveTable(schema, object);
       const target = column ? item && schemaTree.getChildren(item).find(node => node.column.name === column) : item;
       if (!target) throw Error('This object or column is absent from the current database tree. Refresh the catalog.');
@@ -1556,7 +1557,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       schema: sql.session?.schema ?? catalog?.database ?? session?.profile.database, assertCurrent,
       ...(catalog && { async revealCatalog() {
         assertCurrent();
-        const { source, schema } = databaseTreeView ? activeDatabaseTreeSchema() : {};
+        const { source, schema } = databaseTreeView ? activeDatabaseTreeSchema(schemaTree, state) : {};
         const target = schema || source;
         if (!target) throw Error('This database is unavailable in Database Explorer.');
         await databaseTreeView.reveal(target, { select: true, focus: true });
@@ -2467,4 +2468,4 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   return api;
 }
 
-module.exports = { registerDatabaseWorkbench, rowSearchFocusedTable };
+module.exports = { registerDatabaseWorkbench, rowSearchFocusedTable, activeDatabaseTreeSchema };

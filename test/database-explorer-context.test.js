@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
 const { createProfileTree } = require('../src/db/profile-session-view');
+const { activeDatabaseTreeSchema } = require('../src/database-workbench');
 const { commands, createDatabaseExplorerActions, registerDatabaseExplorerActions } =
   require('../src/db/database-explorer-actions-vscode');
 const manifest = require('../package.json');
@@ -163,6 +164,21 @@ test('Desktop Explorer keeps ungrouped sources at root while preserving grouped 
   assert.deepEqual(extensionTree.getChildren().map(item => item.label), ['Connections', 'Team']);
   extensionTree.dispose();
   tree.dispose();
+});
+
+test('database object navigation finds the active schema after a source moves to the Explorer root', () => {
+  const desktop = fixture({ desktop: true });
+  const root = activeDatabaseTreeSchema(desktop.tree, desktop.state);
+  assert.equal(root.source.id, 'profile:saved');
+  assert.equal(desktop.tree.getParent(root.source), undefined);
+  assert.equal(root.schema.schemaName, 'app');
+  assert.equal(desktop.tree.getParent(root.schema), root.source);
+  desktop.tree.dispose();
+  const extension = fixture();
+  const grouped = activeDatabaseTreeSchema(extension.tree, extension.state);
+  assert.equal(grouped.source.id, 'profile:saved');
+  assert.equal(grouped.schema.schemaName, 'app');
+  extension.tree.dispose();
 });
 
 test('Confirm Drop is reached from Object Actions or Delete and never executes on Cancel or Open in console', async () => {

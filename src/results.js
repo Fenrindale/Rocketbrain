@@ -894,8 +894,11 @@ class ResultsView {
     const { spatial, ...result } = record.result || {};
     const hasQueryEditor = this.queryEditors.has(record);
     const canCancelQuery = record.state === 'running' && this.queryCancellations.has(record) && this.vscode.workspace?.isTrusted === true;
-    if (spatial || hasQueryEditor || canCancelQuery) record = { ...record, ...(spatial && { result }),
-      ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }) };
+    const canOpenTableDdl = record.surface === 'table' && Boolean(this.openObjectDefinition &&
+      this.objectCatalogs.has(record) && record.result?.edit?.table);
+    if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl) record = { ...record, ...(spatial && { result }),
+      ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }),
+      ...(canOpenTableDdl && { canOpenTableDdl }) };
     const key = this.layoutKey(record);
     return key ? { ...record, tableLayout: { key, columns: this.layouts.read(key) || [] },
       ...(record.result.browse && { filterPresets: this.filters.list(key, record.result.edit.columns) }),
