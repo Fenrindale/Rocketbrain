@@ -6,6 +6,7 @@ const DESKTOP_INPUT_COMMAND = 'rocketbrain.java.usagePopupInput';
 const DESKTOP_SHOW_COMMAND = 'rocketbrain.desktop.showJavaUsagesPopup';
 const DESKTOP_UPDATE_COMMAND = 'rocketbrain.desktop.updateJavaUsagesPopup';
 const DESKTOP_HIDE_COMMAND = 'rocketbrain.desktop.hideJavaUsagesPopup';
+const CANCELLED_DESKTOP_OPEN = Symbol('cancelled desktop popup open');
 const SCOPES = Object.freeze({file: 'Current File', folder: 'Project Files', workspace: 'Open Workspace'});
 const DEFAULT_SCOPE = 'folder';
 const PAGE_SIZE = 100;
@@ -53,7 +54,12 @@ function createDesktopPicker(vscode, id) {
         items: this.items.map(value => ({kind: value.kind, label: shortText(value.label, 300),
           description: shortText(value.description, 500), detail: shortText(value.detail, 500)}))
       };
-      void vscode.commands.executeCommand(DESKTOP_UPDATE_COMMAND, payload).catch(() => {});
+      Promise.resolve(vscode.commands.executeCommand(DESKTOP_UPDATE_COMMAND, payload))
+        .then(accepted => {
+          if (accepted !== true && !this.disposed && this.visible && this.revision === revision) this.hide();
+        }, () => {
+          if (!this.disposed && this.visible && this.revision === revision) this.hide();
+        });
     },
     acceptInput(event) {
       if (!this.visible || this.disposed || !event || event.id !== id) return false;
@@ -81,13 +87,18 @@ function createDesktopPicker(vscode, id) {
 function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}) {
   if (!vscode.CancellationTokenSource || (!vscode.window?.createQuickPick &&
     !vscode.commands?.registerCommand)) return null;
-  let active, opening, disposed = false, nextDesktopId = 0;
+  let active, opening, pendingDesktop, disposed = false, nextDesktopId = 0;
   let desktopInput;
   if (vscode.commands?.registerCommand) {
     try {
       desktopInput = vscode.commands.registerCommand(DESKTOP_INPUT_COMMAND, event => {
         const picker = active?.picker;
-        return picker?.desktop === true ? picker.acceptInput(event) : false;
+        if (picker?.desktop === true) return picker.acceptInput(event);
+        if (pendingDesktop && event?.id === pendingDesktop.id && event.action === 'hide') {
+          pendingDesktop.cancelled = true;
+          return true;
+        }
+        return false;
       });
     } catch { /* A regular extension host can retain the Quick Pick fallback. */ }
   }
@@ -244,10 +255,25 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
     const fallback = () => vscode.window?.createQuickPick?.() || null;
     if (desktopInput && vscode.commands?.executeCommand) {
       const id = ++nextDesktopId;
+      const pending = {id, cancelled: false};
+      pendingDesktop = pending;
       try {
         return Promise.resolve(vscode.commands.executeCommand(DESKTOP_SHOW_COMMAND, {id}))
-          .then(shown => shown === true ? createDesktopPicker(vscode, id) : fallback(), fallback);
+          .then(shown => {
+            if (pending.cancelled || disposed) {
+              if (pendingDesktop === pending) pendingDesktop = undefined;
+              if (shown === true) void vscode.commands.executeCommand(DESKTOP_HIDE_COMMAND, {id}).catch(() => {});
+              return CANCELLED_DESKTOP_OPEN;
+            }
+            if (shown === true) return createDesktopPicker(vscode, id);
+            if (pendingDesktop === pending) pendingDesktop = undefined;
+            return fallback();
+          }, () => {
+            if (pendingDesktop === pending) pendingDesktop = undefined;
+            return pending.cancelled || disposed ? CANCELLED_DESKTOP_OPEN : fallback();
+          });
       } catch { /* Code OSS without the Rocketbrain Workbench uses the original picker. */ }
+      if (pendingDesktop === pending) pendingDesktop = undefined;
     }
     return fallback();
   }
@@ -262,7 +288,13 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
     opening = (async () => {
       const candidate = choosePicker();
       const picker = candidate && typeof candidate.then === 'function' ? await candidate : candidate;
+      if (picker === CANCELLED_DESKTOP_OPEN) return null;
       if (!picker) throw Error('The usage popup is unavailable in this workbench.');
+      if (picker.desktop && pendingDesktop?.id === picker.id) {
+        const cancelled = pendingDesktop.cancelled;
+        pendingDesktop = undefined;
+        if (cancelled) {picker.dispose(); return null;}
+      }
       if (disposed) {picker.dispose(); return null;}
       const popup = makePopup(query, picker);
       active = popup;

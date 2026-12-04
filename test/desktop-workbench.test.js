@@ -3611,20 +3611,99 @@ test('Java Show Usages uses a movable Workbench popup with scoped rows and exact
   workbench.documentListeners.get('pointermove')({clientX: 180, clientY: 130});
   workbench.documentListeners.get('pointerup')();
   assert.notEqual(popup.style.left, before);
-  workbench.documentListeners.get('keydown')({key: 'ArrowDown', preventDefault() {}, stopPropagation() {}});
+  workbench.documentListeners.get('keydown')({key: 'ArrowDown', target: popup,
+    preventDefault() {}, stopPropagation() {}});
   assert.equal(popup.children[2].children[1].attributes.get('aria-selected'), 'true');
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup',
     {...update, revision: 2, items: update.items.map((item, index) =>
       index === 0 ? {...item, detail: 'refreshed snippet'} : item)}), true);
   assert.equal(popup.children[2].children[1].attributes.get('aria-selected'), 'true',
     'a snippet refresh must not move keyboard selection to another usage');
-  workbench.documentListeners.get('keydown')({key: 'Enter', preventDefault() {}, stopPropagation() {}});
+  workbench.documentListeners.get('keydown')({key: 'Enter', target: popup.children[2].children[1],
+    preventDefault() {}, stopPropagation() {}});
   await flush();
   assert.deepEqual(JSON.parse(JSON.stringify(inputs.at(-1))), {id: 31, revision: 2, action: 'accept', index: 1});
   assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.hideJavaUsagesPopup', {id: 31}), true);
   assert.equal(workbench.root.querySelector('.rb-java-usages-popup'), undefined);
   assert.equal(inputs.filter(input => input.action === 'hide').length, 0,
     'extension-originated hide must not echo a close event');
+});
+
+test('Java Show Usages leaves Enter on Scope, Find and Close to their focused buttons', async () => {
+  const inputs = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.usagePopupInput': payload => inputs.push(payload)
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.showJavaUsagesPopup', {id: 41});
+  await workbench.commands.executeCommand('rocketbrain.desktop.updateJavaUsagesPopup', {
+    id: 41, revision: 1, busy: false, title: 'Usages of run · Found 1 usage', placeholder: '',
+    buttons: [
+      {id: 'scope', label: 'Change search scope', hidden: false},
+      {id: 'filter:java', label: 'Hide Java usages', hidden: false},
+      {id: 'find', label: 'Show all results in Find', hidden: false}
+    ],
+    items: [{kind: 'usage', label: 'Caller.java', description: '4:3', detail: 'run()'}]
+  });
+  const popup = workbench.root.querySelector('.rb-java-usages-popup');
+  const enter = target => {
+    let prevented = false;
+    target.focus();
+    workbench.documentListeners.get('keydown')({key: 'Enter', target,
+      preventDefault() {prevented = true;}, stopPropagation() {}});
+    return prevented;
+  };
+  const scope = popup.children[1].children[0];
+  const filter = popup.children[1].children[1];
+  const find = popup.children[1].children[2];
+  const close = popup.children[0].children[1];
+  for (const button of [scope, filter, find]) {
+    const before = inputs.length;
+    assert.equal(enter(button), false, 'the capture handler must leave native button Enter alone');
+    assert.equal(inputs.length, before, 'Enter on a toolbar button must not jump to the selected usage');
+    button.click();
+  }
+  assert.equal(enter(close), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(inputs)), [
+    {id: 41, revision: 1, action: 'button', buttonId: 'scope'},
+    {id: 41, revision: 1, action: 'button', buttonId: 'filter:java'},
+    {id: 41, revision: 1, action: 'button', buttonId: 'find'}
+  ]);
+  close.click();
+  await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(inputs.at(-1))), {id: 41, revision: 1, action: 'hide'});
+  assert.equal(workbench.root.querySelector('.rb-java-usages-popup'), undefined);
+});
+
+test('Java Show Usages releases captured drag on cancel and ignores later pointer moves', async () => {
+  const workbench = createWorkbench('intellij');
+  await workbench.commands.executeCommand('rocketbrain.desktop.showJavaUsagesPopup', {id: 42});
+  const popup = workbench.root.querySelector('.rb-java-usages-popup');
+  const header = popup.children[0];
+  const captured = new Set();
+  header.setPointerCapture = id => captured.add(id);
+  header.hasPointerCapture = id => captured.has(id);
+  header.releasePointerCapture = id => captured.delete(id);
+  const start = id => header.listeners.get('pointerdown')({
+    button: 0, target: header, pointerId: id, clientX: 100, clientY: 100, preventDefault() {}
+  });
+  start(7);
+  assert.equal(captured.has(7), true);
+  const original = popup.style.left;
+  workbench.documentListeners.get('pointermove')({pointerId: 8, clientX: 180, clientY: 130});
+  assert.equal(popup.style.left, original, 'another pointer cannot move the captured popup');
+  workbench.documentListeners.get('pointermove')({pointerId: 7, clientX: 180, clientY: 130});
+  assert.notEqual(popup.style.left, original);
+  workbench.documentListeners.get('pointercancel')({pointerId: 7});
+  assert.equal(captured.has(7), false);
+  const stopped = popup.style.left;
+  workbench.documentListeners.get('pointermove')({pointerId: 7, clientX: 240, clientY: 130});
+  assert.equal(popup.style.left, stopped, 'cancelled drag cannot resume');
+  start(9);
+  captured.delete(9);
+  header.listeners.get('lostpointercapture')({pointerId: 9});
+  workbench.documentListeners.get('pointermove')({pointerId: 9, clientX: 250, clientY: 130});
+  assert.equal(popup.style.left, stopped, 'lost capture ends the drag');
+  await workbench.commands.executeCommand('rocketbrain.desktop.hideJavaUsagesPopup', {id: 42});
 });
 
 test('Java Show Usages rejects stale or malformed data and closes when the mode changes', async () => {

@@ -5,7 +5,7 @@ const {test} = require('node:test');
 const {createUsagePopup, VISIBLE_CONTEXT, PAGE_SIZE, DESKTOP_INPUT_COMMAND,
   DESKTOP_SHOW_COMMAND, DESKTOP_UPDATE_COMMAND, DESKTOP_HIDE_COMMAND} = require('../src/java/usage-popup-vscode');
 
-function fixture({count = 205, inspect, desktop = false} = {}) {
+function fixture({count = 205, inspect, desktop = false, desktopShow, desktopUpdate} = {}) {
   const calls = {inspections: [], reveals: [], find: [], errors: [], contexts: [], desktop: []};
   const pickers = [];
   const commands = new Map();
@@ -35,8 +35,9 @@ function fixture({count = 205, inspect, desktop = false} = {}) {
         if (id === 'setContext') {calls.contexts.push({id, key, value}); return;}
         if (desktop) {
           calls.desktop.push({id, payload: key});
-          if (id === DESKTOP_SHOW_COMMAND) return Promise.resolve(desktop === true);
-          if (id === DESKTOP_UPDATE_COMMAND || id === DESKTOP_HIDE_COMMAND) return Promise.resolve(true);
+          if (id === DESKTOP_SHOW_COMMAND) return desktopShow ? desktopShow(key) : Promise.resolve(desktop === true);
+          if (id === DESKTOP_UPDATE_COMMAND) return desktopUpdate ? desktopUpdate(key) : Promise.resolve(true);
+          if (id === DESKTOP_HIDE_COMMAND) return Promise.resolve(true);
           return commands.get(id)?.(key);
         }
       },
@@ -235,4 +236,43 @@ test('desktop shell close cancels a pending search, and unavailable shell falls 
   assert.equal(fallback.pickers.length, 1);
   assert.equal(fallback.pickers[0].visible, true);
   fallback.service.dispose();
+});
+
+test('desktop hide during the show command cannot revive a closed popup', async () => {
+  let releaseShow;
+  const f = fixture({desktop: true, desktopShow: () => new Promise(resolve => {releaseShow = resolve;})});
+  const pending = f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  const id = f.calls.desktop[0].payload.id;
+  assert.equal(f.desktopInput({id, action: 'hide'}), true);
+  releaseShow(true);
+  assert.equal(await pending, null);
+  assert.equal(f.service.isOpen(), false);
+  assert.equal(f.calls.inspections.length, 0);
+  assert.ok(f.calls.desktop.some(call => call.id === DESKTOP_HIDE_COMMAND));
+  f.service.dispose();
+});
+
+test('desktop hide between show resolution and picker activation also cancels opening', async () => {
+  const f = fixture({desktop: true, desktopShow: () => Promise.resolve(true)});
+  const pending = f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  const id = f.calls.desktop[0].payload.id;
+  queueMicrotask(() => assert.equal(f.desktopInput({id, action: 'hide'}), true));
+  assert.equal(await pending, null);
+  assert.equal(f.service.isOpen(), false);
+  assert.equal(f.calls.inspections.length, 0);
+  f.service.dispose();
+});
+
+test('a rejected current Workbench update closes the desktop popup instead of leaving it blank', async () => {
+  const updates = [];
+  const f = fixture({desktop: true, count: 2,
+    desktopUpdate: () => new Promise(resolve => {updates.push(resolve);})});
+  await f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 1, character: 1}});
+  await flush();
+  assert.equal(f.service.isOpen(), true);
+  updates.at(-1)(false);
+  await flush();
+  assert.equal(f.service.isOpen(), false);
+  assert.ok(f.calls.desktop.some(call => call.id === DESKTOP_HIDE_COMMAND));
+  f.service.dispose();
 });

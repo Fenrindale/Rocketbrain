@@ -8310,7 +8310,7 @@ class RocketbrainWorkbench {
 		let closed = false;
 		let selected = -1;
 		let rows: HTMLButtonElement[] = [];
-		let drag: { x: number; y: number; left: number; top: number } | undefined;
+		let drag: { pointerId?: number; x: number; y: number; left: number; top: number } | undefined;
 		const previousFocus = document.activeElement as HTMLElement | null;
 		let state: JavaUsagesPopup;
 		const send = (action: 'hide' | 'button' | 'accept', extra: Record<string, unknown> = {}) =>
@@ -8319,11 +8319,15 @@ class RocketbrainWorkbench {
 		const close = (notifyExtension: boolean) => {
 			if (closed) return;
 			closed = true;
+			releaseDrag();
 			document.removeEventListener('keydown', onKeyDown, true);
 			document.removeEventListener('pointerdown', onPointerDown, true);
 			document.removeEventListener('pointermove', onPointerMove, true);
 			document.removeEventListener('pointerup', onPointerUp, true);
+			document.removeEventListener('pointercancel', onPointerUp, true);
+			header.removeEventListener('lostpointercapture', onLostPointerCapture);
 			viewport.removeEventListener('resize', place);
+			viewport.removeEventListener('blur', onBlur);
 			popup.remove();
 			if (this.javaUsagesPopup?.root === popup) this.javaUsagesPopup = undefined;
 			previousFocus?.focus?.();
@@ -8340,7 +8344,11 @@ class RocketbrainWorkbench {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				event.preventDefault(); event.stopPropagation(); close(true);
-			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				return;
+			}
+			const target = event.target as Node | null;
+			if (target !== popup && target !== list && !rows.some(row => row.contains(target))) return;
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				if (!rows.length) return;
 				event.preventDefault(); event.stopPropagation();
 				select((selected + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length, true);
@@ -8353,15 +8361,32 @@ class RocketbrainWorkbench {
 			if (!popup.contains(event.target as Node)) close(true);
 		};
 		const onPointerMove = (event: PointerEvent) => {
-			if (!drag) return;
+			if (!drag || (typeof drag.pointerId === 'number' && event.pointerId !== drag.pointerId)) return;
 			left = drag.left + event.clientX - drag.x;
 			top = drag.top + event.clientY - drag.y;
 			place();
 		};
-		const onPointerUp = () => { drag = undefined; };
+		const releaseDrag = () => {
+			const pointerId = drag?.pointerId;
+			drag = undefined;
+			if (typeof pointerId === 'number' && header.hasPointerCapture?.(pointerId)) {
+				try { header.releasePointerCapture(pointerId); } catch { /* The host may have ended capture. */ }
+			}
+		};
+		const onPointerUp = (event?: PointerEvent) => {
+			if (drag && typeof drag.pointerId === 'number' &&
+				typeof event?.pointerId === 'number' && event.pointerId !== drag.pointerId) return;
+			releaseDrag();
+		};
+		const onLostPointerCapture = () => { drag = undefined; };
+		const onBlur = () => releaseDrag();
 		header.addEventListener('pointerdown', (event: PointerEvent) => {
 			if (event.button !== 0 || event.target === dismiss) return;
-			drag = { x: event.clientX, y: event.clientY, left, top };
+			const pointerId = Number.isSafeInteger(event.pointerId) ? event.pointerId : undefined;
+			drag = { pointerId, x: event.clientX, y: event.clientY, left, top };
+			if (typeof pointerId === 'number') {
+				try { header.setPointerCapture?.(pointerId); } catch { /* Keep local drag cancellation. */ }
+			}
 			event.preventDefault();
 		});
 		dismiss.addEventListener('click', () => close(true));
@@ -8369,7 +8394,10 @@ class RocketbrainWorkbench {
 		document.addEventListener('pointerdown', onPointerDown, true);
 		document.addEventListener('pointermove', onPointerMove, true);
 		document.addEventListener('pointerup', onPointerUp, true);
+		document.addEventListener('pointercancel', onPointerUp, true);
+		header.addEventListener('lostpointercapture', onLostPointerCapture);
 		viewport.addEventListener('resize', place);
+		viewport.addEventListener('blur', onBlur);
 		state = { id: payload.id, revision: 0, root: popup, close, update: updatePayload => {
 			if (closed || updatePayload?.id !== state.id ||
 				!Number.isSafeInteger(updatePayload.revision) || updatePayload.revision <= state.revision ||
