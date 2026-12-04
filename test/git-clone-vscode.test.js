@@ -537,6 +537,11 @@ test('direct Enterprise clone can use Git Credential Manager even when an older 
     assert.equal(JSON.stringify(calls[0].request).includes('old-test-token'), false);
     assert.equal((await app.execute('rocketbrain.cloneRepository', { ...input,
       url: 'https://other.example.invalid/team/project.git' })).code, 'invalid-request');
+    const embedded = await app.execute('rocketbrain.cloneRepository', { ...input,
+      url: 'https://fixture-user:fixture-secret@ghe.example.invalid/team/project.git' });
+    assert.equal(embedded.code, 'invalid-request');
+    assert.equal(JSON.stringify(embedded).includes('fixture-secret'), false);
+    assert.equal(JSON.stringify(embedded).includes('fixture-user'), false);
     assert.equal((await app.execute('rocketbrain.cloneRepository', { ...input,
       credentialMode: 'git', token: 'test-token' })).code, 'invalid-request');
     assert.equal(calls.length, 1);

@@ -4546,6 +4546,7 @@ class RocketbrainWorkbench {
 			repositorySearchError: {} as Partial<Record<CloneProvider, string>>,
 			selectedRepository: {} as Partial<Record<CloneProvider, string>>,
 			authMode: 'browser' as 'browser' | 'token',
+			enterpriseCredentialMode: 'account' as 'account' | 'git',
 			busy: false, authenticating: false, error: '', info: '', clonedPath: '', progress: ''
 		};
 		let closed = false;
@@ -4560,6 +4561,18 @@ class RocketbrainWorkbench {
 		const connectedAccount = (provider: CloneProvider) =>
 			Boolean(state.accountLabels[provider] && state.accountServers[provider] === accountServer(provider) &&
 				state.connectedAccountIds[provider] === state.selectedAccountIds[provider]);
+		const enterpriseGit = () => state.provider === 'githubEnterprise' && state.enterpriseCredentialMode === 'git';
+		const validEnterpriseGitRemote = () => {
+			if (!enterpriseGit()) return false;
+			try {
+				const server = new URL(state.server.trim());
+				const remote = new URL(state.url.trim());
+				return server.protocol === 'https:' && (server.pathname === '/' || !server.pathname) &&
+					!server.username && !server.password && !server.search && !server.hash &&
+					remote.protocol === 'https:' && remote.origin.toLowerCase() === server.origin.toLowerCase() &&
+					remote.pathname.length > 1 && !remote.username && !remote.password && !remote.search && !remote.hash;
+			} catch { return false; }
+		};
 		const sameKnownAccount = (left: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string },
 			right: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }) =>
 			left.provider === right.provider && left.server === right.server &&
@@ -4667,7 +4680,7 @@ class RocketbrainWorkbench {
 		};
 		const validDestination = () => /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(state.destination.trim());
 		const validClone = () => !state.busy && Boolean(state.url.trim()) && validDestination() &&
-			(state.provider === 'url' || Boolean(connectedAccount(state.provider) &&
+			(state.provider === 'url' || validEnterpriseGitRemote() || Boolean(!enterpriseGit() && connectedAccount(state.provider) &&
 				state.selectedRepository[state.provider] === state.url)) &&
 			(!state.shallow || Number.isInteger(state.depth) && state.depth >= 1 && state.depth <= 1000000);
 		const pollStatus = async () => {
@@ -4704,8 +4717,8 @@ class RocketbrainWorkbench {
 				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
 				shallow: state.shallow, depth: state.depth,
 				server: state.server.trim() || undefined,
-				...(state.provider !== 'url' && { credentialMode: 'account',
-					accountId: state.selectedAccountIds[state.provider] }),
+				...(state.provider !== 'url' && { credentialMode: enterpriseGit() ? 'git' : 'account',
+					...(!enterpriseGit() && { accountId: state.selectedAccountIds[state.provider] }) }),
 				openAfterClone: false
 			});
 			stopPolling();
@@ -4846,15 +4859,32 @@ class RocketbrainWorkbench {
 			state.server = known?.server ?? state.serverByProvider[provider] ??
 				(provider === 'gitlab' ? 'https://gitlab.com' : '');
 			state.url = state.urlByProvider[provider] ?? state.selectedRepository[provider] ?? '';
-			if (provider !== 'url' && !connectedAccount(provider)) {
+			if (provider !== 'url' && !connectedAccount(provider) &&
+				!(provider === 'githubEnterprise' && state.enterpriseCredentialMode === 'git')) {
 				state.selectedRepository[provider] = undefined;
 				state.url = '';
 			}
 			updateDestination();
 			state.token = '';
 			state.error = ''; state.info = ''; render();
-			if (provider !== 'url' && known && !connectedAccount(provider))
+			if (provider !== 'url' && known && !connectedAccount(provider) &&
+				!(provider === 'githubEnterprise' && state.enterpriseCredentialMode === 'git'))
 				void reloadRepositories(provider);
+		};
+		const selectEnterpriseCredentialMode = (mode: 'account' | 'git') => {
+			if (state.enterpriseCredentialMode === mode) return;
+			invalidateAccountRequest();
+			clearRepositorySearch('githubEnterprise');
+			if (state.enterpriseCredentialMode === 'git') state.urlByProvider.githubEnterprise = state.url;
+			state.enterpriseCredentialMode = mode;
+			state.token = '';
+			state.url = mode === 'git'
+				? state.url || state.urlByProvider.githubEnterprise || state.urlByProvider.url || ''
+				: state.selectedRepository.githubEnterprise ?? '';
+			updateDestination();
+			state.error = '';
+			state.info = '';
+			render();
 		};
 		const authenticate = async (source: 'token' | 'cli' = 'token') => {
 			if (state.busy) return;
@@ -5069,19 +5099,52 @@ class RocketbrainWorkbench {
 					tabs.append(button);
 				}
 				const cloneButton = makeButton('Clone', () => { void startClone(); }, true, true);
-				if (state.provider === 'url') {
-					const version = this.element('div', 'rb-clone-version');
-					const versionLabel = this.element('span', '');
-					versionLabel.textContent = 'Version control:';
-					const git = this.element('select', 'rb-clone-select');
-					const option = this.element('option', '');
-					option.value = 'git'; option.textContent = 'Git'; git.append(option);
-					const plugins = makeButton('More via plugins…', () =>
-						setError('Additional version control providers are not available yet.'));
-					plugins.classList.add('rb-clone-link');
-					version.append(versionLabel, git, plugins);
-					content.append(version);
-					const urlInput = makeInput(state.url, 'URL', value => {
+				if (state.provider === 'githubEnterprise') {
+					const method = this.element('select', 'rb-clone-select rb-clone-credential-mode');
+					method.setAttribute('aria-label', 'Authentication method');
+					for (const [value, label] of ([
+						['account', 'Account token or GitHub CLI'],
+						['git', 'Git Credential Manager']
+					] as const)) {
+						const option = this.element('option', '');
+						option.value = value;
+						option.textContent = label;
+						method.append(option);
+					}
+					method.value = state.enterpriseCredentialMode;
+					method.addEventListener('change', () => selectEnterpriseCredentialMode(method.value === 'git' ? 'git' : 'account'));
+					const methodRow = makeRow('Authentication:', method);
+					methodRow.classList.add('rb-clone-credential-method');
+					content.append(methodRow);
+				}
+				if (state.provider === 'url' || enterpriseGit()) {
+					if (state.provider === 'url') {
+						const version = this.element('div', 'rb-clone-version');
+						const versionLabel = this.element('span', '');
+						versionLabel.textContent = 'Version control:';
+						const git = this.element('select', 'rb-clone-select');
+						const option = this.element('option', '');
+						option.value = 'git'; option.textContent = 'Git'; git.append(option);
+						const plugins = makeButton('More via plugins…', () =>
+							setError('Additional version control providers are not available yet.'));
+						plugins.classList.add('rb-clone-link');
+						version.append(versionLabel, git, plugins);
+						content.append(version);
+					} else {
+						const heading = this.element('h3', 'rb-clone-provider-heading');
+						heading.textContent = 'Clone with Git Credential Manager';
+						content.append(heading);
+						const serverInput = makeInput(state.server, 'Server', value => {
+							state.server = value;
+							state.serverByProvider.githubEnterprise = value;
+							cloneButton.disabled = !validClone();
+						});
+						content.append(makeRow('Server:', serverInput));
+						const hint = this.element('p', 'rb-clone-hint');
+						hint.textContent = 'Enter an HTTPS repository URL on this server without embedded credentials. Git uses its configured credential helper; repository browsing requires an account login.';
+						content.append(hint);
+					}
+					const urlInput = makeInput(state.url, enterpriseGit() ? 'Enterprise repository URL' : 'URL', value => {
 						state.url = value;
 						updateDestination();
 						destinationInput.value = state.destination;
@@ -5167,7 +5230,7 @@ class RocketbrainWorkbench {
 						content.append(serverRow);
 						if (state.provider === 'githubEnterprise') {
 							const hint = this.element('p', 'rb-clone-hint');
-							hint.textContent = 'Log in to browse account repositories. Repository URL uses Git credentials instead.';
+						hint.textContent = 'Log in to browse account repositories, or choose Git Credential Manager above to clone an HTTPS URL on this server.';
 							content.append(hint);
 							const useUrl = makeButton('Use Repository URL…', () => switchProvider('url'));
 							useUrl.classList.add('rb-clone-link'); content.append(useUrl);
@@ -5420,7 +5483,7 @@ class RocketbrainWorkbench {
 					if (account) account.textContent = count ? `${count} saved account${count === 1 ? '' : 's'}` : 'No accounts';
 				}
 			} else render();
-			if (state.provider !== 'url' && !connectedAccount(state.provider) && !state.busy &&
+			if (state.provider !== 'url' && !enterpriseGit() && !connectedAccount(state.provider) && !state.busy &&
 				state.knownAccounts.some(account => account.provider === state.provider)) {
 				void reloadRepositories(state.provider);
 			}
