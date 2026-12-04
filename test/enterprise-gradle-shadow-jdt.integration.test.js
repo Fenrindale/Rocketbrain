@@ -93,6 +93,11 @@ function positionAt(text, offset) {
   return { line: lines.length - 1, character: lines.at(-1).length };
 }
 
+function samePath(left, right) {
+  const a = path.resolve(left), b = path.resolve(right);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 function trackedStatus(root) {
   const result = spawnSync('git', ['status', '--porcelain=v1', '--untracked-files=all'],
     { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30000 });
@@ -150,7 +155,7 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
         const all = await lsp.request('workspace/executeCommand',
           { command: 'java.project.getAll', arguments: [] }, 30000);
         lastProjectCount = Array.isArray(all) ? all.length : -1;
-        return all?.some(uri => path.resolve(fileURLToPath(uri)) === path.resolve(record.projectRoot));
+        return all?.some(uri => samePath(fileURLToPath(uri), record.projectRoot));
       }, 180000);
       stage = 'source roots';
       const observed = await until(async () => {
@@ -177,8 +182,8 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
         }, 30000);
         const locations = Array.isArray(raw) ? raw : raw ? [raw] : [];
         if (locations.some(item => {
-          try { return path.resolve(fileURLToPath(item.targetUri || item.uri)) ===
-            path.resolve(candidate.target.file); } catch { return false; }
+          try { return samePath(fileURLToPath(item.targetUri || item.uri), candidate.target.file); }
+          catch { return false; }
         })) { resolved = candidate; break; }
       }
       assert.ok(resolved, `JDT did not resolve the selected method calls after ${attempted} attempts.`);
