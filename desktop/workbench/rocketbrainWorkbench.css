@@ -2221,6 +2221,19 @@
 	height: min(757px, calc(100vh - 24px));
 }
 
+.monaco-workbench.rb-workbench .rb-datasources-window-backdrop {
+	padding: 0;
+	background: var(--vscode-editor-background);
+}
+
+.monaco-workbench.rb-workbench .rb-datasources-window-backdrop .rb-datasources-dialog {
+	width: 100%;
+	height: 100%;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
 .monaco-workbench.rb-workbench .rb-datasources-menu-backdrop {
 	position: fixed;
 	inset: 0;

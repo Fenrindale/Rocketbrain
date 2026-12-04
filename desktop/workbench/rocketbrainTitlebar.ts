@@ -2188,9 +2188,46 @@ class RocketbrainWorkbench {
 			return;
 		}
 		const sessionId = state.sessionId;
-		const document = this.root.ownerDocument;
-		const previous = document.activeElement as HTMLElement | null;
-		const backdrop = this.element('div', 'rb-clone-backdrop rb-datasources-backdrop');
+		const ownerDocument = this.root.ownerDocument;
+		const previous = ownerDocument.activeElement as HTMLElement | null;
+		let abandoned = false;
+		const abandonOpening = () => {
+			if (abandoned) return;
+			abandoned = true;
+			void this.commands.executeCommand('rocketbrain.connections.dialogAction',
+				{ sessionId, action: 'cancel' }).then(undefined, () => {});
+		};
+		this.closeDialog = abandonOpening;
+		let auxiliary: IAuxiliaryWindow;
+		try {
+			const ownerWindow = ownerDocument.defaultView!;
+			const availableWidth = ownerWindow.screen?.availWidth ?? ownerWindow.innerWidth;
+			const availableHeight = ownerWindow.screen?.availHeight ?? ownerWindow.innerHeight;
+			auxiliary = await this.auxiliaryWindows.open({
+				bounds: { width: Math.max(320, Math.min(996, availableWidth - 32)),
+					height: Math.max(420, Math.min(757, availableHeight - 32)) },
+				compact: true, frameless: true, nativeTitlebar: false, disableMaximize: true,
+			});
+		} catch (error) {
+			abandonOpening();
+			if (this.closeDialog === abandonOpening) this.closeDialog = undefined;
+			this.notifications.error(error);
+			return;
+		}
+		if (abandoned || this.disposed) {
+			auxiliary.dispose();
+			abandonOpening();
+			if (this.closeDialog === abandonOpening) this.closeDialog = undefined;
+			return;
+		}
+		const document = auxiliary.window.document;
+		const mainBlocker = this.element('div', 'rb-clone-backdrop rb-datasources-main-blocker');
+		mainBlocker.setAttribute('aria-hidden', 'true');
+		const previousInert = this.root.inert;
+		this.root.append(mainBlocker);
+		this.root.inert = true;
+		auxiliary.container.classList.add('rb-workbench');
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-datasources-backdrop rb-datasources-window-backdrop');
 		const dialog = this.element('div', 'rb-clone-dialog rb-datasources-dialog');
 		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
 		dialog.setAttribute('aria-label', 'Data Sources and Drivers');
@@ -2211,8 +2248,10 @@ class RocketbrainWorkbench {
 		const status = this.element('div', 'rb-datasources-status');
 		status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
 		const actions = this.element('div', 'rb-clone-actions'); footer.append(footerSpacer, testAction, status, actions);
-		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		dialog.append(header, body, footer); backdrop.append(dialog); auxiliary.container.append(backdrop);
 		let closed = false, busy = false, showingProviders = options.startAdd === true && !options.engine;
+		let auxiliaryUnloaded = false, cancelWhenIdle = false;
+		const auxiliaryListeners = new DisposableStore();
 		let localError = '', pendingPolicy: string | undefined;
 		let pendingPatch: Record<string, unknown> = {}, pendingDriverPatch: Record<string, unknown> = {};
 		let driverTestOwner: string | null = null, driverTestUrl = '', driverTestUser = '', driverTestPassword = '';
@@ -2228,7 +2267,10 @@ class RocketbrainWorkbench {
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
 			templateOverlay?.remove(); templateOverlay = undefined;
-			this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+			this.closeDialog = undefined; auxiliaryListeners.dispose(); backdrop.remove();
+			this.root.inert = previousInert; mainBlocker.remove();
+			if (!auxiliaryUnloaded) auxiliary.dispose();
+			previous?.focus?.();
 		};
 		const cancel = async () => {
 			if (closed || busy) return;
@@ -2238,6 +2280,15 @@ class RocketbrainWorkbench {
 			finally { busy = false; finish(); }
 		};
 		this.closeDialog = () => { void cancel(); };
+		auxiliaryListeners.add(auxiliary.onBeforeUnload(event => {
+			if (busy) event.veto('A data source operation is still in progress.');
+		}));
+		auxiliaryListeners.add(auxiliary.onUnload(() => {
+			auxiliaryUnloaded = true;
+			if (closed) return;
+			if (busy) cancelWhenIdle = true;
+			else void cancel();
+		}));
 		const command = async (action: string, details: Record<string, unknown> = {}): Promise<boolean> => {
 			if (closed) return false;
 			try {
@@ -2298,7 +2349,11 @@ class RocketbrainWorkbench {
 				if (action === 'apply' || action === 'ok') {
 					for (const id of [...passwords.keys()]) if (!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
 				}
-			} finally { busy = false; if (!closed) render(); }
+			} finally {
+				busy = false;
+				if (cancelWhenIdle && !closed) { cancelWhenIdle = false; void cancel(); }
+				else if (!closed) render();
+			}
 		};
 		const openSeparateSetup = async (provider: DataSourceDialogState['drivers'][number]) => {
 			const legacyCommand = separateCommand(provider);
@@ -2314,7 +2369,10 @@ class RocketbrainWorkbench {
 					await this.commands.executeCommand(legacyCommand, ...args);
 				}
 			} catch (error) { this.notifications.error(error); }
-			finally { busy = false; }
+			finally {
+				busy = false;
+				if (cancelWhenIdle && !closed) { cancelWhenIdle = false; void cancel(); }
+			}
 		};
 		const makeButton = (label: string, callback: () => void, primary = false, disabled = false) => {
 			const button = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
@@ -2534,8 +2592,12 @@ class RocketbrainWorkbench {
 									if (!await flush()) return;
 									driverTestPassword = '';
 									await command('driverSelectVersion', { versionId });
-								} finally { busy = false; if (!closed) render(Boolean(Object.keys(pendingPatch).length ||
-									Object.keys(pendingDriverPatch).length || pendingPolicy !== undefined)); }
+								} finally {
+									busy = false;
+									if (cancelWhenIdle && !closed) { cancelWhenIdle = false; void cancel(); }
+									else if (!closed) render(Boolean(Object.keys(pendingPatch).length ||
+										Object.keys(pendingDriverPatch).length || pendingPolicy !== undefined));
+								}
 							})(); });
 							versionRow.append(versionLabel, versionSelect);
 							fields.append(versionRow);
@@ -2545,8 +2607,12 @@ class RocketbrainWorkbench {
 								try {
 									pendingDriverPatch = {};
 									await command('driverResetChanges');
-								} finally { busy = false; if (!closed) render(Boolean(Object.keys(pendingPatch).length ||
-									Object.keys(pendingDriverPatch).length || pendingPolicy !== undefined)); }
+								} finally {
+									busy = false;
+									if (cancelWhenIdle && !closed) { cancelWhenIdle = false; void cancel(); }
+									else if (!closed) render(Boolean(Object.keys(pendingPatch).length ||
+										Object.keys(pendingDriverPatch).length || pendingPolicy !== undefined));
+								}
 							})(); }, false, state.restricted || busy));
 						}
 						const files = this.element('div', 'rb-datasources-general-row rb-datasources-driver-files');
@@ -3374,8 +3440,13 @@ class RocketbrainWorkbench {
 			}
 		});
 		render();
-		const win = document.defaultView;
-		win?.requestAnimationFrame(() => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus());
+		void auxiliary.whenStylesHaveLoaded.then(() => {
+			if (closed) return;
+			auxiliary.window.focus();
+			const focus = () => sidebar.querySelector<HTMLElement>('.rb-datasources-list-item')?.focus() || closeButton.focus();
+			if (document.defaultView?.requestAnimationFrame) document.defaultView.requestAnimationFrame(focus);
+			else focus();
+		});
 	}
 
 	private createTestDialog(request: { session: string; sourceClass: string; sourcePackage: string;

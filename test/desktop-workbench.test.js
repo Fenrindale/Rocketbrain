@@ -12,6 +12,9 @@ const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../de
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
 
+const dataSourcesBackdrop = workbench => workbench.auxiliaryWindows
+  .map(window => window.container.querySelector('.rb-datasources-backdrop')).find(Boolean);
+
 const exclusiveNativeCommands = [
   'workbench.action.showCommands', 'workbench.view.extensions', 'workbench.extensions.installExtension',
   'workbench.action.chat.open', 'inlineChat.start', 'workbench.action.openWalkthrough',
@@ -2128,6 +2131,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       const auxiliaryWindowListeners = new Map();
       const auxiliary = {
         container, options, window: {
+          document,
           focus() { events.push(['aux-focus']); },
           addEventListener(name, listener) { auxiliaryWindowListeners.set(name, listener); },
           removeEventListener(name, listener) {
@@ -2141,8 +2145,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         onDidLayout(fn) { layout = fn; return { dispose() { layout = undefined; } }; },
         onUnload(fn) { unload = fn; return { dispose() { unload = undefined; } }; },
         resize() { layout?.(); },
-        dispose() { events.push(['aux-close']); beforeUnload?.(); unload?.(); },
-        closeByUser() { events.push(['aux-user-close']); beforeUnload?.(); unload?.(); },
+        dispose() { events.push(['aux-close']); beforeUnload?.({ veto() {} }); unload?.(); },
+        closeByUser() {
+          events.push(['aux-user-close']);
+          let veto;
+          beforeUnload?.({ veto(reason) { veto = reason; } });
+          if (veto) { events.push(['aux-veto', veto]); return; }
+          unload?.();
+        },
       };
       auxiliaryWindows.push(auxiliary);
       events.push(['aux-open', options]);
@@ -6656,7 +6666,7 @@ test('File Data Sources and the Windows settings chord route to the central dial
   assert.match(key.when, /!\(listFocus && \(focusedView == rocketbrain\.databases \|\| focusedView == rocketbrain\.connections\) && rocketbrain\.connections\.sourceSelected\)/);
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.connections.dialogOpen'));
-  const close = workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))
+  const close = dataSourcesBackdrop(workbench)
     .children[0].children[0].children[1];
   close.click(); await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
@@ -6741,7 +6751,7 @@ test('Data Sources offers separate PostgreSQL and SQLite setup without discardin
     'rocketbrain.sqlite.open'() { calls.push(['sqlite']); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
   assert.equal(button('PostgreSQL').disabled, false);
@@ -6791,7 +6801,7 @@ test('SQLite central dialog chooses an existing file, tests without saving, and 
     'rocketbrain.connections.sqlitePickFile'() { return file; }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
 
@@ -6842,7 +6852,7 @@ test('DuckDB central dialog saves a CLI file source and opens its query after cl
     'rocketbrain.duckdb.openSavedQuery'(target) { opened.push(target); return 'duckdb-editor'; }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
@@ -6887,7 +6897,7 @@ test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver se
     'rocketbrain.jdbc.addDriver'() { legacyOpened = true; }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
@@ -6975,7 +6985,7 @@ test('SQL Server Default dialog places host, authentication, database and local 
     'rocketbrain.connections.sqlServerPickDriverJar'() { return 'C:\\drivers\\mssql-jdbc.jar'; }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
@@ -7034,7 +7044,7 @@ test('HSQLDB central dialog exposes Local and Remote, tests a server and discard
     'rocketbrain.connections.hsqldbPickDirectory'() { return folder; }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
@@ -7087,7 +7097,7 @@ test('Oracle central dialog switches SID and Service name fields, tests, applies
     'rocketbrain.connections.oraclePickDriverJar'() { return 'C:\\drivers\\ojdbc.jar'; }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
@@ -7188,10 +7198,130 @@ test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', a
   assert.equal(calls.length, 1);
   assert.equal(calls[0].engine, 'PostgreSQL');
   assert.equal(session.snapshot().selected.engine, 'postgresql');
-  const dialog = workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = dataSourcesBackdrop(workbench)?.children[0];
   const cancel = dialog.children[2].children.at(-1).children.find(child => child.textContent === 'Cancel');
   cancel.click(); await flush();
-  assert.equal(workbench.root.children.some(child => child.className.includes('rb-datasources-backdrop')), false);
+  assert.equal(Boolean(dataSourcesBackdrop(workbench)), false);
+});
+
+test('Data Sources and Drivers opens a separate window and discards drafts on both close paths', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  let session, cancelled = 0;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine });
+      return { sessionId: 'separate-dialog-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      if (request.action === 'cancel') cancelled++;
+      return session.dispatch(request);
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MySQL' });
+  const first = workbench.auxiliaryWindows[0];
+  assert.deepEqual([first.options.bounds.width, first.options.bounds.height], [996, 757]);
+  assert.equal(first.options.frameless, true);
+  assert.equal(first.options.nativeTitlebar, false);
+  assert.ok(dataSourcesBackdrop(workbench)?.querySelector('.rb-datasources-dialog'));
+  assert.ok(workbench.root.querySelector('.rb-datasources-main-blocker'));
+  assert.equal(workbench.root.inert, true);
+  dataSourcesBackdrop(workbench).children[0].children[0].children[1].click();
+  await flush();
+  assert.equal(cancelled, 1);
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
+  assert.equal(workbench.root.querySelector('.rb-datasources-main-blocker'), undefined);
+  assert.notEqual(workbench.root.inert, true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MySQL' });
+  workbench.auxiliaryWindows[1].closeByUser();
+  await flush();
+  assert.equal(cancelled, 2);
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
+  assert.notEqual(workbench.root.inert, true);
+});
+
+test('Data Sources and Drivers vetoes native close while a session action is pending', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  let session, finishTest, cancelled = 0;
+  const pendingTest = new Promise(resolve => { finishTest = resolve; });
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { engine: 'MySQL' });
+      return { sessionId: 'pending-dialog-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      if (request.action === 'test') return pendingTest.then(() => session.snapshot());
+      if (request.action === 'cancel') cancelled++;
+      return session.dispatch(request);
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MySQL' });
+  const window = workbench.auxiliaryWindows[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const testButton = descendants(dataSourcesBackdrop(workbench)).find(child =>
+    child.tag === 'button' && child.textContent === 'Test Connection');
+  testButton.click();
+  await flush();
+  window.closeByUser();
+  assert.ok(workbench.events.some(event => event[0] === 'aux-veto'));
+  assert.ok(dataSourcesBackdrop(workbench));
+  assert.equal(cancelled, 0);
+  finishTest();
+  await flush();
+  window.closeByUser();
+  await flush();
+  assert.equal(cancelled, 1);
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
+});
+
+test('Data Sources and Drivers cancels after a forced unload finishes its pending action', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  let session, finishTest, cancelled = 0;
+  const pendingTest = new Promise(resolve => { finishTest = resolve; });
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { engine: 'MySQL' });
+      return { sessionId: 'forced-unload-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) {
+      if (request.action === 'test') return pendingTest.then(() => session.snapshot());
+      if (request.action === 'cancel') cancelled++;
+      return session.dispatch(request);
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MySQL' });
+  const window = workbench.auxiliaryWindows[0];
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  descendants(dataSourcesBackdrop(workbench)).find(child =>
+    child.tag === 'button' && child.textContent === 'Test Connection').click();
+  await flush();
+  window.dispose();
+  assert.equal(cancelled, 0);
+  finishTest();
+  await flush();
+  assert.equal(cancelled, 1);
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
+  assert.notEqual(workbench.root.inert, true);
+});
+
+test('Data Sources and Drivers cancels its draft if a separate window cannot open', async () => {
+  let cancelled = 0;
+  const workbench = createWorkbench('datagrip', false, 0, [], {
+    failAuxiliaryOpen: () => true,
+    externalCommands: {
+      'rocketbrain.connections.dialogOpen': () => ({ sessionId: 'window-open-failed' }),
+      'rocketbrain.connections.dialogAction': request => {
+        if (request.action === 'cancel') cancelled++;
+        return { closed: true };
+      },
+    }
+  });
+  await assert.rejects(workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog'),
+    /Auxiliary window unavailable/);
+  await flush();
+  assert.equal(cancelled, 1);
+  assert.equal(workbench.auxiliaryWindows.length, 0);
+  assert.equal(workbench.root.querySelector('.rb-datasources-main-blocker'), undefined);
+  assert.equal(dataSourcesBackdrop(workbench), undefined);
 });
 
 test('Data Sources and Drivers keeps provider, settings, problems, and commit controls in one dialog', async () => {
@@ -7225,7 +7355,7 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   };
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   workbench.databaseHomeEditor.querySelector('.rb-database-home-actions').children[1].click();
@@ -7364,7 +7494,7 @@ test('Data Sources and Drivers Schemas checkboxes share the connected catalog an
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
@@ -7422,7 +7552,7 @@ test('Data source template button opens its name dialog and reuses settings from
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const backdrop = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'));
+  const backdrop = () => dataSourcesBackdrop(workbench);
   const dialog = () => backdrop()?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
@@ -7480,7 +7610,7 @@ test('invalid data source comment keeps the visible draft and other fields until
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog'); await flush();
@@ -7541,7 +7671,7 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
     'rocketbrain.jdbc.openProfile'(request) { calls.push(['open', request.profileId]); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const labeled = label => descendants(dialog()).filter(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
@@ -7609,7 +7739,7 @@ test('a saved custom driver creates a central read-only data source with Test an
     'rocketbrain.jdbc.openSource'(request) { calls.push(['open', request.sourceId]); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
@@ -7673,7 +7803,7 @@ test('Drivers version selector stages approved files and Roll Back Changes disca
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.querySelector('.rb-datasources-backdrop')?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
@@ -7725,7 +7855,7 @@ test('Explorer duplicate opens a numbered central draft and saves it only after 
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const name = () => descendants(dialog()).find(child => child.attributes.get('aria-label') === 'Name');
 
@@ -7781,7 +7911,7 @@ test('legacy unclassified database profile asks for a driver before showing a JD
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog'); await flush();
@@ -7821,7 +7951,7 @@ test('Data Sources dialog shows a partial Apply instead of implying atomic succe
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
   } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
-  const dialog = () => workbench.root.children.find(child => child.className.includes('rb-datasources-backdrop'))?.children[0];
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
   const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
   const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
   const enter = name => {
