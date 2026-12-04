@@ -79,7 +79,8 @@ for (const row of proposals.filter(row => !screenIdsByWorkflow.get(row.workflowI
 }
 for (const row of sourceEvidence.rows) {
   const workflow = workflowById.get(row.id);
-  assert.ok(workflow && workflow.priority === 'P1', row.id + ' is not a canonical P1 workflow');
+  assert.ok(workflow && ['P1', 'P2'].includes(workflow.priority),
+    row.id + ' is not a canonical P1 or P2 workflow');
   assert.equal(screenIdsByWorkflow.get(row.id).length, 0, row.id + ' already has a selected screen');
   assert.equal(row.sourceStatus, 'partial', row.id + ' source status is not bounded');
   assert.ok(typeof row.boundedClaim === 'string' && row.boundedClaim.trim(), row.id + ' missing bounded claim');

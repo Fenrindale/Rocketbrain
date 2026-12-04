@@ -1,8 +1,27 @@
 {
-  "version": "0.232.0",
+  "version": "0.233.0",
   "asOf": "2026-12-04",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop082SourceRound": {
+    "date": "2026-12-04",
+    "status": "source-tested-and-isolated-package-verified-awaiting-input-comparison",
+    "desktopVersion": "0.82.0",
+    "extensionVersion": "0.233.0",
+    "hsqldbCentralProviderSourceRoute": "existing-local-file-and-loopback-server-read-only",
+    "hsqldbRealDriverIntegrationPassed": 2,
+    "combinedExplorerDialogWorkbenchTestsPassed": 288,
+    "newBoundedP2WorkflowSourceEvidenceRows": 2,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "evidence": [
+      "docs/datagrip-hsqldb-082-source-status.md",
+      "docs/datagrip-provider-source-matrix-082.json",
+      "docs/workflow-p2-source-audit-082.md",
+      "docs/enterprise-import-ctrl-click-gap-082.md",
+      "docs/desktop-0820-package-candidate-20261204.md"
+    ]
+  },
   "desktop081SourceRound": {
     "date": "2026-12-04",
     "status": "source-tested-and-isolated-package-verified-awaiting-input-comparison",
@@ -366,8 +385,8 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.80.0",
-    "extensionVersion": "0.231.0",
+    "desktopVersion": "0.82.0",
+    "extensionVersion": "0.233.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
     "datagripAllNamespacesSourceTested": true,
     "datagripSchemasTabMysqlMariaDbSourceAndLiveTested": true,
@@ -493,7 +512,11 @@
       "docs/datagrip-all-namespaces-078-source.md",
       "docs/datagrip-schemas-tab-078-source.md",
       "docs/gradle-source-index-078-source.md",
-      "docs/idea-datagrip-settings-import-gap-078.md"
+      "docs/idea-datagrip-settings-import-gap-078.md",
+      "docs/desktop-0810-source-status-20261204.md",
+      "docs/desktop-0810-package-candidate-20261204.md",
+      "docs/desktop-0820-source-status-20261204.md",
+      "docs/desktop-0820-package-candidate-20261204.md"
     ]
   },
   "sourceAudit056RepairIde": {
@@ -533,18 +556,18 @@
     "p0WorkflowGroupsWithSelectedScreenContract": 21,
     "p0WorkflowGroupsWithoutSelectedScreenContract": 0,
     "workflowsWithSelectedScreenContract": 22,
-    "workflowsWithBoundedDirectSourceOnly": 22,
-    "workflowsWithoutScreenOrDirectSourceEvidence": 140,
+    "workflowsWithBoundedDirectSourceOnly": 24,
+    "workflowsWithoutScreenOrDirectSourceEvidence": 138,
     "heterogeneousRequirementUnits": 446,
     "currentPairedInstalledScreenGates": 0,
     "providerConnectionContracts": 51,
     "providerConnectionGates": 357,
-    "providerFamiliesWithCentralBoundedRoute": 8,
+    "providerFamiliesWithCentralBoundedRoute": 9,
     "providerFamiliesWithSeparateBoundedRoute": 1,
-    "providerFamiliesWithoutSpecificRoute": 42,
+    "providerFamiliesWithoutSpecificRoute": 41,
     "currentPairedInstalledProviderConnectionGates": 0,
     "evidence": "docs/workflow-screen-traceability-050.json",
-    "providerEvidence": "docs/datagrip-provider-source-matrix-063.json"
+    "providerEvidence": "docs/datagrip-provider-source-matrix-082.json"
   },
   "sourceAudit049": {
     "date": "2026-12-03",
@@ -940,8 +963,8 @@
     }
   },
   "summary": {
-    "implemented": 198,
-    "partial": 6,
+    "implemented": 197,
+    "partial": 7,
     "not-implemented": 0,
     "host-provided": 12,
     "unverified": 0,
@@ -4843,16 +4866,16 @@
     },
     {
       "id": "DG-003",
-      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL has a limited source path; SQLite has a limited one-cell reviewed edit source path. SQL Server has a limited Default TCP catalog/query source path; Oracle has a central profile and observed-table simple SELECT/read-only result source path. These newer paths lack installed parity evidence." },
+      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL, SQLite, SQL Server, Oracle, DuckDB, H2 and HSQLDB have differing limited source paths. HSQLDB local file and loopback server routes are read-only; 41 provider families lack a specific route. These paths lack paired installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "다중 SQL·NoSQL DBMS 드라이버",
       "priority": "P2",
-      "status": "implemented",
-      "label": "구현",
+      "status": "partial",
+      "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "MySQL·MariaDB와 지원하는 PostgreSQL·SQLite·MongoDB 연결 및 결과에서 읽기·타입·검토한 편집을 제공한다.",
-      "remaining": [],
+      "scope": "MySQL·MariaDB의 주요 경로와 PostgreSQL·SQLite·SQL Server·Oracle·DuckDB·H2·HSQLDB의 제한된 중앙 경로, MongoDB의 별도 경로를 제공한다. 공급자마다 편집·인증·결과 범위가 다르다.",
+      "remaining": ["51개 공식 계열 중 41개는 공급자별 연결 경로가 없다. 기존 10개 경로도 원본과 설치본의 동일 입력 수락을 끝내지 않았다."],
       "verification": {
         "state": "v0.106-installed-coverage",
         "scopeProvenance": {

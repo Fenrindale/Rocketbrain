@@ -119,10 +119,10 @@ test('candidate detail does not change the installed screen baseline', () => {
     assert.ok(['IntelliJ IDEA', 'DataGrip'].includes(ledger.product));
   }
   assert.equal(trace.counts.screenCovered, 22);
-  assert.equal(trace.counts.sourceOnly, 7);
+  assert.equal(trace.counts.sourceOnly, 24);
   assert.equal(trace.rows.length, 184);
   assert.equal(trace.counts.workflowGroups, 184);
-  assert.equal(trace.counts.missingOrUncertain, 155);
+  assert.equal(trace.counts.missingOrUncertain, 138);
   assert.equal(trace.counts.proposedScreenContracts, 4);
   assert.equal(trace.counts.pairedInstalledAcceptedWorkflowGates, 0);
   assert.equal(trace.counts.pairedInstalledAcceptedSelectedScreenGates, 0);

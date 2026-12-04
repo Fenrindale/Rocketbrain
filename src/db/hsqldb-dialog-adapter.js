@@ -27,7 +27,8 @@ function validateHSQLDBSelect(sql, objects) {
   validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
   const match = simpleSelect.exec(sql);
   if (!match) throw fail('This HSQLDB console accepts a simple SELECT of observed table columns only.');
-  const schema = match.groups.second ? sqlName(match.groups.first) : null;
+  if (!match.groups.second) throw fail('Qualify the HSQLDB table with an observed schema.');
+  const schema = sqlName(match.groups.first);
   const table = sqlName(match.groups.second || match.groups.first);
   if (!Array.isArray(objects) || !objects.some(object => selectedKinds.has(object.kind) &&
       object.name === table && (!schema || object.schema === schema))) {
@@ -70,7 +71,7 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
   const list = () => stored().map(({ revision, approved, ...profile }) => ({
     id: profile.id, profile, revision, engine: 'hsqldb', hasSavedPassword: false
   }));
-  async function existingFile(profile) {
+  async function existingFile(profile, hashContents = true) {
     if (profile.connectionType !== 'embedded') return null;
     const base = path.join(profile.path, profile.database);
     const file = base + '.properties';
@@ -85,8 +86,9 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
         throw fail('The HSQLDB database path contains a link. Choose regular local files.');
       }
     }
-    const digest = createHash('sha256');
+    const digest = hashContents ? createHash('sha256') : null;
     let size = 0;
+    const files = [];
     for (const suffix of ['.properties', '.script', '.data', '.log', '.lobs']) {
       const candidate = base + suffix;
       let before;
@@ -100,22 +102,27 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
       if (!before.isFile() || before.isSymbolicLink())
         throw fail('The HSQLDB database must contain regular local files.');
       const actual = await fileSystem.realpath(candidate);
-      digest.update(suffix);
-      const buffer = Buffer.allocUnsafe(1024 * 1024), handle = await fileSystem.open(actual, 'r');
-      try {
-        for (;;) {
-          const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
-          if (!bytesRead) break;
-          digest.update(buffer.subarray(0, bytesRead));
-        }
-      } finally { await handle.close(); }
+      if (hashContents) {
+        digest.update(suffix);
+        const buffer = Buffer.allocUnsafe(1024 * 1024), handle = await fileSystem.open(actual, 'r');
+        try {
+          for (;;) {
+            const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+            if (!bytesRead) break;
+            digest.update(buffer.subarray(0, bytesRead));
+          }
+        } finally { await handle.close(); }
+      }
       const after = await fileSystem.stat(actual);
       if (after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
+          after.ctimeMs !== before.ctimeMs ||
           (await fileSystem.realpath(candidate)).toLowerCase() !== actual.toLowerCase())
         throw fail('The HSQLDB file changed while it was being reviewed. Try again.');
       size += after.size;
+      files.push({ suffix, path: actual, size: after.size,
+        mtimeMs: after.mtimeMs, ctimeMs: after.ctimeMs });
     }
-    return { file, sha256: digest.digest('hex'), size };
+    return { file, sha256: digest?.digest('hex'), size, files };
   }
   async function sourceApproval(profile, fileEvidence) {
     trusted();
@@ -136,10 +143,10 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
     if (!opened.fileEvidence) return;
     const saved = stored().find(item => item.id === opened.id && item.revision === opened.revision);
     if (!saved) throw fail('The HSQLDB data source changed. Reopen Database Explorer.');
-    const currentEvidence = await existingFile(saved);
-    if (currentEvidence.sha256 !== opened.fileEvidence.sha256) {
+    const currentEvidence = await existingFile(saved, false);
+    if (JSON.stringify(currentEvidence.files) !== JSON.stringify(opened.fileEvidence.files)) {
       active = undefined; changed();
-      throw fail('The HSQLDB file changed since approval. Reopen and approve its new SHA-256.');
+      throw fail('The HSQLDB file metadata changed since approval. Reopen and approve its new SHA-256.');
     }
   }
   async function assertApprovedFile(profile, fileEvidence) {
@@ -150,16 +157,23 @@ function createHSQLDBDialogAdapter({ state, isTrusted = () => true, changed = ()
   }
   async function driver(profile) {
     trusted();
-    const saved = stored().find(item => item.id === profile.id && item.jar === profile.jar);
-    if (saved) return saved.approved;
-    const cached = approvals.get(profile.id);
-    if (cached?.jar === profile.jar && cached.expires > Date.now()) return cached.approved;
     const inspected = await inspect(profile.jar, driverClass);
     trusted();
     if (inspected.driverClass !== driverClass || !validJar(inspected.jar) ||
-        !hash(inspected.sha256) || !hash(inspected.classpathFingerprint) || inspected.libraries?.length) {
+        inspected.jar !== profile.jar || !hash(inspected.sha256) ||
+        !hash(inspected.classpathFingerprint) || !Number.isInteger(inspected.size) ||
+        inspected.size < 1 || inspected.size > 64 * 1024 * 1024 || inspected.libraries?.length) {
       throw fail('Choose a local HSQLDB JDBC JAR containing org.hsqldb.jdbc.JDBCDriver.');
     }
+    const saved = stored().find(item => item.id === profile.id && item.jar === profile.jar);
+    if (saved && saved.approved.sha256 === inspected.sha256 &&
+        saved.approved.classpathFingerprint === inspected.classpathFingerprint &&
+        saved.approved.size === inspected.size) return saved.approved;
+    const cached = approvals.get(profile.id);
+    if (cached?.jar === profile.jar && cached.expires > Date.now() &&
+        cached.approved.sha256 === inspected.sha256 &&
+        cached.approved.classpathFingerprint === inspected.classpathFingerprint &&
+        cached.approved.size === inspected.size) return cached.approved;
     if (!await approve({ ...inspected, libraries: [] })) throw fail('The HSQLDB JDBC driver approval was cancelled.');
     trusted();
     const approved = { jar: inspected.jar, sha256: inspected.sha256, size: inspected.size,

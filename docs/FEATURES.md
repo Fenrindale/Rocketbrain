@@ -1,6 +1,8 @@
 # 기능별 현재 상태
 
-아래 216개 항목의 `구현`은 각 행에 적힌 **제한된 지원 범위**를 뜻한다. 현재 표시는 구현 198개, 부분 구현 6개, 호스트 제공 12개다. 추가 작업 흐름 184개 중 화면 계약 연결은 22개, 제한적 직접 소스 근거만 있는 항목은 22개, 두 근거가 없는 항목은 140개다. IntelliJ·DataGrip 원본과 Rocketbrain 설치본의 동일 입력 수락은 화면 **0/322**, DB 공급자 연결 **0/357**이다. 따라서 이 표의 구현 수를 제품 동등성 진행률로 읽으면 안 된다. 공급자 51계열 중 중앙 연결 경로가 제한적으로 있는 것은 8계열, 별도 경로만 있는 것은 1계열이며, 42계열에는 공급자별 연결 경로가 없다. [작업 흐름 연결표](workflow-screen-traceability-050.json) · [공급자 원장](datagrip-provider-source-matrix-063.json)
+Desktop **0.82.0**·내장 확장 **0.233.0** 격리 설치 후보는 DataGrip 중앙 데이터 소스 창에 HSQLDB 기존 파일과 로컬 서버의 제한된 읽기 경로를 추가했다. 실드라이버로 두 유형을 검사했으며 원본·설치본의 동일 입력 수락은 아직 0건이다. [소스 범위](desktop-0820-source-status-20261204.md) · [설치 후보](desktop-0820-package-candidate-20261204.md)
+
+아래 216개 항목의 `구현`은 각 행에 적힌 **제한된 지원 범위**를 뜻한다. 현재 표시는 구현 197개, 부분 구현 7개, 호스트 제공 12개다. 추가 작업 흐름 184개 중 화면 계약 연결은 22개, 제한적 직접 소스 근거만 있는 항목은 24개, 두 근거가 없는 항목은 138개다. IntelliJ·DataGrip 원본과 Rocketbrain 설치본의 동일 입력 수락은 화면 **0/322**, DB 공급자 연결 **0/357**이다. 따라서 이 표의 구현 수를 제품 동등성 진행률로 읽으면 안 된다. 공급자 51계열 중 중앙 연결 경로가 제한적으로 있는 것은 9계열, 별도 경로만 있는 것은 1계열이며, 41계열에는 공급자별 연결 경로가 없다. [작업 흐름 연결표](workflow-screen-traceability-050.json) · [공급자 원장](datagrip-provider-source-matrix-082.json)
 
 Desktop **0.81.0**·내장 확장 **0.232.0** 격리 설치 후보는 DataGrip 활성 데이터 소스 이름 바로 옆의 `N of M` 배지를 독립 클릭 버튼으로 연결했다. 저장된 원본 화면은 배지의 위치와 안내 문구를 확인하지만 클릭 뒤 팝업은 보여 주지 않는다. 고정 Code OSS 트리 패치의 소스·컴파일 번들과 관련 시험 **258/258**, VSIX·설치 파일·격리 설치의 버전과 해시를 확인했다. 추가 작업 흐름 15개에 기존 소스의 부분 경로를 찾아 등록했으며 이는 새 기능 구현이나 설치본 동등성 수치가 아니다. DataGrip `Repair IDE`의 DB 모드 경로 부재도 기록했다. 원본·설치본 동일 입력 수락은 여전히 화면 **0/322**, 공급자 연결 **0/357**이다. [0.81 범위](desktop-0810-source-status-20261204.md) · [설치 후보](desktop-0810-package-candidate-20261204.md)
 
@@ -152,7 +154,7 @@ DataGrip 공식 목록의 DBMS 공급자 51계열(Complete 29, Basic 22)을 연�
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. 현재 화면별 소스 판정은 [원장](p0-source-gap-audit-20261202.json)에 있다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB는 중앙 Test·Apply, 저장 프로필의 스키마→테이블·뷰→열 탐색, 한 번에 최대 500행의 읽기 전용 쿼리와 공용 결과 탭을 소스에 연결했다. 한 번에 활성 세션은 하나이고 셀 편집·쓰기는 지원하지 않는다. 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [현재 공급자 원장](datagrip-provider-source-matrix-063.json) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+0.63.0 당시 DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB는 중앙 Test·Apply, 저장 프로필의 스키마→테이블·뷰→열 탐색, 한 번에 최대 500행의 읽기 전용 쿼리와 공용 결과 탭을 소스에 연결했다. 한 번에 활성 세션은 하나이고 셀 편집·쓰기는 지원하지 않는다. 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [0.63 공급자 원장](datagrip-provider-source-matrix-063.json) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 
@@ -445,7 +447,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-120 | IntelliJ IDEA | JavaFX·FXML·Scene Builder·패키징 | 구현 |
 | DG-001 | DataGrip | MySQL 데이터 소스 생성·연결 검사 | 구현 |
 | DG-002 | DataGrip | MariaDB 전용 지원 | 구현 |
-| DG-003 | DataGrip | 다중 SQL·NoSQL DBMS 드라이버 | 구현 |
+| DG-003 | DataGrip | 다중 SQL·NoSQL DBMS 드라이버 | 부분 구현 |
 | DG-004 | DataGrip | 사용자 JDBC JAR·드라이버 클래스 추가 | 구현 |
 | DG-005 | DataGrip | 드라이버 버전 교체·추가 라이브러리 | 구현 |
 | DG-006 | DataGrip | 사용자·비밀번호·무인증 모드 | 구현 |

@@ -53,7 +53,7 @@ class HsqlServerFixture {
 }`;
 async function fixture(t, cleanup = true) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-hsql-live-'));
-  if (cleanup) t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  if (cleanup) t.after(() => removeFixture(folder));
   const source = path.join(folder, 'HsqlFixture.java');
   const base = path.join(folder, 'sample').replaceAll('\\', '/');
   await fs.writeFile(source, fixtureSource);
@@ -61,6 +61,13 @@ async function fixture(t, cleanup = true) {
   assert.ok((await fs.stat(path.join(folder, 'sample.properties'))).isFile());
   assert.ok((await fs.stat(path.join(folder, 'sample.script'))).isFile());
   return { folder, base };
+}
+async function removeFixture(folder) {
+  const actual = await fs.realpath(folder);
+  const temporaryRoot = await fs.realpath(os.tmpdir());
+  assert.equal(path.dirname(actual), temporaryRoot, 'only a direct child of the test temp folder may be removed');
+  assert.match(path.basename(actual), /^rocketbrain-hsql-live-[A-Za-z0-9_-]+$/u);
+  await fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 async function filesHash(folder) {
   const hash = createHash('sha256');
@@ -157,6 +164,6 @@ test('HSQLDB loopback server reaches Test, Explorer and SQL, then stops cleanly'
         await Promise.race([once(child, 'close'), new Promise(resolve => setTimeout(resolve, 5000))]);
         if (child.exitCode == null) { child.kill(); await once(child, 'close'); }
       }
-      await fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await removeFixture(folder);
     }
   });

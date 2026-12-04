@@ -58,6 +58,6 @@ test('family grouping does not confer screen coverage or installed acceptance', 
     }
   }
   assert.equal(trace.counts.screenCovered, 22);
-  assert.equal(trace.counts.sourceOnly, 7);
-  assert.equal(trace.counts.missingOrUncertain, 155);
+  assert.equal(trace.counts.sourceOnly, 24);
+  assert.equal(trace.counts.missingOrUncertain, 138);
 });

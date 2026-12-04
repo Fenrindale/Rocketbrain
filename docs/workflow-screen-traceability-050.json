@@ -9,14 +9,14 @@
     "docs/requirements-coverage-ledger-20261202-baselineFeatures-0002.json": "cf85eab090b1acba294f59f840d2453093bce7adb0f04ba748ca112c0d1e4b2b",
     "docs/workflow-screen-proposals-050.json": "77d51306f733c43fd7bf3e9064e60f98d829eb4f49f473d547fa5dfda642cc64",
     "docs/workflow-screen-candidates-068.json": "a696f1858886a34f436bc2a6168d8cf14e206239d4de58e0091faf5eb3e04546",
-    "docs/workflow-static-source-evidence-078.json": "dfe4d133dd60642bdfe95cb37dbbf779a59b5f963f85b6f7587194aa4dbbd29b"
+    "docs/workflow-static-source-evidence-078.json": "05a7fea106cc8a47c915bbb8b28afcad0875267772aa19f82b6449d0b3c21238"
   },
   "counts": {
     "workflowGroups": 184,
     "selectedScreenContracts": 46,
     "screenCovered": 22,
-    "sourceOnly": 22,
-    "missingOrUncertain": 140,
+    "sourceOnly": 24,
+    "missingOrUncertain": 138,
     "p0ScreenCovered": 21,
     "proposedScreenContracts": 4,
     "pairedInstalledAcceptedWorkflowGates": 0,
@@ -2064,7 +2064,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P2",
       "title": "저작권 프로필과 파일 헤더 적용",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2072,7 +2072,13 @@
         "IDEA-038"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/java/file-templates.js",
+        "src/java/utilities-vscode.js",
+        "test/template-profiles.test.js"
+      ],
+      "boundedSourceClaim": "A selected copyright profile can prepend a reviewed header to a newly generated Java file; applying a profile to existing files remains absent.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p2-acceptance-b-20261202.json"
@@ -2765,7 +2771,7 @@
       "product": "IntelliJ IDEA",
       "priority": "P2",
       "title": "로컬 모델 Full Line Completion",
-      "classification": "missing-or-uncertain",
+      "classification": "source-only",
       "selectedScreenIds": [],
       "proposedScreenIds": [],
       "relatedBaselineFeatureIds": [
@@ -2773,7 +2779,13 @@
         "IDEA-115"
       ],
       "relatedOtherRequirementIds": [],
-      "directWorkflowSourcePaths": [],
+      "directWorkflowSourcePaths": [
+        "src/ai/editor-inline-vscode.js",
+        "src/ai/editor-model.js",
+        "test/editor-inline-model.test.js"
+      ],
+      "boundedSourceClaim": "A consented local loopback model can return guarded inline editor insertions; IntelliJ Full Line model setup, automatic use and original suggestion behavior remain unpaired.",
+      "sourceStatus": "partial",
       "provenancePaths": [
         "docs/idea-official-gap-triage-20261202.json",
         "docs/idea-p2-acceptance-b-20261202.json"

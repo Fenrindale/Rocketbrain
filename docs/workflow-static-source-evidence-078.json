@@ -185,6 +185,26 @@
         { "path": "src/db/sql-surround-selection.js", "symbol": "function sqlChoices" },
         { "path": "test/desktop-surround-selection.test.js", "symbol": "Surround with Common table expression (CTE)" }
       ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-076",
+      "sourceStatus": "partial",
+      "boundedClaim": "A selected copyright profile can prepend a reviewed header to a newly generated Java file; applying a profile to existing files remains absent.",
+      "evidence": [
+        { "path": "src/java/file-templates.js", "symbol": "function copyrightHeader" },
+        { "path": "src/java/utilities-vscode.js", "symbol": "function registerJavaUtilities" },
+        { "path": "test/template-profiles.test.js", "symbol": "normal file-template prompts use scoped defaults" }
+      ]
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-105",
+      "sourceStatus": "partial",
+      "boundedClaim": "A consented local loopback model can return guarded inline editor insertions; IntelliJ Full Line model setup, automatic use and original suggestion behavior remain unpaired.",
+      "evidence": [
+        { "path": "src/ai/editor-inline-vscode.js", "symbol": "function registerEditorInline" },
+        { "path": "src/ai/editor-model.js", "symbol": "async function requestInlineModel" },
+        { "path": "test/editor-inline-model.test.js", "symbol": "registered inline provider requires active file consent" }
+      ]
     }
   ]
 }
