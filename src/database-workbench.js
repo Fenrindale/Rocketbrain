@@ -1809,6 +1809,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     function publishTableSelection() {
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTableSelected', Boolean(selectedTable()));
+      void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseDroppableSelected',
+        Boolean(selectedTable() && ['rocketbrain.table', 'rocketbrain.view'].includes(selectedTable().contextValue) &&
+          !state.profile?.writeProtection?.connectionReadOnly));
       void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseObjectDataSelected',
         Boolean(selectedTable() || selectedJdbcObject()));
       databaseTreeSelectionEvents.fire();
@@ -2018,6 +2021,57 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     catalogSnapshot:()=>analysisMetadata()?structuredClone(analysisMetadata()):null,
     liveCatalogSnapshot:()=>state.mysql&&!state.offlineMetadata&&state.metadata?structuredClone(state.metadata):null,
     liveCatalogIdentity, revealDatabaseObject, routineArgumentTypes,
+    async applyCatalogDrop(request) {
+      const { validateDropSql } = require('./db/confirm-drop');
+      assertExclusiveReady();
+      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before dropping a database object.');
+      if (typeof request?.assertSource !== 'function') throw Error('Select a current table or view in Database Explorer.');
+      request.assertSource();
+      const { schema, name, kind, sql, connectionEpoch, catalogConnection } = request;
+      validateDropSql(sql, { schema, name, kind });
+      const identity = liveCatalogIdentity();
+      if (!identity || identity.database !== schema || identity.epoch !== connectionEpoch ||
+          identity.connection !== catalogConnection || !state.schema.some(table => table.name === name && table.kind === kind)) {
+        throw Error('The selected database object or connection changed. Refresh Database Explorer.');
+      }
+      const db = state.db, epoch = state.epoch;
+      for (const binding of bindings.values()) {
+        if (binding.db !== db) continue;
+        const session = db.getSessionState(binding.id);
+        if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) {
+          throw Error('Resolve active or uncertain console transactions before dropping an object.');
+        }
+      }
+      const check = () => {
+        request.assertSource();
+        const current = liveCatalogIdentity();
+        if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch ||
+            current?.connection !== catalogConnection || current.database !== schema) {
+          throw Error('The selected connection changed. Open Confirm Drop again.');
+        }
+      };
+      let attempted = false, result, failure;
+      const report = { state: 'rejected', object: { schema, name, kind }, implicitCommit: true,
+        metadataRefresh: { state: 'not-run' } };
+      state.running.add('schema-migration'); updateStatus();
+      try {
+        check();
+        result = await db.dropCatalogObject({ sql, schema, name, kind, guard: check });
+        attempted = true;
+      } catch (error) {
+        failure = error;
+        attempted = error.ddlAttempted === true;
+      } finally {
+        state.running.delete('schema-migration'); updateStatus();
+        if (attempted) await refreshAfterSchemaAttempt(db, epoch, report);
+      }
+      if (failure) throw failure;
+      report.warningCount = result.warningCount;
+      report.verified = report.metadataRefresh.state === 'refreshed' &&
+        !state.schema.some(table => table.name === name && table.kind === kind);
+      report.state = report.verified ? 'applied' : 'unknown';
+      return report;
+    },
     setCatalogReveal(reveal) { if (desktop) revealCatalogObject = reveal; },
     setResultObjectDefinition(resolve) { if (desktop) resolveResultObjectDefinition = resolve; },
     refreshObjects: ({ names } = {}) => {

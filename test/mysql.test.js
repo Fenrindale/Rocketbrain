@@ -69,6 +69,45 @@ async function until(predicate) {
   assert.fail('Expected asynchronous operation did not start');
 }
 
+test('Confirm Drop checks the server object and source guard before its only write', async () => {
+  const target = { schema: config.database, name: 'orders', kind: 'table',
+    sql: 'DROP TABLE `' + config.database.replaceAll('`', '``') + '`.`orders`;' };
+  const server = fakeServer([{ resolve(sql) {
+    if (sql.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')) {
+      return { columns: ['TABLE_TYPE'], rows: [['BASE TABLE']] };
+    }
+    return {};
+  } }]);
+  await withService(server, async service => {
+    const result = await service.dropCatalogObject({ ...target, guard: () => true });
+    assert.equal(result.affectedRows, 1);
+  });
+  const sql = server.connections[0].calls.map(call => call.sql);
+  assert.equal(sql.filter(value => value.startsWith('DROP TABLE')).length, 1);
+  assert.ok(sql.some(value => value.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')));
+
+  const stale = fakeServer([{ resolve(sql) {
+    return sql.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')
+      ? { columns: ['TABLE_TYPE'], rows: [['BASE TABLE']] } : {};
+  } }]);
+  await withService(stale, async service => {
+    let checks = 0;
+    await assert.rejects(() => service.dropCatalogObject({ ...target, guard: () => ++checks < 3 }),
+      /selected object changed/i);
+  });
+  assert.equal(stale.connections[0].calls.some(call => call.sql.startsWith('DROP TABLE')), false);
+
+  const replaced = fakeServer([{ resolve(sql) {
+    return sql.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')
+      ? { columns: ['TABLE_TYPE'], rows: [['VIEW']] } : {};
+  } }]);
+  await withService(replaced, async service => {
+    await assert.rejects(() => service.dropCatalogObject({ ...target, guard: () => true }),
+      /object type or identity changed/);
+  });
+  assert.equal(replaced.connections[0].calls.some(call => call.sql.startsWith('DROP TABLE')), false);
+});
+
 test('writable queries require approval when UPDATE or DELETE has no outer WHERE', async () => {
   const server = fakeServer();
   await withService(server, async service => {

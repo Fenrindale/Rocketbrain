@@ -103,6 +103,46 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   f.tree.dispose();
 });
 
+test('Confirm Drop is reached from Object Actions or Delete and never executes on Cancel or Open in console', async () => {
+  const f = fixture({ desktop: true });
+  const submenu = manifest.contributes.menus['view/item/context'].find(item =>
+    item.submenu === 'rocketbrain.db.explorer.objectActionsMenu');
+  assert.ok(submenu.when.includes('viewItem == rocketbrain.table'));
+  assert.ok(submenu.when.includes('viewItem == rocketbrain.view'));
+  assert.equal(manifest.contributes.menus['rocketbrain.db.explorer.objectActionsMenu'][0].command, commands.drop);
+  assert.ok(manifest.contributes.keybindings.some(binding => binding.command === commands.drop &&
+    binding.key === 'delete' && binding.when.includes('rocketbrain.databaseDroppableSelected')));
+  let response = { action: 'cancel' }, applied = 0, edits = [];
+  const uri = { toString: () => 'file:///console.sql' };
+  f.vscode.Position = class { constructor(line, column) { this.line = line; this.column = column; } };
+  f.vscode.workspace.openTextDocument = async () => ({ getText: () => '' });
+  f.vscode.window.showTextDocument = async () => ({ async edit(action) {
+    action({ insert(_position, sql) { edits.push(sql); } }); return true;
+  } });
+  f.vscode.commands.executeCommand = async (command, ...args) => {
+    f.calls.push([command, ...args]);
+    if (command === 'rocketbrain.desktop.confirmDropDialog') return response;
+    if (command === 'rocketbrain.db.files.newConsole') return uri;
+  };
+  f.database.applyCatalogDrop = async request => { applied++; request.assertSource(); return { state: 'applied' }; };
+  assert.deepEqual(await f.actions.drop(f.tableNode), { state: 'cancelled' });
+  assert.equal(applied, 0);
+  const request = f.calls.find(call => call[0] === 'rocketbrain.desktop.confirmDropDialog')[1];
+  assert.deepEqual({ schema: request.schema, name: request.name, kind: request.kind, sql: request.sql },
+    { schema: 'app', name: 'orders', kind: 'table', sql: 'DROP TABLE `orders`;' });
+  response = { action: 'console', sql: 'DROP TABLE IF EXISTS `app`.`orders`;' };
+  assert.equal((await f.actions.drop(f.tableNode)).executedSql, false);
+  assert.deepEqual(edits, ['DROP TABLE IF EXISTS `app`.`orders`;\n']);
+  assert.equal(applied, 0);
+  response = { action: 'ok', sql: 'DROP TABLE `other`;' };
+  await assert.rejects(() => f.actions.drop(f.tableNode), /only the selected/);
+  assert.equal(applied, 0);
+  response = { action: 'ok', sql: 'DROP TABLE `orders`;' };
+  f.state.epoch++;
+  await assert.rejects(() => f.actions.drop(f.tableNode), /changed/);
+  assert.equal(applied, 0);
+});
+
 function menuMatchesNode(item, contextValue) {
   const selectors = [...(item.when || '').matchAll(/viewItem (?:== ([\w.]+)|=~ \/([^/]+)\/)/g)];
   return selectors.some(([, exact, pattern]) => exact === contextValue ||

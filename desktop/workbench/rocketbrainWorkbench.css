@@ -1072,6 +1072,73 @@
 	background: var(--vscode-button-background);
 }
 
+.monaco-workbench.rb-workbench .rb-confirm-drop-dialog {
+	width: min(640px, calc(100vw - 32px));
+	max-height: calc(100vh - 32px);
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-body {
+	display: flex;
+	flex-direction: column;
+	gap: 13px;
+	min-height: 0;
+	padding: 16px 20px;
+	overflow: auto;
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-object,
+.monaco-workbench.rb-workbench .rb-confirm-drop-note {
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-option select {
+	width: 118px;
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-checkbox {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-preview-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	font-weight: 600;
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-console {
+	color: var(--vscode-textLink-foreground);
+	background: transparent;
+	border: 0;
+	font: inherit;
+	font-weight: 400;
+	cursor: pointer;
+}
+
+.monaco-workbench.rb-workbench .rb-confirm-drop-preview {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 125px;
+	padding: 9px;
+	resize: vertical;
+	color: var(--vscode-editor-foreground);
+	background: var(--vscode-editor-background);
+	border: 1px solid var(--vscode-input-border, var(--rb-border));
+	font-family: var(--vscode-editor-font-family, Consolas, monospace);
+	font-size: var(--vscode-editor-font-size, 13px);
+}
+
 .monaco-workbench.rb-workbench .rb-clone-backdrop {
 	position: fixed;
 	inset: 0;

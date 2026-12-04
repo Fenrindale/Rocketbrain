@@ -1811,6 +1811,7 @@
       { "command": "rocketbrain.db.explorer.newForeignKey", "title": "New Foreign Key", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.modifyTable", "title": "Modify Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.rename", "title": "Rename Database Object", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.drop", "title": "Drop…", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected" },
       { "command": "rocketbrain.db.explorer.copyReference", "title": "Copy Reference", "category": "Database Explorer" },
       { "command": "rocketbrain.db.explorer.importData", "title": "Import Data to Table", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.diagram", "title": "Show Diagram", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
@@ -2105,6 +2106,7 @@
       { "id": "rocketbrain.db.sqlScriptsMenu", "label": "SQL Scripts" },
       { "id": "rocketbrain.db.schemaToolsMenu", "label": "Schema Snapshots and Dependencies" },
       { "id": "rocketbrain.db.explorer.newObjectMenu", "label": "New" },
+      { "id": "rocketbrain.db.explorer.objectActionsMenu", "label": "Object Actions" },
       { "id": "rocketbrain.db.explorer.diagramsMenu", "label": "Diagrams" },
       { "id": "rocketbrain.results.snapshotsMenu", "label": "Result Snapshots" }
     ],
@@ -2127,6 +2129,9 @@
         { "command": "rocketbrain.db.explorer.newIndex", "when": "(viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@3" },
         { "command": "rocketbrain.db.explorer.newPrimaryKey", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@4" },
         { "command": "rocketbrain.db.explorer.newForeignKey", "when": "viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@5" }
+      ],
+      "rocketbrain.db.explorer.objectActionsMenu": [
+        { "command": "rocketbrain.db.explorer.drop", "when": "(viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "danger@1" }
       ],
       "rocketbrain.sql.navigationMenu": [
         { "command": "rocketbrain.sql.goToColumnOrigin", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@1" },
@@ -2834,6 +2839,7 @@
         { "command": "rocketbrain.db.explorer.removeSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "connection@5" },
         { "submenu": "rocketbrain.db.explorer.newObjectMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.schema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.db.explorer.modifyTable", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@2" },
+        { "submenu": "rocketbrain.db.explorer.objectActionsMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@3" },
         { "command": "rocketbrain.db.explorer.importData", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "import" },
         { "command": "rocketbrain.db.explorer.goToDdl", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.tableColumn || viewItem =~ /^rocketbrain\\.(tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.db.explorer.rename", "when": "view == rocketbrain.databases && viewItem == rocketbrain.tableColumn && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@1" },
@@ -2849,6 +2855,7 @@
       ]
     },
     "keybindings": [
+      { "command": "rocketbrain.db.explorer.drop", "key": "delete", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.db.explorer.diagram", "key": "ctrl+alt+shift+u", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.db.explorer.diagramPopup", "key": "ctrl+alt+u", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.project.previousView", "key": "alt+left", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && !inputFocus" },

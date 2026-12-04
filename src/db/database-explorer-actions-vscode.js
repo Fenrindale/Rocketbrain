@@ -1,6 +1,7 @@
 'use strict';
 
 const { qualifiedSqlName } = require('./object-reference');
+const { generatedDropSql, validateDropSql } = require('./confirm-drop');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -24,6 +25,7 @@ const commands = Object.freeze({
   newForeignKey: 'rocketbrain.db.explorer.newForeignKey',
   modifyTable: 'rocketbrain.db.explorer.modifyTable',
   rename: 'rocketbrain.db.explorer.rename',
+  drop: 'rocketbrain.db.explorer.drop',
   copyReference: 'rocketbrain.db.explorer.copyReference',
   importData: 'rocketbrain.db.explorer.importData',
   diagram: 'rocketbrain.db.explorer.diagram',
@@ -254,6 +256,40 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       : execute('rocketbrain.schema.renameTable', { table: item.table,
         database: context.catalog.database, assertSource: context.assertSource });
   }
+  async function drop(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = requireKind(active(selected, { object: true, writable: true }), 'table');
+    if (!['table', 'view'].includes(context.table.kind)) throw Error('Choose a current table or view.');
+    const target = { schema: context.catalog.database, name: context.table.name, kind: context.table.kind };
+    if (context.table.schema && context.table.schema !== target.schema) {
+      throw Error('The selected object belongs to another schema. Refresh Database Explorer.');
+    }
+    const response = await execute('rocketbrain.desktop.confirmDropDialog', {
+      ...target, sql: generatedDropSql(target), provider: context.row.profile.engine || 'mysql'
+    });
+    if (!response || response.action === 'cancel') return { state: 'cancelled' };
+    if (!['ok', 'console'].includes(response.action)) throw Error('Confirm Drop returned an unsupported action.');
+    validateDropSql(response.sql, target);
+    context.assertSource();
+    if (response.action === 'console') {
+      const uri = await execute('rocketbrain.db.files.newConsole', { profileId: context.row.id });
+      if (!uri) return { state: 'cancelled' };
+      context.assertSource();
+      const document = await vscode.workspace.openTextDocument(uri);
+      if (document.getText() !== '') throw Error('The new query console is not empty. Review it before inserting SQL.');
+      const editor = await vscode.window.showTextDocument(document, { preview: false });
+      if (!await editor.edit(builder => builder.insert(new vscode.Position(0, 0), response.sql + '\n'))) {
+        throw Error('The DROP statement could not be inserted into the query console.');
+      }
+      return { state: 'opened-in-console', executedSql: false, uri: uri.toString() };
+    }
+    const result = await database.applyCatalogDrop({ ...target, sql: response.sql,
+      connectionEpoch: context.catalog.epoch, catalogConnection: context.catalog.connection,
+      assertSource: context.assertSource });
+    if (result.state === 'applied') await vscode.window.showInformationMessage(`${context.table.kind === 'view' ? 'View' : 'Table'} dropped.`);
+    else await vscode.window.showWarningMessage('The server outcome is not verified. Refresh Database Explorer and inspect the object before retrying.');
+    return result;
+  }
   async function copyReference(item) {
     const context = capture(item, { allowStaleObject: true });
     if (context.kind === 'profile') return vscode.env.clipboard.writeText(context.row.profile.name);
@@ -295,7 +331,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
     removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject, newTable,
-    newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename,
+    newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
     copyReference, importData, diagram, diagramPopup, sqlGenerator, exportDdl };
 }
 

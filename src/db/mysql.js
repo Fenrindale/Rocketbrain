@@ -4,6 +4,7 @@ const {SchemaObjectEditor}=require('./object-editor');
 
 const { performance } = require('node:perf_hooks');
 const { validateQuery, validateReadQuery, parameters, tokenize } = require('./sql-policy');
+const { validateDropSql } = require('./confirm-drop');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
 const { readCatalogRefresh } = require('./catalog-refresh');
@@ -434,6 +435,43 @@ class MysqlService {
       if (queryError) { queryError.state = this._state(session); throw queryError; }
       result.state = this._state(session); return result;
     });
+  }
+  async dropCatalogObject({ sql, schema, name, kind, guard } = {}) {
+    validateDropSql(sql, { schema, name, kind });
+    if (typeof guard !== 'function') throw Error('Confirm Drop requires a current database object.');
+    const id = 'drop-' + randomUUID();
+    const check = () => { if (guard() === false) throw Error('The selected object changed. Open Confirm Drop again.'); };
+    let opened = false, attempted = false, acknowledged = false, failure;
+    let result;
+    check();
+    try {
+      await this.openSession(id, { readOnly: false }); opened = true;
+      check();
+      const observed = await this.query(
+        'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',
+        { sessionId: id, values: [schema, name], maxRows: 2, timeoutMs: 5000 });
+      const expected = kind === 'view' ? 'VIEW' : 'BASE TABLE';
+      if (observed.truncated || observed.rows.length !== 1 || observed.rows[0][0] !== expected) {
+        throw Error('The server object type or identity changed. Refresh Database Explorer.');
+      }
+      check();
+      attempted = true;
+      result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
+      acknowledged = true;
+    } catch (error) {
+      failure = error;
+      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
+          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
+        failure.outcomeUnknown = true;
+      }
+    } finally {
+      if (opened && !this._disposed) {
+        try { await this.closeSession(id); }
+        catch (error) { if (!failure) failure = error; }
+      }
+    }
+    if (failure) { failure.ddlAttempted = attempted; throw failure; }
+    return result;
   }
   async _scriptContext(session){
     await this._ensureConnection(session);
