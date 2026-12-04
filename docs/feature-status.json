@@ -299,6 +299,14 @@
       "failedCaseStandaloneRerunPassed": true,
       "failureCause": "unconfirmed"
     },
+    "ciValidation": {
+      "sourceCommit": "6964f321f9f4da5774837c30b4024269096f9789",
+      "workflowsPassed": 8,
+      "workflowsTotal": 8,
+      "windowsTestsPassed": 3233,
+      "windowsTestsSkipped": 339,
+      "windowsTestsFailed": 0
+    },
     "ideaGithubSettingsAndMultipleAccountsSourceTested": true,
     "ideaGithubCloneAccountSelectionSourceTested": true,
     "datagripLocalTemplateSourceTested": true,
@@ -397,6 +405,7 @@
       "docs/java-ctrl-click-qa-isolation-077.md",
       "docs/desktop-0780-source-status-20261204.md",
       "docs/desktop-0780-package-candidate-20261204.md",
+      "docs/desktop-0780-ci-fixed-candidate-20261204.md",
       "docs/datagrip-all-namespaces-078-source.md",
       "docs/datagrip-schemas-tab-078-source.md",
       "docs/gradle-source-index-078-source.md",
