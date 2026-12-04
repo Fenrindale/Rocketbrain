@@ -97,10 +97,13 @@ test('a changed or removed driver keeps its source visible but blocks reuse', as
   await assert.rejects(adapter.open({ id: saved.id }), /version changed/);
   await assert.rejects(adapter.save({ profile: saved.profile,
     expectedRevision: saved.revision }), /version changed/);
+  await assert.rejects(adapter.save({ profile: saved.profile,
+    expectedRevision: saved.revision, rebindDriver: true }), /Test this exact data source/);
   const reviewed = await adapter.test({ profile: saved.profile, rebindDriver: true });
   assert.equal(reviewed.product, 'Fixture');
+  assert.match(reviewed.rebindProof, /^[a-f0-9-]{36}$/u);
   const renewed = await adapter.save({ profile: saved.profile,
-    expectedRevision: saved.revision, rebindDriver: true });
+    expectedRevision: saved.revision, rebindDriver: true, rebindProof: reviewed.rebindProof });
   assert.equal(renewed.driverStatus, 'ready');
   assert.equal(renewed.profile.driverVersionId, secondVersionId);
   assert.equal(renewed.profile.driverFingerprint, 'c'.repeat(64));
@@ -112,6 +115,66 @@ test('a changed or removed driver keeps its source visible but blocks reuse', as
     expectedRevision: renewed.revision });
   assert.equal(rebound.driverStatus, 'ready');
   assert.equal(rebound.profile.driverVersionId, secondVersionId);
+});
+
+test('rebind proof requires a successful exact-draft test and is consumed once', async () => {
+  const sample = fixture(), { adapter, drivers, driverApi } = sample;
+  const saved = await adapter.save({ profile: draft });
+  drivers[0].selectedVersion = secondVersionId;
+  drivers[0].versions.push({ id: secondVersionId, classpathFingerprint: 'c'.repeat(64) });
+  driverApi.testSaved = async () => { throw Error('password=private-pass'); };
+  await assert.rejects(adapter.test({ profile: saved.profile, password: 'private-pass',
+    rebindDriver: true }), /connection test failed/);
+  await assert.rejects(adapter.save({ profile: saved.profile, expectedRevision: saved.revision,
+    rebindDriver: true }), /Test this exact data source/);
+  driverApi.testSaved = async () => ({ connection: { catalog: 'db', version: '2', product: 'Fixture' },
+    objects: [] });
+  const proof = (await adapter.test({ profile: saved.profile, rebindDriver: true })).rebindProof;
+  const renamed = { ...saved.profile, name: 'Changed after Test' };
+  await assert.rejects(adapter.save({ profile: renamed, expectedRevision: saved.revision,
+    rebindDriver: true, rebindProof: proof }), /Test this exact data source/);
+  await assert.rejects(adapter.save({ profile: saved.profile, expectedRevision: saved.revision,
+    rebindDriver: true, rebindProof: proof }), /Test this exact data source/);
+  const nextProof = (await adapter.test({ profile: renamed, rebindDriver: true })).rebindProof;
+  const rebound = await adapter.save({ profile: renamed, expectedRevision: saved.revision,
+    rebindDriver: true, rebindProof: nextProof });
+  assert.equal(rebound.profile.name, 'Changed after Test');
+  assert.equal(rebound.driverStatus, 'ready');
+  await assert.rejects(adapter.save({ profile: renamed, expectedRevision: rebound.revision,
+    rebindDriver: true, rebindProof: nextProof }), /Test this exact data source/);
+  assert.ok(!JSON.stringify(sample.saved).includes(nextProof));
+});
+
+test('rebind proof cannot follow a driver change or source revision change after Test', async () => {
+  const sample = fixture(), { adapter, drivers } = sample;
+  const saved = await adapter.save({ profile: draft });
+  drivers[0].selectedVersion = secondVersionId;
+  drivers[0].versions.push({ id: secondVersionId, classpathFingerprint: 'c'.repeat(64) });
+  const proof = (await adapter.test({ profile: saved.profile, rebindDriver: true })).rebindProof;
+  drivers[0].versions[1].classpathFingerprint = 'd'.repeat(64);
+  await assert.rejects(adapter.save({ profile: saved.profile, expectedRevision: saved.revision,
+    rebindDriver: true, rebindProof: proof }), /Test this exact data source/);
+  const fresh = (await adapter.test({ profile: saved.profile, rebindDriver: true })).rebindProof;
+  const external = await adapter.save({ profile: { ...saved.profile, driverId: secondId },
+    expectedRevision: saved.revision });
+  await assert.rejects(adapter.save({ profile: saved.profile, expectedRevision: saved.revision,
+    rebindDriver: true, rebindProof: fresh }), /changed/);
+  assert.equal(external.driverStatus, 'ready');
+});
+
+test('rebind Test rejects a driver version switch during the connection attempt', async () => {
+  const { adapter, drivers, driverApi } = fixture();
+  const saved = await adapter.save({ profile: draft });
+  drivers[0].selectedVersion = secondVersionId;
+  drivers[0].versions.push({ id: secondVersionId, classpathFingerprint: 'c'.repeat(64) });
+  driverApi.testSaved = async () => {
+    drivers[0].versions[1].classpathFingerprint = 'd'.repeat(64);
+    return { connection: { catalog: 'db', version: '2', product: 'Fixture' }, objects: [] };
+  };
+  await assert.rejects(adapter.test({ profile: saved.profile, rebindDriver: true }),
+    /changed during the test/);
+  await assert.rejects(adapter.save({ profile: saved.profile, expectedRevision: saved.revision,
+    rebindDriver: true }), /Test this exact data source/);
 });
 
 test('source revisions, removal and workspace trust protect persisted rows', async () => {

@@ -1,10 +1,11 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 
 const storageKey = 'rocketbrain.jdbc.sources.v1';
 const maxSources = 32;
+const rebindProofLifetime = 5 * 60 * 1000;
 const idPattern = /^[a-f0-9-]{36}$/iu;
 const hashPattern = /^[a-f0-9]{64}$/u;
 const jdbcPattern = /^jdbc:[a-z][a-z0-9_-]{0,63}:/iu;
@@ -44,6 +45,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
   }
   let disposed = false, opened;
   let pending = Promise.resolve();
+  const rebindProofs = new Map();
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using custom JDBC data sources.');
   };
@@ -105,13 +107,39 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       throw fail('Enter a JDBC password for this connection attempt.');
     return { url: profile.jdbcUrl, user: profile.user, password: password || '' };
   };
-  const save = ({ profile, expectedRevision, rebindDriver } = {}) => mutate(async () => {
+  const proofScope = (profile, sourceRevision, driver) => createHash('sha256')
+    .update(JSON.stringify([profile.id || '', profile.name, profile.driverId, profile.jdbcUrl,
+      profile.user, profile.driverVersionId || '', profile.driverFingerprint || '',
+      sourceRevision, driver.driverVersionId, driver.driverFingerprint])).digest('hex');
+  const issueRebindProof = (profile, sourceRevision, driver) => {
+    for (const [token, proof] of rebindProofs) if (proof.expires <= Date.now()) rebindProofs.delete(token);
+    while (rebindProofs.size >= 8) rebindProofs.delete(rebindProofs.keys().next().value);
+    const token = randomUUID();
+    rebindProofs.set(token, { scope: proofScope(profile, sourceRevision, driver),
+      expires: Date.now() + rebindProofLifetime });
+    return token;
+  };
+  const consumeRebindProof = (token, profile, sourceRevision, driver) => {
+    const proof = typeof token === 'string' && rebindProofs.get(token);
+    if (typeof token === 'string') rebindProofs.delete(token);
+    if (!proof || proof.expires <= Date.now() ||
+        proof.scope !== proofScope(profile, sourceRevision, driver)) {
+      throw fail('Test this exact data source with the updated approved driver before applying it.');
+    }
+  };
+  const save = ({ profile, expectedRevision, rebindDriver, rebindProof } = {}) => mutate(async () => {
     trusted();
     const normalized = normalizeCustomJdbcSource(profile),
       approved = resolveDriver(normalized, rebindDriver === true);
     const rows = stored(), old = normalized.id && rows.find(item => item.id === normalized.id);
     if (old ? old.revision !== expectedRevision : expectedRevision !== undefined && expectedRevision !== null) {
       throw fail('The custom JDBC data source changed. Reopen its settings.');
+    }
+    if (rebindDriver === true) {
+      if (!old || old.driverId !== normalized.driverId) {
+        throw fail('Choose the saved data source and its approved driver before rebinding.');
+      }
+      consumeRebindProof(rebindProof, normalized, old.revision, approved);
     }
     if (!old && rows.length >= maxSources) throw fail('Remove a data source before adding another.');
     if (rows.some(item => item.id !== old?.id && item.name.toLowerCase() === normalized.name.toLowerCase())) {
@@ -121,6 +149,13 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       ...approved, revision: randomUUID() };
     const next = old ? rows.map(row => row.id === old.id ? item : row) : [...rows, item];
     trusted();
+    if (rebindDriver === true) {
+      const latest = identity(approvedDriver(normalized.driverId));
+      if (latest?.driverVersionId !== approved.driverVersionId ||
+          latest?.driverFingerprint !== approved.driverFingerprint) {
+        throw fail('The approved JDBC driver changed after the test. Test it again.');
+      }
+    }
     await state.update(storageKey, { version: 1, sources: next });
     if (opened?.id === item.id) close();
     changed();
@@ -140,7 +175,12 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
   const test = async ({ profile, password, signal, rebindDriver } = {}) => {
     trusted();
     const normalized = normalizeCustomJdbcSource(profile);
-    resolveDriver(normalized, rebindDriver === true);
+    const rebinding = rebindDriver === true;
+    const source = rebinding ? stored().find(item => item.id === normalized.id) : null;
+    if (rebinding && (!source || source.driverId !== normalized.driverId)) {
+      throw fail('Choose the saved data source and its approved driver before rebinding.');
+    }
+    const before = resolveDriver(normalized, rebinding);
     let result;
     try {
       result = await driverApi.testSaved(normalized.driverId, credentials(normalized, password), { signal });
@@ -149,9 +189,15 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       throw fail('The JDBC source connection test failed. Review the driver, URL, user, and password.');
     }
     trusted();
-    resolveDriver(normalized, rebindDriver === true);
+    const after = resolveDriver(normalized, rebinding);
+    if (rebinding && (stored().find(item => item.id === source.id)?.revision !== source.revision ||
+        before.driverVersionId !== after.driverVersionId ||
+        before.driverFingerprint !== after.driverFingerprint)) {
+      throw fail('The data source or approved driver changed during the test. Test it again.');
+    }
     return { database: result.connection.catalog || '', serverVersion: result.connection.version,
-      product: result.connection.product, objects: result.objects.length };
+      product: result.connection.product, objects: result.objects.length,
+      ...(rebinding && { rebindProof: issueRebindProof(normalized, source.revision, after) }) };
   };
   const open = async ({ id, password, signal } = {}) => {
     trusted();
@@ -192,7 +238,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     changed();
   }
   return { list, normalize: normalizeCustomJdbcSource, test, save, remove, open, active, close,
-    dispose() { close(); disposed = true; } };
+    dispose() { close(); rebindProofs.clear(); disposed = true; } };
 }
 
 module.exports = { createCustomJdbcSourceAdapter, normalizeCustomJdbcSource, validSourceJdbcUrl };
