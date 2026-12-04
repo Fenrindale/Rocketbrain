@@ -41,7 +41,7 @@
   },
   "desktop098SourceRound": {
     "date": "2026-12-05",
-    "status": "local-source-tested-isolated-package-verified-public-ci-pending",
+    "status": "local-source-tested-isolated-package-verified-public-ci-8-of-8-passed",
     "desktopVersion": "0.98.0",
     "extensionVersion": "0.249.0",
     "javaEncapsulateFields": "JDT-bound simple field reads/writes and generated accessors are reviewed and compiled; external rewrites require a final top-level class without inheritance; installed UI unverified",
@@ -49,6 +49,7 @@
     "datagripSmartKeys": "three real editor settings stage/apply/cancel in the expected tree; remaining official options and installed typing unverified",
     "p1SourceTriage": { "rows": 50, "boundedSource": 8, "partialSource": 18, "noDedicatedRoute": 17, "hostUnknown": 7, "pairedInstalledAccepted": 0 },
     "offlineTests": { "total": 3751, "passed": 3434, "skipped": 317, "failed": 0 },
+    "publicCi": { "sourceCommit": "93c7032fb2b3f0f4a55640bd27710ba32274e3ff", "workflowsPassed": 8, "workflowsTotal": 8 },
     "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
