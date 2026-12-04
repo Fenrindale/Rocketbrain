@@ -110,7 +110,7 @@
           "src/java/project-import-vscode.js",
           "desktop/workbench/rocketbrainTitlebar.ts"
         ],
-        "finding": "Descriptor is sent into import directly; dedicated Open as Project choice is missing"
+      "finding": "Home and File Open now offer Open as Project, Open as File, or Cancel before pom.xml import. Source tests cover all three branches; the original popup layout, Maven pre-import settings, error recovery, and reopen behavior remain unverified."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"

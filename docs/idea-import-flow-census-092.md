@@ -15,7 +15,7 @@
 
 ## 아직 높은 우선순위인 흐름
 
-1. **빌드 파일 `Open as Project`**: 공식 [Maven 열기](https://www.jetbrains.com/help/idea/2026.3/maven-support.html)는 `pom.xml` 선택 뒤 별도 선택을 명시한다. 현재 소스는 설명자 검토와 가져오기로 바로 간다(`IMP-004`).
+1. **빌드 파일 `Open as Project`**: 공식 [Maven 열기](https://www.jetbrains.com/help/idea/2026.3/maven-support.html)는 `pom.xml` 선택 뒤 별도 선택을 명시한다. 후속 [소스 구현](idea-pom-open-as-project-source-092.md)은 프로젝트·파일·취소 세 갈래를 연결했다. 원본 팝업의 배치·키보드·포커스와 설치본 결과, Gradle 설명자의 동일 경로는 아직 대조하지 않았다(`IMP-004`).
 2. **첫 가져오기 설정**: 공식 [Maven 설정](https://www.jetbrains.com/help/idea/2026.3/maven-support.html)의 선택적 사전 설정창과 [Gradle 설정](https://www.jetbrains.com/help/idea/2026.3/gradle-settings.html)의 JVM·배포판 선택은 현재 Java 엔진 JDK 검토만으로 대체되지 않는다(`IMP-025`, `IMP-026`).
 3. **Enterprise 복제부터 Java 편집까지**: 중앙 Clone, 계정·SSH·Git 자격 증명, 신뢰, 모델 선택, 창 전환과 재개 소스가 있지만 한 번의 설치본 실행으로 끝까지 확인된 기록은 없다(`IMP-017`~`IMP-024`). 사용자에게 발생한 Enterprise 가져오기 오류 위치도 특정하지 못했다.
 

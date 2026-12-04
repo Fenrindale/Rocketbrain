@@ -65,7 +65,11 @@ function fakeVscode(root, options = {}) {
         calls.push(['warning', _text]);
         return options.warning ? options.warning(_text, actions) : actions.includes('Continue') ? 'Continue' : undefined;
       },
-      async showInformationMessage(...args) { calls.push(['information', ...args]); },
+      async showInformationMessage(...args) {
+        calls.push(['information', ...args]);
+        return options.information ? options.information(...args) :
+          args.includes('Open as Project') ? 'Open as Project' : undefined;
+      },
       async showTextDocument(document) { calls.push(['showTextDocument', document.uri.fsPath]); },
       async showErrorMessage(message) { calls.push(['error', message]); },
       async withProgress(_opts, operation) { return operation({}, options.cancellation || { isCancellationRequested: false }); }
@@ -823,8 +827,45 @@ test('Open Project routes a selected Maven descriptor through the reviewed Java 
   const result = await controller.openProject({ uri: path.join(root, 'pom.xml') });
   assert.equal(result.status, 'imported');
   assert.equal(synced, 1);
+  assert.ok(calls.some(call => call[0] === 'information' && call.includes('Open as Project')));
+  assert.ok(calls.findIndex(call => call[0] === 'information' && call.includes('Open as Project')) <
+    calls.findIndex(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
   assert.ok(calls.some(call => call[0] === 'warning' && call[1] === 'Review Java project import'));
   assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
+test('Open Project can open only pom.xml without importing the Maven project', async t => {
+  const root = fixture(t, ['pom.xml']), pom = path.join(root, 'pom.xml');
+  const { vscode, calls } = fakeVscode(root, {
+    information: (_message, _options, ...actions) => {
+      assert.deepEqual(actions, ['Open as Project', 'Open as File']);
+      return 'Open as File';
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('Open as File must not import Maven.'); }
+  });
+  t.after(() => controller.dispose());
+  assert.deepEqual(await controller.openProject({ uri: pom }), { status: 'opened-file', path: pom });
+  assert.deepEqual(calls.filter(call => call[0] === 'vscode.open').map(call => call[1].fsPath), [pom]);
+  assert.equal(calls.some(call => call[0] === 'warning' || call[0] === 'vscode.openFolder'), false);
+});
+
+test('cancelling pom.xml Open as Project leaves the current project untouched', async t => {
+  const root = fixture(t, ['pom.xml']), pom = path.join(root, 'pom.xml');
+  const { vscode, calls } = fakeVscode(root, { information: () => undefined });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running' }) },
+    workspaceRoots: () => [root], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('Cancel must not import Maven.'); }
+  });
+  t.after(() => controller.dispose());
+  assert.deepEqual(await controller.openProject({ uri: pom }),
+    { status: 'cancelled', step: 'open-as-project', path: pom });
+  assert.equal(calls.some(call => ['warning', 'vscode.open', 'vscode.openFolder',
+    'openTextDocument'].includes(call[0])), false);
 });
 
 test('Home Open opens an ordinary file as a file without starting Java import', async t => {

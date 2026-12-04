@@ -1292,11 +1292,22 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw Error('Choose a physical project directory or build file.');
     }
     if (stat.isFile()) {
-      if (!['pom.xml', 'build.gradle', 'build.gradle.kts', '.project']
-        .includes(path.basename(selectedPath))) {
+      const openSelectedFile = async () => {
         const opened = await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(selectedPath));
         return opened === false ? { status: 'cancelled', step: 'open-file', path: selectedPath } :
           { status: 'opened-file', path: selectedPath };
+      };
+      if (path.basename(selectedPath) === 'pom.xml') {
+        const choice = await window.showInformationMessage('Open Maven project?',
+          { modal: true, detail: 'Open this pom.xml as a project or open only the file.' },
+          'Open as Project', 'Open as File');
+        if (choice === 'Open as File') return openSelectedFile();
+        if (choice !== 'Open as Project') {
+          return { status: 'cancelled', step: 'open-as-project', path: selectedPath };
+        }
+      } else if (!['build.gradle', 'build.gradle.kts', '.project']
+        .includes(path.basename(selectedPath))) {
+        return openSelectedFile();
       }
       return importProject({ uri: vscode.Uri.file(selectedPath),
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
