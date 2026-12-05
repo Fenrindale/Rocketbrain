@@ -198,7 +198,9 @@ const newBindings = [
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
   ['ctrl+q', 'editor.action.showHover', editor +
-    ' && !codeActionMenuVisible && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
+    ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
+  ['ctrl+q', 'rocketbrain.sql.documentationToolWindow', editor +
+    ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
   ['ctrl+q', 'rocketbrain.editor.quickDocumentation', editorJava +
     ' && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',
@@ -320,6 +322,7 @@ const newBindings = [
   ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['f4', 'rocketbrain.connections.openSelectedConsole', databaseTree + ' && focusedView == rocketbrain.connections'],
   ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
+  ['f4', 'rocketbrain.sql.documentationSource', 'rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.db.documentation && !editorTextFocus && isWorkspaceTrusted'],
   ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor],
   ['ctrl+alt+shift+c', 'rocketbrain.db.copyObjectReference', liveTable],
   ['ctrl+alt+shift+c', 'rocketbrain.schemaCatalog.copyReference', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],

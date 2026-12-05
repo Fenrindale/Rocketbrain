@@ -2896,6 +2896,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-java-run', 1],
     ['workbench.view.extension.rocketbrain-java-debug', 1],
     ['workbench.view.extension.rocketbrain-java-documentation', 1],
+    ['workbench.view.extension.rocketbrain-db-documentation', 1],
     ['workbench.view.extension.rocketbrain-git-log', 1],
     ['workbench.view.extension.rocketbrain-git-commit', 0],
     ['workbench.view.extension.rocketbrain-infrastructure', 0],
@@ -2909,7 +2910,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.java.documentation', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
-    ['rocketbrain.dbServices', 1],
+    ['rocketbrain.dbServices', 1], ['rocketbrain.db.documentation', 1],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
   ]);
   const visible = new Map(restoredOutline ? [[2, 'outline']] : restoredNative);
@@ -2920,6 +2921,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['rocketbrain.java.documentation', 'workbench.view.extension.rocketbrain-java-documentation']]);
   viewContainers.set('rocketbrain.results', 'workbench.view.extension.rocketbrain-query-panel');
   viewContainers.set('rocketbrain.todo.view', 'workbench.view.extension.rocketbrain-db-todo');
+  viewContainers.set('rocketbrain.db.documentation', 'workbench.view.extension.rocketbrain-db-documentation');
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
     ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
     ['rocketbrain.databases', !settings.databaseTreeInitiallyUnrendered]]);
@@ -11279,13 +11281,19 @@ test('desktop closes previously restored exclusive native panels', async () => {
 });
 
 test('the side rail connects each tool button directly to its native view or command', async () => {
-  const { button, commands, events, rail, javaTools, javaRightTools, databaseTools, statusItems } = createWorkbench();
+  const { button, commands, events, menus, rail, javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems } = createWorkbench();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const toolButton = label => label === 'Documentation' && !javaTools.hidden
+    ? descendants(javaBottomTools).find(element => element.attributes.get('aria-label') === label)
+    : button(label);
   const click = async label => {
-    button(label).listeners.get('click')();
+    const target = toolButton(label);
+    assert.ok(target, `visible ${label} tool button`);
+    target.listeners.get('click')();
     await flush();
     await flush();
   };
-  const pressed = label => button(label).attributes.get('aria-pressed');
+  const pressed = label => toolButton(label).attributes.get('aria-pressed');
   await flush();
   await flush();
   assert.equal(rail.tag, 'nav');
@@ -11344,6 +11352,8 @@ test('the side rail connects each tool button directly to its native view or com
   assert.equal(javaTools.hidden, true);
   assert.equal(javaRightTools.hidden, true);
   assert.equal(databaseTools.hidden, false);
+  assert.ok(menus.some(({ id, item }) => id?.id === 'RocketbrainToolWindowsMenu' &&
+    item.command?.title === 'Documentation'));
   assert.equal(pressed('Database Explorer'), 'true');
   await click('Database Explorer');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);
@@ -11354,12 +11364,16 @@ test('the side rail connects each tool button directly to its native view or com
     event[1] === 'workbench.view.extension.rocketbrain-query-panel'));
   await click('Database Output');
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
+  await click('Documentation');
+  assert.deepEqual(events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain-db-documentation']);
+  await click('Documentation');
+  assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Services', 'TODO', 'Infrastructure']]);
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Documentation', 'Services', 'TODO', 'Infrastructure']]);
   await click('Agent Sessions');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.agentSessions.view']);
   assert.equal(pressed('Agent Sessions'), 'true');

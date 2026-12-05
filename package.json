@@ -1260,6 +1260,13 @@
       { "command": "rocketbrain.editor.shrinkSelection", "title": "Shrink Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.quickDocumentation", "title": "Quick Code Documentation", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.editor.documentationToolWindow", "title": "Open in Documentation Tool Window", "category": "View", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
+      { "command": "rocketbrain.sql.documentationToolWindow", "title": "Open in Documentation Tool Window", "category": "View", "enablement": "isWorkspaceTrusted && rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.sql.documentationBack", "title": "Previous Documentation", "category": "View", "icon": "$(arrow-left)" },
+      { "command": "rocketbrain.sql.documentationForward", "title": "Next Documentation", "category": "View", "icon": "$(arrow-right)" },
+      { "command": "rocketbrain.sql.documentationPin", "title": "Keep This Documentation", "category": "View", "icon": "$(pin)" },
+      { "command": "rocketbrain.sql.documentationFollowCaret", "title": "Auto-update Documentation from Source", "category": "View", "icon": "$(sync)" },
+      { "command": "rocketbrain.sql.documentationSource", "title": "Edit Documentation Source", "category": "View", "icon": "$(go-to-file)" },
+      { "command": "rocketbrain.sql.documentationCloseAll", "title": "Close All Documentation", "category": "View", "icon": "$(close-all)" },
       { "command": "rocketbrain.editor.quickDefinition", "title": "Quick Definition", "category": "View", "enablement": "isWorkspaceTrusted && resourceScheme == file && editorLangId == java" },
       { "command": "rocketbrain.editor.callSignatures", "title": "Show Call Signatures", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.editor.configureCodeHints", "title": "Configure Code Hints", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
@@ -1958,6 +1965,11 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-db-documentation",
+          "title": "Documentation",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-git-log",
           "title": "Git Log",
           "icon": "media/rocketbrain.svg"
@@ -2000,6 +2012,14 @@
           "name": "Documentation",
           "type": "webview",
           "when": "rocketbrain.workspaceMode == intellij"
+        }
+      ],
+      "rocketbrain-db-documentation": [
+        {
+          "id": "rocketbrain.db.documentation",
+          "name": "Documentation",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode == datagrip"
         }
       ],
       "rocketbrain-git-log": [
@@ -2488,6 +2508,12 @@
         }
       ],
       "view/title": [
+        { "command": "rocketbrain.sql.documentationBack", "when": "view == rocketbrain.db.documentation", "group": "navigation@1" },
+        { "command": "rocketbrain.sql.documentationForward", "when": "view == rocketbrain.db.documentation", "group": "navigation@2" },
+        { "command": "rocketbrain.sql.documentationPin", "when": "view == rocketbrain.db.documentation", "group": "navigation@3" },
+        { "command": "rocketbrain.sql.documentationFollowCaret", "when": "view == rocketbrain.db.documentation", "group": "navigation@4" },
+        { "command": "rocketbrain.sql.documentationSource", "when": "view == rocketbrain.db.documentation", "group": "navigation@5" },
+        { "command": "rocketbrain.sql.documentationCloseAll", "when": "view == rocketbrain.db.documentation", "group": "navigation@6" },
         { "command": "rocketbrain.java.refreshBytecode", "when": "view == rocketbrain.java.bytecode && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.vcs.log.refresh", "when": "view == rocketbrain.gitLog && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.vcs.commit.refresh", "when": "view == rocketbrain.gitCommit && isWorkspaceTrusted", "group": "navigation@1" },
@@ -3327,6 +3353,12 @@
           "default": false,
           "scope": "resource",
           "description": "Database | Query Execution: open each SELECT query result in a new tab. When off, an unpinned result from the same SQL editor and session is replaced; pinned results are retained."
+        },
+        "rocketbrain.database.documentationAutoUpdate": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "DataGrip Documentation tool window: follow the SQL editor caret when the window is open."
         },
         "rocketbrain.database.showResultsIn": {
           "type": "string",
