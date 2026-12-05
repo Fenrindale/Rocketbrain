@@ -7370,8 +7370,8 @@ test('Quick Switch uses active viewing mode labels and a mode switch restores pr
 });
 
 test('empty Java window shows Home actions and recent projects, then yields to a workspace', async () => {
-  const folderUri = { fsPath: 'C:\\Projects\\Orders', path: '/C:/Projects/Orders', toString: () => 'file:///C:/Projects/Orders' };
-  const remoteUri = { fsPath: 'C:\\Projects\\Remote.code-workspace', path: '/C:/Projects/Remote.code-workspace',
+  const folderUri = { scheme: 'file', fsPath: 'C:\\Projects\\Orders', path: '/C:/Projects/Orders', toString: () => 'file:///C:/Projects/Orders' };
+  const remoteUri = { scheme: 'file', fsPath: 'C:\\Projects\\Remote.code-workspace', path: '/C:/Projects/Remote.code-workspace',
     toString: () => 'file:///C:/Projects/Remote.code-workspace' };
   const workbench = createWorkbench('intellij', false, 0, [], {
     pick: 'Spring Project', recentProjects: [{ folderUri, label: 'Orders' },
