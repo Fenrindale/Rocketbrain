@@ -1,0 +1,1019 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 945,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 985,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 290,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 5
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-123-001",
+      "title": "BSP import model and connection control",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/bsp-support.html",
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-046"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-123-002",
+      "title": "Flyway init and diff migration generator with preview",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/flyway.html",
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-105"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-123-003",
+      "title": "Optional JPA Buddy DTO generation and entity synchronization",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-dto-generator.html",
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-123-004",
+      "title": "Liquibase init and diff changelog generator with preview",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/liquibase.html",
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-105"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-123-005",
+      "title": "Message destination completion, Ctrl-click navigation and receiver gutter usages",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/message-queues.html",
+      "relatedRequirementIds": [
+        "IDEA-053",
+        "IDEA-113"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "application-servers-support.html",
+      "officialTitle": "Application servers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/application-servers-support.html",
+      "markdownBodySha256": "dfa59565f739bbf803f62d574b5f4269ac08ef98b5a548e8c1908bc63296eb5a",
+      "markdownBodyBytes": 3058,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-server",
+      "documented": {
+        "entry": "Settings > Plugins > Jakarta EE: Application Servers, then add a server configuration.",
+        "interaction": "Enable plugin and select a supported application server for deployment/run.",
+        "result": "Server becomes available as a run/deployment target."
+      },
+      "nextSameInputCheck": "Compare plugin gate, server type list and creation wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "aspectj.html",
+      "officialTitle": "AspectJ",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/aspectj.html",
+      "markdownBodySha256": "01489b3acc46bb9c5342a7ad80170b25120a650552c5cb6dce5aeff2a3fabf1b",
+      "markdownBodyBytes": 732,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jvm-framework-status",
+      "documented": {
+        "entry": "Open the AspectJ help topic and related plugin/framework entry.",
+        "interaction": "This page is a brief concept/reference index without a user-visible operation.",
+        "result": "No specific 2026.3 AspectJ UI flow can be established from this page."
+      },
+      "nextSameInputCheck": "Observe actual plugin/menu availability separately; do not infer action from index.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bsp-support.html",
+      "officialTitle": "BSP support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bsp-support.html",
+      "markdownBodySha256": "aef1078543ff5db06159533e19f4028c93e032c0804de6669b0a0b8a1110382c",
+      "markdownBodyBytes": 2862,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-046"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-123-001",
+        "title": "BSP import model and connection control"
+      },
+      "workGroup": "build-import",
+      "documented": {
+        "entry": "Welcome > Project from Existing Sources; select an sbt directory and BSP model.",
+        "interaction": "Choose BSP option, finish import and inspect BSP tool window and status-bar connection control.",
+        "result": "Dependencies load via BSP; connection can be disabled per project or globally."
+      },
+      "nextSameInputCheck": "Compare BSP import wizard, tool-window tree and status-bar popup.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-app-engine-project.html",
+      "officialTitle": "App Engine",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-app-engine-project.html",
+      "markdownBodySha256": "4ffccff820627a6dcb8d63a38fdb1fff081d7e926e39413ae6b34d358c224552",
+      "markdownBodyBytes": 3720,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-optional",
+      "documented": {
+        "entry": "File > New > Project > App Engine after Go plugin support.",
+        "interaction": "Select Go SDK and project metadata through wizard; create project.",
+        "result": "App Engine project opens with generated run configuration."
+      },
+      "nextSameInputCheck": "Compare project-type visibility, SDK selector and generated run config.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-and-configuring-web-application-elements.html",
+      "officialTitle": "Create Web application elements",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-configuring-web-application-elements.html",
+      "markdownBodySha256": "4fb325681bc9346c9f44f5d42fdea7e0c8b4ea67479590ddc6f53975f7b85318",
+      "markdownBodyBytes": 7336,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-web",
+      "documented": {
+        "entry": "Settings > Editor > File and Code Templates; Project tool window > New.",
+        "interaction": "Configure templates for web elements and create named elements in a web module.",
+        "result": "Project gains new web resources from configured templates."
+      },
+      "nextSameInputCheck": "Compare template tabs, Project New menu and resulting files.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "customizing-devcontainer-json-file.html",
+      "officialTitle": "Customizing various Dev Container settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-devcontainer-json-file.html",
+      "markdownBodySha256": "4aae877aab694d7ff7c3a38108e056201fabf693c86ea5b60ae571c3ddefe22a",
+      "markdownBodyBytes": 5390,
+      "relatedRequirementIds": [
+        "IDEA-098",
+        "IDEA-112"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer",
+      "documented": {
+        "entry": "Open .devcontainer/devcontainer.json; use gutter Add Modified Settings from IDE.",
+        "interaction": "Insert customizations/plugins, copy Git settings from Services, choose backend and local Features.",
+        "result": "Container configuration records IDE settings and development features."
+      },
+      "nextSameInputCheck": "Compare gutter intention, Services container menu and JSON output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dev-container-cli.html",
+      "officialTitle": "Dev Container CLI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dev-container-cli.html",
+      "markdownBodySha256": "463cd64f3c2c736b04edb42ac17c33e24806198f9d36d8664976889633c75cbd",
+      "markdownBodyBytes": 2679,
+      "relatedRequirementIds": [
+        "IDEA-098",
+        "IDEA-101"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-cli",
+      "documented": {
+        "entry": "Install Dev Container CLI and open a project with devcontainer.json.",
+        "interaction": "Run documented CLI setup/build commands against the definition.",
+        "result": "Container image/build environment is prepared for remote development."
+      },
+      "nextSameInputCheck": "Compare CLI prerequisite feedback and build result; keep separate from IDE wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dev-container-limitations.html",
+      "officialTitle": "Limitations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dev-container-limitations.html",
+      "markdownBodySha256": "316f44fbaa2166b07cf8b88a54d6d68405da67215a399ccea868a732950dd683",
+      "markdownBodyBytes": 2936,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-conditions",
+      "documented": {
+        "entry": "Read Dev Containers limitations before creating from VCS or on Windows.",
+        "interaction": "Follow documented local/remote build branch and account for unsupported host/backend combinations.",
+        "result": "Supported path builds container; unsupported route is clearly constrained."
+      },
+      "nextSameInputCheck": "Compare available UI choices to documented OS and remote backend limits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dev-containers-starting-page.html",
+      "officialTitle": "Dev Containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dev-containers-starting-page.html",
+      "markdownBodySha256": "5e8e03791f64f4cdf3c39abaa668fd8160d2fcb3ae2a60110a56e8daacf09329",
+      "markdownBodyBytes": 1550,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-entry",
+      "documented": {
+        "entry": "Open the Dev Containers starting page and select Start a Dev Container.",
+        "interaction": "Follow a linked create/start path for project and container settings.",
+        "result": "Development environment opens inside container."
+      },
+      "nextSameInputCheck": "Compare landing entry and branch into specific creation wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "enabling-web-application-support.html",
+      "officialTitle": "Enable Web application support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/enabling-web-application-support.html",
+      "markdownBodySha256": "4d754b02008232eea4323b5fb17739beaec4e1da01e793dc740e24a6c7ebae1d",
+      "markdownBodyBytes": 6442,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-web",
+      "documented": {
+        "entry": "Welcome/File > New Project > Jakarta EE with Servlet, or Project module > Add Framework Support.",
+        "interaction": "Choose dependencies, web.xml option and web facet/artifact settings in Project Structure.",
+        "result": "Module gains web application facet, descriptor and deployable artifact."
+      },
+      "nextSameInputCheck": "Compare new-project and existing-module branches, dependencies and artifact tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "enabling-web-service-client-development-support.html",
+      "officialTitle": "Enable web service client development support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/enabling-web-service-client-development-support.html",
+      "markdownBodySha256": "740de84ce6ba58073f104710df35a04716cdbf2cb5d9833248620d691d68394a",
+      "markdownBodyBytes": 5592,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Enable Jakarta EE Web Services JAX-WS plugin; New Jakarta EE project or existing module support.",
+        "interaction": "Choose XML Web Services dependency, engine and external tool path under Settings > Tools > Web Services.",
+        "result": "Project gains JAX-WS client development support."
+      },
+      "nextSameInputCheck": "Compare plugin gate, new/existing project wizard and Tools settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exposing-code-as-web-service.html",
+      "officialTitle": "Expose code as Web service",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exposing-code-as-web-service.html",
+      "markdownBodySha256": "e0836175483dd3d71650b17a4b6e1d38058c209decd5963dceaff07a2bc79ccc",
+      "markdownBodyBytes": 2095,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Place caret on Java class name and open context actions > Expose Class as Web Service.",
+        "interaction": "Set service name/URL, protocol, encoding and interface type/operation options in dialog.",
+        "result": "Service descriptor updates server-config.wsdd and deployment code as needed."
+      },
+      "nextSameInputCheck": "Compare intention popup, dialog fields, generated descriptor and repeat after signature change.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "flyway.html",
+      "officialTitle": "Flyway",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/flyway.html",
+      "markdownBodySha256": "ce7605e7ab2e87359ad3a8a38fdf5a4fc9f35a327dc3e45ba30f7ec30634a2cd",
+      "markdownBodyBytes": 43123,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-123-002",
+        "title": "Flyway init and diff migration generator with preview"
+      },
+      "workGroup": "db-migrations",
+      "documented": {
+        "entry": "Add Flyway to project; use Database or Persistence tool window context menu to create migration.",
+        "interaction": "Generate init/diff or empty SQL migration, select DB/model scope, preview/save as file/scratch/clipboard; optionally create Java migration/callback.",
+        "result": "Flyway migration is generated from schema/model differences."
+      },
+      "nextSameInputCheck": "Compare both tool-window actions, migration preview, options and saved SQL.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "helidon.html",
+      "officialTitle": "Helidon",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/helidon.html",
+      "markdownBodySha256": "ea993699adfe7e08438bcb4c60989ed9724512e926dcdfde4cfb2995ca1152a1",
+      "markdownBodyBytes": 809,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jvm-framework-status",
+      "documented": {
+        "entry": "Open Helidon help topic.",
+        "interaction": "Current page is a brief framework summary with no concrete IDE action.",
+        "result": "No Helidon wizard or installed UI flow is proven by this page."
+      },
+      "nextSameInputCheck": "Inspect actual project-type/menu availability separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-client-cli.html",
+      "officialTitle": "HTTP Client CLI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-client-cli.html",
+      "markdownBodySha256": "500ff8dfa50ff3e92ad41991a8c759a41e286ca60648ee3320b9f2b5d9dece29",
+      "markdownBodyBytes": 8664,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-cli",
+      "documented": {
+        "entry": "Install HTTP Client CLI and invoke it against .http request file.",
+        "interaction": "Select environment/private variables, execute request, adjust log level, save response or JUnit XML report.",
+        "result": "CLI writes response and test report without opening IDE."
+      },
+      "nextSameInputCheck": "Compare CLI arguments, environment resolution, response file and report.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-client-reference.html",
+      "officialTitle": "HTTP Client reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-client-reference.html",
+      "markdownBodySha256": "127b5beec15f84711b09eb5fb2d236c67d61441157b32bee128459dd7e484361",
+      "markdownBodyBytes": 5059,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-scripts",
+      "documented": {
+        "entry": "Open .http file with pre/post request script.",
+        "interaction": "Use client.test/assert/log/exit and global variable/header APIs.",
+        "result": "Script validates response or stores state for later requests."
+      },
+      "nextSameInputCheck": "Compare editor completion/API effect, test failure and variable persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-client-variables.html",
+      "officialTitle": "HTTP Client variables",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-client-variables.html",
+      "markdownBodySha256": "5014c9a53173fd284bb8ec7da972716479a9ab47d51512c09a67ea439092730b",
+      "markdownBodyBytes": 24174,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-env",
+      "documented": {
+        "entry": "Open .http request with {{variable}} placeholder and environment selector.",
+        "interaction": "Define public/private environment files or dynamic variables; choose environment before Run.",
+        "result": "Request interpolates values; unresolved variable gives create/update/change-environment notification."
+      },
+      "nextSameInputCheck": "Compare environment selector, quick-fix notification, private file handling and sent request.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-response-reference.html",
+      "officialTitle": "HTTP request and response reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-response-reference.html",
+      "markdownBodySha256": "65a910452fb832c5e9c2336df45943c9bbc015e2193ecde1df933f5428cf2ee1",
+      "markdownBodyBytes": 8323,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-scripts",
+      "documented": {
+        "entry": "Open HTTP client response handler script.",
+        "interaction": "Inspect response status/headers/body/cookies and request properties through documented API.",
+        "result": "Test or handler can branch on actual response values."
+      },
+      "nextSameInputCheck": "Compare completion/documentation popup and script result against response.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "java-ee.html",
+      "officialTitle": "Jakarta EE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/java-ee.html",
+      "markdownBodySha256": "59b47d43f0018f04b3dd8484229b6fa11029c4efab020fca61d543f5de92a544",
+      "markdownBodyBytes": 2763,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-overview",
+      "documented": {
+        "entry": "Open Jakarta EE area of IntelliJ help/project wizard.",
+        "interaction": "Follow links to Servlet, JAX-RS, JAX-WS and application-server workflows.",
+        "result": "This overview itself establishes no single new installed UI action."
+      },
+      "nextSameInputCheck": "Compare specific wizard/plugin branches in linked topics.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-coding-assistance.html",
+      "officialTitle": "Coding Assistance",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-coding-assistance.html",
+      "markdownBodySha256": "2543c66ca72af6e373807074b3992ffc0597b7f7d4e1cd685dae3b8f379addee",
+      "markdownBodyBytes": 5541,
+      "relatedRequirementIds": [
+        "IDEA-059",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-jpa-buddy",
+      "documented": {
+        "entry": "With JPA Buddy plugin enabled, open an entity/repository/mapper in editor.",
+        "interaction": "Generate/inject Spring Data repositories, methods/queries or MapStruct mappers via completion and actions.",
+        "result": "Related source declarations and calls are generated."
+      },
+      "nextSameInputCheck": "Compare plugin action popup, generated repository/mapper and caller edit.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-dto-generator.html",
+      "officialTitle": "DTO Generator",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-dto-generator.html",
+      "markdownBodySha256": "0a6eea00fcf10c2a1523ab6787ea5d0d9d4d0f13322efe8a955dd2bb65499fe1",
+      "markdownBodyBytes": 16061,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-123-003",
+        "title": "Optional JPA Buddy DTO generation and entity synchronization"
+      },
+      "workGroup": "optional-jpa-buddy",
+      "documented": {
+        "entry": "JPA Buddy entity action > New DTO.",
+        "interaction": "Choose attributes, associations, records, Lombok and mapper framework; keep DTO synchronized with entity.",
+        "result": "DTO and optional mapping class are generated/updated."
+      },
+      "nextSameInputCheck": "Compare New DTO options, mapper choice, association handling and resulting classes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-entity-designer.html",
+      "officialTitle": "Entity Designer",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-entity-designer.html",
+      "markdownBodySha256": "be3a1a085746828351f1dd1aee77e898cce438eb737f88a769ad3c01d6f5a215",
+      "markdownBodyBytes": 19631,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-062",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-jpa-buddy",
+      "documented": {
+        "entry": "Enable JPA Buddy; open entity editor/Persistence view and JPA Structure/Palette/Inspector.",
+        "interaction": "Add entity/attribute/association or converter and set id, validation and type options.",
+        "result": "Source annotations and relationship model update through visual panels."
+      },
+      "nextSameInputCheck": "Compare panel layout, New JPA Entity dialog, Palette action and resulting source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-faq.html",
+      "officialTitle": "FAQ",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-faq.html",
+      "markdownBodySha256": "7b9e691f027398de29552e5bd4b4c67d666eeba8893b8f15c5c5da9fbb17fbc7",
+      "markdownBodyBytes": 6121,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-jpa-buddy-status",
+      "documented": {
+        "entry": "Open Settings > Plugins > JPA Buddy and its tool-window tabs.",
+        "interaction": "Check minimalistic mode or reinstall if panels are hidden; inspect reverse-engineering prerequisites.",
+        "result": "Plugin panels become visible when enabled and configured."
+      },
+      "nextSameInputCheck": "Compare mode switch, plugin status and panel visibility.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-minimalistic-mode.html",
+      "officialTitle": "Minimalistic Mode",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-minimalistic-mode.html",
+      "markdownBodySha256": "e3c5d9db5736e647ba3a8a2dff3de8ffee2054dd5fb5cb9c5def0ad77e0e6e9c",
+      "markdownBodyBytes": 4643,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-jpa-buddy-ui",
+      "documented": {
+        "entry": "JPA Buddy tool window or Settings > Tools > JPA Buddy > Minimalistic Mode.",
+        "interaction": "Hide/show Structure, Palette and Inspector panels and use their remaining compact actions.",
+        "result": "JPA Buddy panel layout changes without deleting underlying actions."
+      },
+      "nextSameInputCheck": "Compare mode toggle, pane positions and feature access.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-paid-features.html",
+      "officialTitle": "IntelliJ IDEA Ultimate features",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-paid-features.html",
+      "markdownBodySha256": "6af18ac522b8ceba6b7d82e273b8b326d78d4c7a81b2bffbef650c43dd74ccb7",
+      "markdownBodyBytes": 5440,
+      "relatedRequirementIds": [
+        "IDEA-114",
+        "IDEA-061"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-jpa-buddy-status",
+      "documented": {
+        "entry": "Open JPA Buddy features under IDEA subscription/plugin entitlement.",
+        "interaction": "Check which Liquibase/Flyway/DDL/reverse-engineering/DTO actions require paid features.",
+        "result": "Entitlement determines action availability; no base IDE parity is inferred."
+      },
+      "nextSameInputCheck": "Compare enabled/disabled action state and licensing prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy.html",
+      "officialTitle": "JPA Buddy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy.html",
+      "markdownBodySha256": "27a5c18b3dedec2233cc93140727efe4529d5a72fc76cfe2a59f02e3f5eac676",
+      "markdownBodyBytes": 9374,
+      "relatedRequirementIds": [
+        "IDEA-114",
+        "IDEA-061"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-jpa-buddy-status",
+      "documented": {
+        "entry": "Settings > Plugins > JPA Buddy; optionally Install Plugin from Disk for specific version.",
+        "interaction": "Install plugin and inspect supported DB/dependency/visual tool list.",
+        "result": "Optional JPA Buddy tool windows and actions become available."
+      },
+      "nextSameInputCheck": "Compare plugin install/enable, tool-window entry and version/DB support.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jvm-frameworks.html",
+      "officialTitle": "JVM frameworks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jvm-frameworks.html",
+      "markdownBodySha256": "127a4d0b289507621a7e36a591221bf8e0e41386bb363d344949f3d40366cf6e",
+      "markdownBodyBytes": 1980,
+      "relatedRequirementIds": [
+        "IDEA-043",
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "framework-overview",
+      "documented": {
+        "entry": "Open JVM frameworks help index.",
+        "interaction": "Choose linked Jakarta EE, cloud-native Java framework or JVM language workflow.",
+        "result": "Overview provides navigation only, not a specific installed action."
+      },
+      "nextSameInputCheck": "Compare actual framework entry points in linked concrete topics.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "liquibase.html",
+      "officialTitle": "Liquibase",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/liquibase.html",
+      "markdownBodySha256": "3eeb792d5f8aaa92f3cf7d891810d025e342ba345057aa7d4df04306f1150d8d",
+      "markdownBodyBytes": 49651,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-123-004",
+        "title": "Liquibase init and diff changelog generator with preview"
+      },
+      "workGroup": "db-migrations",
+      "documented": {
+        "entry": "Add Liquibase; use Database/Persistence context menu or Project New > Liquibase Changelog.",
+        "interaction": "Generate init/diff or empty XML/YAML changelog, choose DB/model and preview/save/include options.",
+        "result": "Changelog captures schema/model migration and opens for editing."
+      },
+      "nextSameInputCheck": "Compare Database/Persistence actions, preview dialog, format/target and resulting file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "message-queues.html",
+      "officialTitle": "Message queues",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/message-queues.html",
+      "markdownBodySha256": "ba74340c5fe6356f06d31c05d99dc45c54e9781de03c075389562ae6f70b0691",
+      "markdownBodyBytes": 2060,
+      "relatedRequirementIds": [
+        "IDEA-053",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-123-005",
+        "title": "Message destination completion, Ctrl-click navigation and receiver gutter usages"
+      },
+      "workGroup": "jms-spring-messaging",
+      "documented": {
+        "entry": "With bundled JMS or Spring Messaging support, open sender/receiver Java code.",
+        "interaction": "Complete destination names, Ctrl+click destination reference, click receiver gutter icon for usages, or inject message-broker reference via intention.",
+        "result": "Queue/exchange names link sender to receiver and participate in navigation/refactoring."
+      },
+      "nextSameInputCheck": "Compare completion popup, Ctrl+click target, receiver gutter popup and Inject language/reference menu.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "micronaut.html",
+      "officialTitle": "Micronaut",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/micronaut.html",
+      "markdownBodySha256": "dd7bd4aceeaf7887ef11a848ce83ed07d26f144c9af2f6f6f7a22e1d67bda0a8",
+      "markdownBodyBytes": 8826,
+      "relatedRequirementIds": [
+        "IDEA-067",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "micronaut",
+      "documented": {
+        "entry": "Welcome/File > New Project > Micronaut.",
+        "interaction": "Choose generator URL, language/build tool/JDK, features, then create and run; use datasource icon for DB connection.",
+        "result": "Micronaut project is generated with run gutter and optional DB source."
+      },
+      "nextSameInputCheck": "Compare project wizard pages, feature list, run icon and datasource quick action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "openrewrite.html",
+      "officialTitle": "OpenRewrite",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/openrewrite.html",
+      "markdownBodySha256": "6abe1dcb106c929813cddb7eaa96c2885e7b100b3c0f7f2e56d47b3a0fa5808b",
+      "markdownBodyBytes": 662,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open OpenRewrite help topic.",
+        "interaction": "Current page is brief status/redirect, without a concrete 2026.3 UI procedure.",
+        "result": "No refactoring recipe UI can be inferred from this page."
+      },
+      "nextSameInputCheck": "Check plugin and current UI separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "package-search.html",
+      "officialTitle": "Package Search",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/package-search.html",
+      "markdownBodySha256": "13cd37bd9a4df6da2cd4e16d57684dd49fc4fb1e5be204d944350c1dce5f30ba",
+      "markdownBodyBytes": 511,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Package Search help topic.",
+        "interaction": "Current page is brief status/redirect, without a concrete 2026.3 UI procedure.",
+        "result": "No package search panel is proven by this page."
+      },
+      "nextSameInputCheck": "Check plugin availability without inferring installed parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "preparing-for-rest-development.html",
+      "officialTitle": "Get started with REST development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/preparing-for-rest-development.html",
+      "markdownBodySha256": "63a4e03e1925d932df2cd5de97a492d78db15caa1b8222c6b38d423d61bc0858",
+      "markdownBodyBytes": 4379,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-rest",
+      "documented": {
+        "entry": "Enable RESTful Web Services plugin; Welcome/File > New Jakarta EE project or existing module support.",
+        "interaction": "Select JAX-RS dependency/framework facet and create project/module support.",
+        "result": "REST project gains JAX-RS configuration and endpoint tooling."
+      },
+      "nextSameInputCheck": "Compare plugin gate, new/existing project branches and resulting files.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "preparing-to-develop-a-web-service.html",
+      "officialTitle": "Enable web service development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/preparing-to-develop-a-web-service.html",
+      "markdownBodySha256": "bdb41559e1d97a6d31b6afbef07e3ac873c10f071214bb580cb6e4f79c9ac43d",
+      "markdownBodyBytes": 5232,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Enable JAX-WS plugin; New Jakarta EE project with Web Profile or add framework support to module.",
+        "interaction": "Choose profile/dependencies and optional web.xml, then configure libraries in Project Structure.",
+        "result": "Module gains web-services facet and libraries."
+      },
+      "nextSameInputCheck": "Compare new/existing paths, descriptor option and Project Structure.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "quarkus.html",
+      "officialTitle": "Quarkus",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/quarkus.html",
+      "markdownBodySha256": "4b18a499a77ed03a64724aeb13d3f739d7a2eaa8107e6623fc8f761159aa6798",
+      "markdownBodyBytes": 12542,
+      "relatedRequirementIds": [
+        "IDEA-066",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "quarkus",
+      "documented": {
+        "entry": "Welcome/File > New Project > Quarkus.",
+        "interaction": "Set generator, language/build/JDK/extensions; create, run/debug, open Dev UI and attach datasource from config.",
+        "result": "Quarkus project and dev workflow become available."
+      },
+      "nextSameInputCheck": "Compare project wizard, extension list, run/debug controls, Dev UI and datasource icon.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "restful-webservices.html",
+      "officialTitle": "RESTful web services",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/restful-webservices.html",
+      "markdownBodySha256": "ba1ef650a105060d178856b1e1063741ec2301abf703396feb5a2125dc15c36f",
+      "markdownBodyBytes": 2462,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-rest",
+      "documented": {
+        "entry": "Enable Jakarta EE: RESTful Web Services JAX-RS plugin in Settings > Plugins.",
+        "interaction": "Choose JAX-RS development workflow from plugin-supported project.",
+        "result": "REST endpoint tooling becomes available for project."
+      },
+      "nextSameInputCheck": "Compare plugin state and linked endpoint actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "reverse-engineering.html",
+      "officialTitle": "Reverse Engineering",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/reverse-engineering.html",
+      "markdownBodySha256": "4a47eab0904fc9cd083556c99d8e95f08de24fb8c5f433ee8b5d353434b7d217",
+      "markdownBodyBytes": 41924,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-062",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jpa-db-reverse",
+      "documented": {
+        "entry": "Database tool window > database/table > Generate Entities from DB, or Persistence view equivalent.",
+        "interaction": "Choose connection/schema, target package, options/indexes/constraints; generate entity or only missing attributes and inspect smart relationship detection.",
+        "result": "JPA entities/attributes/associations are created from schema with unresolved type warnings."
+      },
+      "nextSameInputCheck": "Compare entry in both windows, Entities from DB dialog, FK relation preview, generated source and unsupported types.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-service-clients.html",
+      "officialTitle": "Web service clients",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-service-clients.html",
+      "markdownBodySha256": "f8cbfdcba4001c28ec71b612ab8e44d300e75befa7075bb5a625a2466cfc8a36",
+      "markdownBodyBytes": 2097,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Open JAX-WS client development entry after plugin is enabled.",
+        "interaction": "Generate/access client stubs from WSDL and configure project support through linked procedure.",
+        "result": "Client code and service references become available."
+      },
+      "nextSameInputCheck": "Compare client action, WSDL dialog and generated source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-services.html",
+      "officialTitle": "Web services",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-services.html",
+      "markdownBodySha256": "c9ebd5982a9944437b0089b1c1c28f1a7b209a97045ee8b636a13ca529758401",
+      "markdownBodyBytes": 3475,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Enable Jakarta EE WebServices JAX-WS plugin.",
+        "interaction": "Follow develop-web-service linked flow for project/class/server.",
+        "result": "Web service support and related actions become available."
+      },
+      "nextSameInputCheck": "Compare plugin and project action entry before implementation claim.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-services-reference.html",
+      "officialTitle": "Web Services Reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-services-reference.html",
+      "markdownBodySha256": "c8ca80935a5b9558d199f3e0c4b36359676e57ff4c978b74361d9ec1993a3a7b",
+      "markdownBodyBytes": 1150,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap-index",
+      "documented": {
+        "entry": "Open Web Services Reference help index.",
+        "interaction": "Follow conceptual, procedural and reference links.",
+        "result": "Index itself establishes no new installed UI action."
+      },
+      "nextSameInputCheck": "Use linked concrete topics for same-input comparison.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
