@@ -19,11 +19,19 @@
     "postCockroachConcurrencyFocusedTests": { "total": 6, "passed": 5, "skipped": 1, "failed": 0 },
     "ownedCockroachLiveTests": { "total": 3, "passed": 3, "failed": 0 },
     "ownedCockroachCommandBridgeTests": { "total": 1, "passed": 1, "failed": 0 },
+    "isolatedPackage": {
+      "vsixSha256": "3605b76dfb40623654698bf5eede7ccaf1bdccab811f69d5775b625750f684b9",
+      "installerSha256": "4a2ea1c6640898476bf3f8c04feae1d0298cebc8fd92bbaf906b59d81334f7a1",
+      "workbenchSha256": "ad82f211ed2b0d1a8ff926ffd6afc6f6f2e84ed5055e1d642307067539c47149",
+      "installedFileHashesMatch": true,
+      "installedInputVerified": false
+    },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01020-source-status-20261205.md",
+      "docs/desktop-01020-package-candidate-20261205.md",
       "docs/idea-run-anything-source-102.md",
       "docs/idea-run-anything-named-http-source-102.md",
       "docs/idea-find-replace-files-source-102.md",
