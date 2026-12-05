@@ -1170,10 +1170,35 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
         app.calls.length = 0;
         response = { status, priorObservedRoots: [path.join(root, 'private-module')] };
         assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
-          { status: 'review-required', path: root });
+          { status: 'review-required', path: root,
+            ...(status === 'existing-observation' && { noNewJdtComponent: true }) });
         assert.equal(app.calls.length, 1);
         assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
       }
+      response = {
+        status: 'existing-observation', reason: 'source-roots-unobserved',
+        expectedJavaRoots: 16, observedJavaRoots: 15, unobservedJavaRoots: 1,
+        completeness: 'partial', reviewedModules: 15, observedModules: 15,
+        unobservedReviewedModules: 0,
+        priorObservedRoots: [path.join(root, 'private-module')],
+        message: `private-test-token ${root}`
+      };
+      const incompleteRoots = await app.execute('rocketbrain.openClonedProject', { path: root });
+      assert.deepEqual(incompleteRoots, {
+        status: 'review-required', path: root, reason: 'source-roots-unobserved',
+        expectedJavaRoots: 16, observedJavaRoots: 15, unobservedJavaRoots: 1,
+        reviewedModules: 15, observedModules: 15, unobservedReviewedModules: 0,
+        noNewJdtComponent: true
+      });
+      assert.ok(!JSON.stringify(incompleteRoots).includes('private-test-token'));
+      response = { ...response, unobservedJavaRoots: 2 };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+        { status: 'review-required', path: root, noNewJdtComponent: true });
+      response = { ...response, unobservedJavaRoots: 1, observedModules: 14 };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+        { status: 'review-required', path: root, reason: 'source-roots-unobserved',
+          expectedJavaRoots: 16, observedJavaRoots: 15, unobservedJavaRoots: 1,
+          noNewJdtComponent: true });
       response = { status: 'error', message: `private-test-token ${root}` };
       const importFailure = await app.execute('rocketbrain.openClonedProject', { path: root });
       assert.deepEqual(importFailure, {

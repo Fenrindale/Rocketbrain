@@ -334,6 +334,8 @@ type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
 	accountId?: string;
+	reason?: string; expectedJavaRoots?: number; observedJavaRoots?: number; unobservedJavaRoots?: number;
+	reviewedModules?: number; observedModules?: number; unobservedReviewedModules?: number; noNewJdtComponent?: boolean;
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string;
 		id?: string; defaultForProject?: boolean }[];
 	phase?: string; percent?: number; truncated?: boolean; searched?: boolean; requiresContinuation?: boolean;
@@ -6087,7 +6089,22 @@ class RocketbrainWorkbench {
 				} else if (result.status === 'source-indexed') {
 					this.notifications.info('Java source index attached. Gradle model import remains incomplete; source navigation is available in Java Projects.');
 				} else if (result.status === 'review-required') {
-					this.notifications.info('Repository cloned. Java import needs review in Java Projects; no new module was confirmed.');
+					const reviewedRoots = result.reason === 'source-roots-unobserved' &&
+						Number.isSafeInteger(result.expectedJavaRoots) && result.expectedJavaRoots! > 0 &&
+						Number.isSafeInteger(result.observedJavaRoots) && result.observedJavaRoots! >= 0 &&
+						result.observedJavaRoots! < result.expectedJavaRoots! &&
+						result.unobservedJavaRoots === result.expectedJavaRoots! - result.observedJavaRoots!;
+					const reviewedModules = reviewedRoots && Number.isSafeInteger(result.reviewedModules) &&
+						result.reviewedModules! > 0 && Number.isSafeInteger(result.observedModules) &&
+						result.observedModules! >= 0 && result.observedModules! <= result.reviewedModules! &&
+						result.unobservedReviewedModules === result.reviewedModules! - result.observedModules!;
+					const modules = reviewedModules
+						? `${result.observedModules}/${result.reviewedModules} reviewed Java modules and ` : '';
+					const roots = reviewedRoots
+						? `JDT reported ${modules}${result.observedJavaRoots}/${result.expectedJavaRoots} reviewed Java source roots. ` : '';
+					const noNew = result.noNewJdtComponent === true
+						? 'No new JDT project component was observed during this import attempt. ' : '';
+					this.notifications.info(`Repository cloned. ${roots}${noNew}Java import needs review in Java Projects.`);
 				} else if (result.requiresContinuation) {
 					this.notifications.info('Project folder opened. Java import continues in the opened window; check Java Projects for its result.');
 				} else if (result.model === 'folder') {

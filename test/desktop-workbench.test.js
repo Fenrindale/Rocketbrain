@@ -9164,6 +9164,10 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     { status: 'imported' },
     { status: 'source-indexed' },
     { status: 'review-required' },
+    { status: 'review-required', reason: 'source-roots-unobserved',
+      expectedJavaRoots: 16, observedJavaRoots: 15, unobservedJavaRoots: 1,
+      reviewedModules: 15, observedModules: 15, unobservedReviewedModules: 0,
+      noNewJdtComponent: true },
   ]) {
     const workbench = createWorkbench('intellij', false, 0, [], {
       externalCommands: {
@@ -9185,7 +9189,10 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     if (result.requiresContinuation) assert.match(notice, /Java import continues.*Java Projects/);
     else if (result.model === 'folder') assert.match(notice, /build file with Import Project/);
     else if (result.status === 'source-indexed') assert.match(notice, /source index attached.*model import remains incomplete/);
-    else if (result.status === 'review-required') assert.match(notice, /Java import needs review.*no new module was confirmed/);
+    else if (result.status === 'review-required' && result.reason === 'source-roots-unobserved')
+      assert.match(notice, /JDT reported 15\/15 reviewed Java modules and 15\/16 reviewed Java source roots\. No new JDT project component was observed during this import attempt\. Java import needs review/);
+    else if (result.status === 'review-required')
+      assert.match(notice, /Repository cloned\. Java import needs review in Java Projects\./);
     else assert.match(notice, /Java project imported/);
   }
 });

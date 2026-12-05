@@ -739,7 +739,28 @@ function registerCloneRepository(context, vscode, options = {}) {
     if (importResult?.status === 'imported') return { status: 'imported', path: target };
     if (importResult?.status === 'source-indexed') return { status: 'source-indexed', path: target };
     if (importResult?.status === 'existing-observation' || importResult?.status === 'review-required') {
-      return { status: 'review-required', path: target };
+      // The importer may have observed every module while one reviewed Java
+      // source root is still missing. Forward only checked counts, never its
+      // project paths or free-form diagnostic text, to the Clone window.
+      const expected = importResult.expectedJavaRoots;
+      const observed = importResult.observedJavaRoots;
+      const missing = importResult.unobservedJavaRoots;
+      const rootCoverage = importResult.reason === 'source-roots-unobserved' &&
+        Number.isSafeInteger(expected) && expected > 0 && expected <= 10000 &&
+        Number.isSafeInteger(observed) && observed >= 0 && observed < expected &&
+        Number.isSafeInteger(missing) && missing === expected - observed
+        ? { reason: 'source-roots-unobserved', expectedJavaRoots: expected,
+          observedJavaRoots: observed, unobservedJavaRoots: missing } : {};
+      const reviewedModules = importResult.reviewedModules;
+      const observedModules = importResult.observedModules;
+      const missingModules = importResult.unobservedReviewedModules;
+      const moduleCoverage = rootCoverage.reason && importResult.completeness === 'partial' &&
+        Number.isSafeInteger(reviewedModules) && reviewedModules > 0 && reviewedModules <= 10000 &&
+        Number.isSafeInteger(observedModules) && observedModules >= 0 && observedModules <= reviewedModules &&
+        Number.isSafeInteger(missingModules) && missingModules === reviewedModules - observedModules
+        ? { reviewedModules, observedModules, unobservedReviewedModules: missingModules } : {};
+      return { status: 'review-required', path: target, ...rootCoverage, ...moduleCoverage,
+        ...(importResult.status === 'existing-observation' && { noNewJdtComponent: true }) };
     }
     if (importResult?.status === 'cancelled') return { status: 'cancelled', step: importResult.step || 'import' };
     if (importResult?.status === 'trust-needed' || importResult?.status === 'setup-needed' ||
