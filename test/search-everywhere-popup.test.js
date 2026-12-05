@@ -86,6 +86,46 @@ test('popup bridge starts with recent files and opens only a current result', as
   navigation.dispose();
 });
 
+test('DataGrip All includes current live database objects and Database filters their kinds', async () => {
+  const f = fixture();
+  f.vscode.workspace.isTrusted = true;
+  let mode = 'datagrip';
+  const databaseCalls = [], opened = [];
+  const databaseSearch = {
+    async search(request) {
+      databaseCalls.push(request);
+      return { id: 'live:1', results: [
+        { object: { name: 'actor_view', kind: 'view', schema: 'sakila' } },
+        { object: { name: 'actor', kind: 'table', schema: 'sakila' } }
+      ] };
+    },
+    async open(report, index) { opened.push([report, index]); }
+  };
+  const navigation = registerNavigation(f.vscode, f.context, {
+    desktop: true, databaseSearch, hasLiveDatabase: () => true, getMode: () => mode });
+  try {
+    const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+    const all = await collect({ sessionId: 'dg:objects', revision: 0, query: 'actor', tab: 'all', scope: 'project' });
+    assert.deepEqual(all.items.filter(item => item.type === 'database').map(item => item.label),
+      ['actor', 'actor_view']);
+    const tables = await collect({ sessionId: 'dg:objects', revision: 1, query: 'actor', tab: 'database',
+      scope: 'project', databaseKinds: ['table'] });
+    assert.deepEqual(tables.items.map(item => item.label), ['actor']);
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({
+      sessionId: 'dg:objects', id: tables.items[0].id });
+    assert.deepEqual(opened, [['live:1', 1]], 'a filtered row keeps its original report index');
+    const none = await collect({ sessionId: 'dg:objects', revision: 2, query: 'actor', tab: 'database',
+      scope: 'project', databaseKinds: ['unsupported-kind'] });
+    assert.deepEqual(none.items, []);
+    assert.ok(databaseCalls.every(call => call.includeDdl === false && call.roots.length === 0));
+    mode = 'intellij';
+    const before = databaseCalls.length;
+    const java = await collect({ sessionId: 'dg:objects', revision: 3, query: 'actor', tab: 'all', scope: 'project' });
+    assert.equal(java.items.some(item => item.type === 'database'), false);
+    assert.equal(databaseCalls.length, before);
+  } finally { navigation.dispose(); }
+});
+
 test('popup Text tab returns bounded line matches and type filters are applied before opening', async () => {
   const f = fixture();
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });

@@ -12201,6 +12201,14 @@ class RocketbrainWorkbench {
 		backdrop.append(dialog); this.root.append(backdrop);
 		const fileTypes = new Set(['java', 'kotlin', 'sql', 'other']);
 		const symbolKinds = new Set(['class', 'method', 'field', 'other']);
+		const databaseKindChoices: [string, string][] = [
+			['schema', 'Schemas and databases'], ['table', 'Tables'], ['view', 'Views'],
+			['procedure', 'Procedures'], ['function', 'Functions'], ['trigger', 'Triggers'],
+			['event', 'Events'], ['sequence', 'Sequences'], ['package', 'Packages'],
+			['package-body', 'Package bodies'], ['column', 'Columns'], ['index', 'Indexes'],
+			['constraint', 'Constraints']
+		];
+		const databaseKinds = new Set(databaseKindChoices.map(([kind]) => kind));
 		const textOptions = { matchCase: false, wholeWords: false, regex: false };
 		let showText = true, showGit = false;
 		try {
@@ -12212,6 +12220,7 @@ class RocketbrainWorkbench {
 		if (options.tab === 'git') showGit = true;
 		const databaseMode = this.currentMode() === 'database';
 		let currentTab: SearchEverywhereTab = options.tab || 'all';
+		let nonProjectScope = false;
 		let query = '', rows: SearchEverywhereRow[] = [], selectedIndex = 0;
 		let revision = 0, recent = false, busy = false, closed = false, opening = false;
 		let timer: number | undefined, lastShift = 0, message = '';
@@ -12239,10 +12248,14 @@ class RocketbrainWorkbench {
 		};
 		this.closeDialog = closeSelf;
 		const updateFooter = () => {
-			footer.textContent = message || (busy ? 'Searching…' : recent
+			footer.textContent = message || (busy ? 'Searching…' : currentTab === 'database'
+				? rows.length ? `${rows.length} database objects`
+					: query.trim() ? 'No matching objects in the current MySQL/MariaDB schema or no live connection.'
+						: 'Type to search the current MySQL/MariaDB schema.' : recent
 				? rows.length ? `${rows.length} recent files` : 'No recent files in this project.'
 				: rows.length ? `${rows.length} results` : query.trim() ? 'No results. The project index may still be loading.' : 'Type to search.');
-			findButton.disabled = currentTab === 'actions' || !query.trim() || busy || currentTab === 'text' && fileTypes.size === 0;
+			findButton.disabled = currentTab === 'actions' || currentTab === 'database' || !query.trim() || busy ||
+				currentTab === 'text' && fileTypes.size === 0;
 		};
 		const renderRows = () => {
 			results.replaceChildren();
@@ -12277,8 +12290,9 @@ class RocketbrainWorkbench {
 				if (closed || requestedRevision !== revision) return;
 				const response = await this.commands.executeCommand<SearchEverywhereResponse>('rocketbrain.searchEverywhere.collect', {
 					sessionId, revision: requestedRevision, query, tab: currentTab,
-					scope: scopeInput.checked ? 'all' : 'project',
-					fileTypes: [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }
+					scope: nonProjectScope && currentTab !== 'database' ? 'all' : 'project',
+					fileTypes: [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions },
+					...(currentTab === 'database' && { databaseKinds: [...databaseKinds] })
 				});
 				if (closed || requestedRevision !== revision || response?.stale) return;
 				rows = Array.isArray(response?.items) ? response.items : [];
@@ -12302,6 +12316,11 @@ class RocketbrainWorkbench {
 		};
 		const renderTabs = () => {
 			if (!availableTabs().some(tab => tab.id === currentTab)) currentTab = 'all';
+			const databaseTab = currentTab === 'database';
+			scopeInput.disabled = databaseTab;
+			scopeInput.checked = databaseTab ? false : nonProjectScope;
+			scopeText.textContent = databaseTab ? 'Current MySQL/MariaDB schema' : 'All Places';
+			input.placeholder = databaseTab ? 'Search current database objects' : 'Search files, classes, symbols, actions and text';
 			tabs.replaceChildren();
 			for (const tab of availableTabs()) {
 				const button = this.element('button', 'rb-search-tab'); button.type = 'button';
@@ -12320,6 +12339,8 @@ class RocketbrainWorkbench {
 				choices: [['java', 'Java'], ['kotlin', 'Kotlin'], ['sql', 'SQL'], ['other', 'Other']] });
 			if (['all', 'classes', 'symbols'].includes(currentTab)) groups.push({ title: 'Symbol types', selection: symbolKinds,
 				choices: [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']] });
+			if (currentTab === 'database') groups.push({ title: 'Database object types',
+				selection: databaseKinds, choices: databaseKindChoices });
 			const textTab = currentTab === 'text';
 			filterButton.disabled = groups.length === 0 && !textTab;
 			if (!groups.length && !textTab) filterPanel.hidden = true;
@@ -12381,7 +12402,10 @@ class RocketbrainWorkbench {
 			} finally { opening = false; }
 		};
 		input.addEventListener('input', () => { query = input.value; schedule(); });
-		scopeInput.addEventListener('change', () => schedule(true));
+		scopeInput.addEventListener('change', () => {
+			if (currentTab === 'database') return;
+			nonProjectScope = scopeInput.checked; schedule(true);
+		});
 		filterButton.addEventListener('click', () => { filterPanel.hidden = !filterPanel.hidden; tabOptions.hidden = true; });
 		tabOptionsButton.addEventListener('click', () => { tabOptions.hidden = !tabOptions.hidden; filterPanel.hidden = true; });
 		findButton.addEventListener('click', () => {
@@ -12410,11 +12434,18 @@ class RocketbrainWorkbench {
 			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSelf(); return; }
 			if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
 				const now = Date.now();
-				if (now - lastShift < 550) { event.preventDefault(); event.stopPropagation(); scopeInput.checked = !scopeInput.checked; schedule(true); }
+				if (now - lastShift < 550 && currentTab !== 'database') {
+					event.preventDefault(); event.stopPropagation();
+					nonProjectScope = !nonProjectScope; scopeInput.checked = nonProjectScope; schedule(true);
+				}
 				lastShift = now; return;
 			}
 			if (event.altKey && event.key.toLowerCase() === 'n') {
-				event.preventDefault(); event.stopPropagation(); scopeInput.checked = !scopeInput.checked; schedule(true); return;
+				event.preventDefault(); event.stopPropagation();
+				if (currentTab !== 'database') {
+					nonProjectScope = !nonProjectScope; scopeInput.checked = nonProjectScope; schedule(true);
+				}
+				return;
 			}
 			if (event.ctrlKey && event.key.toLowerCase() === 'n') {
 				event.preventDefault(); event.stopPropagation(); currentTab = event.altKey ? 'symbols' : event.shiftKey ? 'files' : 'classes';

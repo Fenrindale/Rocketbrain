@@ -2971,6 +2971,44 @@ test('Search Everywhere Text filter exposes case, word and regex controls to its
   assert.equal(findCommand[2].matchWholeWord, true);
 });
 
+test('DataGrip Search Everywhere filters current database kinds without claiming All Places', async () => {
+  const queries = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => {
+      queries.push(request); return { revision: request.revision, items: [] };
+    },
+    'rocketbrain.searchEverywhere.closeSession': () => {}
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await flush();
+  const scope = find(element => element.tag === 'input' && element.type === 'checkbox');
+  scope.checked = true; scope.listeners.get('change')(); await flush();
+  button('Database').click(); await flush();
+  assert.equal(scope.disabled, true);
+  assert.equal(scope.checked, false);
+  assert.ok(find(element => element.textContent === 'Current MySQL/MariaDB schema'));
+  assert.equal(button('Open in Find').disabled, true,
+    'the file Find handoff must not pretend to display database objects');
+  button('Filter').click();
+  assert.ok(find(element => element.textContent === 'Database object types'));
+  const views = find(element => element.tag === 'label' && element.children.some(child => child.textContent === 'Views'));
+  assert.ok(views);
+  const checkbox = views.children.find(child => child.tag === 'input');
+  checkbox.checked = false; checkbox.listeners.get('change')(); await flush();
+  assert.equal(queries.at(-1).tab, 'database');
+  assert.equal(queries.at(-1).scope, 'project');
+  assert.equal(queries.at(-1).databaseKinds.includes('view'), false);
+  assert.equal(queries.at(-1).databaseKinds.includes('table'), true);
+  button('All').click(); await flush();
+  assert.equal(scope.disabled, false);
+  assert.equal(scope.checked, true, 'the prior non-project selection returns outside the database tab');
+  assert.equal(queries.at(-1).scope, 'all');
+  assert.equal(queries.at(-1).databaseKinds, undefined);
+});
+
 test('Search Everywhere Text handoff preserves file types and starts a scoped Find search', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
     'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [] }),

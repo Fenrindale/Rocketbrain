@@ -15,10 +15,13 @@ const MAX_TEXT_FILES = 600;
 const MAX_TEXT_FILE_BYTES = 256 * 1024;
 const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const EXCLUDED_FILES = '**/{node_modules,.git}/**';
+const DATABASE_KINDS = new Set(['schema', 'table', 'view', 'procedure', 'function', 'trigger',
+  'event', 'sequence', 'package', 'package-body', 'column', 'index', 'constraint']);
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
-function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, desktop = false } = {}) {
+function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false,
+  getMode = () => undefined, desktop = false } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
   let historyTask = Promise.resolve();
@@ -226,12 +229,17 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         return [];
       }
 
-      if (mode === '$') {
-        if (term.length < 2 || term.length > 128 || !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
+      async function databaseItems() {
+        if (term.length < 2 || term.length > 128 || getMode() !== 'datagrip' ||
+            !databaseSearch || !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
         const report = await databaseSearch.search({ term, roots: [], includeDdl: false }, token);
-        return report.results.slice(0, MAX_RESULTS).map((item, index) => ({ type: 'database', label: item.object.name,
-          description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '), report: report.id, index }));
+        return report.results.map((item, index) => ({ type: 'database', label: item.object.name,
+          description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '),
+          objectKind: item.object.kind, report: report.id, index }))
+          .filter(item => !filters.databaseKinds || filters.databaseKinds.has(item.objectKind))
+          .slice(0, MAX_RESULTS);
       }
+      if (mode === '$') return databaseItems();
 
       const sources = [];
       if (!mode || mode === 'files') sources.push(files ??= vscode.workspace.findFiles('**/*', EXCLUDED_FILES, MAX_FILES, lifetime).then(uris => uris.map(fileItem)));
@@ -240,6 +248,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
       if (mode === '%' || !mode && term.length >= 2) sources.push(git ??= gitIndex(vscode));
       if (mode === '#' || mode === 'class' || !mode && term.length >= 2) sources.push(symbols());
+      if (!mode && term.length >= 2 && getMode() === 'datagrip') sources.push(databaseItems());
       const resolved = await Promise.allSettled(sources);
       if (token?.isCancellationRequested) return [];
       const items = resolved.flatMap(result => result.status === 'fulfilled' ? result.value : [])
@@ -300,9 +309,13 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const filterSymbols = Array.isArray(request?.symbolKinds);
     const acceptedSymbolKinds = new Set(filterSymbols ? request.symbolKinds.filter(type =>
       ['class', 'method', 'field', 'other'].includes(type)) : []);
+    const filterDatabase = tab === 'database' && Array.isArray(request?.databaseKinds);
+    const acceptedDatabaseKinds = new Set(filterDatabase ? request.databaseKinds.filter(type =>
+      DATABASE_KINDS.has(type)) : []);
     const filters = { scope, textOptions,
       fileTypes: filterFiles ? acceptedFileTypes : undefined,
-      symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined };
+      symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined,
+      databaseKinds: filterDatabase ? acceptedDatabaseKinds : undefined };
     const session = popupSession(sessionId);
     if (revision <= session.revision) return { revision, stale: true, items: [] };
     session.revision = revision;

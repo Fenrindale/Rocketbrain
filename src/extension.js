@@ -157,7 +157,8 @@ async function activate(context) {
     { database, objectSources, ddlExport: schemaDdlExport });
   context.subscriptions.push(sqlGenerator);
   const navigation = registerNavigation(vscode, context, {
-    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), desktop
+    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()),
+    getMode: () => workspaceMode, desktop
   });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options) });
@@ -272,6 +273,7 @@ async function activate(context) {
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
     { database, dbConnections, schemaCatalog }));
+  if (desktop) context.subscriptions.push(require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   if (desktop) {

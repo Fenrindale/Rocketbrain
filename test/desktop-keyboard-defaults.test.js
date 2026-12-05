@@ -249,6 +249,21 @@ test('IntelliJ Java Ctrl+Shift+I uses Quick Definition in an editor', () => {
   assert.match(binding?.[2] ?? '', /editorTextFocus.*rocketbrain.workspaceMode == intellij.*editorLangId == java.*isWorkspaceTrusted/);
 });
 
+test('DataGrip SQL Ctrl+Shift+I opens Quick Definition without taking the IntelliJ binding', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.sql.quickDefinition'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.sql.quickDefinition'));
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    const sql = bindings.find(row => row[0] === 'ctrl+shift+i' &&
+      row[1] === 'rocketbrain.sql.quickDefinition');
+    assert.match(sql?.[2] ?? '', /editorLangId == sql.*rocketbrain.workspaceMode == datagrip/);
+    const java = bindings.find(row => row[0] === 'ctrl+shift+i' &&
+      row[1] === 'rocketbrain.editor.quickDefinition');
+    assert.match(java?.[2] ?? '', /rocketbrain.workspaceMode == intellij.*editorLangId == java/);
+  }
+});
+
 test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable workspace', () => {
   const manifest = require('../package.json');
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.java.extractConstant'));
