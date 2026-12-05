@@ -135,6 +135,7 @@ function readQuickLists(value: unknown): RocketbrainQuickList[] {
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
 const navigationBarPlacementStorageKey = 'rocketbrain.workbench.navigationBarPlacement.v1';
 const navigationBarShowMembersStorageKey = 'rocketbrain.workbench.navigationBarShowMembers.v1';
+const keepPopupsOpenForToggleItemsStorageKey = 'rocketbrain.workbench.keepPopupsOpenForToggleItems.v1';
 const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
@@ -624,6 +625,9 @@ const settingsPages: SettingsPage[] = [
 			description: 'Reduce toolbar, tool window header, and button spacing.' },
 		{ key: 'rocketbrain.workbench.toolWindowBarsVisible', label: 'Show tool window bars', kind: 'checkbox', source: 'layout',
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
+		{ key: keepPopupsOpenForToggleItemsStorageKey, label: 'Keep popups open for toggle items',
+			kind: 'checkbox', source: 'layout',
+			description: 'Keep tool window option menus open while changing checked items. Escape or focus change closes them.' },
 	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
@@ -1525,6 +1529,7 @@ class RocketbrainWorkbench {
 	private toolbarHidden = false;
 	private statusBarHidden: boolean | undefined;
 	private compactMode = false;
+	private keepPopupsOpenForToggleItems = false;
 	private hideToolWindowsOnEditorTabDoubleClick = false;
 	private activeViewMode: 'distraction' | 'presentation' | undefined;
 	private focusViewSnapshot: FocusViewSnapshot | undefined;
@@ -1659,6 +1664,7 @@ class RocketbrainWorkbench {
 			}
 			this.navigationBarShowMembers = layoutStorage.getItem(navigationBarShowMembersStorageKey) !== 'false';
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
+			this.keepPopupsOpenForToggleItems = layoutStorage.getItem(keepPopupsOpenForToggleItemsStorageKey) === 'true';
 			this.hideToolWindowsOnEditorTabDoubleClick =
 				layoutStorage.getItem(hideToolWindowsOnEditorTabDoubleClickStorageKey) === 'true';
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
@@ -10359,6 +10365,13 @@ class RocketbrainWorkbench {
 		this.updateToolButtons();
 	}
 
+	private finishCheckedMenuItem(item: HTMLButtonElement, checked: boolean, close: () => void,
+		focusAfterClose?: HTMLElement): void {
+		item.setAttribute('aria-checked', String(checked));
+		if (this.keepPopupsOpenForToggleItems) item.focus();
+		else { close(); focusAfterClose?.focus(); }
+	}
+
 	private showDatabaseToolWindowBarMenu(point: { x: number; y: number }): void {
 		this.closeToolWindowMenu?.();
 		const opener = this.databaseTopTools.lastElementChild as HTMLButtonElement | null;
@@ -10377,10 +10390,14 @@ class RocketbrainWorkbench {
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('focusin', focusOutside, true);
 			document.removeEventListener('keydown', keydown, true);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
 		const outside = (event: PointerEvent) => {
+			if (!menu.contains(event.target as Node)) close();
+		};
+		const focusOutside = (event: FocusEvent) => {
 			if (!menu.contains(event.target as Node)) close();
 		};
 		const keydown = (event: KeyboardEvent) => {
@@ -10395,10 +10412,11 @@ class RocketbrainWorkbench {
 			try { this.layoutStorage?.setItem('rocketbrain.workbench.databaseToolWindowNames',
 				String(this.showDatabaseToolWindowNames)); }
 			catch { /* Keep the current window choice. */ }
-			close(); opener.focus();
+			this.finishCheckedMenuItem(names, this.showDatabaseToolWindowNames, close, opener);
 		});
 		menu.append(names); this.root.append(menu);
 		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeToolWindowMenu = close;
 		names.focus();
@@ -13426,6 +13444,7 @@ class RocketbrainWorkbench {
 		const layoutValue = (key: string): boolean | string => {
 			if (key === mainMenuPlacementStorageKey) return this.mainMenuPlacement;
 			if (key === 'rocketbrain.workbench.compactMode') return this.compactMode;
+			if (key === keepPopupsOpenForToggleItemsStorageKey) return this.keepPopupsOpenForToggleItems;
 			if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) return this.hideToolWindowsOnEditorTabDoubleClick;
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 			throw new Error(`Unknown layout setting: ${key}`);
@@ -13433,6 +13452,9 @@ class RocketbrainWorkbench {
 		const applyLayoutValue = (key: string, value: boolean): void => {
 			if (key === 'rocketbrain.workbench.compactMode') {
 				if (this.compactMode !== value) this.toggleCompactMode();
+			} else if (key === keepPopupsOpenForToggleItemsStorageKey) {
+				this.layoutStorage?.setItem(key, String(value));
+				this.keepPopupsOpenForToggleItems = value;
 			} else if (key === hideToolWindowsOnEditorTabDoubleClickStorageKey) {
 				this.layoutStorage?.setItem(key, String(value));
 				this.hideToolWindowsOnEditorTabDoubleClick = value;
@@ -16300,6 +16322,7 @@ class RocketbrainWorkbench {
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('focusin', focusOutside, true);
 			document.removeEventListener('keydown', keydown, true);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
@@ -16332,6 +16355,9 @@ class RocketbrainWorkbench {
 			.filter((item): item is HTMLElement => !!item &&
 				!!item.getAttribute('role')?.startsWith('menuitem') && !(item as HTMLButtonElement).disabled);
 		const outside = (event: PointerEvent) => {
+			if (!menu.contains(event.target as Node)) close();
+		};
+		const focusOutside = (event: FocusEvent) => {
 			if (!menu.contains(event.target as Node)) close();
 		};
 		const keydown = (event: KeyboardEvent) => {
@@ -16423,7 +16449,10 @@ class RocketbrainWorkbench {
 			groupTabs.textContent = 'Group Tabs';
 			groupTabs.setAttribute('role', 'menuitemcheckbox');
 			groupTabs.setAttribute('aria-checked', String(this.projectGroupTabs));
-			groupTabs.addEventListener('click', () => { close(); this.toggleProjectGroupTabs(); });
+			groupTabs.addEventListener('click', () => {
+				this.toggleProjectGroupTabs();
+				this.finishCheckedMenuItem(groupTabs, this.projectGroupTabs, close);
+			});
 			row.append(groupTabs);
 			menu.append(row);
 		}
@@ -16433,12 +16462,12 @@ class RocketbrainWorkbench {
 			showToolbar.setAttribute('role', 'menuitemcheckbox');
 			showToolbar.setAttribute('aria-checked', String(this.databaseExplorerToolbarVisible));
 			showToolbar.addEventListener('click', () => {
-				close();
 				this.databaseExplorerToolbarVisible = !this.databaseExplorerToolbarVisible;
 				try { this.layoutStorage?.setItem('rocketbrain.workbench.databaseExplorerToolbarVisible',
 					String(this.databaseExplorerToolbarVisible)); }
 				catch { /* Keep the current window choice. */ }
 				this.updateToolWindowHeaders();
+				this.finishCheckedMenuItem(showToolbar, this.databaseExplorerToolbarVisible, close);
 			});
 			menu.append(showToolbar);
 		}
@@ -16595,6 +16624,7 @@ class RocketbrainWorkbench {
 		menu.classList.toggle('rb-tool-window-context-flip', x + 320 > window.innerWidth);
 		menuHost.append(menu);
 		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeToolWindowMenu = close;
 		(menu.firstElementChild?.firstElementChild as HTMLElement | null)?.focus();

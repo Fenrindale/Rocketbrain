@@ -957,6 +957,83 @@ test('Appearance settings stage View changes, Apply persists them, and View keep
   assert.equal(restored.activityBarVisible, true);
 });
 
+test('Keep popups open applies to Project and DataGrip checked menus until Escape or focus changes', async () => {
+  const profileStorage = new Map();
+  const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = () => descendants(dialog()).find(element => element.attributes.get('aria-label') ===
+    'Keep popups open for toggle items');
+  const settingsButton = label => descendants(dialog()).find(element => element.tag === 'button' &&
+    element.textContent === label);
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const groupTabs = () => menu().children.find(row => row.children[0]?.textContent === 'Group Tabs').children[0];
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  settingsButton('Cancel').click();
+  assert.equal(profileStorage.has('rocketbrain.workbench.keepPopupsOpenForToggleItems.v1'), false);
+  options.click(); groupTabs().click();
+  assert.equal(menu(), undefined, 'Cancel keeps the previous close-on-toggle behavior');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+  field().checked = true; field().listeners.get('change')();
+  settingsButton('Apply').click(); await flush();
+  assert.ok(dialog(), 'Apply keeps Settings open');
+  assert.equal(profileStorage.get('rocketbrain.workbench.keepPopupsOpenForToggleItems.v1'), 'true');
+  settingsButton('OK').click();
+  options.click();
+  groupTabs().click();
+  assert.ok(menu());
+  assert.equal(groupTabs().attributes.get('aria-checked'), 'true');
+  groupTabs().click();
+  assert.equal(groupTabs().attributes.get('aria-checked'), 'false');
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(menu(), undefined);
+  options.click();
+  workbench.documentListeners.get('focusin')({ target: workbench.part('workbench.parts.editor') });
+  assert.equal(menu(), undefined, 'focus leaving the popup closes it');
+
+  const restored = createWorkbench('intellij', false, 1, [], { profileStorage });
+  await flush();
+  if (!restored.visible.has(0)) { restored.button('Project').click(); await flush(); }
+  const restoredOptions = restored.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  restoredOptions.click();
+  const restoredMenu = restored.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const restoredGroup = restoredMenu.children.find(row => row.children[0]?.textContent === 'Group Tabs').children[0];
+  restoredGroup.click();
+  assert.equal(restored.root.children.includes(restoredMenu), true,
+    'the setting survives a new workbench window');
+
+  const database = createWorkbench('datagrip', false, 1, [], {
+    profileStorage, sidebarPaneTitles: ['Database Explorer'],
+  });
+  await flush();
+  const dbOptions = database.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  dbOptions.click();
+  const dbMenu = database.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const dbToolbar = dbMenu.children.find(child => child.textContent === 'Show Toolbar');
+  dbToolbar.click();
+  assert.equal(database.root.children.includes(dbMenu), true);
+  assert.equal(dbToolbar.attributes.get('aria-checked'), 'false');
+  database.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  const bar = database.header.children.find(group => group.className === 'rb-database-top-tools');
+  bar.listeners.get('contextmenu')({ clientX: 300, clientY: 40,
+    preventDefault() {}, stopPropagation() {} });
+  const barMenu = database.root.children.find(child => child.className.includes('rb-database-bar-context-menu'));
+  const names = barMenu.children[0];
+  names.click();
+  assert.equal(database.root.children.includes(barMenu), true);
+  assert.equal(names.attributes.get('aria-checked'), 'true');
+  database.documentListeners.get('focusin')({ target: database.part('workbench.parts.editor') });
+  assert.equal(database.root.children.includes(barMenu), false);
+});
+
 test('Appearance moves the actual main menu among merged, separate, and hamburger positions', async () => {
   const profileStorage = new Map();
   let visibility = 'visible';
