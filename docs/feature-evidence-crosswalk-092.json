@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-05",
-  "sourceDesktopCandidate": "0.119.0",
+  "sourceDesktopCandidate": "0.120.0",
   "method": "Check every cited public evidence path and classify paths, not behavior. Historical installed states do not establish current same-input parity.",
   "summary": {
     "rows": 216,

@@ -1,8 +1,40 @@
 {
-  "version": "0.270.0",
+  "version": "0.271.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01200SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.120.0",
+    "extensionVersion": "0.271.0",
+    "scope": [
+      "DataGrip Output and Results setting controls separate internal-session visibility in Services",
+      "Enterprise Clone preserves a partial Gradle import notice instead of claiming full Java import",
+      "IDEA-003 and IDEA-008 popup/UI remaining contracts and historical keymap evidence clarified"
+    ],
+    "sourceAndHeadlessWorkbenchTests": { "total": 336, "passed": 336, "failed": 0 },
+    "postIntegrationFocusedTests": { "total": 83, "passed": 83, "failed": 0 },
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "3794e92488084fbcd6e79fad7b214b3381a96190cd25e28be206db2716071995",
+      "installerSha256": "f92fea939d013a1701158069689e7de22b5e96fe4977b084172affad356b9222",
+      "workbenchSha256": "170617febc5064650f4c2a4bc423c3b7cf7185b3132188f8d026e7144ed1b81e",
+      "installedManifestSha256": "c4a736521f44a585b91414feefb7f827bd89aa2ecf9f9ff7356c23c17bd1ed80",
+      "installedBundleSha256": "c2c34330e60fce4b02a4d2b68ec954987373a95ed8c4195517ae183ed12d1e45",
+      "installedResultsBundleSha256": "ad0d47848d4851f3cffcf567829531b0a947e21c8824e9d74875af6f18b48a27",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "mavenLocalRepositoryExperimentMerged": false,
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0
+  },
   "desktop01190SourceRound": {
     "date": "2026-12-05",
     "status": "source-live-database-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1816,11 +1848,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.119.0",
-    "extensionVersion": "0.270.0",
-    "scope": "mysql-mariadb-session-control-firebird-basic-central-ui-source-and-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.120.0",
+    "extensionVersion": "0.271.0",
+    "scope": "internal-session-visibility-enterprise-partial-import-notice-ledger-keymap-audit-and-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn120": true,
     "historicalCarryForwardFieldsNotRecheckedIn119": true,
     "historicalCarryForwardFieldsNotRecheckedIn118": true,
     "historicalCarryForwardFieldsNotRecheckedIn117": true,

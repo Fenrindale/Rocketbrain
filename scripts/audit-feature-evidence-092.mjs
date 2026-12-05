@@ -8,6 +8,11 @@ const outputPath = path.join(root, 'docs/feature-evidence-crosswalk-092.json');
 const currentRound = Object.entries(source).filter(([key, value]) =>
   /^desktop\d+SourceRound$/.test(key) && value?.desktopVersion === source.currentDesktopSourceCandidate?.desktopVersion)
   .sort(([left], [right]) => right.localeCompare(left))[0]?.[1];
+if (!currentRound || !['sameInputPairedScreenGates', 'sameInputPairedProviderConnectionGates',
+  'sameInputPairedSelectedKeymapPairs'].every(key =>
+  Number.isSafeInteger(currentRound[key]) && currentRound[key] >= 0)) {
+  throw Error('The current desktop round must state every paired acceptance count.');
+}
 if (source.total !== 216 || source.rows?.length !== 216) throw Error('The 216-row baseline changed. Recheck the census.');
 const seen = new Set();
 const rows = source.rows.map(row => {
