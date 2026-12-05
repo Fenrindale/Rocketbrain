@@ -110,7 +110,8 @@ async function startFixture({tls,namedPipe=false,eventScheduler=false,version}={
           child.kill();
         }
         await waitForExit(exitPromise, 8000);
-        if (child.exitCode === null) { child.kill(); await waitForExit(exitPromise, 3000); }
+        // Windows can deliver the child exit event several seconds after termination.
+        if (child.exitCode === null) { child.kill(); await waitForExit(exitPromise, 20000); }
         if (child.exitCode === null) throw new Error('Disposable server did not exit; preserving files for inspection.');
       }
       if (logFd !== undefined) { fs.closeSync(logFd); logFd = undefined; }
