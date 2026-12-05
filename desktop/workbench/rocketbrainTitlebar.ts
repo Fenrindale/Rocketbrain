@@ -559,6 +559,10 @@ interface SearchEverywhereRow {
 }
 interface SearchEverywhereResponse {
 	revision: number; stale?: boolean; recent?: boolean; items: SearchEverywhereRow[]; databaseScope?: string;
+	databaseSchemas?: string[];
+}
+interface DatabaseSearchSchemaScope {
+	revision: number; dialect: string; current: string; schemas: string[]; limited: boolean;
 }
 
 interface RunAnythingCatalogRow {
@@ -12391,19 +12395,24 @@ class RocketbrainWorkbench {
 		const scopeInput = this.element('input', ''); scopeInput.type = 'checkbox';
 		const scopeText = this.element('span', ''); scopeText.textContent = 'All Places';
 		includeExternal.append(scopeInput, scopeText);
+		const databaseScopeButton = this.element('button', 'rb-search-toolbar-button rb-search-database-scope');
+		databaseScopeButton.type = 'button'; databaseScopeButton.hidden = true;
+		databaseScopeButton.textContent = 'Current schema';
+		databaseScopeButton.setAttribute('aria-label', 'Database search scope');
 		const filterButton = this.element('button', 'rb-search-toolbar-button'); filterButton.type = 'button';
 		filterButton.textContent = 'Filter'; filterButton.setAttribute('aria-label', 'Filter search results');
 		const tabOptionsButton = this.element('button', 'rb-search-toolbar-button'); tabOptionsButton.type = 'button';
 		tabOptionsButton.textContent = 'Tabs'; tabOptionsButton.setAttribute('aria-label', 'Choose search tabs');
 		const findButton = this.element('button', 'rb-search-toolbar-button'); findButton.type = 'button';
 		findButton.textContent = 'Open in Find'; findButton.setAttribute('aria-label', 'Open in Find Tool Window');
-		searchBar.append(input, includeExternal, filterButton, tabOptionsButton, findButton);
+		searchBar.append(input, includeExternal, databaseScopeButton, filterButton, tabOptionsButton, findButton);
+		const schemaPanel = this.element('div', 'rb-search-options rb-search-schema-panel'); schemaPanel.hidden = true;
 		const filterPanel = this.element('div', 'rb-search-options'); filterPanel.hidden = true;
 		const tabOptions = this.element('div', 'rb-search-options'); tabOptions.hidden = true;
 		const results = this.element('div', 'rb-search-results'); results.setAttribute('role', 'listbox');
 		results.setAttribute('aria-label', 'Search Everywhere results');
 		const footer = this.element('div', 'rb-search-footer'); footer.setAttribute('role', 'status');
-		dialog.append(heading, tabs, searchBar, filterPanel, tabOptions, results, footer);
+		dialog.append(heading, tabs, searchBar, schemaPanel, filterPanel, tabOptions, results, footer);
 		backdrop.append(dialog); this.root.append(backdrop);
 		const fileTypes = new Set(['java', 'kotlin', 'sql', 'other']);
 		const symbolKinds = new Set(['class', 'method', 'field', 'other']);
@@ -12428,6 +12437,7 @@ class RocketbrainWorkbench {
 		let currentTab: SearchEverywhereTab = options.tab || 'all';
 		let nonProjectScope = false;
 		let query = '', rows: SearchEverywhereRow[] = [], selectedIndex = 0, databaseScope = '';
+		let selectedSchemas: string[] | undefined, selectedScopeRevision: number | undefined, schemaRequest = 0;
 		let revision = 0, recent = false, busy = false, closed = false, opening = false;
 		let timer: number | undefined, lastShift = 0, message = '';
 		const availableTabs = (): { id: SearchEverywhereTab; label: string }[] => [
@@ -12445,7 +12455,7 @@ class RocketbrainWorkbench {
 		const closeSelf = () => finish(true);
 		const finish = (restoreFocus: boolean) => {
 			if (closed) return;
-			closed = true; ++revision;
+			closed = true; ++revision; ++schemaRequest;
 			if (timer !== undefined) window.clearTimeout(timer);
 			if (this.closeDialog === closeSelf) this.closeDialog = undefined;
 			backdrop.remove();
@@ -12453,8 +12463,17 @@ class RocketbrainWorkbench {
 			if (restoreFocus) previous?.focus?.();
 		};
 		this.closeDialog = closeSelf;
+		const updateDatabaseScopeLabel = () => {
+			const label = selectedSchemas?.length
+				? `Schemas: ${selectedSchemas.join(', ')} (this connection)`
+				: `Current schema${databaseScope ? `: ${databaseScope}` : ''} (this connection)`;
+			databaseScopeButton.textContent = label;
+			databaseScopeButton.title = label;
+		};
 		const updateFooter = () => {
-			const databaseLabel = databaseScope ? `MySQL/MariaDB schema ${databaseScope}` : 'current MySQL/MariaDB schema';
+			const databaseLabel = selectedSchemas?.length
+				? `MySQL/MariaDB schemas ${selectedSchemas.join(', ')} on this connection`
+				: databaseScope ? `current MySQL/MariaDB schema ${databaseScope}` : 'current MySQL/MariaDB schema';
 			footer.textContent = message || (busy ? 'Searching…' : currentTab === 'database'
 				? rows.length ? `${rows.length} database objects shown (up to 120) · ${databaseLabel}`
 					: query.trim() ? `No matching objects in ${databaseLabel}, or no live connection.`
@@ -12499,16 +12518,19 @@ class RocketbrainWorkbench {
 					sessionId, revision: requestedRevision, query, tab: currentTab,
 					scope: nonProjectScope && currentTab !== 'database' ? 'all' : 'project',
 					fileTypes: [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions },
-					...(currentTab === 'database' && { databaseKinds: [...databaseKinds] })
+					...(currentTab === 'database' && { databaseKinds: [...databaseKinds],
+						...(selectedSchemas && { databaseSchemas: [...selectedSchemas], databaseScopeRevision: selectedScopeRevision }) })
 				});
 				if (closed || requestedRevision !== revision || response?.stale) return;
 				rows = Array.isArray(response?.items) ? response.items : [];
 				databaseScope = typeof response?.databaseScope === 'string' ? response.databaseScope : '';
-				if (currentTab === 'database') scopeText.textContent = databaseScope
-					? `Current MySQL/MariaDB schema: ${databaseScope}` : 'Current MySQL/MariaDB schema';
+				updateDatabaseScopeLabel();
 				recent = Boolean(response?.recent); selectedIndex = 0; message = '';
 			} catch (error) {
 				if (closed || requestedRevision !== revision) return;
+				if (currentTab === 'database' && selectedSchemas) {
+					selectedSchemas = undefined; selectedScopeRevision = undefined; updateDatabaseScopeLabel();
+				}
 				rows = []; recent = false; message = `Search failed: ${String(error)}`;
 			} finally {
 				if (!closed && requestedRevision === revision) { busy = false; renderRows(); }
@@ -12527,11 +12549,12 @@ class RocketbrainWorkbench {
 		const renderTabs = () => {
 			if (!availableTabs().some(tab => tab.id === currentTab)) currentTab = 'all';
 			const databaseTab = currentTab === 'database';
-			scopeInput.disabled = databaseTab;
+			includeExternal.hidden = databaseTab;
+			databaseScopeButton.hidden = !databaseTab;
 			scopeInput.checked = databaseTab ? false : nonProjectScope;
-			scopeText.textContent = databaseTab
-				? databaseScope ? `Current MySQL/MariaDB schema: ${databaseScope}` : 'Current MySQL/MariaDB schema'
-				: 'All Places';
+			scopeText.textContent = 'All Places';
+			if (!databaseTab) schemaPanel.hidden = true;
+			updateDatabaseScopeLabel();
 			input.placeholder = databaseTab ? 'Search objects by name or enter /tables' : 'Search files, classes, symbols, actions and text';
 			tabs.replaceChildren();
 			for (const tab of availableTabs()) {
@@ -12539,7 +12562,10 @@ class RocketbrainWorkbench {
 				button.textContent = tab.label; button.setAttribute('role', 'tab');
 				button.setAttribute('aria-selected', String(currentTab === tab.id));
 				button.classList.toggle('rb-search-tab-selected', currentTab === tab.id);
-				button.addEventListener('click', () => { currentTab = tab.id; renderTabs(); renderFilter(); schedule(true); input.focus(); });
+				button.addEventListener('click', () => {
+					currentTab = tab.id; schemaPanel.hidden = true; ++schemaRequest;
+					renderTabs(); renderFilter(); schedule(true); input.focus();
+				});
 				tabs.append(button);
 			}
 			updateFooter();
@@ -12597,7 +12623,70 @@ class RocketbrainWorkbench {
 			const choices = availableTabs();
 			const index = choices.findIndex(tab => tab.id === currentTab);
 			currentTab = choices[(index + offset + choices.length) % choices.length].id;
+			schemaPanel.hidden = true; ++schemaRequest;
 			renderTabs(); renderFilter(); schedule(true);
+		};
+		const openDatabaseSchemaScope = async () => {
+			if (closed || currentTab !== 'database') return;
+			if (!schemaPanel.hidden) { schemaPanel.hidden = true; ++schemaRequest; input.focus(); return; }
+			filterPanel.hidden = true; tabOptions.hidden = true; schemaPanel.hidden = false;
+			schemaPanel.textContent = 'Loading accessible schemas on this connection…';
+			const request = ++schemaRequest;
+			try {
+				await this.extensions.activateByEvent('onCommand:rocketbrain.searchEverywhere');
+				if (closed || schemaPanel.hidden || request !== schemaRequest || currentTab !== 'database') return;
+				const catalog = await this.commands.executeCommand<DatabaseSearchSchemaScope>('rocketbrain.searchEverywhere.databaseSchemas');
+				if (closed || schemaPanel.hidden || request !== schemaRequest || currentTab !== 'database') return;
+				if (!catalog || !Number.isSafeInteger(catalog.revision) || !catalog.current ||
+					!Array.isArray(catalog.schemas) || !catalog.schemas.length || catalog.schemas.length > 501) {
+					throw new Error('The active connection has no available schema list.');
+				}
+				if (selectedSchemas && (selectedScopeRevision !== catalog.revision ||
+					selectedSchemas.some(schema => !catalog.schemas.includes(schema)))) {
+					selectedSchemas = undefined; selectedScopeRevision = undefined; schedule(true);
+				}
+				databaseScope = catalog.current; updateDatabaseScopeLabel(); updateFooter();
+				const available = [...new Set(catalog.schemas.filter(schema => typeof schema === 'string' && schema.length <= 64))];
+				const checked = new Set(selectedSchemas || [catalog.current]);
+				schemaPanel.replaceChildren();
+				const title = this.element('strong', 'rb-search-option-heading');
+				title.textContent = 'Schemas on this MySQL/MariaDB connection'; schemaPanel.append(title);
+				const currentOnly = this.element('button', 'rb-search-toolbar-button'); currentOnly.type = 'button';
+				currentOnly.textContent = `Current schema only: ${catalog.current}`;
+				currentOnly.addEventListener('click', () => {
+					selectedSchemas = undefined; selectedScopeRevision = undefined; schemaPanel.hidden = true;
+					updateDatabaseScopeLabel(); schedule(true); input.focus();
+				});
+				schemaPanel.append(currentOnly);
+				const list = this.element('div', 'rb-search-schema-list');
+				const apply = this.element('button', 'rb-search-toolbar-button'); apply.type = 'button'; apply.textContent = 'Apply schemas';
+				const count = this.element('span', 'rb-search-schema-count');
+				const updateCount = () => {
+					count.textContent = `${checked.size} selected · 1–8 schemas on this connection`;
+					apply.disabled = checked.size < 1 || checked.size > 8;
+				};
+				for (const schema of available) {
+					const option = this.element('label', 'rb-search-option');
+					const check = this.element('input', ''); check.type = 'checkbox'; check.checked = checked.has(schema);
+					check.addEventListener('change', () => { if (check.checked) checked.add(schema); else checked.delete(schema); updateCount(); });
+					const name = this.element('span', ''); name.textContent = schema; option.append(check, name); list.append(option);
+				}
+				schemaPanel.append(list, count, apply);
+				if (catalog.limited) {
+					const note = this.element('span', 'rb-search-schema-count');
+					note.textContent = 'Showing the first 500 accessible schemas and the current schema.'; schemaPanel.append(note);
+				}
+				updateCount();
+				apply.addEventListener('click', () => {
+					if (apply.disabled || closed || currentTab !== 'database') return;
+					selectedSchemas = [...checked]; selectedScopeRevision = catalog.revision;
+					schemaPanel.hidden = true; updateDatabaseScopeLabel(); schedule(true); input.focus();
+				});
+			} catch (error) {
+				if (!closed && !schemaPanel.hidden && request === schemaRequest) {
+					schemaPanel.textContent = `Could not list schemas: ${String(error)}`;
+				}
+			}
 		};
 		const openSelected = async () => {
 			const item = rows[selectedIndex];
@@ -12614,12 +12703,13 @@ class RocketbrainWorkbench {
 			} finally { opening = false; }
 		};
 		input.addEventListener('input', () => { query = input.value; schedule(); });
+		databaseScopeButton.addEventListener('click', () => { void openDatabaseSchemaScope(); });
 		scopeInput.addEventListener('change', () => {
 			if (currentTab === 'database') return;
 			nonProjectScope = scopeInput.checked; schedule(true);
 		});
-		filterButton.addEventListener('click', () => { filterPanel.hidden = !filterPanel.hidden; tabOptions.hidden = true; });
-		tabOptionsButton.addEventListener('click', () => { tabOptions.hidden = !tabOptions.hidden; filterPanel.hidden = true; });
+		filterButton.addEventListener('click', () => { filterPanel.hidden = !filterPanel.hidden; tabOptions.hidden = true; schemaPanel.hidden = true; ++schemaRequest; });
+		tabOptionsButton.addEventListener('click', () => { tabOptions.hidden = !tabOptions.hidden; filterPanel.hidden = true; schemaPanel.hidden = true; ++schemaRequest; });
 		findButton.addEventListener('click', () => {
 			if (findButton.disabled) return;
 			const term = query.trim(); finish(false);
@@ -12643,7 +12733,12 @@ class RocketbrainWorkbench {
 		});
 		closeButton.addEventListener('click', closeSelf);
 		dialog.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSelf(); return; }
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation();
+				if (!schemaPanel.hidden) { schemaPanel.hidden = true; ++schemaRequest; input.focus(); }
+				else closeSelf();
+				return;
+			}
 			if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
 				const now = Date.now();
 				if (now - lastShift < 550 && currentTab !== 'database') {

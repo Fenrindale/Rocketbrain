@@ -120,6 +120,47 @@ test('kind search API stores only current-schema objects and invalidates opening
   await assert.rejects(search.open(report.id, 0), /active database changed/);
 });
 
+test('database scope list and searches retain only selected visible schemas on one connection', async () => {
+  const noop = { dispose() {} }, requests = [];
+  let changed, visible = ['inventory', 'reporting'];
+  const vscode = { workspace: { isTrusted: true, workspaceFolders: [] },
+    commands: { registerCommand: () => noop } };
+  const database = { liveCatalogSnapshot: () => ({ dialect: 'mysql', database: 'inventory' }),
+    onDidChangeDatabase(callback) { changed = callback; return noop; } };
+  const objectSources = {
+    async listSchemas({ after }) {
+      if (!after) return { items: [{ name: 'inventory', schema: 'inventory', kind: 'schema' }], next: 'inventory' };
+      return { items: [{ name: 'reporting', schema: 'reporting', kind: 'schema' }], next: null };
+    },
+    async search(request) {
+      requests.push(request);
+      return { names: request.schemas.map(schema => ({ type: 'database-name',
+        object: { kind: 'table', schema, name: 'film' } })), ddl: [],
+      coverage: { activeSchema: 'inventory', scopes: visible, unavailableSchemas: [] } };
+    },
+    async openSearchResult(result) { return result.object; }
+  };
+  const api = registerUnifiedSearch({ subscriptions: [] }, vscode, { database, objectSources });
+  const catalog = await api.listVisibleSchemas();
+  assert.deepEqual(catalog, { revision: 0, dialect: 'mysql', current: 'inventory',
+    schemas: ['inventory', 'reporting'], limited: false });
+  const scoped = { schemas: ['inventory', 'reporting'], expectedScopeRevision: catalog.revision,
+    requireAllSchemas: true };
+  const names = await api.search({ term: 'film', roots: [], includeDdl: false, ...scoped });
+  assert.deepEqual(names.results.map(item => item.object.schema), scoped.schemas);
+  const kinds = await api.searchKind({ kind: 'table', ...scoped });
+  assert.deepEqual(kinds.results.map(item => item.object.schema), scoped.schemas);
+  assert.ok(requests.every(request => request.schemas.length === 2 && request.includeDdl === false));
+  assert.deepEqual(await api.open(kinds.id, 1), { kind: 'table', schema: 'reporting', name: 'film' });
+  visible = ['inventory'];
+  await assert.rejects(api.searchKind({ kind: 'table', ...scoped }), /selected schemas changed|no longer visible/);
+  await assert.rejects(api.search({ term: 'film', roots: [], includeDdl: false, ...scoped }),
+    /selected schemas changed|no longer visible/);
+  changed();
+  await assert.rejects(api.searchKind({ kind: 'table', ...scoped }), /connection changed/);
+  await assert.rejects(api.open(kinds.id, 1), /active database changed/);
+});
+
 test('child targets select exact column, index and constraint tokens in their owning DDL', () => {
   const source = 'CREATE TABLE `owner` (\n  `column name` VARCHAR(20), KEY `token` (`column name`),\n' +
     'CONSTRAINT `valid` CHECK (`column name` IS NOT NULL))';

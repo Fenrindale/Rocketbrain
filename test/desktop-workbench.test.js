@@ -3054,9 +3054,10 @@ test('DataGrip Search Everywhere filters current database kinds without claiming
   const scope = find(element => element.tag === 'input' && element.type === 'checkbox');
   scope.checked = true; scope.listeners.get('change')(); await flush();
   button('Database').click(); await flush();
-  assert.equal(scope.disabled, true);
+  assert.equal(scope.parentElement.hidden, true, 'All Places is a file scope, not a database scope');
   assert.equal(scope.checked, false);
-  assert.ok(find(element => element.textContent === 'Current MySQL/MariaDB schema: sakila'));
+  assert.equal(find(element => element.attributes.get('aria-label') === 'Database search scope').textContent,
+    'Current schema: sakila (this connection)');
   assert.equal(button('Open in Find').disabled, true,
     'the file Find handoff must not pretend to display database objects');
   button('Filter').click();
@@ -3070,10 +3071,71 @@ test('DataGrip Search Everywhere filters current database kinds without claiming
   assert.equal(queries.at(-1).databaseKinds.includes('view'), false);
   assert.equal(queries.at(-1).databaseKinds.includes('table'), true);
   button('All').click(); await flush();
-  assert.equal(scope.disabled, false);
+  assert.equal(scope.parentElement.hidden, false);
   assert.equal(scope.checked, true, 'the prior non-project selection returns outside the database tab');
   assert.equal(queries.at(-1).scope, 'all');
   assert.equal(queries.at(-1).databaseKinds, undefined);
+});
+
+test('DataGrip Database search selects only listed schemas on one connection and restores current scope', async () => {
+  const queries = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => {
+      queries.push(request); return { revision: request.revision, items: [], databaseScope: 'inventory' };
+    },
+    'rocketbrain.searchEverywhere.databaseSchemas': () => ({ revision: 5, dialect: 'mysql',
+      current: 'inventory', schemas: ['inventory', 'reporting'], limited: false }),
+    'rocketbrain.searchEverywhere.closeSession': () => {}
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'database' });
+  await flush();
+  const scopeButton = find(element => element.attributes.get('aria-label') === 'Database search scope');
+  assert.equal(scopeButton.textContent, 'Current schema: inventory (this connection)');
+  scopeButton.click(); await flush();
+  const reporting = find(element => element.tag === 'label' && element.children.some(child => child.textContent === 'reporting'));
+  assert.ok(reporting);
+  const reportingCheck = reporting.children.find(child => child.tag === 'input');
+  reportingCheck.checked = true; reportingCheck.listeners.get('change')();
+  button('Apply schemas').click(); await flush();
+  assert.deepEqual(Array.from(queries.at(-1).databaseSchemas), ['inventory', 'reporting']);
+  assert.equal(queries.at(-1).databaseScopeRevision, 5);
+  assert.equal(scopeButton.textContent, 'Schemas: inventory, reporting (this connection)');
+  const input = find(element => element.attributes.get('aria-label') === 'Search Everywhere query');
+  input.value = '/tables film'; input.listeners.get('input')();
+  button('Database').click(); await flush();
+  assert.equal(queries.at(-1).query, '/tables film');
+  assert.deepEqual(Array.from(queries.at(-1).databaseSchemas), ['inventory', 'reporting']);
+  const footer = find(element => element.className === 'rb-search-footer');
+  assert.match(footer.textContent, /inventory, reporting on this connection/);
+  scopeButton.click(); await flush();
+  button('Current schema only: inventory').click(); await flush();
+  assert.equal(queries.at(-1).databaseSchemas, undefined);
+  assert.equal(scopeButton.textContent, 'Current schema: inventory (this connection)');
+});
+
+test('DataGrip Database scope ignores a schema list returned after the popup changes tabs', async () => {
+  let releaseList;
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [], databaseScope: 'inventory' }),
+    'rocketbrain.searchEverywhere.databaseSchemas': () => new Promise(resolve => { releaseList = resolve; }),
+    'rocketbrain.searchEverywhere.closeSession': () => {}
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-search-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'database' });
+  await flush();
+  find(element => element.attributes.get('aria-label') === 'Database search scope').click(); await flush();
+  button('Files').click();
+  releaseList({ revision: 2, dialect: 'mysql', current: 'inventory', schemas: ['inventory', 'reporting'], limited: false });
+  await flush();
+  assert.equal(find(element => element.className.includes('rb-search-schema-panel')).hidden, true);
+  assert.equal(find(element => element.textContent === 'reporting'), undefined);
 });
 
 test('Search Everywhere Text handoff preserves file types and starts a scoped Find search', async () => {

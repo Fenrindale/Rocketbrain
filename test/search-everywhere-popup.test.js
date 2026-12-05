@@ -183,10 +183,67 @@ test('DataGrip Database tab accepts /tables and /tables film in only the current
     assert.deepEqual(opened, [['kind:1', 1]]);
     await collect({ sessionId: 'dg:kind', revision: 1, query: '/tables film',
       tab: 'database', scope: 'project', databaseKinds: ['table'] });
-    assert.deepEqual(requests, [{ kind: 'table' }, { kind: 'table', term: 'film' }]);
+    assert.deepEqual(requests, [{ kind: 'table', requireAllSchemas: true },
+      { kind: 'table', term: 'film', requireAllSchemas: true }]);
     const filtered = await collect({ sessionId: 'dg:kind', revision: 2, query: '/tables',
       tab: 'database', scope: 'project', databaseKinds: ['view'] });
     assert.deepEqual(filtered.items, []);
+  } finally { navigation.dispose(); }
+});
+
+test('DataGrip selected schemas keep kind, name, opening and late-response boundaries', async () => {
+  const f = fixture();
+  f.vscode.workspace.isTrusted = true;
+  const requests = [], opened = [];
+  let releaseOld;
+  const databaseSearch = {
+    async listVisibleSchemas() { return { revision: 7, dialect: 'mariadb', current: 'inventory',
+      schemas: ['inventory', 'reporting'], limited: false }; },
+    searchKind(request) {
+      requests.push(request);
+      if (request.schemas.length === 1) return new Promise(resolve => { releaseOld = resolve; });
+      return Promise.resolve({ id: 'new', results: [
+        { object: { name: 'film', kind: 'table', schema: 'other' } },
+        ...request.schemas.map(schema => ({ object: { name: 'film', kind: 'table', schema } }))] });
+    },
+    async search(request) {
+      requests.push(request);
+      return { id: 'name', results: [
+        { object: { name: 'film', kind: 'table', schema: 'other' } },
+        ...request.schemas.map(schema => ({ object: { name: 'film', kind: 'table', schema } }))] };
+    },
+    currentScope: () => ({ dialect: 'mariadb', database: 'inventory' }),
+    async open(report, index) { opened.push([report, index]); }
+  };
+  const navigation = registerNavigation(f.vscode, f.context, {
+    desktop: true, getMode: () => 'datagrip', hasLiveDatabase: () => true, databaseSearch });
+  try {
+    const catalog = await f.handlers.get('rocketbrain.searchEverywhere.databaseSchemas')();
+    assert.deepEqual(catalog.schemas, ['inventory', 'reporting']);
+    const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+    const base = { sessionId: 'dg:scopes', query: '/tables', tab: 'database', scope: 'project',
+      databaseKinds: ['table'], databaseScopeRevision: catalog.revision };
+    const old = collect({ ...base, revision: 0, databaseSchemas: ['inventory'] });
+    await flush();
+    const current = await collect({ ...base, revision: 1, databaseSchemas: ['inventory', 'reporting'] });
+    assert.deepEqual(current.items.map(item => item.description),
+      ['table · inventory', 'table · reporting']);
+    assert.deepEqual(current.databaseSchemas, ['inventory', 'reporting']);
+    releaseOld({ id: 'old', results: [{ object: { name: 'film', kind: 'table', schema: 'inventory' } }] });
+    assert.equal((await old).stale, true);
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({
+      sessionId: 'dg:scopes', id: current.items[1].id });
+    assert.deepEqual(opened, [['new', 2]], 'the filtered row retains the exact report index');
+    const named = await collect({ ...base, revision: 2, query: 'film',
+      databaseSchemas: ['inventory', 'reporting'] });
+    assert.equal(named.items.length, 2);
+    assert.equal(requests[0].expectedScopeRevision, 7);
+    assert.deepEqual(requests[1].schemas, ['inventory', 'reporting']);
+    assert.equal(requests[1].requireAllSchemas, true);
+    assert.deepEqual(requests[2].schemas, ['inventory', 'reporting']);
+    assert.equal(requests[2].requireAllSchemas, true);
+    await assert.rejects(collect({ ...base, revision: 3, databaseSchemas: ['inventory', 'inventory'] }),
+      /one to eight/);
   } finally { navigation.dispose(); }
 });
 
