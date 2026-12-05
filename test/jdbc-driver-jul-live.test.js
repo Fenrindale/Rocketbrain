@@ -53,6 +53,10 @@ test('owned MySQL server yields real JUL records from MariaDB and MySQL JDBC dri
       onDriverLog: event => disabled.push(event) }).catch(cause => { baseline = safeOutcome(cause); });
     assert.deepEqual(disabled, []);
     assert.equal(outcome, baseline, item.name + ' logging must not change the catalog outcome.');
+    if (item.provider === 'mysql') {
+      assert.equal(outcome, 'catalog', 'MySQL Connector/J must complete the catalog with JUL enabled.');
+      assert.equal(baseline, 'catalog', 'MySQL Connector/J must complete the catalog with JUL disabled.');
+    }
     t.diagnostic(item.name + ': baseline ' + baseline);
   }
 });

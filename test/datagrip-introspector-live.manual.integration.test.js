@@ -18,7 +18,7 @@ test('owned MySQL or MariaDB metadata creates redacted introspector diagnostic f
       const catalog = await service.metadata();
       assert.ok(['mysql', 'mariadb'].includes(catalog.dialect));
       assert.ok(catalog.tables.some(item => item.name === 'people'));
-      const files = diagnosticFiles({ profile: { name: 'owned fixture', engine: catalog.dialect,
+      const files = diagnosticFiles({ profile: { name: 'owned fixture', provider: catalog.dialect,
         host: config.host, user: config.user, password: config.password },
       database: catalog.database, schema: catalog.tables, refresh: { staleObjects: [] } });
       const output = await writeIntrospectorFiles(directory, files);

@@ -125,6 +125,16 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   assert.equal(failed.category, 'source');
   assert.doesNotMatch(virtualText + visibleErrors.join(' '), /fixture-secret|private-host/u);
 
+  const changed = await api.dialogSourceAdapter.save({
+    profile: { ...saved.profile, name: 'Reports Source Revised' }, expectedRevision: saved.revision
+  });
+  const changedNode = explorer.getChildren()[0];
+  assert.equal(changedNode.sourceId, changed.id);
+  modalQueue.push({ action: 'view', values: {} });
+  assert.equal(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', changedNode), null);
+  assert.equal(modalRequests.at(-1).fields.find(field => field.name === 'captureSummary').value, false);
+  assert.match(virtualText, /No connection attempt has been captured/u);
+
   modalQueue.push({ action: 'cancel', values: {} });
   assert.deepEqual(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', {
     contextValue: 'rocketbrain.connectionProfile', profileId: randomUUID()

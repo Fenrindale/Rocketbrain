@@ -203,9 +203,9 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (password === undefined) return;
     const identity = logIdentity(null, profile);
     const log = identity.supported ? driverLogCapture.begin(identity.key, identity.scope, identity.driverClass) : {};
-    const catalog = await connectionDiagnostics.capture('driver:' + profile.id, () =>
+    const catalog = await connectionDiagnostics.capture(identity.key, () =>
       progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password },
-        { signal, ...log })));
+        { signal, ...log })), identity.scope);
     if (profile.postgresql && configuredUser) await passwordStore.rememberForConnection(profile.id, password);
     await vscode.window.showInformationMessage('Opened ' + profile.name + ' · ' + catalog.connection.product + '.');
     return catalog;
@@ -446,8 +446,9 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (password === undefined) return;
     const identity = logIdentity(row, null);
     const log = identity.supported ? driverLogCapture.begin(identity.key, identity.scope, identity.driverClass) : {};
-    const catalog = await connectionDiagnostics.capture('source:' + id, () =>
-      progress('Opening JDBC Data Source', signal => sourceAdapter.open({ id, password, signal, ...log })));
+    const catalog = await connectionDiagnostics.capture(identity.key, () =>
+      progress('Opening JDBC Data Source', signal => sourceAdapter.open({ id, password, signal, ...log })),
+    identity.scope);
     await vscode.window.showInformationMessage('Opened ' + row.profile.name + ' · ' + catalog.connection.product + '.');
     return catalog;
   });
@@ -495,7 +496,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         { name: 'extraPath', label: 'Driver log extra path', type: 'text', value: '', disabled: true },
         { name: 'customConfiguration', label: 'Custom configuration', type: 'text', value: '', disabled: true },
         { name: 'captureSummary', label: 'Capture connection attempt summary in memory', type: 'checkbox',
-          value: connectionDiagnostics.isEnabled(key) }
+          value: connectionDiagnostics.isEnabled(key, scope) }
       ],
       actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'view', label: 'View Last Attempt' },
         { id: 'ok', label: 'OK', primary: true }]
@@ -503,7 +504,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (!result || result.action === 'cancel') return;
     if (!current()) throw dialogError('The JDBC data source changed. Open its diagnostics again.');
     if (result.action === 'view') {
-      const last = connectionDiagnostics.last(key);
+      const last = connectionDiagnostics.last(key, scope);
       const lines = ['Connection attempt summary (not a JDBC driver log)',
         'Stored in memory only; no driver messages or credentials are captured.', ''];
       if (last) lines.push('Outcome: ' + last.outcome, 'Category: ' + last.category,
@@ -524,10 +525,10 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       throw dialogError('Driver log paths and custom JUL configuration are not supported.');
     if (result.values?.enabled && !supported) throw dialogError('This driver logger is unavailable.');
     driverLogCapture.configure(key, scope, result.values?.enabled === true ? result.values.level : '');
-    connectionDiagnostics.setEnabled(key, result.values?.captureSummary === true);
+    connectionDiagnostics.setEnabled(key, result.values?.captureSummary === true, scope);
     const level = driverLogCapture.level(key, scope);
     return { driverLogging: Boolean(level), ...(level && { level }),
-      captureSummary: connectionDiagnostics.isEnabled(key) };
+      captureSummary: connectionDiagnostics.isEnabled(key, scope) };
   });
   command('newQuery', async () => {
     if (!api.active()) throw Error('Open a saved JDBC connection first.');

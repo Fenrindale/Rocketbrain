@@ -378,7 +378,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (!diagnosticsStorage) throw Error('A local diagnostics storage directory is unavailable.');
     const metadata = database.liveCatalogSnapshot();
     const files = diagnosticFiles({ profile: context.row.profile, database: context.catalog.database,
-      schema: database.schema(), refresh: metadata?.refresh });
+      dialect: metadata?.dialect, schema: database.schema(), refresh: metadata?.refresh });
     const assertCurrent = () => {
       const current = context.assertSource();
       if (current.catalog.connection !== context.catalog.connection ||

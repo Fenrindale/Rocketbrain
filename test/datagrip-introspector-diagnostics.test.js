@@ -7,9 +7,10 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { diagnosticFiles, writeIntrospectorFiles } = require('../src/db/introspector-diagnostics');
 const { commands, createDatabaseExplorerActions } = require('../src/db/database-explorer-actions-vscode');
+const { normalizeProfile } = require('../src/db/connection-profiles');
 const manifest = require('../package.json');
 
-const profile = { id: 'saved', name: 'Review DB', engine: 'mariadb', database: 'app',
+const profile = { id: 'saved', name: 'Review DB', provider: 'mariadb', database: 'app',
   host: 'secret-host.example', user: 'secret-user', password: 'secret-password',
   url: 'jdbc:mariadb://secret-host.example/app' };
 
@@ -26,8 +27,16 @@ test('Introspector files serialize a bounded live model and omit connection secr
   for (const content of Object.values(files)) {
     assert.doesNotMatch(content, /secret-host|secret-user|secret-password|jdbc:mariadb/u);
   }
-  assert.throws(() => diagnosticFiles({ profile: { ...profile, engine: 'oracle' }, database: 'app', schema: [] }),
+  assert.throws(() => diagnosticFiles({ profile: { ...profile, provider: 'oracle' }, database: 'app', schema: [] }),
     /MySQL or MariaDB/u);
+  const legacy = diagnosticFiles({ profile: { ...profile, provider: undefined }, dialect: 'mariadb',
+    database: 'app', schema: [] });
+  assert.match(legacy['dataSource.txt'], /provider=mariadb/u);
+  const persisted = normalizeProfile({ name: 'Saved MariaDB', provider: 'mariadb', host: '127.0.0.1',
+    port: 3306, user: 'reader', database: 'app', tls: { mode: 'disabled' } });
+  assert.equal(persisted.engine, undefined);
+  assert.match(diagnosticFiles({ profile: persisted, database: 'app', schema: [] })['model.xml'],
+    /provider="mariadb"/u);
 });
 
 test('large catalogs record the output cap instead of expanding every column', () => {
@@ -70,6 +79,7 @@ test('Introspector diagnostics use the selected active source, clean stale outpu
     assert.equal(created.state, 'created');
     assert.deepEqual((await fs.readdir(created.directory)).sort(),
       ['dataSource.txt', 'introspector.txt', 'model.xml']);
+    assert.match(await fs.readFile(path.join(created.directory, 'model.xml'), 'utf8'), /provider="mariadb"/u);
     assert.deepEqual(calls.map(entry => entry[0]), ['notice', 'revealFileInOS']);
     assert.equal(calls[1][1].fsPath, created.directory);
     state.shiftOnSchema = true;

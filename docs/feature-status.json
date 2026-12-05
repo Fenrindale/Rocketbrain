@@ -12,11 +12,12 @@
     "datagripIntrospectorDiagnostics": "active MySQL/MariaDB source writes bounded redacted dataSource.txt, introspector.txt and model.xml into extension storage with Open Directory notification; original file format and other providers unsupported",
     "datagripSixScreenCandidateSourceAssessmentAfter": { "presentBounded": 4, "partial": 2, "noDedicatedRouteFoundInScopedInspection": 0 },
     "datagripExisting25CandidateSourceAssessment": { "presentBounded": 12, "partial": 9, "noDedicatedRouteFoundInScopedInspection": 4 },
-    "datagripPreviouslyUnlinkedOfficialTopicsProposedCumulative": 347,
-    "datagripPreviouslyUnlinkedOfficialTopicsRemaining": 127,
-    "ideaOfficialUniqueBodyTopicsReviewedCumulative": 665,
-    "ideaOfficialBodyTopicsWithoutRecordedReview": 610,
-    "focusedPostIntegrationTests": { "total": 37, "passed": 37, "failed": 0 },
+    "datagripPreviouslyUnlinkedOfficialTopicsProposedCumulative": 387,
+    "datagripPreviouslyUnlinkedOfficialTopicsRemaining": 87,
+    "ideaOfficialUniqueBodyTopicsReviewedCumulative": 705,
+    "ideaOfficialBodyTopicsWithoutRecordedReview": 570,
+    "focusedPostIntegrationTests": { "total": 59, "passed": 59, "failed": 0 },
+    "reviewCorrections": "Saved MariaDB provider or observed catalog dialect now labels diagnostic files; changed JDBC source scope and reenabled captures invalidate old attempt summaries; live MySQL driver test requires catalog success",
     "wholeOfflineSuiteStartedBeforeFinalJdbcAndOutputCap": { "total": 3858, "passed": 3541, "skipped": 317, "failed": 0 },
     "extensionBuildPassed": true,
     "ownedMySqlAndMariaDbIntrospectorFiles": { "mysqlVersion": "8.4.13", "mariaDbVersion": "11.4.8", "passedPerServer": 1, "installedInputVerified": false },
@@ -35,8 +36,10 @@
       "docs/datagrip-requirement-link-proposals-113.json",
       "docs/datagrip-requirement-link-proposals-114.json",
       "docs/datagrip-requirement-link-proposals-115.json",
+      "docs/datagrip-requirement-link-proposals-116.json",
       "docs/idea-official-body-review-addendum-114.json",
-      "docs/idea-official-body-review-addendum-115.json"
+      "docs/idea-official-body-review-addendum-115.json",
+      "docs/idea-official-body-review-addendum-116.json"
     ]
   },
   "desktop01070SourceRound": {

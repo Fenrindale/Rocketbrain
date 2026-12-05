@@ -16,12 +16,12 @@ function xml(value) {
     .replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/'/gu, '&apos;');
 }
 
-function diagnosticFiles({ profile, database, schema, refresh, capturedAt = new Date() }) {
-  const engine = String(profile?.engine || 'mysql').toLowerCase();
+function diagnosticFiles({ profile, database, dialect, schema, refresh, capturedAt = new Date() }) {
+  const engine = String(profile?.provider || dialect || 'mysql').toLowerCase();
   if (!['mysql', 'mariadb'].includes(engine)) {
     throw Error('Introspector diagnostics currently require a connected MySQL or MariaDB source.');
   }
-  if (!database || !Array.isArray(schema) || !Number.isFinite(capturedAt.getTime())) {
+  if (!profile || !database || !Array.isArray(schema) || !Number.isFinite(capturedAt.getTime())) {
     throw Error('A current database metadata snapshot is required.');
   }
   const eligibleObjects = schema.filter(item => ['table', 'view'].includes(item?.kind));

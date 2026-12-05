@@ -30,3 +30,25 @@ test('connection summary captures only bounded status and fixed categories in me
   assert.equal(diagnostic.last(key), null);
   assert.throws(() => diagnostic.setEnabled('source:' + secret, true));
 });
+
+test('connection summaries expire when the source scope changes or capture is reenabled', async () => {
+  const diagnostic = createJdbcConnectionDiagnostics();
+  const key = 'source:' + randomUUID();
+  const firstScope = 'a'.repeat(64), nextScope = 'b'.repeat(64);
+  diagnostic.setEnabled(key, true, firstScope);
+  await diagnostic.capture(key, async () => 'first', firstScope);
+  assert.equal(diagnostic.last(key, firstScope).outcome, 'connected');
+  assert.equal(diagnostic.isEnabled(key, nextScope), false);
+  assert.equal(diagnostic.last(key, nextScope), null);
+  diagnostic.setEnabled(key, true, nextScope);
+  assert.equal(diagnostic.last(key, nextScope), null);
+  let release;
+  const pending = diagnostic.capture(key, () => new Promise(resolve => { release = resolve; }), nextScope);
+  diagnostic.setEnabled(key, false, nextScope);
+  diagnostic.setEnabled(key, true, nextScope);
+  release('old attempt');
+  assert.equal(await pending, 'old attempt');
+  assert.equal(diagnostic.last(key, nextScope), null);
+  await diagnostic.capture(key, async () => 'new attempt', nextScope);
+  assert.equal(diagnostic.last(key, nextScope).outcome, 'connected');
+});

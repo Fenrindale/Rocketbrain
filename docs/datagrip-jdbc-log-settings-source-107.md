@@ -6,7 +6,7 @@ Reference: [DataGrip 2026.3, Report connection issues](https://www.jetbrains.com
 | --- | --- |
 | Data source context > Diagnostics > Show JDBC Log Settings… | Routed for saved Database Explorer and Connections profile nodes. |
 | Input dialog | For approved pgJDBC, MariaDB Connector/J without extra libraries, and MySQL Connector/J, **Enabled** and **Driver log Level** (`INFO`, `FINE`, `FINEST`) control an in-memory JUL event capture. The extra path and custom configuration remain disabled. A separate checkbox enables the connection-attempt summary. |
-| Cancel / OK | Cancel changes nothing. OK applies only the in-memory choices for the current source. A changed, removed, or rebound source invalidates the old logger scope. Settings do not persist across an extension restart. |
+| Cancel / OK | Cancel changes nothing. OK applies only the in-memory choices for the current source. A changed, removed, or rebound source invalidates the old logger and attempt-summary scope. Disabling and re-enabling capture cannot publish an older in-flight attempt. Settings do not persist across an extension restart. |
 | Connect again / result | The next JDBC connect attempt records actual JUL record provider, level, and time, limited to 128 entries. It also records optional outcome, completion time, duration, and a fixed error category. **View Last Attempt** opens a virtual, in-memory text document. The worker never passes a record message, SQL, URL, user, password, or exception text across the protocol. |
 | Other database providers | The same menu opens a dialog that says driver logging is unavailable. It does not offer a working checkbox or create a log. |
 
