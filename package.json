@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.250.0",
+  "version": "0.251.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3318,7 +3318,7 @@
           "type": "number",
           "default": 200,
           "enum": [25, 50, 100, 200, 500],
-          "scope": "resource",
+          "scope": "window",
           "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
         },
         "rocketbrain.database.dataEditor.filterHistorySize": {
@@ -3326,19 +3326,19 @@
           "default": 20,
           "minimum": 0,
           "maximum": 100,
-          "scope": "resource",
+          "scope": "window",
           "description": "Database | Data Editor and Viewer: recently used WHERE and ORDER BY conditions retained per table in the current result view. Zero clears the local history."
         },
         "rocketbrain.database.dataEditor.localFilterByDefault": {
           "type": "boolean",
           "default": false,
-          "scope": "resource",
+          "scope": "window",
           "description": "Database | Data Editor and Viewer: enable the local filter for each newly opened result grid. Existing grids keep their chosen state."
         },
         "rocketbrain.database.dataEditor.sortViaOrderBy": {
           "type": "boolean",
           "default": true,
-          "scope": "resource",
+          "scope": "window",
           "description": "Database | Data Editor and Viewer: use server ORDER BY by default for newly opened table grids. When off, header sorting initially uses the loaded rows."
         },
         "rocketbrain.docker.registryPermissionProfiles": {

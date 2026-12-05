@@ -1,5 +1,5 @@
 {
-  "version": "0.250.0",
+  "version": "0.251.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
@@ -38,6 +38,37 @@
     "evidencePresenceIsNotBehaviorValidation": true,
     "currentPairedOriginalAndDesktopScreenGates": 0,
     "review": "docs/feature-citation-reconciliation-095.md"
+  },
+  "desktop01000SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-offline-tested-isolated-package-verified-installed-input-unverified",
+    "desktopVersion": "0.100.0",
+    "extensionVersion": "0.251.0",
+    "ideaExistingSourcesFrameworks": "bounded Spring candidate selection persists into reviewed source-project metadata and read-only Facets; original wizard layout and installed input unverified",
+    "javaQuickDocumentation": "first Ctrl+Q opens provider-checked native editor hover, second Ctrl+Q docks bounded content in Documentation view; original popup and installed input unverified",
+    "datagripDataEditorViewer": "filter history size, new-grid local filter default and ORDER BY sort default reach result view; four of 34 official table rows have bounded source candidates including page size",
+    "focusedSourceTests": { "desktopAndResults": 316, "frameworksProjectStructureAndDocumentation": 17, "failed": 0 },
+    "offlineTests": { "total": 3763, "passed": 3446, "skipped": 317, "failed": 0 },
+    "postReviewFocusedTests": { "total": 440, "passed": 440, "failed": 0 },
+    "isolatedPackage": {
+      "vsixSha256": "75ebbc585ef864b5f588a3e974b45f34489d98277e322eeb514eb8fda633ad77",
+      "installerSha256": "3d19f20812ed3f4c356353cc3ca3cfa24cea3cf8911409b6d994049901054e39",
+      "workbenchSha256": "a49ca30cd8d67fe4d101f2342d515588e4cf7acc11661a9d9ebdce4f9ddfa9a0",
+      "installedFileHashesMatch": true,
+      "installedInputVerified": false
+    },
+    "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/idea-existing-sources-frameworks-source-100.md",
+      "docs/java-quick-documentation-popup-source-100.md",
+      "docs/datagrip-data-editor-viewer-defaults-100.md",
+      "docs/p0-popup-flow-source-audit-100.md",
+      "docs/desktop-01000-source-status-20261205.md",
+      "docs/desktop-01000-package-candidate-20261205.md"
+    ]
   },
   "desktop099SourceRound": {
     "date": "2026-12-05",

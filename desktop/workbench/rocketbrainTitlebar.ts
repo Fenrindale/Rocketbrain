@@ -4192,7 +4192,7 @@ class RocketbrainWorkbench {
 		sdkChoices?: { name: string; path: string }[];
 		frameworkCandidates?: { id: 'spring'; label: 'Spring'; files: { relative: string;
 			kind: 'spring-configuration-java' | 'spring-beans-xml'; sha256: string }[]; incomplete: boolean }[];
-		reviewId?: string; creationBlocker?: string }):
+		frameworkScanIncomplete?: boolean; reviewId?: string; creationBlocker?: string }):
 		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[];
 			create?: boolean; libraries?: string[]; moduleName?: string; output?: string;
 			modules?: { root: string; name: string; sourceRoots: string[]; output: string; dependsOn: string[] }[];
@@ -4205,6 +4205,8 @@ class RocketbrainWorkbench {
 		const libraryCandidates = request.libraryCandidates || [];
 		const sdkChoices = [...(request.sdkChoices || [])];
 		const frameworkCandidates = request.frameworkCandidates || [];
+		const frameworkScanIncomplete = request.frameworkScanIncomplete === true ||
+			frameworkCandidates.some(candidate => candidate.incomplete === true);
 		if (!physicalPath || typeof request.name !== 'string' || !request.name || request.name.length > 120 ||
 			!Array.isArray(roots) || !roots.length || roots.length > 16 ||
 			roots.some(item => !item || typeof item.relative !== 'string' || !item.relative || item.relative.length > 256 ||
@@ -4222,6 +4224,7 @@ class RocketbrainWorkbench {
 				!Array.isArray(sdkChoices) || sdkChoices.length > 32 ||
 				sdkChoices.some(item => !item || !/^JavaSE-(?:1\.8|\d{1,2})$/.test(item.name) ||
 					typeof item.path !== 'string' || item.path.length > 4096) ||
+				(request.frameworkScanIncomplete !== undefined && typeof request.frameworkScanIncomplete !== 'boolean') ||
 				!Array.isArray(frameworkCandidates) || frameworkCandidates.length > 1 ||
 				frameworkCandidates.some(item => item?.id !== 'spring' || item.label !== 'Spring' ||
 					!Array.isArray(item.files) || !item.files.length || item.files.length > 16 ||
@@ -4400,8 +4403,12 @@ class RocketbrainWorkbench {
 		frameworks.setAttribute('aria-label', 'Frameworks'); frameworks.hidden = true;
 		const frameworksHeading = this.element('p', 'rb-existing-sources-description');
 		frameworksHeading.textContent = frameworkCandidates.length
-			? 'Enable support for detected frameworks and review their configuration files.'
-			: 'No supported framework configuration was detected in this Java source project.';
+			? frameworkScanIncomplete
+				? 'Spring configuration was detected in a limited scan. More configuration files may be outside the scanned range.'
+				: 'Enable support for detected frameworks and review their configuration files.'
+			: frameworkScanIncomplete
+				? 'The framework scan was incomplete. No supported configuration was found in the files reviewed; inspect the remaining sources manually.'
+				: 'No supported framework configuration was detected in this Java source project.';
 		frameworks.append(frameworksHeading);
 		const frameworkCheckboxes = frameworkCandidates.map(candidate => {
 			const label = this.element('label', 'rb-existing-sources-choice');

@@ -266,7 +266,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.java.thirdBasicCompletion'), [],
     'the third Ctrl+Space press stays in the editor cycle instead of switching to Quick Pick');
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='toggleSuggestionDetails')[2],
-    /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && editorLangId == java/u);
+    /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && \(editorLangId == java \|\| editorLangId == kotlin\)/u);
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='rocketbrain.desktop.previewIntention')[2],
     /codeActionMenuVisible && rocketbrain\.workspaceMode == intellij/u);
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='editor.action.showHover')[2],
@@ -378,7 +378,10 @@ test('Java Ctrl+Q moves from editor hover into Documentation without stealing su
     /rocketbrain\.workspaceMode == intellij.*editorHoverVisible.*!suggestWidgetVisible.*!codeActionMenuVisible.*isWorkspaceTrusted/u);
   assert.match(clause('editor.action.showHover'),
     /rocketbrain\.workspaceMode != intellij \|\| \(editorLangId != java && editorLangId != kotlin\)/u);
+  assert.match(clause('editor.action.showHover'),
+    /resourceScheme != file \|\| !isWorkspaceTrusted \|\| workspaceFolderCount == 0/u);
   assert.match(clause('toggleSuggestionDetails'),/suggestWidgetVisible/u);
+  assert.match(clause('toggleSuggestionDetails'),/editorLangId == java \|\| editorLangId == kotlin/u);
   assert.match(clause('rocketbrain.desktop.previewIntention'),/codeActionMenuVisible/u);
 });
 

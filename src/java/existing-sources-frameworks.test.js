@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { reviewProjectSelection } = require('./project-import');
-const { detectExistingSourcesFrameworks } = require('./existing-sources-frameworks');
+const { detectExistingSourcesFrameworks, scanExistingSourcesFrameworks } =
+  require('./existing-sources-frameworks');
 
 function fixture(t) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-source-frameworks-')));
@@ -47,4 +48,19 @@ test('existing-source framework detection includes Spring beans XML outside sour
   assert.deepEqual(candidate.files.map(file => [file.relative, file.kind]),
     [['src/main/resources/context.xml', 'spring-beans-xml']]);
   assert.equal(candidate.incomplete, false);
+});
+
+test('framework scan reports its file limit when Spring evidence is beyond the scanned files', t => {
+  const f = fixture(t);
+  f.write('src/main/java/AaaSpringConfig.java', configuration);
+  for (let index = 0; index < 512; index++) {
+    f.write(`src/main/java/Plain${String(index).padStart(3, '0')}.java`,
+      `class Plain${index} {}\n`);
+  }
+  const review = reviewProjectSelection(f.root);
+  const scan = scanExistingSourcesFrameworks(review, ['src/main/java']);
+  assert.equal(scan.incomplete, true);
+  assert.deepEqual(scan.candidates, []);
+  assert.equal(Object.isFrozen(scan), true);
+  assert.deepEqual(detectExistingSourcesFrameworks(review, ['src/main/java']), []);
 });

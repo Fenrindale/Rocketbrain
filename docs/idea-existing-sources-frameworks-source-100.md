@@ -8,6 +8,8 @@
 - [IntelliJ 공식 Spring 안내](https://www.jetbrains.com/help/idea/spring-projects.html)는 XML 또는 `@Configuration`을 통한 Spring 자동 감지와, 여러 애플리케이션 컨텍스트 매핑에서 Spring facet의 역할을 설명한다.
 - Rocketbrain은 선택한 Java 소스 루트의 `@Configuration`/`@SpringBootApplication`과 물리 프로젝트 안의 Spring beans XML을 제한된 범위로 읽는다. 이 신호가 있을 때만 Spring 후보를 표시한다. 후보는 기본적으로 선택하지 않는다. 사용자는 파일 목록을 유형/디렉터리로 묶어 보고, Back 후 선택을 유지하거나 Cancel로 버릴 수 있다.
 - Create는 후보를 다시 검증하고, 선택한 경우 `.rocketbrain/project.json` 또는 파일 기반 프로젝트 메타데이터에 `frameworks: ["spring"]` 및 감지한 구성 파일을 기록한다. 검토 후 구성 파일이 바뀌면 생성 검토를 무효화한다. Project Structure > Facets는 이렇게 생성된 일반 Java 프로젝트의 Spring 선택과 가져오기 시점 구성 파일을 읽기 전용으로 보여 준다. 프로젝트 열기 이후 Spring 분석은 기존 자동 감지 경로를 사용한다.
+- NetBeans Ant 프로젝트는 검토에서 확인한 `build.xml`과 `.nbproject`를 보존한 채 이 소스 생성 경로를 사용할 수 있다. 다른 Ant 빌드 파일은 그대로 차단한다.
+- 스캔 한도에 도달해 Spring 증거를 찾지 못한 경우에도 Frameworks 화면은 '없음'으로 확정하지 않고 검색이 불완전하다고 알린다.
 
 ## 아직 필요한 원본 직접 관찰
 

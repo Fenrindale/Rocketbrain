@@ -5522,6 +5522,28 @@ test('existing-sources Frameworks selection is preserved through Back and commit
   assert.equal((await cancelled).status, 'cancelled');
 });
 
+test('existing-sources Frameworks page does not claim no support after an incomplete scan', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\large-source', name: 'large-source', creation: true,
+    sourceRoots: [{ relative: 'src/main/java', role: 'main source' }],
+    libraryCandidates: [], sdkChoices: [{ name: 'JavaSE-25', path: 'C:\\JDK\\25' }],
+    frameworkCandidates: [], frameworkScanIncomplete: true };
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  const dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  for (let index = 0; index < 5; index++) action('Next').click();
+  const page = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Frameworks');
+  assert.equal(page.hidden, false);
+  assert.ok(descendants(page).some(element => /framework scan was incomplete/i.test(element.textContent)));
+  assert.equal(descendants(page).some(element =>
+    /No supported framework configuration was detected/.test(element.textContent)), false);
+  action('Cancel').click();
+  assert.equal((await pending).status, 'cancelled');
+});
+
 test('existing-sources wizard splits physical source folders and accepts a newly picked SDK', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
     'rocketbrain.java.existingSources.pickSdk': request => {

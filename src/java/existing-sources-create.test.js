@@ -95,6 +95,42 @@ test('selected Spring support is committed to the created source project and sta
   assert.equal(metadata.frameworkScanIncomplete, false);
 });
 
+test('NetBeans Ant sources can create reviewed Spring metadata without replacing Ant files', async t => {
+  const f = fixture(t);
+  fs.mkdirSync(path.join(f.root, '.nbproject'));
+  const ant = '<project name="Standalone"><target name="compile"/></project>\n';
+  fs.writeFileSync(path.join(f.root, 'build.xml'), ant);
+  fs.writeFileSync(path.join(f.root, 'src/main/java/SpringConfig.java'),
+    'import org.springframework.context.annotation.Configuration;\n' +
+    '@Configuration public class SpringConfig {}\n');
+  const review = reviewProjectSelection(f.root);
+  assert.equal(review.netBeansAnt, true);
+  const configuration = reviewExistingSourcesConfiguration(review, {
+    name: 'Standalone', location: f.root, format: 'directory', sourceRoots: ['src/main/java']
+  });
+  const choices = { ...f.choices, frameworks: ['spring'] };
+  const plan = await prepareExistingSourcesProject(review, configuration, choices);
+  assert.deepEqual(plan.frameworks, ['spring']);
+  const result = await createExistingSourcesProject(review, configuration, choices, plan.reviewId);
+  assert.equal(result.status, 'created');
+  assert.equal(fs.readFileSync(path.join(f.root, 'build.xml'), 'utf8'), ant);
+  assert.equal(fs.existsSync(path.join(f.root, '.nbproject')), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(result.metadataPath, 'utf8')).frameworks, ['spring']);
+});
+
+test('unrelated Ant build file remains blocked from source project creation', async t => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, 'build.xml'), '<project name="Other"/>');
+  const review = reviewProjectSelection(f.root);
+  assert.equal(review.netBeansAnt, false);
+  const configuration = reviewExistingSourcesConfiguration(review, {
+    name: 'Standalone', location: f.root, format: 'directory', sourceRoots: ['src/main/java']
+  });
+  await assert.rejects(prepareExistingSourcesProject(review, configuration, f.choices),
+    error => error.code === 'external-model');
+  assert.equal(fs.existsSync(path.join(f.root, '.project')), false);
+});
+
 test('a plain Java file at the selected root remains a valid one-module source project', async t => {
   const f = fixture(t);
   const root = path.join(f.base, 'root-source');

@@ -12,7 +12,7 @@ const { reviewProjectSelection, verifyProjectReview, reviewNestedBuilds,
 const { inspectJdk } = require('./new-project-core');
 const { existingSourceLibraries, prepareExistingSourcesProject,
   createExistingSourcesProject } = require('./existing-sources-create');
-const { detectExistingSourcesFrameworks } = require('./existing-sources-frameworks');
+const { scanExistingSourcesFrameworks } = require('./existing-sources-frameworks');
 const { reviewGradleSourceFallback } = require('./gradle-source-fallback');
 const { reviewBuildImportSettings } = require('./build-import-settings');
 
@@ -1522,15 +1522,16 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         seenJdks.add(real.toLowerCase());
         sdkChoices.push({ name, path: real });
       }
-      const frameworkCandidates = !verified.available.length &&
+      const frameworkScan = !verified.available.length &&
         (!verified.existingSources?.nestedBuildFile || verified.netBeansAnt)
-        ? detectExistingSourcesFrameworks(verified) : [];
+        ? scanExistingSourcesFrameworks(verified) : { candidates: [], incomplete: false };
       try {
         config = await vscode.commands.executeCommand(EXISTING_SOURCES_CONFIGURATION_COMMAND,
           { path: verified.root, name: verified.name, sourceRoots: verified.sourceRoots.length
             ? verified.sourceRoots : [{ relative: '.', role: 'project root' }], creation: true,
           libraryCandidates: libraries.map(item => ({ relative: item.relative, size: item.size })),
-          sdkChoices, frameworkCandidates, reviewId: verified.reviewId,
+          sdkChoices, frameworkCandidates: frameworkScan.candidates,
+          frameworkScanIncomplete: frameworkScan.incomplete, reviewId: verified.reviewId,
           ...((verified.available.length || verified.existingSources?.nestedBuildFile && !verified.netBeansAnt) && {
             creationBlocker: 'This folder has an existing build model. Choose its external model import path.'
           }) });

@@ -21,9 +21,11 @@ const inside = (root, file) => {
   return relative === '' || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
 
-function detectExistingSourcesFrameworks(review, selectedRoots) {
+function scanExistingSourcesFrameworks(review, selectedRoots) {
   const current = verifyProjectReview(review);
-  if (current.available.length || !current.existingSources?.triggerFile) return Object.freeze([]);
+  if (current.available.length || !current.existingSources?.triggerFile) {
+    return Object.freeze({ candidates: Object.freeze([]), incomplete: false });
+  }
   const availableRoots = current.sourceRoots.length
     ? current.sourceRoots.map(item => item.relative) : ['.'];
   const roots = selectedRoots === undefined ? availableRoots : selectedRoots;
@@ -91,10 +93,14 @@ function detectExistingSourcesFrameworks(review, selectedRoots) {
       if (evidence.length === MAX_EVIDENCE) { incomplete = true; pending.length = 0; break; }
     }
   }
-  if (!evidence.length) return Object.freeze([]);
+  if (!evidence.length) return Object.freeze({ candidates: Object.freeze([]), incomplete });
   evidence.sort((left, right) => left.relative.localeCompare(right.relative));
-  return Object.freeze([Object.freeze({ id: 'spring', label: 'Spring',
-    files: Object.freeze(evidence), incomplete })]);
+  return Object.freeze({ candidates: Object.freeze([Object.freeze({ id: 'spring', label: 'Spring',
+    files: Object.freeze(evidence), incomplete })]), incomplete });
 }
 
-module.exports = { detectExistingSourcesFrameworks };
+function detectExistingSourcesFrameworks(review, selectedRoots) {
+  return scanExistingSourcesFrameworks(review, selectedRoots).candidates;
+}
+
+module.exports = { detectExistingSourcesFrameworks, scanExistingSourcesFrameworks };

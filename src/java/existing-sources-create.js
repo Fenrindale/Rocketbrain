@@ -181,8 +181,8 @@ function normalizedConfiguration(review, configuration) {
 
 async function prepareExistingSourcesProject(review, configuration, choices) {
   const current = verifyProjectReview(review), config = normalizedConfiguration(review, configuration);
-  if (current.available.length || current.existingSources?.nestedBuildFile) {
-    throw fail('external-model', 'Choose a folder without a Maven, Gradle or Eclipse build model for this creation path.');
+  if (current.available.length || current.existingSources?.nestedBuildFile && !current.netBeansAnt) {
+    throw fail('external-model', 'Choose a folder without a Maven, Gradle, Eclipse or unsupported Ant build model for this creation path.');
   }
   if (!current.existingSources?.triggerFile || !same(current.root, config.location)) {
     throw fail('location', 'Create this Java project in its reviewed source directory. Separate metadata locations need their own module review.');

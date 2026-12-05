@@ -7,6 +7,13 @@ const path = require('node:path');
 const { ResultsView } = require('../src/results');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
+test('Data Editor settings declare the window scope used by the shared results view', () => {
+  const properties = require('../package.json').contributes.configuration.properties;
+  for (const key of ['pageSize', 'filterHistorySize', 'localFilterByDefault', 'sortViaOrderBy']) {
+    assert.equal(properties[`rocketbrain.database.dataEditor.${key}`].scope, 'window');
+  }
+});
+
 test('Data Editor settings are validated and sent to active results when Apply changes configuration', () => {
   const values = new Map([
     ['dataEditor.filterHistorySize', 2],
