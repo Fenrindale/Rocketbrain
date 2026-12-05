@@ -1,8 +1,49 @@
 {
-  "version": "0.278.0",
+  "version": "0.279.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01280SourceRound": {
+    "date": "2026-12-06",
+    "status": "result-editor-tab-project-appearance-jdbc-provider-tool-window-controls-source-tested-installed-input-unverified",
+    "desktopVersion": "0.128.0",
+    "extensionVersion": "0.279.0",
+    "scope": [
+      "DataGrip query result Open in Editor Tab ownership, Output hiding, and draft recovery",
+      "DataGrip Basic 21 generic JDBC provider menu entry to bounded custom driver setup",
+      "IDEA Project Appearance Members, Library Contents and Abbreviate Qualified Names",
+      "Tool window bar name context menu and Alt double-tap temporary reveal"
+    ],
+    "focusedIntegratedTests": { "total": 447, "passed": 447, "failed": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "dataEditorCandidatePairedGates": 0,
+    "currentRoundIsolatedPackageProduced": true,
+    "currentRoundInstalledInputVerified": false,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "b67931a90b21ea9415080b13bb19cc556f66830de121896d318fa0db7b791025",
+      "installerSha256": "4cf355dc19540665ed3fb35c7d5b2bf5e8f958f62ec21d5ce0f891a8563086fa",
+      "workbenchSha256": "8c06086fe17bb9acc750699c8bc096f2fc039bb5c918df5beb3fbc6f01609637",
+      "installedManifestSha256": "b6fa517fe1c704f342dd60b4a5386ff4f8473cac15ef92c7e58dfa6c00c0fe67",
+      "installedBundleSha256": "c4eaf5dcdcc0823a1a0ea560484e25f302f35abe22034fc14c7272b0cd916fcf",
+      "installedResultsBundleSha256": "8c59e86008c893c6111a185822fe645534a95fb78828850a7cd84d129523d6b6",
+      "registeredAppVersionUnchanged": "0.59.0",
+      "installedGuiAccepted": false
+    },
+    "evidence": [
+      "docs/desktop-01280-source-status-20261206.md",
+      "docs/desktop-01280-package-candidate-20261206.md",
+      "docs/datagrip-output-editor-tab-gap-130.md",
+      "docs/datagrip-provider-source-audit-115.md",
+      "docs/project-view-appearance-depth-source-130.md",
+      "docs/view-options-flow-gap-128.md",
+      "docs/ui-paired-next-input-plan-128.md"
+    ]
+  },
   "desktop01270SourceRound": {
     "date": "2026-12-06",
     "status": "project-and-database-view-options-java-right-database-rail-source-tested-installed-input-unverified",
@@ -2179,9 +2220,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.127.0",
-    "extensionVersion": "0.278.0",
-    "scope": "project-view-options-db-explorer-view-options-java-right-database-rail-source-awaiting-installed-input-comparison",
+    "desktopVersion": "0.128.0",
+    "extensionVersion": "0.279.0",
+    "scope": "result-editor-tab-project-appearance-jdbc-provider-tool-window-controls-source-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
@@ -2399,7 +2440,7 @@
     "evidence": "docs/idea-external-model-import-source-055.md"
   },
   "requirementsCensusCurrent": {
-    "date": "2026-12-05",
+    "date": "2026-12-06",
     "ledger": "docs/requirements-coverage-ledger-20261202.json",
     "baselineFeatureTopics": 216,
     "distinctAdditionalWorkflowGroups": 184,
@@ -2417,10 +2458,11 @@
     "providerFamiliesWithCentralBoundedRoute": 11,
     "providerFamiliesWithSeparateBoundedRoute": 1,
     "providerFamiliesWithoutSpecificRoute": 39,
+    "providerFamiliesWithBasicGenericUserJdbcMenuEntry": 21,
     "currentPairedInstalledProviderConnectionGates": 0,
     "evidence": "docs/workflow-screen-traceability-050.json",
     "providerEvidence": "docs/datagrip-provider-source-matrix-101.json",
-    "latestProviderEvidence": "docs/datagrip-cockroach-102.md"
+    "latestProviderEvidence": "docs/datagrip-provider-source-audit-115.md"
   },
   "sourceAudit049": {
     "date": "2026-12-03",
