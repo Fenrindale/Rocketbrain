@@ -162,7 +162,7 @@ test('failed profile Apply leaves a staged schema selection uncommitted',async()
  assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source');
 });
 
-test('51 official provider tiers remain separate from central dialog implementation',()=>{
+test('51 documented provider tiers remain separate from bounded central routes',()=>{
  const official=require('../docs/datagrip-p0-topic-triage-20261202.json')
   .gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;
  assert.equal(providers.length,51);
@@ -171,7 +171,8 @@ test('51 official provider tiers remain separate from central dialog implementat
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+  ['Apache Derby','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+ assert.equal(providerFor('Apache Derby').rocketbrainDialogStatus,'derby-embedded-central');
  assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
  assert.equal(providerFor('H2').rocketbrainDialogStatus,'h2-jdbc-central');
  assert.equal(providerFor('HSQLDB').rocketbrainDialogStatus,'hsqldb-jdbc-central');

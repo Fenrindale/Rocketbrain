@@ -3,6 +3,23 @@
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "derbyProvider101": {
+    "date": "2026-12-05",
+    "sourceCandidateVersion": "0.101.0",
+    "centralProviderFamilies": 10,
+    "separateProviderFamilies": 1,
+    "withoutProviderSpecificRoute": 40,
+    "apacheDerby": {
+      "embeddedFile": "bounded-source-live-test",
+      "embeddedInMemory": "unsupported",
+      "embeddedUrlOnly": "unsupported",
+      "remoteDefault": "unsupported-read-only-contract-not-confirmed",
+      "remoteUrlOnly": "unsupported",
+      "originalInstalledPairedInputComparisons": 0
+    },
+    "providerMatrix": "docs/datagrip-provider-source-matrix-101.json",
+    "review": "docs/datagrip-derby-provider-101.md"
+  },
   "featureEvidenceAudit092": {
     "date": "2026-12-05",
     "method": "all 216 public evidence paths checked for presence and classified as source, test, or historical installed claims; path presence is not behavior validation",
@@ -1112,12 +1129,12 @@
     "currentPairedInstalledScreenGates": 0,
     "providerConnectionContracts": 51,
     "providerConnectionGates": 357,
-    "providerFamiliesWithCentralBoundedRoute": 9,
+    "providerFamiliesWithCentralBoundedRoute": 10,
     "providerFamiliesWithSeparateBoundedRoute": 1,
-    "providerFamiliesWithoutSpecificRoute": 41,
+    "providerFamiliesWithoutSpecificRoute": 40,
     "currentPairedInstalledProviderConnectionGates": 0,
     "evidence": "docs/workflow-screen-traceability-050.json",
-    "providerEvidence": "docs/datagrip-provider-source-matrix-082.json"
+    "providerEvidence": "docs/datagrip-provider-source-matrix-101.json"
   },
   "sourceAudit049": {
     "date": "2026-12-03",

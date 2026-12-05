@@ -23,6 +23,7 @@ class SchemaTree {
   attachOracleSource(source) { this.oracleSource = source; this.refresh(); }
   attachH2Source(source) { this.h2Source = source; this.refresh(); }
   attachHSQLDBSource(source) { this.hsqldbSource = source; this.refresh(); }
+  attachDerbySource(source) { this.derbySource = source; this.refresh(); }
   attachSchemaCatalog(catalog) {
     this.catalogChanges?.dispose();
     this.schemaCatalog = catalog;
@@ -369,13 +370,14 @@ class SchemaTree {
       const oracle = this.oracleSource?.getChildren() || [];
       const h2 = this.h2Source?.getChildren() || [];
       const hsqldb = this.hsqldbSource?.getChildren() || [];
+      const derby = this.derbySource?.getChildren() || [];
       const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
-        !jdbc.length && !sqlite.length && !duckDb.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length;
+        !jdbc.length && !sqlite.length && !duckDb.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length;
       if (state.desktop) this.setQuickStartVisible(quickStart);
       if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -383,7 +385,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb];
+      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
@@ -393,6 +395,7 @@ class SchemaTree {
     if (parent.kind === 'oracle-profile') return this.oracleSource?.getChildren(parent) || [];
     if (parent.kind === 'h2-profile' || parent.kind === 'h2-object') return this.h2Source?.getChildren(parent) || [];
     if (parent.kind === 'hsqldb-profile' || parent.kind === 'hsqldb-object') return this.hsqldbSource?.getChildren(parent) || [];
+    if (parent.kind === 'derby-profile' || parent.kind === 'derby-object') return this.derbySource?.getChildren(parent) || [];
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);
       return this.schemaItems(parent);

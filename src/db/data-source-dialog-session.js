@@ -9,6 +9,7 @@ const {sqlServerJdbcUrl}=require('./sqlserver-dialog-adapter');
 const {oracleJdbcEndpoint}=require('./oracle-jdbc-endpoint');
 const {h2Profile,h2JdbcUrl}=require('./h2-jdbc-route');
 const {hsqldbJdbcUrl}=require('./hsqldb-jdbc-route');
+const {createDataSourceAdapterRegistry}=require('./data-source-adapter-registry');
 const {safeJdbcError}=require('./jdbc-safe-error');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
@@ -22,6 +23,7 @@ const sqlServerEditable=new Set(['name','host','port','database','user','jar','c
 const oracleEditable=new Set(['name','host','port','user','sid','service','jar','connectionType']);
 const h2Editable=new Set(['name','host','port','database','file','user','jar','connectionType','jdbcUrl']);
 const hsqldbEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
+const derbyEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
 const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
@@ -44,11 +46,13 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
    user:'sa',database:'test',file:'',connectionType:'remote',jar:''}
  :provider.dialogAdapter==='hsqldb'?{id,name:'New HSQLDB Data Source',host:'127.0.0.1',port:9001,
    user:'SA',database:'test',path:'',connectionType:'remote',jar:''}
+  :provider.dialogAdapter==='derby'?{id,name:'New Derby Data Source',host:'127.0.0.1',port:1527,
+    user:'APP',database:'test',path:'',connectionType:'embedded',jar:''}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
    provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null};
 const legacyProvider=saved=>{
  if(saved.profile?.provider)return saved.profile.provider;
- if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','custom-jdbc'].includes(saved.engine))return saved.engine;
+ if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','custom-jdbc'].includes(saved.engine))return saved.engine;
  const version=typeof saved.observed?.serverVersion==='string'?saved.observed.serverVersion:'';
  return /mariadb/i.test(version)?'mariadb':/mysql/i.test(version)?'mysql':'mysql-family';
 };
@@ -114,7 +118,7 @@ function editMysqlProfile(row,patch){
 }
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,
- jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,
+ jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,
  templateAdapter,schemaCatalog,database}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
@@ -122,17 +126,14 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  const driverDrafts=new Map(),driverRemovals=new Map();
  const templateDrafts=new Map(),templateRemovals=new Map();
  const schemaDrafts=new Map(),schemaIssues=new Map();
+ const registry=createDataSourceAdapterRegistry(manager,{postgresql:jdbcAdapter,sqlite:sqliteAdapter,
+  duckdb:duckDbAdapter,sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,
+  hsqldb:hsqldbAdapter,derby:derbyAdapter,'custom-jdbc':customJdbcAdapter});
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
   appliedChanges=0,lastApply=null;
 
- function savedRows(){return manager.list().concat(jdbcAdapter&&isTrusted()?jdbcAdapter.list():[],
-  sqliteAdapter&&isTrusted()?sqliteAdapter.list():[],
-  duckDbAdapter&&isTrusted()?duckDbAdapter.list():[],
-  sqlServerAdapter&&isTrusted()?sqlServerAdapter.list():[],
-  oracleAdapter&&isTrusted()?oracleAdapter.list():[],h2Adapter&&isTrusted()?h2Adapter.list():[],
-  hsqldbAdapter&&isTrusted()?hsqldbAdapter.list():[],
-  customJdbcAdapter&&isTrusted()?customJdbcAdapter.list():[]);}
+ function savedRows(){return registry.savedRows(isTrusted);}
  function savedDrivers(){return driverAdapter&&isTrusted()?driverAdapter.list():[];}
  function templateRows(){
   const saved=templateAdapter&&isTrusted()?templateAdapter.list():[];
@@ -549,13 +550,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='add'){
    const provider=providerFor(request.provider||request.engine);
    if(!provider)throw Error('Choose a documented database provider.');
-   if(!provider.dialogAdapter||provider.dialogAdapter==='postgresql'&&!jdbcAdapter||
-      provider.dialogAdapter==='sqlite'&&!sqliteAdapter||
-      provider.dialogAdapter==='duckdb'&&!duckDbAdapter||
-      provider.dialogAdapter==='sqlserver'&&!sqlServerAdapter||
-      provider.dialogAdapter==='oracle'&&!oracleAdapter||
-      provider.dialogAdapter==='h2'&&!h2Adapter||
-      provider.dialogAdapter==='hsqldb'&&!hsqldbAdapter){
+    if(!provider.dialogAdapter||!registry.has(provider.dialogAdapter)){
     section='Drivers';driverId=provider.id;
     dialogProblem=providerProblem(provider);
     return snapshot();
@@ -564,7 +559,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const id=randomUUID();
    const profile=newProfile(provider,id);
    const row={profile,engine:provider.dialogAdapter,created:true,dirty:true,
-    passwordPolicy:['postgresql','sqlite','duckdb','sqlserver','oracle','h2','hsqldb'].includes(provider.dialogAdapter)?'never':'forever',
+     passwordPolicy:registry.dedicated(provider.dialogAdapter)?'never':'forever',
     hasSavedPassword:false,test:null,problems:[]};
    drafts.set(id,row);engineLabels.set(id,provider.dialogAdapter);selected=id;
    section='Data Sources';tab='General';return snapshot();
@@ -582,6 +577,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       current()?.engine==='oracle'?oracleEditable:
       current()?.engine==='h2'?h2Editable:
       current()?.engine==='hsqldb'?hsqldbEditable:
+       current()?.engine==='derby'?derbyEditable:
       current()?.engine==='custom-jdbc'?customJdbcEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry(),values=clone(request.values);
@@ -639,11 +635,20 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     if(next==='remote'&&Object.hasOwn(values,'path'))
      throw dialogFail('Edit Host, Port and Database for Remote HSQLDB.');
    }
-   row.profile=['postgresql','sqlite','duckdb','sqlserver','oracle','h2','hsqldb','custom-jdbc'].includes(row.engine)?
+    if(row.engine==='derby'){
+     const next=values.connectionType??row.profile.connectionType;
+     if(!['embedded','remote'].includes(next))
+      throw dialogFail('Choose Embedded or Remote Derby connection type.');
+     if(next==='embedded'&&['host','port','database'].some(key=>Object.hasOwn(values,key)))
+      throw dialogFail('Edit the existing database Path for Embedded Derby.');
+     if(next==='remote'&&Object.hasOwn(values,'path'))
+      throw dialogFail('Edit Host, Port and Database for Remote Derby.');
+    }
+    row.profile=registry.dedicated(row.engine)?
     {...row.profile,...values}:editMysqlProfile(row,values);
    if(clearComment)delete row.profile.comment;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
-   if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
+    if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
    if(row.engine==='custom-jdbc'){
     delete row.driverStatus;
@@ -665,6 +670,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(row.engine==='oracle'&&request.value!=='never')throw dialogFail('Oracle passwords are not stored by this dialog.');
    if(row.engine==='h2'&&request.value!=='never')throw dialogFail('H2 passwords are not stored by this dialog.');
    if(row.engine==='hsqldb'&&request.value!=='never')throw dialogFail('HSQLDB passwords are not stored by this dialog.');
+    if(row.engine==='derby'&&request.value!=='never')throw dialogFail('Derby passwords are not stored by this dialog.');
    if(row.engine==='custom-jdbc'&&request.value!=='never')
     throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
@@ -693,23 +699,16 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(action==='test'){
     const row=current();if(!row)throw Error('Select a data source to test.');
     try{
-     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite',duckdb=row.engine==='duckdb',
-      sqlserver=row.engine==='sqlserver',oracle=row.engine==='oracle',h2=row.engine==='h2',
-      hsqldb=row.engine==='hsqldb',
-      customJdbc=row.engine==='custom-jdbc';
-     const backend=postgres?jdbcAdapter:sqlite?sqliteAdapter:duckdb?duckDbAdapter:
-      sqlserver?sqlServerAdapter:oracle?oracleAdapter:h2?h2Adapter:hsqldb?hsqldbAdapter:
-      customJdbc?customJdbcAdapter:manager;
-     const profile=postgres||sqlite||duckdb||sqlserver||oracle||h2||hsqldb||customJdbc?
-      backend.normalize(row.profile):normalizeProfile(row.profile);
-     const result=await backend.test({profile:postgres?row.profile:profile,password:request.password,
-      rebindDriver:customJdbc&&row.rebindDriver===true,
+      const backend=registry.get(row.engine);
+      const profile=registry.dedicated(row.engine)?backend.normalize(row.profile):normalizeProfile(row.profile);
+      const result=await backend.test({profile:row.engine==='postgresql'?row.profile:profile,password:request.password,
+       rebindDriver:row.engine==='custom-jdbc'&&row.rebindDriver===true,
       openBaoToken:request.openBaoToken,clientIdentityPassphrase:request.clientIdentityPassphrase,
       trustStorePassphrase:request.trustStorePassphrase,sshCredential:request.sshCredential});
      if(!isTrusted())throw Error('Trust changed while testing the data source.');
      const writable=editableEntry();
      writable.test={ok:true,database:result.database,serverVersion:result.serverVersion};
-     if(customJdbc&&row.rebindDriver===true)writable.rebindProof=result.rebindProof||null;
+      if(row.engine==='custom-jdbc'&&row.rebindDriver===true)writable.rebindProof=result.rebindProof||null;
      writable.problems=[];
     }catch(error){
      const writable=editableEntry();writable.test={ok:false};writable.rebindProof=null;
@@ -757,20 +756,15 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       throw dialogFail('H2 passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='hsqldb'&&row.passwordPolicy!=='never')
       throw dialogFail('HSQLDB passwords are not stored by this dialog. Choose Never.');
+      if(row.engine==='derby'&&row.passwordPolicy!=='never')
+       throw dialogFail('Derby passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.passwordPolicy!=='never')
       throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&
        (!row.test?.ok||typeof row.rebindProof!=='string'))
       throw dialogFail('Test the changed JDBC driver connection before applying this data source.');
-     if(row.engine==='postgresql')jdbcAdapter.normalize(row.profile);
-     else if(row.engine==='sqlite')sqliteAdapter.normalize(row.profile);
-     else if(row.engine==='duckdb')duckDbAdapter.normalize(row.profile);
-     else if(row.engine==='sqlserver')sqlServerAdapter.normalize(row.profile);
-     else if(row.engine==='oracle')oracleAdapter.normalize(row.profile);
-     else if(row.engine==='h2')h2Adapter.normalize(row.profile);
-     else if(row.engine==='hsqldb')hsqldbAdapter.normalize(row.profile);
-     else if(row.engine==='custom-jdbc')customJdbcAdapter.normalize(row.profile);
-     else normalizeProfile(row.profile);
+      if(registry.dedicated(row.engine))registry.get(row.engine).normalize(row.profile);
+      else normalizeProfile(row.profile);
      if(!row.created&&existing(id)?.revision!==row.revision)throw dialogFail('A data source changed since this dialog opened. Reopen it.');
     }
     for(const row of drafts.values()){
@@ -787,11 +781,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const draft of schemaDrafts.values())if(schemaDirty(draft))assertSchemaBinding(draft);
     for(const [id,removal] of removed){
-     const backend=removal.engine==='postgresql'?jdbcAdapter:removal.engine==='sqlite'?sqliteAdapter:
-      removal.engine==='duckdb'?duckDbAdapter:
-      removal.engine==='sqlserver'?sqlServerAdapter:removal.engine==='oracle'?oracleAdapter:
-       removal.engine==='h2'?h2Adapter:removal.engine==='hsqldb'?hsqldbAdapter:
-       removal.engine==='custom-jdbc'?customJdbcAdapter:manager;
+     const backend=registry.get(removal.engine);
      await backend.remove({id,expectedRevision:removal.revision,disconnect:false});
      removed.delete(id);engineLabels.delete(id);appliedChanges++;batchApplied++;
     }
@@ -803,16 +793,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     for(const [id,row] of drafts){
      if(!row.dirty){drafts.delete(id);continue;}
-     const postgres=row.engine==='postgresql',sqlite=row.engine==='sqlite',duckdb=row.engine==='duckdb',
-      sqlserver=row.engine==='sqlserver',oracle=row.engine==='oracle',h2=row.engine==='h2',
-      hsqldb=row.engine==='hsqldb',
-      customJdbc=row.engine==='custom-jdbc';
-     const profile=postgres||sqlite||duckdb||sqlserver||oracle||h2||hsqldb||customJdbc?
-      row.profile:normalizeProfile(row.profile);
+     const customJdbc=row.engine==='custom-jdbc';
+     const profile=registry.dedicated(row.engine)?row.profile:normalizeProfile(row.profile);
      const credential=credentials[id]||{};
-     const result=await (postgres?jdbcAdapter:sqlite?sqliteAdapter:duckdb?duckDbAdapter:
-      sqlserver?sqlServerAdapter:oracle?oracleAdapter:h2?h2Adapter:hsqldb?hsqldbAdapter:
-      customJdbc?customJdbcAdapter:manager).save({profile,expectedRevision:row.revision,
+     const result=await registry.get(row.engine).save({profile,expectedRevision:row.revision,
       rebindDriver:customJdbc&&row.rebindDriver===true,
       rebindProof:customJdbc&&row.rebindDriver===true?row.rebindProof:undefined,
       password:credential.password,openBaoToken:credential.openBaoToken,
@@ -864,16 +848,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  if(!selectedId&&engine){
   const provider=providerFor(engine);
-  if(provider?.dialogAdapter&&(provider.dialogAdapter!=='postgresql'||jdbcAdapter)&&
-    (provider.dialogAdapter!=='sqlite'||sqliteAdapter)&&
-    (provider.dialogAdapter!=='duckdb'||duckDbAdapter)&&
-    (provider.dialogAdapter!=='sqlserver'||sqlServerAdapter)&&
-    (provider.dialogAdapter!=='oracle'||oracleAdapter)&&
-    (provider.dialogAdapter!=='h2'||h2Adapter)&&
-    (provider.dialogAdapter!=='hsqldb'||hsqldbAdapter)){
+   if(provider?.dialogAdapter&&registry.has(provider.dialogAdapter)){
    const id=randomUUID();
    drafts.set(id,{profile:newProfile(provider,id),engine:provider.dialogAdapter,
-    created:true,dirty:true,passwordPolicy:['postgresql','sqlite','duckdb','sqlserver','oracle','h2','hsqldb'].includes(provider.dialogAdapter)?'never':'forever',
+     created:true,dirty:true,passwordPolicy:registry.dedicated(provider.dialogAdapter)?'never':'forever',
     hasSavedPassword:false,test:null,problems:[]});
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){

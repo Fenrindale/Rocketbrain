@@ -13,6 +13,7 @@ const { postgresJdbcUrl, validatePostgreSqlQuery } = require('./postgresql-jdbc'
 const { parsePostgreSqlPlanQuery, normalizePostgreSqlPlan } = require('./postgresql-plan');
 const { gridNames, wireGridEdit } = require('./postgresql-grid');
 const source = require('./jdbc-worker-source.json');
+const sessionSource = require('./jdbc-session-worker-source');
 
 const jarLimit = 64 * 1024 * 1024;
 const bundleLimit = 128 * 1024 * 1024;
@@ -266,6 +267,16 @@ function execute(java, operation, directory, args, signal) {
   }).finally(() => { clearTimeout(timer); clearTimeout(grace); signal?.removeEventListener('abort', cancel); });
 }
 
+async function awaitSessionExit(child, termination, graceMs = 5000) {
+  let killTimer, limitTimer;
+  try {
+    killTimer = setTimeout(() => child.kill('SIGKILL'), graceMs);
+    await Promise.race([termination, new Promise((_, reject) => {
+      limitTimer = setTimeout(() => reject(fail('TIMEOUT', 'The JDBC session did not stop.')), graceMs + 3000);
+    })]);
+  } finally { clearTimeout(killTimer); clearTimeout(limitTimer); }
+}
+
 async function runJdbc({ javaHome, profile, credential, operation, sql = '', object = {}, grid, planApproval, maxRows = 200, signal }) {
   const isPlan = planOperations.has(operation);
   if (!isPlan && !['catalog', 'describe', 'query', 'grid-read', 'grid-update'].includes(operation)) {
@@ -311,4 +322,144 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
   });
 }
 
-module.exports = { examineJdbcDriver, runJdbc, credentials, classpathFingerprint, maxLibraries, javaExecutable, copyJdbcDriverArtifact: driverCopy };
+// A session owns exactly one JVM and JDBC connection. Requests are serialized,
+// read-only, bounded, and rolled back by the worker before the next request.
+async function openJdbcSession({ javaHome, profile, credential, signal }) {
+  if (signal?.aborted) throw fail('CANCELLED', 'JDBC connection cancelled.');
+  if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');
+  const driver = driverClass(profile.driverClass);
+  const auth = credentials(credential);
+  const java = await javaExecutable(javaHome);
+  const approved = [profile, ...(Array.isArray(profile.libraries) ? profile.libraries : [])];
+  const root = await fs.realpath(os.tmpdir());
+  const folder = await fs.mkdtemp(path.join(root, 'rocketbrain-jdbc-session-'));
+  const files = { folder, driver: path.join(folder, 'driver.jar'),
+    worker: path.join(folder, 'DriverWorker.java'),
+    libraries: Array.from({ length: maxLibraries }, (_, index) => path.join(folder, 'library-' + index + '.jar')) };
+  let child, termination, clean = false;
+  const cleanup = async () => {
+    if (clean) return;
+    clean = true;
+    // Never recursively remove a driver-controlled directory. These are the
+    // only files this session creates; Derby may additionally write derby.log.
+    for (const file of [files.worker, files.driver, ...files.libraries, path.join(folder, 'derby.log')]) {
+      await fs.unlink(file).catch(cause => { if (cause.code !== 'ENOENT') throw cause; });
+    }
+    await fs.rmdir(folder).catch(cause => { if (cause.code !== 'ENOENT' && cause.code !== 'ENOTEMPTY') throw cause; });
+  };
+  try {
+    const observed = await inspectClasspath(profile.jar, driver,
+      approved.slice(1).map(item => item.jar), files, signal);
+    if (observed.some((item, index) => item.sha256 !== approved[index].sha256) ||
+        profile.classpathFingerprint && classpathFingerprint(driver, observed) !== profile.classpathFingerprint) {
+      throw fail('JAR', 'The JDBC JAR bytes changed. Review the driver version before launching it.');
+    }
+    await fs.writeFile(files.worker, sessionSource, { flag: 'wx', mode: 0o600 });
+    const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
+    child = spawn(java.executable, ['-Xmx256m', '-XX:ActiveProcessorCount=2', '-Duser.home=.', '-Djava.io.tmpdir=.',
+      '--class-path', '.', '--source', '25', 'DriverWorker.java'],
+    { cwd: folder, windowsHide: true, shell: false, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    let output = '', active, stopped = false, failure, tail = Promise.resolve();
+    termination = new Promise(resolve => {
+      child.once('error', () => { failure = fail('JAVA', 'The independent JDBC JVM could not start.');
+        if (active) active.reject(failure); });
+      child.once('close', code => { stopped = true;
+        failure ??= fail('DRIVER', 'The JDBC session closed before the operation completed.');
+        if (active) active.reject(failure);
+        resolve(code); });
+    });
+    const stop = reason => {
+      failure ??= reason;
+      if (active) active.reject(reason);
+      if (!stopped) child.kill('SIGKILL');
+    };
+    child.stdin.on('error', () => {});
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      output += chunk;
+      if (Buffer.byteLength(output) > outputLimit) {
+        stop(fail('LIMIT', 'The JDBC output exceeded 4 MiB. Select fewer columns or rows.'));
+        return;
+      }
+      for (let newline; (newline = output.indexOf('\n')) >= 0;) {
+        const line = output.slice(0, newline).replace(/\r$/, '');
+        output = output.slice(newline + 1);
+        if (!active) { stop(fail('PROTOCOL', 'The JDBC worker sent an unsolicited response.')); return; }
+        active.lines.push(line);
+        active.bytes += Buffer.byteLength(line) + 1;
+        if (active.bytes > outputLimit) {
+          stop(fail('LIMIT', 'The JDBC output exceeded 4 MiB. Select fewer columns or rows.'));
+          return;
+        }
+        const [marker, type] = line.split('\t', 2);
+        if (marker !== protocol) { stop(fail('PROTOCOL', 'The JDBC worker returned an unsupported response.')); return; }
+        if (type === 'D' || type === 'E') {
+          const pending = active; active = undefined;
+          try { pending.resolve(response(pending.lines.join('\n'), pending.operation)); }
+          catch (cause) { pending.reject(cause); }
+        }
+      }
+    });
+    const frame = (operation, lines, abort) => new Promise((resolve, reject) => {
+      if (stopped || failure) return reject(failure || fail('DRIVER', 'The JDBC session is closed.'));
+      if (abort?.aborted) return reject(fail('CANCELLED', 'JDBC operation cancelled.'));
+      let timer;
+      const onAbort = () => stop(fail('CANCELLED', 'JDBC operation cancelled.'));
+      const settle = result => { clearTimeout(timer); abort?.removeEventListener('abort', onAbort); resolve(result); };
+      const refuse = reason => { clearTimeout(timer); abort?.removeEventListener('abort', onAbort); reject(reason); };
+      active = { operation, lines: [], bytes: 0, resolve: settle, reject: refuse };
+      abort?.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => stop(fail('TIMEOUT', 'The JDBC operation reached its time limit.')), 18000);
+      timer.unref();
+      child.stdin.write(lines.join('\n') + '\n');
+    });
+    const opening = [ 'RBJDBCSESSION1', profile.sha256, driver, auth.url, auth.user, auth.password,
+      approved.length - 1, ...approved.slice(1).map(item => item.sha256) ];
+    const catalog = await frame('catalog', [opening[0], ...opening.slice(1).map(wire)], signal);
+    let closing = false, closingPromise;
+    const session = {
+      catalog,
+      run({ operation, sql = '', object = {}, maxRows = 200, signal: requestSignal } = {}) {
+        if (closing) return Promise.reject(fail('DRIVER', 'The JDBC session is closed.'));
+        if (!['catalog', 'describe', 'query'].includes(operation)) return Promise.reject(fail('OPERATION', 'Select a supported JDBC operation.'));
+        if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 500) return Promise.reject(fail('LIMIT', 'Choose a JDBC result size between one and 500 rows.'));
+        if (operation === 'query') {
+          try { validateQuery(sql, { readOnly: true, allowOptimizerHints: false }); }
+          catch (cause) { return Promise.reject(cause); }
+        }
+        if (operation === 'describe' &&
+            [object.catalog ?? '', object.schema ?? '', object.name ?? ''].some(value => !text(value, 1024))) {
+          return Promise.reject(fail('OBJECT', 'Choose an observed JDBC table or view.'));
+        }
+        const fields = operation === 'query' ? [sql, maxRows] : operation === 'describe' ?
+          [object.catalog ?? '', object.schema ?? '', object.name ?? ''] : [];
+        const job = tail.then(() => frame(operation, [operation, ...fields.map(wire)], requestSignal));
+        tail = job.catch(() => {});
+        return job;
+      },
+      close() {
+        if (closingPromise) return closingPromise;
+        closing = true;
+        closingPromise = (async () => {
+          try {
+            await tail;
+            if (!stopped) child.stdin.end('close\n');
+            await awaitSessionExit(child, termination);
+          } finally { await cleanup(); }
+        })();
+        return closingPromise;
+      }
+    };
+    return session;
+  } catch (cause) {
+    if (child) {
+      child.kill('SIGKILL');
+      await awaitSessionExit(child, termination, 1000).catch(() => {});
+    }
+    await cleanup();
+    throw cause;
+  }
+}
+
+module.exports = { examineJdbcDriver, runJdbc, openJdbcSession, credentials, classpathFingerprint, maxLibraries, javaExecutable, copyJdbcDriverArtifact: driverCopy };
