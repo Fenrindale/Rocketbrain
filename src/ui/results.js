@@ -1928,7 +1928,8 @@
       menu.append(item);
     }
     const documentationPosition = cellPositions.get(cell), documentationRecord = current();
-    if (documentationPosition && !documentationPosition.inserted && documentationRecord?.chart?.revision) {
+    if (documentationPosition && !documentationPosition.inserted &&
+        Number.isSafeInteger(documentationRecord?.chart?.revision)) {
       const item = document.createElement('button');
       item.type = 'button'; item.textContent = 'Open in Documentation Tool Window';
       item.setAttribute('role', 'menuitem'); item.tabIndex = -1;

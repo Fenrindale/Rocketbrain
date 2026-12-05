@@ -1068,7 +1068,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await cell.and(page.locator('[tabindex="0"]')).count(), 1);
   });
 
-  await t.test('Windows grid shortcuts submit staged cells and keep SQL preview optional', async () => {
+  await t.test('Windows grid shortcuts and revision-zero Documentation keep staged cells available', async () => {
     const catalogIdentity = { connection: 'grid-keys', database: 'sample', epoch: 1 };
     const id = host.begin('SELECT id, label, note FROM grid_keys', 'Grid shortcuts', { readOnly: false, catalogIdentity });
     host.finish(id, { columns: ['id', 'label', 'note'], rows: [[1, 'Apple', 'First'], [2, 'Pear', 'Second']],
@@ -1078,7 +1078,11 @@ test('actual result Webview renders database values as text and routes history/c
           { name: 'label', type: 'varchar(40)', editable: true, required: false },
           { name: 'note', type: 'varchar(40)', editable: true, nullable: true }
         ] } });
+    // Some retained result surfaces start at revision zero. Keep that value valid in both entry routes.
+    host.history.find(item => item.id === id).chart.revision = 0;
+    host.send();
     await lastPost;
+    assert.equal(host.history.find(item => item.id === id).chart.revision, 0);
     const grid = page.locator('#grid');
     const edited = (row, column) => grid.getByRole('button', { name: 'Edit row ' + row + ' column ' + column });
     const { keyboard } = page;
