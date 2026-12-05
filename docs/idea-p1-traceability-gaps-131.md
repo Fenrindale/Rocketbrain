@@ -4,7 +4,7 @@
 
 공식 IntelliJ IDEA 2026.3 본문 검토·digest 기록 1,275개를 바탕으로 만든 후속 요구사항 후보와 설정 컨트롤 원장을 기존 216개 기능 주제, 184개 추가 워크플로, 46개 P0 화면 계약과 대조했다. [기계 판독 원장](idea-p1-traceability-gaps-131.json)은 IDEA가 포함된 **중복 제거 후보 103개**(IDEA 전용 92개, DataGrip과 공유 11개), 설정 페이지 4개의 **개별 컨트롤 226개**를 기록한다. 후보 ID는 동결된 수용 원장에 없으며, 103개에는 수락된 IDEA 전용 화면 계약이 없다. 이 뜻은 연결된 기존 `IDEA-*` 상위 요구사항의 구현을 부정하지 않는다. 이미 이름이 붙은 gap 별칭도 4개 있다.
 
-103개 중 21개만 `src/`, `desktop/`, `package.json`의 Rocketbrain 소유 런타임 소스에서 표식으로 추가 확인했다. **14개에서는 해당 기능의 전용 표식을 찾지 못했고, 7개에서는 범위가 있는 진입점을 찾았다. 나머지 82개는 소스 경로를 판정하지 않았다.** 표식 부재는 기능 부재 증명이 아니다. Code OSS 상위 기능, 다른 이름의 소스 경로, 플러그인 경로는 이 검색으로 배제할 수 없다. 7개 진입점도 원본과 같은 입력·상태·결과를 검증한 것은 아니다.
+103개 중 21개만 `src/`, `desktop/`, `package.json`의 Rocketbrain 소유 런타임 소스에서 표식으로 추가 확인했다. **13개에서는 해당 기능의 전용 표식을 찾지 못했고, 8개에서는 범위가 있는 진입점을 찾았다. 나머지 82개는 소스 경로를 판정하지 않았다.** 표식 부재는 기능 부재 증명이 아니다. Code OSS 상위 기능, 다른 이름의 소스 경로, 플러그인 경로는 이 검색으로 배제할 수 없다. 8개 진입점도 원본과 같은 입력·상태·결과를 검증한 것은 아니다.
 
 설정 226행은 모두 `page-context-only`이며 그중 [우선 25행의 개별 7관문 수용 계약](idea-priority-control-acceptance-132.json)을 작성했다. 나머지 201행에는 개별 계약이 없다. 원본·Rocketbrain 설치본의 같은 입력 쌍은 여전히 0개다. 2026-12-03 격리 IntelliJ 관찰에서는 Appearance, Keymap, Editor Appearance 화면의 **일부**와 Main menu 위치 전환의 일부 단계를 봤다. 당시 원시 캡처 일부는 현재 재열 수 없고, 이 기록을 226개 옵션의 동작 확인으로 확장하지 않는다. 후보별 원본 설치본 동작과 Rocketbrain 설치본 동작은 이 감사에서 알 수 없다. [설정 관찰](idea-settings-cli-observation-20261203.md), [View·Settings 후속 관찰](idea-view-settings-cli-followup-20261203.md)에 시험 범위가 있다.
 
@@ -13,7 +13,7 @@
 | 후보 | 공식 문서에서 확인한 진입·결과 | 현재 연결 판단 |
 | --- | --- | --- |
 | `IDEA-CAND-109-001` 프로젝트 템플릿 | File > New Projects Setup > Save Project as Template; New Project에서 재사용·관리. [공식 문서 기록](idea-official-body-review-addendum-109.json) | [프로젝트 전체 저장·재사용·삭제의 제한된 소스 경로](idea-project-templates-source-132.md)가 있다. 모듈만 저장·placeholder 치환과 설치본 대조는 남았다. |
-| `IDEA-CAND-109-003` Javadoc | 선언에서 `/**` + Enter, 문서 컨텍스트 동작, Tools > Generate Javadoc; 렌더링·출력. [공식 문서 기록](idea-official-body-review-addendum-109.json) | 리팩터링 코드의 Javadoc 참조는 있으나 생성·렌더링 UI 표식 없음. |
+| `IDEA-CAND-109-003` Javadoc | 선언에서 `/**` + Enter, 문서 컨텍스트 동작, Tools > Generate Javadoc; 렌더링·출력. [공식 문서 기록](idea-official-body-review-addendum-109.json) | [Alt+Enter의 Add Javadoc](idea-javadoc-source-133.md)에는 제한된 소스 경로가 있다. 주석 자동 완성·렌더링·Tools 생성 UI는 별도 미구현 범위다. |
 | `IDEA-CAND-110-001` 메뉴·툴바 편집 | Settings > Appearance & Behavior > Menus and Toolbars에서 항목 배치 변경. [공식 문서 기록](idea-official-body-review-addendum-110.json) | `desktop/workbench/rocketbrainTitlebar.ts`에 설정 페이지·렌더 경로 있음. 변경·복원 결과의 수용 계약 없음. |
 | `IDEA-CAND-110-003` 파일 중첩 | Project 탐색기의 파일 중첩 규칙과 표시 결과. [공식 문서 기록](idea-official-body-review-addendum-110.json) | 전용 소스 표식 없음. |
 | `IDEA-CAND-115-001` 보기 모드 | View > Appearance 또는 Quick Switch Scheme에서 Full Screen·Distraction-free·Presentation·Zen·Compact 전환·복원. [공식 문서 기록](idea-official-body-review-addendum-115.json) | `desktop/workbench/rocketbrainTitlebar.ts`에 모드 경로 있음. 모든 진입·복원 조건의 계약 없음. |

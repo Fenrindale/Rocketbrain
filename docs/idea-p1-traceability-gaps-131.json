@@ -24,8 +24,8 @@
     "ideaOnlyCandidateGroups": 92,
     "sharedCandidateGroups": 11,
     "candidateGroupsWithAcceptedIdeaScreenContract": 0,
-    "candidateGroupsWithOwnedSourceMarker": 7,
-    "candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated": 14,
+    "candidateGroupsWithOwnedSourceMarker": 8,
+    "candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated": 13,
     "candidateGroupsWithoutSourceRouteReview": 82,
     "settingsPages": 4,
     "settingsRows": 226,
@@ -142,9 +142,12 @@
         "acceptedIdeaScreenContractIds": [],
         "proposedCrossProductScreenIds": [],
         "ownedSourceRoute": {
-          "assessment": "no-dedicated-owned-source-marker-located",
-          "searchedPattern": "generate javadoc|render.{0,30}javadoc|javadoc generation",
-          "matchedPaths": []
+          "assessment": "owned-source-marker-found",
+          "searchedPattern": "registerJavadocActions|rocketbrain.java.javadoc.addAtDeclaration",
+          "matchedPaths": [
+            "src/extension.js",
+            "src/java/javadoc-vscode.js"
+          ]
         }
       },
       "verification": {

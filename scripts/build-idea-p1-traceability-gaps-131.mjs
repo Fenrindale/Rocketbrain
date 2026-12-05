@@ -29,7 +29,7 @@ const canonicalText = canonicalPaths.map(file => fs.readFileSync(path.join(root,
 const routeCheckDefinitions = [
   ['IDEA-CAND-109-001', 'route-found', 'save project as template|manage project templates|projectTemplates?'],
   ['IDEA-CAND-109-002', 'not-located', 'modulith'],
-  ['IDEA-CAND-109-003', 'not-located', 'generate javadoc|render.{0,30}javadoc|javadoc generation'],
+  ['IDEA-CAND-109-003', 'route-found', 'registerJavadocActions|rocketbrain.java.javadoc.addAtDeclaration'],
   ['IDEA-CAND-110-003', 'not-located', 'file nesting|project file nesting'],
   ['IDEA-CAND-113-005', 'not-located', 'internationalize|string externalization|extract.{0,30}resource bundle'],
   ['IDEA-CAND-115-007', 'not-located', 'macro recording|record.{0,30}macro|play.{0,30}macro|editor macros'],
