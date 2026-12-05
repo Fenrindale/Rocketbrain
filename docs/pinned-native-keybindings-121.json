@@ -5,6 +5,8 @@
     "codeOssVersion": "1.143.1",
     "vscodiumArchiveSha256": "a1090868af8ac0ac04c22d79fdd02246fa115a78daf38a741d8db06df1753c1d",
     "pinnedArchiveMatched": true,
+    "unpatchedWorkbenchBundleSha256": "8d84032a329de378286c48b1524a126eb080b96b45ef5cf300c62f85884a1fd5",
+    "pinnedBundleMatched": true,
     "files": [
       {
         "path": "src/vs/editor/browser/coreCommands.ts",
@@ -22,13 +24,18 @@
         "sha256": "119d21b91afec5d35af1d1ec83951959170222cb0bb625c8e6e3c877ed97f5b6"
       },
       {
+        "path": "src/vs/base/common/keyCodes.ts",
+        "blob": "c81e62f98f7ff85fe9a0b14ccfcfff5d0bc6008a",
+        "sha256": "a09d213ce804cc43d2ef5b07d23af486e8add148e106d406c49c7ecf7e94fdd7"
+      },
+      {
         "path": "src/vs/platform/keybinding/common/keybindingsRegistry.ts",
         "blob": "0d95d0bf798d000ff4f7037d0e97e866682f7c4f",
         "sha256": "3a92f98e10addeb1d651fb6e8e433b7e0e2b2e2ea722d8f18c631ab742ded8cd"
       }
     ]
   },
-  "method": "Read exact pinned Code OSS git blobs, inspect command default key and weight, and run the Rocketbrain default filter with a synthetic native item. No physical key was pressed.",
+  "method": "Read exact pinned Code OSS git blobs, compare each source primary key with the unpatched distribution Workbench numeric registration, and run the Rocketbrain default filter with a synthetic native item. No physical key was pressed.",
   "precedenceLimit": "No Rocketbrain same-key injection is present for these rows. Other Code OSS/extension context precedence and installed input outcomes remain unverified.",
   "summary": {
     "nativeDefaultDeclared": 40,
@@ -45,6 +52,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 2027,
       "nativePrimary": "KeyCode.Tab",
+      "compiledNativePrimary": 2,
       "nativeWeight1": 0,
       "condition": "editorTextFocus && tabDoesNotMoveFocus && writable",
       "rocketbrainSameKeyInjected": 0
@@ -58,6 +66,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 2004,
       "nativePrimary": "KeyMod.Shift | KeyCode.Tab",
+      "compiledNativePrimary": 1026,
       "nativeWeight1": 0,
       "condition": "editorTextFocus && tabDoesNotMoveFocus && writable",
       "rocketbrainSameKeyInjected": 0
@@ -71,6 +80,7 @@
       "sourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "sourceLine": 128,
       "nativePrimary": "KeyMod.CtrlCmd | KeyCode.LeftArrow",
+      "compiledNativePrimary": 2063,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -88,6 +98,7 @@
       "nativeSourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "nativeSourceLine": 226,
       "nativeWeight1": 100,
+      "compiledNativePrimary": 2065,
       "nativeWordNavigationType": "WordEnd",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -101,6 +112,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1007,
       "nativePrimary": "KeyCode.Home",
+      "compiledNativePrimary": 14,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -114,6 +126,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1109,
       "nativePrimary": "KeyCode.End",
+      "compiledNativePrimary": 13,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -127,6 +140,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 799,
       "nativePrimary": "KeyCode.PageUp",
+      "compiledNativePrimary": 11,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -140,6 +154,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 867,
       "nativePrimary": "KeyCode.PageDown",
+      "compiledNativePrimary": 12,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -153,6 +168,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1242,
       "nativePrimary": "KeyMod.CtrlCmd | KeyCode.Home",
+      "compiledNativePrimary": 2062,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -166,6 +182,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1286,
       "nativePrimary": "KeyMod.CtrlCmd | KeyCode.End",
+      "compiledNativePrimary": 2061,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -179,6 +196,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 714,
       "nativePrimary": "KeyMod.Shift | KeyCode.LeftArrow",
+      "compiledNativePrimary": 1039,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -192,6 +210,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 747,
       "nativePrimary": "KeyMod.Shift | KeyCode.RightArrow",
+      "compiledNativePrimary": 1041,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -205,6 +224,7 @@
       "sourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "sourceLine": 167,
       "nativePrimary": "KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.LeftArrow",
+      "compiledNativePrimary": 3087,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -222,6 +242,7 @@
       "nativeSourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "nativeSourceLine": 265,
       "nativeWeight1": 100,
+      "compiledNativePrimary": 3089,
       "nativeWordNavigationType": "WordEnd",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -235,6 +256,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1019,
       "nativePrimary": "KeyMod.Shift | KeyCode.Home",
+      "compiledNativePrimary": 1038,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -248,6 +270,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1138,
       "nativePrimary": "KeyMod.Shift | KeyCode.End",
+      "compiledNativePrimary": 1037,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -261,6 +284,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 780,
       "nativePrimary": "KeyMod.Shift | KeyCode.UpArrow",
+      "compiledNativePrimary": 1040,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -274,6 +298,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 848,
       "nativePrimary": "KeyMod.Shift | KeyCode.DownArrow",
+      "compiledNativePrimary": 1042,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -287,6 +312,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 815,
       "nativePrimary": "KeyMod.Shift | KeyCode.PageUp",
+      "compiledNativePrimary": 1035,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -300,6 +326,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 883,
       "nativePrimary": "KeyMod.Shift | KeyCode.PageDown",
+      "compiledNativePrimary": 1036,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -313,6 +340,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1254,
       "nativePrimary": "KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Home",
+      "compiledNativePrimary": 3086,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -326,6 +354,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1298,
       "nativePrimary": "KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.End",
+      "compiledNativePrimary": 3085,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -339,6 +368,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 2027,
       "nativePrimary": "KeyCode.Tab",
+      "compiledNativePrimary": 2,
       "nativeWeight1": 0,
       "condition": "editorTextFocus && tabDoesNotMoveFocus && writable",
       "rocketbrainSameKeyInjected": 0
@@ -352,6 +382,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 2004,
       "nativePrimary": "KeyMod.Shift | KeyCode.Tab",
+      "compiledNativePrimary": 1026,
       "nativeWeight1": 0,
       "condition": "editorTextFocus && tabDoesNotMoveFocus && writable",
       "rocketbrainSameKeyInjected": 0
@@ -369,6 +400,7 @@
       "nativeSourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "nativeSourceLine": 128,
       "nativeWeight1": 100,
+      "compiledNativePrimary": 2063,
       "nativeWordNavigationType": "WordStartFast",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -382,6 +414,7 @@
       "sourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "sourceLine": 226,
       "nativePrimary": "KeyMod.CtrlCmd | KeyCode.RightArrow",
+      "compiledNativePrimary": 2065,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -395,6 +428,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1007,
       "nativePrimary": "KeyCode.Home",
+      "compiledNativePrimary": 14,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -408,6 +442,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1109,
       "nativePrimary": "KeyCode.End",
+      "compiledNativePrimary": 13,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -421,6 +456,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 799,
       "nativePrimary": "KeyCode.PageUp",
+      "compiledNativePrimary": 11,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -434,6 +470,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 867,
       "nativePrimary": "KeyCode.PageDown",
+      "compiledNativePrimary": 12,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -447,6 +484,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1242,
       "nativePrimary": "KeyMod.CtrlCmd | KeyCode.Home",
+      "compiledNativePrimary": 2062,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -460,6 +498,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1286,
       "nativePrimary": "KeyMod.CtrlCmd | KeyCode.End",
+      "compiledNativePrimary": 2061,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -473,6 +512,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 714,
       "nativePrimary": "KeyMod.Shift | KeyCode.LeftArrow",
+      "compiledNativePrimary": 1039,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -486,6 +526,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 747,
       "nativePrimary": "KeyMod.Shift | KeyCode.RightArrow",
+      "compiledNativePrimary": 1041,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -503,6 +544,7 @@
       "nativeSourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "nativeSourceLine": 167,
       "nativeWeight1": 100,
+      "compiledNativePrimary": 3087,
       "nativeWordNavigationType": "WordStartFast",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -516,6 +558,7 @@
       "sourcePath": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts",
       "sourceLine": 265,
       "nativePrimary": "KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.RightArrow",
+      "compiledNativePrimary": 3089,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
       "rocketbrainSameKeyInjected": 0
@@ -529,6 +572,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1019,
       "nativePrimary": "KeyMod.Shift | KeyCode.Home",
+      "compiledNativePrimary": 1038,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -542,6 +586,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1138,
       "nativePrimary": "KeyMod.Shift | KeyCode.End",
+      "compiledNativePrimary": 1037,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -555,6 +600,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 780,
       "nativePrimary": "KeyMod.Shift | KeyCode.UpArrow",
+      "compiledNativePrimary": 1040,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -568,6 +614,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 848,
       "nativePrimary": "KeyMod.Shift | KeyCode.DownArrow",
+      "compiledNativePrimary": 1042,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -581,6 +628,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 815,
       "nativePrimary": "KeyMod.Shift | KeyCode.PageUp",
+      "compiledNativePrimary": 1035,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -594,6 +642,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 883,
       "nativePrimary": "KeyMod.Shift | KeyCode.PageDown",
+      "compiledNativePrimary": 1036,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -607,6 +656,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1254,
       "nativePrimary": "KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Home",
+      "compiledNativePrimary": 3086,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
@@ -620,6 +670,7 @@
       "sourcePath": "src/vs/editor/browser/coreCommands.ts",
       "sourceLine": 1298,
       "nativePrimary": "KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.End",
+      "compiledNativePrimary": 3085,
       "nativeWeight1": 0,
       "condition": "textInputFocus",
       "rocketbrainSameKeyInjected": 0
