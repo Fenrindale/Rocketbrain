@@ -1,6 +1,6 @@
 # Desktop 0.114.0 소스 상태
 
-2026-12-05. 내장 확장 0.265.0. 이번 범위는 Enterprise Gradle 가져오기에서 검토한 Java 소스 루트가 실제 JDT 관찰에 모두 나타났는지 확인하는 조건이다. [Enterprise 소스·시험 기록](enterprise-import-root-observation-113.md)의 공개 범위만 반영했다. 이 버전의 VSIX·Windows 설치 파일은 아직 만들지 않았고 원본·설치본 같은 입력도 비교하지 않았다.
+2026-12-05. 내장 확장 0.265.0. 이번 범위는 Enterprise Gradle 가져오기에서 검토한 Java 소스 루트가 실제 JDT 관찰에 모두 나타났는지 확인하는 조건이다. [Enterprise 소스·시험 기록](enterprise-import-root-observation-113.md)의 공개 범위만 반영했다. 뒤이어 만든 [격리 설치 후보](desktop-01140-package-candidate-20261205.md)의 파일 해시 검사와 원본·설치본 같은 입력 수락은 구분한다.
 
 기존 Enterprise 작업 사본에는 선언된 Gradle 멤버 17개 중 검토 가능한 멤버 15개, 기존 Java 소스 루트 16개가 있었다. 두 선언 멤버는 사본에 없다. 수정 전에는 JDT가 검토 멤버를 모두 보고 소스 루트 한 개만 보고해도 가져오기 관찰을 완료로 처리할 수 있었다. 지금은 검토한 각 Java 루트의 절대 경로를 JDT 결과와 비교한다. **15/16**이면 `source-roots-unobserved` 검토 경고와 Clone 후속 작업을 보류하고, **16/16**이면 해당 보류 기록을 해제할 수 있다. Maven reactor 멤버도 각 모듈 디렉터리를 기준으로 소스 경로를 계산한다.
 

@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01140SourceRound": {
     "date": "2026-12-05",
-    "status": "integrated-enterprise-import-source-verified-installed-input-unverified",
+    "status": "integrated-enterprise-import-source-and-isolated-package-hash-verified-installed-input-unverified",
     "desktopVersion": "0.114.0",
     "extensionVersion": "0.265.0",
     "enterpriseJavaRootObservation": {
@@ -25,7 +25,17 @@
     "officialCandidateReconciliationUnchanged": { "sourceCandidateIds": 175, "existingContractSameFlow": 69, "sameBehaviorCandidate": 1, "specificContractDeltasProposed": 105, "promotedBaselineRows": 0, "installedAccepted": 0 },
     "baseline216RowStatusesChanged": 0,
     "extensionBuildPassed": true,
-    "isolatedPackageProduced": false,
+    "isolatedPackage": {
+      "vsixSha256": "8eef2db46d29f8b1797d7da815e2af67f8f49eb9f5141b26e949cc9521b4c14d",
+      "installerSha256": "7472b879cbb8a418874624a9c83408d6e404bd83b65e24c676dcaa489f31d8df",
+      "workbenchSha256": "406da3ff5733c940c2db06bc7eabfe1a7f8c7450e9c98b0f3cee9c51398e14dd",
+      "installedManifestSha256": "ef960437243af62486c632347ae708b21b0674b9adfa276f5b5728edb24593df",
+      "installedBundleSha256": "22158232286b0a89ba5cf4775aa6d9ba02385074e22829d5962480784fc555f6",
+      "installedBundleMatchesSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
     "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
     "sameInputPairedScreenGates": 0,
     "existingSelectedP0ScreenGatesTotal": 322,
@@ -34,6 +44,7 @@
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01140-source-status-20261205.md",
+      "docs/desktop-01140-package-candidate-20261205.md",
       "docs/enterprise-import-root-observation-113.md"
     ]
   },
