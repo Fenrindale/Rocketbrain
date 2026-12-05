@@ -543,7 +543,7 @@ interface SearchEverywhereRow {
 	id: string; type: string; label: string; description: string; preview: string; external: boolean;
 }
 interface SearchEverywhereResponse {
-	revision: number; stale?: boolean; recent?: boolean; items: SearchEverywhereRow[];
+	revision: number; stale?: boolean; recent?: boolean; items: SearchEverywhereRow[]; databaseScope?: string;
 }
 
 interface RunAnythingCatalogRow {
@@ -12321,7 +12321,7 @@ class RocketbrainWorkbench {
 		const databaseMode = this.currentMode() === 'database';
 		let currentTab: SearchEverywhereTab = options.tab || 'all';
 		let nonProjectScope = false;
-		let query = '', rows: SearchEverywhereRow[] = [], selectedIndex = 0;
+		let query = '', rows: SearchEverywhereRow[] = [], selectedIndex = 0, databaseScope = '';
 		let revision = 0, recent = false, busy = false, closed = false, opening = false;
 		let timer: number | undefined, lastShift = 0, message = '';
 		const availableTabs = (): { id: SearchEverywhereTab; label: string }[] => [
@@ -12348,10 +12348,11 @@ class RocketbrainWorkbench {
 		};
 		this.closeDialog = closeSelf;
 		const updateFooter = () => {
+			const databaseLabel = databaseScope ? `MySQL/MariaDB schema ${databaseScope}` : 'current MySQL/MariaDB schema';
 			footer.textContent = message || (busy ? 'Searching…' : currentTab === 'database'
-				? rows.length ? `${rows.length} database objects`
-					: query.trim() ? 'No matching objects in the current MySQL/MariaDB schema or no live connection.'
-						: 'Type to search the current MySQL/MariaDB schema.' : recent
+				? rows.length ? `${rows.length} database objects shown (up to 120) · ${databaseLabel}`
+					: query.trim() ? `No matching objects in ${databaseLabel}, or no live connection.`
+						: `Type a name or /tables to search ${databaseLabel}.` : recent
 				? rows.length ? `${rows.length} recent files` : 'No recent files in this project.'
 				: rows.length ? `${rows.length} results` : query.trim() ? 'No results. The project index may still be loading.' : 'Type to search.');
 			findButton.disabled = currentTab === 'actions' || currentTab === 'database' || !query.trim() || busy ||
@@ -12396,6 +12397,9 @@ class RocketbrainWorkbench {
 				});
 				if (closed || requestedRevision !== revision || response?.stale) return;
 				rows = Array.isArray(response?.items) ? response.items : [];
+				databaseScope = typeof response?.databaseScope === 'string' ? response.databaseScope : '';
+				if (currentTab === 'database') scopeText.textContent = databaseScope
+					? `Current MySQL/MariaDB schema: ${databaseScope}` : 'Current MySQL/MariaDB schema';
 				recent = Boolean(response?.recent); selectedIndex = 0; message = '';
 			} catch (error) {
 				if (closed || requestedRevision !== revision) return;
@@ -12419,8 +12423,10 @@ class RocketbrainWorkbench {
 			const databaseTab = currentTab === 'database';
 			scopeInput.disabled = databaseTab;
 			scopeInput.checked = databaseTab ? false : nonProjectScope;
-			scopeText.textContent = databaseTab ? 'Current MySQL/MariaDB schema' : 'All Places';
-			input.placeholder = databaseTab ? 'Search current database objects' : 'Search files, classes, symbols, actions and text';
+			scopeText.textContent = databaseTab
+				? databaseScope ? `Current MySQL/MariaDB schema: ${databaseScope}` : 'Current MySQL/MariaDB schema'
+				: 'All Places';
+			input.placeholder = databaseTab ? 'Search objects by name or enter /tables' : 'Search files, classes, symbols, actions and text';
 			tabs.replaceChildren();
 			for (const tab of availableTabs()) {
 				const button = this.element('button', 'rb-search-tab'); button.type = 'button';

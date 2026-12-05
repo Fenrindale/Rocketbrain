@@ -154,6 +154,42 @@ test('non-desktop explicit dollar search keeps its live database route without a
   } finally { navigation.dispose(); }
 });
 
+test('DataGrip Database tab accepts /tables and /tables film in only the current schema', async () => {
+  const f = fixture();
+  f.vscode.workspace.isTrusted = true;
+  const requests = [], opened = [];
+  const databaseSearch = {
+    async searchKind(request) {
+      requests.push(request);
+      return { id: 'kind:1', results: [
+        { object: { name: 'film', kind: 'table', schema: 'sakila' } },
+        { object: { name: 'film_archive', kind: 'table', schema: 'sakila' } }
+      ] };
+    },
+    async search() { assert.fail('kind commands must not use a literal name search'); },
+    currentScope: () => ({ dialect: 'mysql', database: 'sakila' }),
+    async open(report, index) { opened.push([report, index]); }
+  };
+  const navigation = registerNavigation(f.vscode, f.context, {
+    desktop: true, getMode: () => 'datagrip', hasLiveDatabase: () => true, databaseSearch });
+  try {
+    const collect = f.handlers.get('rocketbrain.searchEverywhere.collect');
+    const allTables = await collect({ sessionId: 'dg:kind', revision: 0, query: '/tables',
+      tab: 'database', scope: 'project', databaseKinds: ['table'] });
+    assert.deepEqual(allTables.items.map(item => item.label), ['film', 'film_archive']);
+    assert.equal(allTables.databaseScope, 'sakila');
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({
+      sessionId: 'dg:kind', id: allTables.items[1].id });
+    assert.deepEqual(opened, [['kind:1', 1]]);
+    await collect({ sessionId: 'dg:kind', revision: 1, query: '/tables film',
+      tab: 'database', scope: 'project', databaseKinds: ['table'] });
+    assert.deepEqual(requests, [{ kind: 'table' }, { kind: 'table', term: 'film' }]);
+    const filtered = await collect({ sessionId: 'dg:kind', revision: 2, query: '/tables',
+      tab: 'database', scope: 'project', databaseKinds: ['view'] });
+    assert.deepEqual(filtered.items, []);
+  } finally { navigation.dispose(); }
+});
+
 test('popup Text tab returns bounded line matches and type filters are applied before opening', async () => {
   const f = fixture();
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });

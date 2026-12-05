@@ -3005,7 +3005,7 @@ test('DataGrip Search Everywhere filters current database kinds without claiming
   const queries = [];
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
     'rocketbrain.searchEverywhere.collect': request => {
-      queries.push(request); return { revision: request.revision, items: [] };
+      queries.push(request); return { revision: request.revision, items: [], databaseScope: 'sakila' };
     },
     'rocketbrain.searchEverywhere.closeSession': () => {}
   } });
@@ -3019,7 +3019,7 @@ test('DataGrip Search Everywhere filters current database kinds without claiming
   button('Database').click(); await flush();
   assert.equal(scope.disabled, true);
   assert.equal(scope.checked, false);
-  assert.ok(find(element => element.textContent === 'Current MySQL/MariaDB schema'));
+  assert.ok(find(element => element.textContent === 'Current MySQL/MariaDB schema: sakila'));
   assert.equal(button('Open in Find').disabled, true,
     'the file Find handoff must not pretend to display database objects');
   button('Filter').click();

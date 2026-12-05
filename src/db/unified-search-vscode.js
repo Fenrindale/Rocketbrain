@@ -185,6 +185,37 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     return structuredClone(report);
   }
 
+  async function searchKind(request = {}, token) {
+    const { kind } = request;
+    if (typeof kind !== 'string' || !/^[a-z]+(?:-[a-z]+)?$/.test(kind)) {
+      throw Error('Choose a supported database object type.');
+    }
+    const term = request.term === undefined ? undefined : normalizeTerm(request.term);
+    const live = database.liveCatalogSnapshot();
+    if (!live) throw Error('Connect to MySQL or MariaDB before searching database objects.');
+    const frame = generation;
+    guard(token, frame);
+    const assertCurrent = () => guard(token, frame);
+    const db = await objectSources.search({ term, schemas: [live.database], kinds: [kind],
+      includeDdl: false }, assertCurrent);
+    assertCurrent();
+    if (db.coverage?.activeSchema !== live.database ||
+        !Array.isArray(db.coverage.scopes) || db.coverage.scopes.some(schema => schema !== live.database)) {
+      throw Error('The active database changed. Search again.');
+    }
+    const id = randomUUID();
+    // The kind and schema are checked again at the UI boundary. SearchInventory
+    // already applies them before the server-side limit.
+    const report = { id, term: term ?? `/${kind}s`,
+      results: db.names.filter(item => item.type === 'database-name' && item.object?.kind === kind &&
+        item.object.schema === live.database),
+      coverage: { files: { roots: [], filesSearched: 0, totalBytes: 0, unreadFiles: 0 },
+        database: db.coverage, databaseNote: null } };
+    while (reports.size >= 4) reports.delete(reports.keys().next().value);
+    reports.set(id, { report, frame, roots: [] });
+    return structuredClone(report);
+  }
+
   async function open(id, index) {
     const observed = reports.get(id);
     const result = observed?.report.results[index];
@@ -302,7 +333,10 @@ function registerUnifiedSearch(context, vscode, { database, objectSources, schem
     try { return await goToSqlSymbol(); }
     catch (error) { if (!disposed && !/was cancelled\./.test(error.message)) void vscode.window.showErrorMessage('Rocketbrain Search: ' + error.message); }
   }));
-  return { search, open };
+  return { search, searchKind, open, currentScope: () => {
+    const live = database.liveCatalogSnapshot();
+    return live ? { dialect: live.dialect, database: live.database } : null;
+  } };
 }
 
 module.exports = { registerUnifiedSearch, searchWorkspaceFiles, coverageNarrative };

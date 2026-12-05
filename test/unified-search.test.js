@@ -45,6 +45,81 @@ test('database search separates observed names, exact DDL and a withheld definit
   await assert.rejects(searchDatabaseText(query, { database: 'inventory' }, { term: '%_' }, () => { throw Error('cancelled'); }), /cancelled/);
 });
 
+test('kind-only search filters the server inventory before its limit and stays in the current schema', async () => {
+  const calls = [];
+  const query = async (statement, values) => {
+    calls.push([statement, values]);
+    if (statement.startsWith('SELECT SCHEMA_NAME FROM')) {
+      assert.deepEqual(values, ['inventory']);
+      return { rows: [['inventory']] };
+    }
+    assert.match(statement, /information_schema\.TABLES/u);
+    assert.doesNotMatch(statement, /information_schema\.(?:ROUTINES|TRIGGERS|EVENTS|COLUMNS|STATISTICS)/u);
+    assert.doesNotMatch(statement, /LIKE CAST\(\? AS BINARY\)/u);
+    assert.deepEqual(values, ['inventory']);
+    return { rows: Array.from({ length: 201 }, (_, index) =>
+      ['inventory', 'table_' + String(index).padStart(3, '0'), 'table', null, null]) };
+  };
+  const report = await searchDatabaseText(query, { dialect: 'mysql', database: 'inventory' },
+    { kinds: ['table'], includeDdl: false });
+  assert.equal(calls.length, 2, 'kind-only lookup does not read DDL');
+  assert.equal(report.names.length, 150);
+  assert.ok(report.names.every(item => item.object.kind === 'table' && item.object.schema === 'inventory'));
+  assert.equal(report.coverage.namesLimited, true);
+  assert.equal(report.coverage.extraResults, 50);
+  assert.deepEqual(report.ddl, []);
+});
+
+test('kind and name search confines SQL to the requested kind and literal name', async () => {
+  const query = async (statement, values) => {
+    if (statement.startsWith('SELECT SCHEMA_NAME FROM')) return { rows: [['inventory']] };
+    assert.match(statement, /information_schema\.TABLES/u);
+    assert.doesNotMatch(statement, /information_schema\.ROUTINES/u);
+    assert.match(statement, /LIKE CAST\(\? AS BINARY\)/u);
+    assert.deepEqual(values, ['inventory', '%film%', '%film%']);
+    return { rows: [['inventory', 'film', 'table', null, null]] };
+  };
+  const report = await searchDatabaseText(query, { dialect: 'mysql', database: 'inventory' },
+    { kinds: ['table'], term: 'film', includeDdl: false });
+  assert.deepEqual(report.names.map(item => item.object.name), ['film']);
+});
+
+test('kind search API stores only current-schema objects and invalidates opening after a connection change', async () => {
+  let changed;
+  const calls = [], opened = [];
+  const noop = { dispose() {} };
+  const vscode = {
+    workspace: { isTrusted: true },
+    commands: { registerCommand: () => noop }
+  };
+  const context = { subscriptions: [] };
+  const database = {
+    liveCatalogSnapshot: () => ({ dialect: 'mysql', database: 'inventory' }),
+    onDidChangeDatabase(callback) { changed = callback; return noop; }
+  };
+  const objectSources = {
+    async search(request) {
+      calls.push(request);
+      return { names: [
+        { type: 'database-name', object: { kind: 'table', schema: 'inventory', name: 'film' } },
+        { type: 'database-name', object: { kind: 'view', schema: 'inventory', name: 'film_view' } },
+        { type: 'database-name', object: { kind: 'table', schema: 'other', name: 'other_film' } }
+      ], coverage: { dialect: 'mysql', activeSchema: 'inventory', scopes: ['inventory'] } };
+    },
+    async openSearchResult(result) { opened.push(result.object); }
+  };
+  const search = registerUnifiedSearch(context, vscode, { database, objectSources });
+  const report = await search.searchKind({ kind: 'table' });
+  assert.deepEqual(calls, [{ term: undefined, schemas: ['inventory'], kinds: ['table'], includeDdl: false }]);
+  assert.equal(report.results.length, 1);
+  assert.equal(report.results[0].object.name, 'film');
+  assert.deepEqual(search.currentScope(), { dialect: 'mysql', database: 'inventory' });
+  await search.open(report.id, 0);
+  assert.deepEqual(opened.map(item => item.name), ['film']);
+  changed();
+  await assert.rejects(search.open(report.id, 0), /active database changed/);
+});
+
 test('child targets select exact column, index and constraint tokens in their owning DDL', () => {
   const source = 'CREATE TABLE `owner` (\n  `column name` VARCHAR(20), KEY `token` (`column name`),\n' +
     'CONSTRAINT `valid` CHECK (`column name` IS NOT NULL))';

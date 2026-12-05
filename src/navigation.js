@@ -17,6 +17,17 @@ const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 const EXCLUDED_FILES = '**/{node_modules,.git}/**';
 const DATABASE_KINDS = new Set(['schema', 'table', 'view', 'procedure', 'function', 'trigger',
   'event', 'sequence', 'package', 'package-body', 'column', 'index', 'constraint']);
+const DATABASE_KIND_COMMANDS = Object.freeze({ databases: 'schema', schemas: 'schema', tables: 'table',
+  views: 'view', procedures: 'procedure', functions: 'function', triggers: 'trigger', events: 'event',
+  sequences: 'sequence', packages: 'package', 'package-bodies': 'package-body', columns: 'column',
+  indexes: 'index', constraints: 'constraint' });
+
+function databaseKindCommand(value) {
+  const match = /^\/([a-z][a-z-]*)(?:[ \t]+(.+))?$/i.exec(value);
+  const token = match?.[1].toLowerCase();
+  const kind = token && Object.hasOwn(DATABASE_KIND_COMMANDS, token) && DATABASE_KIND_COMMANDS[token];
+  return kind ? { kind, ...(match[2] && { term: match[2].trim() }) } : null;
+}
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
@@ -234,7 +245,11 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         // All-tab callers are separately limited to DataGrip below.
         if (term.length < 2 || term.length > 128 || !databaseSearch ||
             !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
-        const report = await databaseSearch.search({ term, roots: [], includeDdl: false }, token);
+        const command = databaseKindCommand(term);
+        if (command && !databaseSearch.searchKind) return [];
+        const report = command
+          ? await databaseSearch.searchKind(command, token)
+          : await databaseSearch.search({ term, roots: [], includeDdl: false }, token);
         return report.results.map((item, index) => ({ type: 'database', label: item.object.name,
           description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '),
           objectKind: item.object.kind, report: report.id, index }))
@@ -358,7 +373,11 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         return { id, type: item.type, label: item.label, description: item.description || '',
           preview: item.preview || '', external: Boolean(item.external) };
       });
-      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows };
+      const liveScope = tab === 'database' && vscode.workspace.isTrusted && hasLiveDatabase()
+        ? databaseSearch?.currentScope?.() : null;
+      const databaseScope = typeof liveScope?.database === 'string' && liveScope.database.length <= 128
+        ? liveScope.database : undefined;
+      return { revision, recent: !term && (tab === 'all' || tab === 'files'), items: rows, databaseScope };
     } finally {
       active.dispose();
       if (session.active === active) session.active = undefined;

@@ -119,18 +119,22 @@ const members = [
   { kind: 'index', from: 'STATISTICS m', name: 'm.INDEX_NAME', ownerKind: "'table'", distinct: true },
   { kind: 'constraint', from: 'TABLE_CONSTRAINTS m', name: 'm.CONSTRAINT_NAME', ownerKind: "'table'" }
 ];
+const searchableKinds = new Set([...definitions.keys(), ...members.map(member => member.kind)]);
 
 function literalLike(term) {
   return '%' + term.toLowerCase().replace(/[=%_]/g, value => '=' + value) + '%';
 }
 
-async function searchInventory(query, context, { schemas, term, limit = 200 } = {}) {
+async function searchInventory(query, context, { schemas, term, kinds, limit = 200 } = {}) {
   if (!Array.isArray(schemas) || !schemas.length || schemas.length > 8 || new Set(schemas).size !== schemas.length ||
       !Number.isInteger(limit) || limit < 1 || limit > 200 ||
+      kinds !== undefined && (!Array.isArray(kinds) || !kinds.length || kinds.length > searchableKinds.size ||
+        new Set(kinds).size !== kinds.length || kinds.some(kind => !searchableKinds.has(kind))) ||
       term !== undefined && (typeof term !== 'string' || !term.length || term.length > 128 || /[\x00-\x1f\x7f]/.test(term))) {
-    throw error('SEARCH', 'Choose one to eight visible schemas and a bounded search term.');
+    throw error('SEARCH', 'Choose one to eight visible schemas, supported object kinds, and a bounded search term.');
   }
   const scope = schemas.map(schema => identifier(schema, { table: true }));
+  const selectedKinds = kinds && new Set(kinds);
   const parameters = [];
   function statement({ kind, from, schema, name, filter, owner, ownerKind, distinct }) {
     const clauses = ['CAST(' + schema + ' AS BINARY) IN (' + scope.map(() => 'CAST(? AS BINARY)').join(',') + ')'];
@@ -150,12 +154,14 @@ async function searchInventory(query, context, { schemas, term, limit = 200 } = 
       ' WHERE ' + clauses.join(' AND ');
   }
 
-  const statements = [...definitions].filter(([, definition]) => !definition.mariaOnly || context.mariaExtended)
+  const statements = [...definitions].filter(([kind, definition]) =>
+    (!selectedKinds || selectedKinds.has(kind)) && (!definition.mariaOnly || context.mariaExtended))
     .map(([kind, definition]) => statement({ kind, from: definition.catalog, schema: definition.schemaColumn,
       name: definition.nameColumn, filter: definition.filter }));
-  if (term !== undefined) for (const member of members) {
+  if (term !== undefined || selectedKinds) for (const member of members.filter(item => !selectedKinds || selectedKinds.has(item.kind))) {
     statements.push(statement({ ...member, schema: 'm.TABLE_SCHEMA', owner: 'm.TABLE_NAME' }));
   }
+  if (!statements.length) return { items: [], limited: false, unsupported: 0 };
   const { rows } = await query('SELECT schema_id,object_name,object_kind,owner_name,owner_kind FROM (' +
     statements.join(' UNION ALL ') + ') AS searchable ORDER BY CAST(schema_id AS BINARY),object_kind,' +
     'CAST(object_name AS BINARY),CAST(owner_name AS BINARY) LIMIT ' + (limit + 1), parameters);
@@ -163,6 +169,7 @@ async function searchInventory(query, context, { schemas, term, limit = 200 } = 
   let unsupported = 0;
   for (const [schemaValue, nameValue, kind, owner, ownerKind] of rows.slice(0, limit)) {
     try {
+      if (selectedKinds && !selectedKinds.has(kind)) throw Error();
       const schema = identifier(schemaValue, { table: true });
       const name = identifier(nameValue);
       const target = { schema, name, kind };
