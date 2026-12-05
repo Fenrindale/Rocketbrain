@@ -2257,19 +2257,6 @@
 	flex: 0 0 58px;
 }
 
-.monaco-workbench.rb-workbench .rb-clone-credential-method {
-	margin-bottom: 14px;
-}
-
-.monaco-workbench.rb-workbench .rb-clone-credential-method > .rb-clone-label {
-	flex-basis: 90px;
-}
-
-.monaco-workbench.rb-workbench .rb-clone-credential-mode {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
 .monaco-workbench.rb-workbench .rb-clone-row > .rb-clone-input,
 .monaco-workbench.rb-workbench .rb-clone-row > .rb-clone-destination,
 .monaco-workbench.rb-workbench .rb-clone-row > .rb-clone-token-row {
