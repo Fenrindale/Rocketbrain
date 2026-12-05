@@ -1,8 +1,46 @@
 {
-  "version": "0.261.0",
+  "version": "0.262.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01110SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-live-db-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.111.0",
+    "extensionVersion": "0.262.0",
+    "datagripSearchEverywhere": "DataGrip All searches current live MySQL/MariaDB object names, Database tab filters kinds, and explicit dollar search remains available outside desktop mode",
+    "datagripSqlQuickDefinition": "Ctrl+Shift+I asks the existing SQL definition provider and opens a Code OSS Peek Definition widget with stale-response checks",
+    "ideaGradleFirstImport": "Gradle user home is reviewed before first import, sent to JDT settings and the child environment, and restored when new-window opening explicitly cancels",
+    "datagripCreateObjects": "Connected MySQL/MariaDB Explorer exposes guarded Create Database, Schema and View dialogs with server readback",
+    "mysqlLiveCreateRuns": 2,
+    "mariadbLiveCreateRuns": 1,
+    "desktopSyntheticTestsBeforeObjectCreation": { "total": 305, "passed": 305, "failed": 0 },
+    "objectCreationFocusedTests": { "total": 53, "passed": 52, "skipped": 1, "failed": 0 },
+    "objectCreationDialogFocusedTests": { "total": 1, "passed": 1, "failed": 0 },
+    "isolatedPackage": {
+      "vsixSha256": "a4c1c946008275e2d22aaf9c20e6c162ca9477b1849fd104aac156b9a21765e3",
+      "installerSha256": "f2c542c898ffe9cbfab7e71c348942fd48637db069a20b2abd3b8e80657527f2",
+      "workbenchSha256": "4b9d62f9dcf3749b83d9b89cb1a984fbe96a89867b3fabca234d28e52e9b6f36",
+      "installedManifestSha256": "90b49c7337686eb600089313d5961ab325a018d95e76132a35a4035ae5e9ad24",
+      "installedBundleSha256": "9c7773bc0f44f9217c11bc41e22ab89b65bf1baa0751bb2422427474b5f89169",
+      "installedBundleMatchesSource": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01110-source-status-20261205.md",
+      "docs/desktop-01110-package-candidate-20261205.md",
+      "docs/datagrip-popup-screen-candidates-111.json",
+      "docs/datagrip-search-code-popups-source-111.md",
+      "docs/idea-gradle-user-home-import-source-111.md",
+      "docs/datagrip-create-objects-source-111.md"
+    ]
+  },
   "desktop01100SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",
@@ -1377,9 +1415,10 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.110.0",
-    "extensionVersion": "0.261.0",
-    "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.111.0",
+    "extensionVersion": "0.262.0",
+    "scope": "source-and-live-db-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "historicalCarryForwardFieldsNotRecheckedIn111": true,
     "historicalCarryForwardFieldsNotRecheckedIn110": true,
     "historicalCarryForwardFieldsNotRecheckedIn103": true,
     "historicalCarryForwardFieldsNotRecheckedIn098": true,
@@ -1537,7 +1576,13 @@
       "docs/view-popup-route-census-092.md",
       "docs/datagrip-in-editor-results-source-099.md",
       "docs/desktop-01100-source-status-20261205.md",
-      "docs/desktop-01100-package-candidate-20261205.md"
+      "docs/desktop-01100-package-candidate-20261205.md",
+      "docs/desktop-01110-source-status-20261205.md",
+      "docs/datagrip-search-code-popups-source-111.md",
+      "docs/idea-gradle-user-home-import-source-111.md",
+      "docs/datagrip-create-objects-source-111.md",
+      "docs/desktop-01110-package-candidate-20261205.md",
+      "docs/datagrip-popup-screen-candidates-111.json"
     ],
     "ideaProjectOptionsTenOfElevenRowsSourceTested": true,
     "ideaProjectEditScopesSourceTested": true,
