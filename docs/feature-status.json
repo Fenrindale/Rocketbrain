@@ -1,13 +1,46 @@
 {
-  "version": "0.283.1",
+  "version": "0.283.2",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01322SourceRound": {
+    "date": "2026-12-06",
+    "status": "datagrip-copy-directory-identity-walk-isolated-package-installed-input-unverified",
+    "desktopVersion": "0.132.2",
+    "extensionVersion": "0.283.2",
+    "previous01321WindowsCi": "failed-directory-copy-files-reveal-short-path-alias",
+    "currentWindowsCi": "pending",
+    "postFixCopyAndFilesSourceTests": { "total": 18, "passed": 17, "skipped": 1, "failed": 0 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "baseline216RowStatusesChanged": 0,
+    "currentRoundIsolatedPackageProduced": true,
+    "currentRoundInstalledInputVerified": false,
+    "registeredAppVersionUnchanged": "0.59.0",
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "58b91f757f9b7fc70cc2fb278017449cc8ccb088fa6d0a99b905357870058b7b",
+      "installerSha256": "cd25832034b27a309ee3d83260c28ce59cca5fc6fc2d39a8277e546d7b0f04b6",
+      "workbenchSha256": "104081c65097479fb9c716c7b7f7eadc9f10a889d31980a8b42954fb591faf15",
+      "installedManifestSha256": "c57564f66575ed4112af61fa73f470c14bba084735bc49fa701e28fea39ca180",
+      "installedBundleSha256": "5e0c4a0fbb070c601849c64207443e4c868ce266ce2caa557e6634fbbc96580d",
+      "installedGuiAccepted": false
+    },
+    "evidence": [
+      "docs/desktop-01322-source-status-20261206.md",
+      "docs/desktop-01322-package-candidate-20261206.md",
+      "test/datagrip-files-vscode.test.js",
+      "test/project-file-copy.test.js"
+    ]
+  },
   "desktop01321SourceRound": {
     "date": "2026-12-06",
     "status": "datagrip-copy-windows-canonical-tree-route-isolated-package-installed-input-unverified",
     "desktopVersion": "0.132.1",
     "extensionVersion": "0.283.1",
+    "windowsCiStatus": "failed-directory-copy-files-reveal-short-path-alias",
     "fixedCiFailures": [
       "Copy race tests now canonicalize Windows temporary-directory aliases before matching injected paths",
       "Directory Copy resolves Files tree root aliases before locating and revealing the copied node"
@@ -42,6 +75,7 @@
     "status": "idea-project-templates-datagrip-copy-individual-control-contracts-isolated-package-installed-input-unverified",
     "desktopVersion": "0.132.0",
     "extensionVersion": "0.283.0",
+    "windowsCiStatus": "failed-copy-race-tests-on-short-path-alias",
     "ideaAdditionalCandidateGroups": 103,
     "ideaCandidateGroupsWithBoundedSourceRoute": 7,
     "ideaCandidateGroupsWithoutDedicatedMarker": 14,
@@ -2441,11 +2475,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.132.1",
-    "extensionVersion": "0.283.1",
-    "scope": "copy-windows-canonical-tree-route-project-templates-control-contracts-awaiting-installed-input-comparison",
+    "desktopVersion": "0.132.2",
+    "extensionVersion": "0.283.2",
+    "scope": "copy-windows-directory-identity-tree-route-project-templates-control-contracts-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn132Patch1": true,
     "historicalCarryForwardFieldsNotRecheckedIn132": true,
     "historicalCarryForwardFieldsNotRecheckedIn131": true,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,

@@ -7,6 +7,24 @@ const { createManagedConsoleFiles, validateName } = require('./managed-console-f
 const { copyProjectFile, validateCopyName } = require('./project-file-copy');
 const {localGlobalStorageUri} = require('./local-storage-uri');
 
+async function relativeToTreeRoot(rootPath, targetPath) {
+  const rootReal = await fs.realpath(rootPath);
+  const rootStat = await fs.stat(rootPath, { bigint: true });
+  let cursor = await fs.realpath(targetPath);
+  const parts = [];
+  for (;;) {
+    const stat = await fs.stat(cursor, { bigint: true });
+    if (path.relative(rootReal, cursor) === '' ||
+        rootStat.ino > 0n && stat.dev === rootStat.dev && stat.ino === rootStat.ino) {
+      return parts.join(path.sep);
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return null;
+    parts.unshift(path.basename(cursor));
+    cursor = parent;
+  }
+}
+
 const viewId = 'rocketbrain.dbFiles';
 const commands = {
   newScratch: 'rocketbrain.db.files.newScratch',
@@ -364,21 +382,20 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
           if (rootsInTree[0]?.kind === 'defaultProject') {
             rootsInTree.push(...await provider.getChildren(rootsInTree[0]));
           }
-          let owner, ownerPath;
+          let owner, ownerRelative;
           for (const root of rootsInTree) {
             if (!root.resourceUri) continue;
-            let canonical;
-            try { canonical = await fs.realpath(root.resourceUri.fsPath); }
+            let relative;
+            try { relative = await relativeToTreeRoot(root.resourceUri.fsPath, copied); }
             catch { continue; }
-            if ((copied === canonical || copied.startsWith(canonical + path.sep)) &&
-                (!ownerPath || canonical.length > ownerPath.length)) {
+            if (relative !== null && (!owner || relative.split(path.sep).length < ownerRelative.split(path.sep).length)) {
               owner = root;
-              ownerPath = canonical;
+              ownerRelative = relative;
             }
           }
           if (owner && view?.reveal) {
             let parent = owner;
-            for (const segment of path.relative(ownerPath, copied).split(path.sep)) {
+            for (const segment of ownerRelative.split(path.sep).filter(Boolean)) {
               parent = fileNode(vscode.Uri.joinPath(parent.resourceUri, segment), segment, true, parent);
             }
             await view.reveal(parent, { expand: true, select: true, focus: true });
