@@ -9,7 +9,7 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 
 test('Data Editor settings declare the window scope used by the shared results view', () => {
   const properties = require('../package.json').contributes.configuration.properties;
-  for (const key of ['pageSize', 'filterHistorySize', 'localFilterByDefault', 'sortViaOrderBy', 'paginationPosition']) {
+  for (const key of ['pageSize', 'filterHistorySize', 'localFilterByDefault', 'sortViaOrderBy', 'paginationPosition', 'submitChangesImmediately']) {
     assert.equal(properties[`rocketbrain.database.dataEditor.${key}`].scope, 'window');
   }
 });
@@ -19,6 +19,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
     ['dataEditor.filterHistorySize', 2],
     ['dataEditor.localFilterByDefault', true],
     ['dataEditor.sortViaOrderBy', false],
+    ['dataEditor.submitChangesImmediately', true],
     ['dataEditor.paginationPosition', 'gridBottomRight']
   ]);
   let changed;
@@ -32,14 +33,17 @@ test('Data Editor settings are validated and sent to active results when Apply c
   view.send();
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
     { filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
+      submitChangesImmediately: true,
       paginationPosition: 'gridBottomRight' });
   values.set('dataEditor.filterHistorySize', 1000);
   values.set('dataEditor.localFilterByDefault', 'true');
   values.set('dataEditor.sortViaOrderBy', false);
+  values.set('dataEditor.submitChangesImmediately', 'true');
   values.set('dataEditor.paginationPosition', 'not-a-position');
   changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
     { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: false,
+      submitChangesImmediately: false,
       paginationPosition: 'gridBottom' });
 });
 

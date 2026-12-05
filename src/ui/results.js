@@ -19,7 +19,7 @@
   const recoverableDrafts = new Map();
   const localFilters = new Map();
   let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
-    paginationPosition: 'gridBottom' };
+    paginationPosition: 'gridBottom', submitChangesImmediately: false };
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -513,6 +513,17 @@
       draftRevision: item.revision, localDraft: retained ? snapshot : null });
     persist(); render(returnFocus);
   }
+  function submitCompletedCellImmediately(record, previousCount, previousRevision) {
+    if (!dataEditorPreferences.submitChangesImmediately || previousCount !== 0 ||
+        current()?.id !== record.id || record.readOnly || record.editBusy || record.review ||
+        record.editError || record.sessionState?.outcomeUnknown || record.sessionState?.needsReconnect) return;
+    const item = draft(record);
+    if (item.revision !== previousRevision + 1 || item.pendingRequestId || count(item) !== 1 ||
+        item.inserts.length || item.deletes.size || item.updates.size !== 1) return;
+    const values = [...item.updates.values()][0];
+    if (Object.keys(values).length !== 1) return;
+    send('submitChanges', { changes: changes(item) });
+  }
   const cellLimit = 128 * 1024;
   const lineEndings = { lf: '\n', crlf: '\r\n', cr: '\r' };
   const cellModes = {
@@ -643,6 +654,7 @@
           active.result?.edit?.modelId !== editingCell?.modelId ||
           active.sessionState?.outcomeUnknown || active.sessionState?.needsReconnect ||
           draft(active).pendingRequestId) return;
+      const prior = draft(active), previousCount = count(prior), previousRevision = prior.revision;
       try {
         stageCell(active, editingCell, validateCellText(input.value, column));
       } catch (error) {
@@ -655,7 +667,7 @@
       if (submit) {
         const button = $(event.altKey ? 'submit-commit' : 'submit-changes');
         if (!button.hidden && !button.disabled) button.click();
-      }
+      } else submitCompletedCellImmediately(active, previousCount, previousRevision);
     };
     render();
     attachInlineCell(true);
@@ -1766,9 +1778,11 @@
     if (!position || !cell.classList.contains('editable') || record.editBusy || record.readOnly || draft(record).pendingRequestId) return;
     const column = record.result.edit?.columns[position.column];
     if (!column || (kind === 'null' ? !column.nullable : column.required || column.autoIncrement)) return;
+    const prior = draft(record), previousCount = count(prior), previousRevision = prior.revision;
     try {
       stageCell(record, { ...position, column }, { kind });
       changed(record, position);
+      submitCompletedCellImmediately(record, previousCount, previousRevision);
     } catch (error) {
       record.editError = error.message;
       render(position);
@@ -2053,10 +2067,12 @@
       return;
     }
     const item = draft(record), before = { updates: item.updates, inserts: item.inserts };
+    const previousCount = count(item), previousRevision = item.revision;
     try {
       for (const { position, column } of targets) stageCell(record, { ...position, column }, { kind: 'expression', text: expression });
       clearGridRange();
       changed(record, targets[0].position);
+      if (targets.length === 1) submitCompletedCellImmediately(record, previousCount, previousRevision);
     } catch (error) {
       item.updates = before.updates;
       item.inserts = before.inserts;
@@ -3509,6 +3525,7 @@
           ? requestedSize : 20,
         localFilterByDefault: requestedPreferences.localFilterByDefault === true,
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
+        submitChangesImmediately: requestedPreferences.submitChangesImmediately === true,
         paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar']
           .includes(requestedPreferences.paginationPosition) ? requestedPreferences.paginationPosition : 'gridBottom'
       };
@@ -3617,8 +3634,10 @@
       if (rowIndex >= 0 && column?.editable && findDataCell(position)?.classList.contains('editable')) {
         if (resume.autoStage && typeof resume.expressionText === 'string') {
           try {
+            const prior = draft(record), previousCount = count(prior), previousRevision = prior.revision;
             stageCell(record, { ...position, column }, { kind: 'expression', text: resume.expressionText });
             changed(record, position);
+            submitCompletedCellImmediately(record, previousCount, previousRevision);
           } catch (error) { record.editError = error.message; render(position); }
         } else openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
           position, resume.separate, resume.expressionText);
@@ -3657,6 +3676,7 @@
         record.editBusy || record.readOnly || record.sessionState?.outcomeUnknown) return;
     const item = draft(record);
     if (item.pendingRequestId) return;
+    const previousCount = count(item), previousRevision = item.revision;
     let cell = { kind: 'null' };
     if (editingCell.expression) {
       const expression = $('cell-value').value.trim();
@@ -3677,6 +3697,7 @@
     try { stageCell(record, editingCell, cell); }
     catch (error) { cellError(error.message); return; }
     changed(record, closeCellEditor());
+    submitCompletedCellImmediately(record, previousCount, previousRevision);
   };
   $('cell-editor').onkeydown = event => {
     if (event.isComposing || event.defaultPrevented) return;

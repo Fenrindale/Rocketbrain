@@ -3542,6 +3542,12 @@
           "scope": "window",
           "description": "Database | Data Editor and Viewer: use server ORDER BY by default for newly opened table grids. When off, header sorting initially uses the loaded rows."
         },
+        "rocketbrain.database.dataEditor.submitChangesImmediately": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Data Modification: submit a single completed cell edit immediately when no other local table changes are pending. Auto transaction mode commits it; Manual mode still requires Commit."
+        },
         "rocketbrain.docker.registryPermissionProfiles": {
           "type": "array",
           "default": [],

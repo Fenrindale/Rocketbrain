@@ -841,6 +841,8 @@ const settingsPages: SettingsPage[] = [
 			description: 'Turn on the loaded-row filter for each newly opened grid. Already open grids keep their selected state.' },
 		{ key: 'rocketbrain.database.dataEditor.sortViaOrderBy', label: 'Sort via ORDER BY', kind: 'checkbox',
 			description: 'Use server ORDER BY when a new table grid starts. Turn off to sort loaded rows locally until changed in that grid.' },
+		{ key: 'rocketbrain.database.dataEditor.submitChangesImmediately', label: 'Submit changes immediately', kind: 'checkbox',
+			description: 'Submit a completed single-cell edit when no other local changes are pending. Manual Tx still needs Commit.' },
 	], note: 'These settings govern the current result view and newly opened MySQL and MariaDB table grids.' },
 	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
 		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',
