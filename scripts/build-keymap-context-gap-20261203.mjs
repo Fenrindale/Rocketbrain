@@ -22,6 +22,7 @@ function sourceLine(file, needle) {
 }
 
 const ownedRoute = {
+  'KX-I-002': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaExtraction]"),
   'KX-I-003': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+h', 'rocketbrain.java.typeHierarchy', javaHierarchy]"),
   'KX-I-005': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy]"),
   'KX-I-006': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+shift+f10', 'rocketbrain.java.runTestAtContext', javaContextLaunch]"),
@@ -32,13 +33,14 @@ const ownedRoute = {
   'KX-D-006': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh'"),
   'KX-D-007': sourceLine('src/ui/results.js', "if (key === 'delete') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"),
   'KX-D-008': sourceLine('src/ui/results.js', "else if (key === 'y') action = () => row?.querySelector('button[aria-label^=\"Delete \"]')?.click()"),
-  'KX-D-009': sourceLine('src/ui/results.js', "else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); }"),
-  'KX-D-010': sourceLine('src/ui/results.js', "else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); }"),
+  'KX-D-009': sourceLine('src/ui/results.js', "else if (key === 'arrowup') action = () => { if (!$('browse-pagination').hidden) $('page-previous').click(); }"),
+  'KX-D-010': sourceLine('src/ui/results.js', "else if (key === 'arrowdown') action = () => { if (!$('browse-pagination').hidden) $('page-next').click(); }"),
   'KX-D-012': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource]"),
-  'KX-D-019': sourceLine('src/ui/results.js', "else if (key === 'f4' && !event.shiftKey) action = () => row?.querySelector('button[aria-label^=\"Open related rows \"]')?.click()"),
+  'KX-D-019': sourceLine('src/ui/results.js', "else if (key === 'f4' && !event.shiftKey) action = () => {"),
   'KX-D-023': sourceLine('desktop/keyboard-defaults.cjs', "['ctrl+\`', 'rocketbrain.desktop.quickSwitchScheme'")
 };
 const boundedContext = {
+  'KX-I-002': 'Focused writable Java file with a selection in a trusted IntelliJ workspace; original dialog and installed outcome remain unverified.',
   'KX-I-003': 'Focused trusted Java file in IntelliJ mode; Project tree selection and Hierarchy tool-window parity remain unverified.',
   'KX-I-005': 'Focused trusted Java file in IntelliJ mode; field and Project tree selection and Hierarchy tool-window parity remain unverified.',
   'KX-I-006': 'Focused Java file test context only; Structure and Project tree selection are not routed by this key.',
@@ -77,7 +79,7 @@ const candidates = source.candidates.map(candidate => {
   };
 });
 const existingIds = new Set(candidates.map(item => item.id));
-if (Object.keys(ownedRoute).length !== 15 || Object.keys(ownedRoute).some(id => !existingIds.has(id)) ||
+if (Object.keys(ownedRoute).length !== 16 || Object.keys(ownedRoute).some(id => !existingIds.has(id)) ||
     Object.keys(boundedContext).some(id => !ownedRoute[id])) {
   throw Error('A source route no longer matches the official candidate list.');
 }

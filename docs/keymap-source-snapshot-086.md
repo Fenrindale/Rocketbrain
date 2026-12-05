@@ -1,6 +1,6 @@
 # 선택한 Windows 키맵 400행 현재 소스 대조
 
-2026-12-05. [과거 400행 원장](windows-keymap-audit.json)의 IDEA 206행과 DataGrip 194행을 `desktop/keyboard-defaults.cjs`, `desktop/editor-input.cjs`, `desktop/patch-workbench.cjs` 및 현재 `package.json`에 대조했다. 기본 Code OSS 입력 44행은 [고정 1.143.1 소스·배포 ZIP 검사](pinned-native-keybindings-121.md)를 추가했다. [재현 스크립트](../scripts/audit-current-keymap-086.mjs)는 0.83 기준 커밋과 현재 소스에서 각각 400행을 다시 계산한다. 행별 결과는 [0.83 스냅샷](keymap-source-snapshot-083.json)과 [현재 소스 스냅샷](keymap-source-snapshot-086.json)에 있다.
+2026-12-06 현재 소스 재대조. [과거 400행 원장](windows-keymap-audit.json)의 IDEA 206행과 DataGrip 194행을 `desktop/keyboard-defaults.cjs`, `desktop/editor-input.cjs`, `desktop/patch-workbench.cjs` 및 현재 `package.json`에 대조했다. 기본 Code OSS 입력 44행은 [고정 1.143.1 소스·배포 ZIP 검사](pinned-native-keybindings-121.md)를 추가했다. [재현 스크립트](../scripts/audit-current-keymap-086.mjs)는 0.83 기준 커밋과 현재 소스에서 각각 400행을 다시 계산한다. 행별 결과는 [0.83 스냅샷](keymap-source-snapshot-083.json)과 [현재 소스 스냅샷](keymap-source-snapshot-086.json)에 있다.
 
 | 정적 분류 | 0.83 기준 | 현재 소스 | 해석 |
 | --- | ---: | ---: | --- |
