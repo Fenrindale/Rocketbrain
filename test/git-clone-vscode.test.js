@@ -40,6 +40,8 @@ function harness(options = {}) {
       options.workspaceFolders,
       getConfiguration: section => section === 'rocketbrain.github' ? {
         get: key => key === 'cloneUsingSsh' ? options.cloneUsingSsh === true : undefined
+      } : section === 'rocketbrain.git' ? {
+        get: key => key === 'executablePath' ? options.gitExecutablePath : undefined
       } : undefined },
     authentication: { getSession: options.getSession || (async () => undefined) }
   };
@@ -116,6 +118,26 @@ test('GitHub Enterprise SSH preference lists only server-matched SSH remotes and
     assert.equal(clones[0].request.url, 'git@ghe.example.invalid:team/project.git');
     assert.equal(clones[0].options.env, undefined, 'SSH clone must not receive the account token');
     assert.equal(JSON.stringify(listed).includes('fixture-secret'), false);
+  } finally { app.registration.dispose(); }
+});
+
+test('Clone uses the application Git executable and Test checks the unsaved selected path', async () => {
+  const clones = [], tests = [];
+  const configured = String.raw`C:\Program Files\Git\bin\git.exe`;
+  const unsaved = String.raw`C:\Tools\Git\git.exe`;
+  const app = harness({ gitExecutablePath: configured,
+    runClone: async (_request, options) => { clones.push(options); return { status: 'cloned' }; },
+    testGitExecutable: async value => { tests.push(value); return { status: 'available', version: 'git version 2.51.0' }; }
+  });
+  try {
+    const result = await app.execute('rocketbrain.cloneRepository', {
+      provider: 'url', url: 'https://example.invalid/team/project.git',
+      destination: path.join(os.tmpdir(), 'rocketbrain-git-path-clone') });
+    assert.equal(result.status, 'cloned');
+    assert.equal(clones[0].gitPath, configured);
+    assert.deepEqual(await app.execute('rocketbrain.git.testExecutable', { path: unsaved }),
+      { status: 'available', version: 'git version 2.51.0' });
+    assert.deepEqual(tests, [unsaved]);
   } finally { app.registration.dispose(); }
 });
 

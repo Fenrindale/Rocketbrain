@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { normalizedServer, validateCloneRequest, validationFailureMessage, runGitClone } = require('./clone-core');
 const { accountId, accountScope, githubCliToken, tokenGitEnvironment } = require('./clone-auth');
+const { testGitExecutable } = require('./git-executable');
 
 const ACCOUNT_PROVIDERS = new Set(['github', 'githubEnterprise', 'gitlab']);
 const ACCOUNT_INDEX_KEY = 'rocketbrain.clone.accounts.v1';
@@ -164,6 +165,8 @@ function registerCloneRepository(context, vscode, options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   const cloneImpl = options.runClone || runGitClone;
   const cliTokenImpl = options.githubCliToken || githubCliToken;
+  const executableTest = options.testGitExecutable || testGitExecutable;
+  const gitPath = () => vscode.workspace?.getConfiguration?.('rocketbrain.git')?.get?.('executablePath') || '';
   const transientAccounts = new Map();
   const lastAuthenticated = new Map();
   const disposables = [];
@@ -668,7 +671,8 @@ function registerCloneRepository(context, vscode, options = {}) {
     state = { phase: 'starting' };
     let operationPhase = 'credential-preparation';
     try {
-      let gitOptions = { signal: controller.signal, onProgress: progress => {
+      const selectedGitPath = gitPath();
+      let gitOptions = { signal: controller.signal, ...(selectedGitPath && { gitPath: selectedGitPath }), onProgress: progress => {
         if (!controller.signal.aborted) state = progress;
       } };
       if (request.provider !== 'url' && request.server && /^https:\/\//i.test(request.url) &&
@@ -815,6 +819,7 @@ function registerCloneRepository(context, vscode, options = {}) {
   }
 
   register('rocketbrain.cloneRepository', cloneRepository);
+  register('rocketbrain.git.testExecutable', input => executableTest(input?.path === undefined ? gitPath() : input.path));
   register('rocketbrain.cancelClone', () => {
     if (!active) return { status: 'idle' };
     active.abort();

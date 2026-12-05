@@ -56,6 +56,7 @@
     "onCommand:rocketbrain.desktop.jetbrainsKeymap.validate",
     "onCommand:rocketbrain.desktop.jetbrainsKeymap.cancel",
     "onCommand:rocketbrain.cloneRepository",
+    "onCommand:rocketbrain.git.testExecutable",
     "onCommand:rocketbrain.cancelClone",
     "onCommand:rocketbrain.cloneStatus",
     "onCommand:rocketbrain.cloneAuthenticate",
@@ -3386,6 +3387,12 @@
           "default": false,
           "scope": "application",
           "description": "Version Control | GitHub: clone repositories selected from a GitHub account using SSH. The account remains available for browsing repositories."
+        },
+        "rocketbrain.git.executablePath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Version Control | Git: path to the Git executable. Leave blank to detect Git on PATH; WSL Git paths are accepted for WSL projects."
         },
         "rocketbrain.desktop.autoCheckUpdates": {
           "type": "boolean",

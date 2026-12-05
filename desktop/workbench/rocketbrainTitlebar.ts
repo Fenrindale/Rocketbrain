@@ -401,7 +401,11 @@ const cloneSafeValidationMessages = new Set([
 	'Use an HTTPS or SSH repository URL on the selected account server.',
 	'A token can only be used with HTTPS on its selected account server.',
 	'Use an HTTPS server address without credentials or a path.',
-	'Account tokens require an HTTPS repository URL.'
+	'Account tokens require an HTTPS repository URL.',
+	'Choose a Git executable file.',
+	'Choose the Git executable in WSL.',
+	'Choose a valid WSL Git executable path.',
+	'Choose a destination in the selected WSL distribution.'
 ]);
 
 function cloneFailureText(result: CloneCommandResult, fallback: string): string {
@@ -418,6 +422,9 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 		'token-required': 'Enter an access token for this account server.',
 		'browser-auth-unavailable': 'Browser sign-in is unavailable. Use a personal access token.',
 		'destination-exists': 'The destination already exists. Choose another folder.',
+		'git-unavailable': 'Git could not start. Check Settings > Version Control > Git.',
+		'invalid-git-path': 'Choose and test a Git executable in Settings > Version Control > Git.',
+		'wsl-destination-required': 'Choose a destination in the selected WSL distribution.',
 		'invalid-request': 'Check the repository URL, account server, and destination.'
 	};
 	return result.code && Object.hasOwn(simpleFailures, result.code) ? simpleFailures[result.code] : fallback;
@@ -822,6 +829,10 @@ const settingsPages: SettingsPage[] = [
 	], note: 'Results in Editor use the active SQL file. Database Output logs remain in the tool window.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
+	{ id: 'git', path: ['Version Control', 'Git'], fields: [
+		{ key: 'rocketbrain.git.executablePath', label: 'Path to Git executable', kind: 'text',
+			source: 'application', description: 'Leave blank to detect Git on PATH. WSL Git can be selected for a WSL project.' },
+	] },
 	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [
 		{ key: 'rocketbrain.github.cloneUsingSsh', label: 'Clone git repositories using ssh',
 			kind: 'checkbox', source: 'application',
@@ -14165,7 +14176,8 @@ class RocketbrainWorkbench {
 			child.setAttribute('aria-label', title.textContent);
 			child.append(title);
 			const field = (labelText: string, value: string) => {
-				const row = this.element('label', 'rb-settings-field');
+				const row = this.element('label', page.id === 'git' ?
+					'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
 				const caption = this.element('span', 'rb-settings-field-name'); caption.textContent = labelText;
 				const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = value;
 				input.setAttribute('aria-label', labelText);
@@ -15923,7 +15935,37 @@ class RocketbrainWorkbench {
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
 				const description = this.element('small', 'rb-settings-field-description');
 				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : field.description;
-				row.append(label, control, description); content.append(row);
+				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
+					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
+					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');
+					browse.disabled = control.disabled;
+					browse.addEventListener('click', () => { void (async () => {
+						const picked = await fileDialog.showOpenDialog({ title: 'Select Git executable',
+							canSelectFiles: true, canSelectFolders: false, canSelectMany: false });
+						if (!picked?.[0] || closed) return;
+						control.value = picked[0].fsPath; saveDraft();
+					})().catch(() => { message = 'Could not select the Git executable.'; updateFooter(); }); });
+					row.append(label, control, browse, description);
+				} else row.append(label, control, description);
+				content.append(row);
+			}
+			if (page.id === 'git') {
+				const test = this.element('button', 'rb-clone-button'); test.type = 'button'; test.textContent = 'Test';
+				const result = this.element('p', 'rb-settings-note'); result.setAttribute('role', 'status');
+				test.addEventListener('click', () => { void (async () => {
+					const key = 'rocketbrain.git.executablePath';
+					const value = drafts.get(`${ConfigurationTarget.USER}:${key}`)?.value ??
+						configuration.getValue<string>(key) ?? '';
+					test.disabled = true; result.textContent = 'Testing Git…';
+					try {
+						const checked = await this.commands.executeCommand<{ status: string; version?: string; message?: string }>(
+							'rocketbrain.git.testExecutable', { path: value });
+						if (!closed && selectedPage === 'git') result.textContent = checked?.status === 'available'
+							? checked.version || 'Git is available.' : checked?.message || 'Git executable test failed.';
+					} catch { if (!closed && selectedPage === 'git') result.textContent = 'Git executable test failed.'; }
+					finally { test.disabled = false; }
+				})().catch(() => { result.textContent = 'Git executable test failed.'; test.disabled = false; }); });
+				content.append(test, result);
 			}
 			if (page.id === 'updates') {
 				const check = this.element('button', 'rb-clone-button'); check.type = 'button';

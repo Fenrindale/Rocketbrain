@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs/promises');
@@ -10,6 +11,17 @@ const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 const { validateCloneRequest, validationFailureMessage, runGitClone, progressFromLine } = require('../src/git/clone-core');
 const { tokenGitEnvironment } = require('../src/git/clone-auth');
+
+test('WSL Git selection rejects a Windows clone destination before creating a staging folder', async () => {
+  const destination = path.join(os.tmpdir(), `rocketbrain-wsl-git-path-mismatch-${randomUUID()}`);
+  const result = await runGitClone({ provider: 'url',
+    url: 'https://example.invalid/team/repository.git', destination }, {
+    gitPath: String.raw`\\wsl$\Ubuntu\usr\bin\git`, gitPlatform: 'win32'
+  });
+  assert.deepEqual(result, { status: 'failed', code: 'wsl-destination-required',
+    message: 'Choose a destination in the selected WSL distribution.' });
+  await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+});
 
 function git(args, cwd, env = process.env) {
   const result = spawnSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true });

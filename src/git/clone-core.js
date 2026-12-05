@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { gitInvocation } = require('./git-executable');
 const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -168,6 +169,9 @@ async function runGitClone(request, options = {}) {
   let input;
   try { input = validateCloneRequest(request); }
   catch (error) { return fail('invalid-request', validationFailureMessage(error)); }
+  let git;
+  try { git = gitInvocation(options.gitPath, input.destination, options.gitPlatform || process.platform); }
+  catch (error) { return fail(error.code || 'invalid-git-path', error.message || 'Choose a Git executable file.'); }
   const io = options.fs || fs;
   const launch = options.spawn || spawn;
   const parent = path.dirname(input.destination);
@@ -183,13 +187,13 @@ async function runGitClone(request, options = {}) {
     // The staging folder is longer than the final destination. On Windows,
     // otherwise valid repository paths can cross Git's legacy path limit
     // during checkout before the staging folder is published.
-    const windowsGit = (options.gitPlatform || process.platform) === 'win32';
-    const args = [...(options.gitPrefixArgs || []), ...(windowsGit ? ['-c', 'core.longpaths=true'] : []),
+    const args = [...git.argsBeforeGit, ...(options.gitPrefixArgs || []),
+      ...(git.windowsGit ? ['-c', 'core.longpaths=true'] : []),
       'clone', '--progress',
       ...(input.recurseSubmodules ? ['--recurse-submodules'] : []),
-      ...(input.shallow ? ['--depth', String(input.depth)] : []), '--', input.url, staging];
-    const child = launch(options.gitPath || 'git', args, {
-      cwd: parent, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+      ...(input.shallow ? ['--depth', String(input.depth)] : []), '--', input.url, git.convertPath(staging)];
+    const child = launch(git.file, args, {
+      cwd: git.cwd, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, ...(options.env || {}) }
     });
     const flags = { auth: false, sso: false, certificate: false, notFound: false, network: false, submodule: false };

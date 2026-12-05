@@ -7455,6 +7455,49 @@ test('GitHub SSH preference stages Apply and Cancel in IntelliJ Settings', async
   button('Cancel').click();
 });
 
+test('Git Settings Browse and Test use the selected executable while Apply persists the path', async () => {
+  const key = 'rocketbrain.git.executablePath', writes = [], checks = [];
+  const saved = { value: '' };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    configurationService: {
+      keys: () => ({ default: [key] }),
+      inspect: () => ({ defaultValue: '', userValue: saved.value }),
+      getValue: requested => requested === key ? saved.value : undefined,
+      async updateValue(setting, value, target) {
+        if (setting === key) { writes.push([setting, value, target]); saved.value = value; }
+      }
+    },
+    fileDialogService: { async showOpenDialog(options) {
+      assert.equal(options.title, 'Select Git executable');
+      return [{ fsPath: String.raw`C:\Tools\Git\bin\git.exe` }];
+    } },
+    externalCommands: { 'rocketbrain.git.testExecutable': input => {
+      checks.push(input.path); return { status: 'available', version: 'git version 2.51.0' };
+    } }
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.tag === 'input' &&
+    element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'git' });
+  assert.equal(field('Path to Git executable').value, '');
+  button('Browse…').click(); await flush();
+  assert.equal(field('Path to Git executable').value, String.raw`C:\Tools\Git\bin\git.exe`);
+  button('Test').click(); await flush();
+  assert.deepEqual(checks, [String.raw`C:\Tools\Git\bin\git.exe`]);
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'git version 2.51.0'));
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'git' });
+  field('Path to Git executable').value = String.raw`\\wsl$\Ubuntu\usr\bin\git`;
+  field('Path to Git executable').listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, String.raw`\\wsl$\Ubuntu\usr\bin\git`, 2]]);
+  button('Cancel').click();
+});
+
 test('Repository URL route clones Enterprise HTTPS with Git Credential Manager without account login', async () => {
   const clones = [], logins = [], listings = [];
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
