@@ -538,6 +538,7 @@ interface SettingField {
 	key: string; label: string; kind: 'checkbox' | 'number' | 'select' | 'text';
 	description: string; options?: { value: string; label: string; disabled?: boolean }[]; min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number';
+	section?: string;
 	toggleValues?: { enabled: string; disabled: string };
 }
 interface SettingsPage {
@@ -893,8 +894,12 @@ const settingsPages: SettingsPage[] = [
 	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: [
 		{ key: hideToolWindowsOnEditorTabDoubleClickStorageKey,
 			label: "Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab",
-			kind: 'checkbox', source: 'layout',
+			kind: 'checkbox', source: 'layout', section: 'Editor Tabs',
 			description: 'Editor Tabs: double-click a file tab to hide or restore the visible tool windows.' },
+		{ key: 'rocketbrain.workbench.findPreviewMaxResults',
+			label: 'Maximum number of results to show in Find in Files/Show Usages preview',
+			kind: 'number', source: 'application', section: 'Find / Replace', min: 1, max: 10000,
+			description: 'Limit the results shown in search preview dialogs. Open the full results window to inspect more matches.' },
 	], note: 'Other advanced options are not available yet.' },
 	{ id: 'plugins', path: ['Plugins'], fields: [] },
 ];
@@ -12788,6 +12793,9 @@ class RocketbrainWorkbench {
 
 	private openFindFilesDialog(replace: boolean): void {
 		if (this.closeDialog || this.disposed) return;
+		const configuredPreviewMax = this.configuration.getValue<number>('rocketbrain.workbench.findPreviewMaxResults');
+		const previewMax = Number.isInteger(configuredPreviewMax) && configuredPreviewMax >= 1 && configuredPreviewMax <= 10000
+			? configuredPreviewMax : 100;
 		const folders = this.workspace.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file');
 		const databaseMode = this.currentMode() === 'database';
 		const document = this.root.ownerDocument;
@@ -12898,7 +12906,7 @@ class RocketbrainWorkbench {
 					folderQueries: folders.map(folder => findPreviewFolderQuery(folder.uri,
 						this.configuration.getValue<ISearchConfiguration>({ resource: folder.uri }))),
 					contentPattern: { pattern, isRegExp: regex.checked, isWordMatch: wholeWords.checked,
-						isCaseSensitive: matchCase.checked }, maxResults: 101, onlyFileScheme: true,
+						isCaseSensitive: matchCase.checked }, maxResults: previewMax + 1, onlyFileScheme: true,
 					previewOptions: { matchLines: 1, charsPerLine: 260 },
 					...(masks.include ? { includePattern: masks.include } : {}),
 					...(masks.exclude ? { excludePattern: masks.exclude } : {}) };
@@ -12914,13 +12922,13 @@ class RocketbrainWorkbench {
 								const key = `${file.resource.toString()}:${line}`;
 								if (!lines.has(key)) lines.set(key, { resource: file.resource, line, column,
 									text: found.previewText.replace(/\s+/g, ' ').slice(0, 260) });
-								if (lines.size >= 100) break;
+								if (lines.size >= previewMax) break;
 							}
-							if (lines.size >= 100) break;
+							if (lines.size >= previewMax) break;
 						}
-						if (lines.size >= 100) break;
+						if (lines.size >= previewMax) break;
 					}
-					rows = [...lines.values()]; limitHit = !!result.limitHit || result.results.length > 100;
+					rows = [...lines.values()]; limitHit = !!result.limitHit || result.results.length > previewMax;
 					busy = false; showRows();
 				}, error => {
 					if (closed || generation !== ticket || source.token.isCancellationRequested) return;
@@ -14080,7 +14088,7 @@ class RocketbrainWorkbench {
 		const renderNavigation = () => {
 			const term = search.value.trim().toLocaleLowerCase();
 			const visible = pages.filter(page => !term || page.path.join(' ').toLocaleLowerCase().includes(term) ||
-				page.fields.some(field => `${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
+				page.fields.some(field => `${field.section || ''} ${field.label} ${field.key}`.toLocaleLowerCase().includes(term)));
 			if (!visible.some(page => page.id === selectedPage) && visible.length) selectedPage = visible[0].id;
 			tree.replaceChildren();
 			let currentGroup = '';
@@ -16131,7 +16139,13 @@ class RocketbrainWorkbench {
 				scope.append(caption, select);
 			}
 			if (forNewProjects || fields.some(field => field.source !== 'layout' && field.source !== 'application')) content.append(scope);
+			let currentSection: string | undefined;
 			for (const field of fields) {
+				if (field.section && field.section !== currentSection) {
+					const section = this.element('h4', 'rb-settings-section-heading');
+					section.textContent = field.section; content.append(section);
+				}
+				currentSection = field.section;
 				const inspected = field.source === 'layout' ? undefined : configuration.inspect<unknown>(field.key);
 				const fieldTarget = field.source === 'layout' || field.source === 'application'
 					? ConfigurationTarget.USER : target;
@@ -16263,6 +16277,10 @@ class RocketbrainWorkbench {
 				if (draft.field.key === 'rocketbrain.database.dataEditor.filterHistorySize' &&
 					!Number.isInteger(number)) {
 					message = 'Filter history size must be a whole number between 0 and 100.';
+					updateFooter(); return false;
+				}
+				if (draft.field.key === 'rocketbrain.workbench.findPreviewMaxResults' && !Number.isInteger(number)) {
+					message = 'Search preview maximum must be a whole number between 1 and 10000.';
 					updateFooter(); return false;
 				}
 				if (!String(draft.value).trim() || !Number.isFinite(number) ||

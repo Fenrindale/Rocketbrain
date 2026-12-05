@@ -14,9 +14,9 @@
 
 공식 표에서 **20행의 아이콘·배치 행은 텍스트 이름이 비어 있다**. 이들은 원본 창의 아이콘, 툴팁, 클릭 결과를 Craft Anything CLI로 확인할 때까지 의미를 확정하지 않는다. 공식 본문 설명까지 이번 단계에서 확인한 행은 **7개**, 앞선 검토에서 기대 효과가 기록된 행은 **추가 7개**다. 나머지는 공식 표의 이름과 위치만 근거로 보존한다. 원본과 Rocketbrain 설치본의 개별 행 입력 관찰 및 동일 조건 수락은 모두 **0**이다.
 
-현재 소스에서 행별 실제 동작까지 제한적으로 확인한 것은 [Advanced Settings](https://www.jetbrains.com/help/datagrip/2026.3/advanced-settings.html)의 편집기 탭 더블클릭(`T13R4`) 한 행이다. 검색 미리보기 최대 개수(`T14R2`)는 부모 0.131 작업 트리에서 설정 화면과 Find in Files·Show Usages에 연결하고 집중 시험을 통과했으며, **이 독립 감사 브랜치에는 아직 병합되지 않았다**. 두 행 모두 원본/설치본 대조가 끝난 것은 아니다. `T14R3`의 결과 과다 경고 기준은 별도 공식 옵션이고 현재 소스 동작을 행별로 확인하지 않았다. 공식 기본값은 미리보기 100개, 경고 기준 1000개다.
+현재 소스에서 행별 실제 동작까지 제한적으로 확인한 것은 [Advanced Settings](https://www.jetbrains.com/help/datagrip/2026.3/advanced-settings.html)의 편집기 탭 더블클릭(`T13R4`)과 검색 미리보기 최대 개수(`T14R2`) 두 행이다. `T14R2`는 설정 화면과 Find in Files·Show Usages에 연결하고 집중 시험을 통과했다. 두 행 모두 원본/설치본 대조가 끝난 것은 아니다. `T14R3`의 결과 과다 경고 기준은 별도 공식 옵션이고 현재 소스 동작을 행별로 확인하지 않았다. 공식 기본값은 미리보기 100개, 경고 기준 1000개다.
 
-소스 텍스트와 원문 이름이 일치하는 단서가 있는 행은 **14개**다. 예를 들어 Shell Script 설정의 `Working directory`가 Java 실행 코드에, `Collapse all`이 SQL 실행 계획 코드에 있는 식의 이름 일치는 원본 DataGrip 화면의 해당 버튼 구현 근거가 아니다. 따라서 이 14개를 소스 연결률로 계산하지 않았다. 나머지 **534개** 비참조 행의 `not-row-verified-in-current-source`도 저장소 전체에 기능이 없다는 판정이 아니라, 이 행의 UI 진입점·상태·결과를 아직 코드 경로로 확정하지 못했다는 뜻이다.
+소스 텍스트와 원문 이름이 일치하는 단서가 있는 행은 **15개**다. 예를 들어 Shell Script 설정의 `Working directory`가 Java 실행 코드에, `Collapse all`이 SQL 실행 계획 코드에 있는 식의 이름 일치는 원본 DataGrip 화면의 해당 버튼 구현 근거가 아니다. 따라서 이 15개를 소스 연결률로 계산하지 않았다. 나머지 **534개** 비참조 행의 `not-row-verified-in-current-source`도 저장소 전체에 기능이 없다는 판정이 아니라, 이 행의 UI 진입점·상태·결과를 아직 코드 경로로 확정하지 못했다는 뜻이다.
 
 다음 입력 수락에서는 [Copy dialog](https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html)의 이름·대상 폴더·복사 후 열기, [Log tab](https://www.jetbrains.com/help/datagrip/2026.3/log-tab.html)의 Branches·Commits·Changed Files·Details 배치와 선택 결과, [Run tool window](https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html)의 재실행·중지·출력 탭을 먼저 대조한다. 각 행에 진입점, 활성 조건, 팝업/대화상자, 입력·취소, 실패, 성공, 재열기·지속성 일곱 관문을 구체적으로 작성한 다음, 원본과 설치본에 같은 입력을 보낸 결과를 기록해야 한다. 현재 작성된 **행별 수락 계약은 0개**다.
 

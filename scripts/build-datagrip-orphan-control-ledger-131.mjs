@@ -49,10 +49,10 @@ const verifiedSource = new Map([
     bound: 'The Advanced Settings checkbox stages and saves the editor-tab double-click behavior in the 0.130 source. Original and installed behavior are not paired.',
   }],
   ['DG-UI-advanced-settings:T14R2', {
-    status: 'present-bounded-pending-parent-integration',
+    status: 'present-bounded-source',
     evidence: ['desktop/workbench/rocketbrainTitlebar.ts', 'src/java/usage-popup-vscode.js',
       'test/desktop-workbench.test.js', 'test/java-usage-popup.test.js'],
-    bound: 'The parent 0.131 worktree added the staged limit and applied it to Find in Files and Show Usages previews; focused source tests passed. This isolated census branch does not contain that edit until integration.',
+    bound: 'The current source stages this limit and applies it to Find in Files and Show Usages previews; focused source tests passed. Original and installed behavior are not paired.',
   }],
 ]);
 const officialBodyBehavior = new Map([
@@ -84,7 +84,7 @@ for (const page of links.pages.filter(page => page.product === 'DataGrip' && pag
       status: disposition?.kind === 'reference-data-not-control'
         ? 'reference-data-not-a-ui-control' : 'not-row-verified-in-current-source',
       evidence: [],
-      bound: 'The cited source ledgers do not establish this individual control route in the current 0.130 source.',
+      bound: 'The cited source ledgers do not establish this individual control route in the current source.',
     };
     rows.push({
       id: linked.id,

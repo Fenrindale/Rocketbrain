@@ -59,6 +59,58 @@ test('IntelliJ Find in Files previews bounded workspace matches and carries mask
   assert.equal(opened[1][2].selection.start.line, 2);
 });
 
+test('Advanced Settings Find / Replace limit stages changes and caps the Find in Files preview', async () => {
+  const key = 'rocketbrain.workbench.findPreviewMaxResults';
+  const label = 'Maximum number of results to show in Find in Files/Show Usages preview';
+  const user = new Map(), searches = [];
+  const resource = { scheme: 'file', path: '/project/src/Worker.java',
+    toString: () => 'file:///project/src/Worker.java' };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    configurationService: {
+      keys: () => ({default: [key]}),
+      inspect: selected => selected === key ? {defaultValue: 100, userValue: user.get(key)} : {},
+      getValue: selected => selected === key ? user.get(key) ?? 100 : undefined,
+      async updateValue(selected, value) {user.set(selected, value);},
+    },
+    workspaceFolders: [{uri: {scheme: 'file', path: '/project'}}],
+    searchService: {async textSearch(query) {
+      searches.push(query);
+      return {limitHit: true, results: [{resource, results: [{previewText: 'needle',
+        rangeLocations: Array.from({length: 25}, (_, index) => ({
+          source: {startLineNumber: index + 1, startColumn: 1}
+        }))}]}]};
+    }},
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const settingsDialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const setting = () => descendants(settingsDialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = text => descendants(settingsDialog()).find(element => element.tag === 'button' && element.textContent === text);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', {page: 'advanced-settings'});
+  assert.deepEqual(descendants(settingsDialog()).filter(element => element.className === 'rb-settings-section-heading')
+    .map(element => element.textContent), ['Editor Tabs', 'Find / Replace']);
+  setting().value = '15'; setting().listeners.get('input')();
+  button('Cancel').click();
+  assert.equal(user.has(key), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', {page: 'advanced-settings'});
+  assert.equal(setting().value, '100');
+  setting().value = '20.5'; setting().listeners.get('input')();
+  button('Apply').click(); await flush();
+  assert.equal(user.has(key), false);
+  setting().value = '20'; setting().listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(user.get(key), 20);
+  button('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
+  const findDialog = workbench.root.querySelector('.rb-find-files-backdrop').children[0];
+  const searchInput = descendants(findDialog).find(element => element.attributes.get('aria-label') === 'Text to find');
+  searchInput.value = 'needle'; searchInput.listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  assert.equal(searches[0].maxResults, 21);
+  assert.equal(descendants(findDialog).filter(element => element.className === 'rb-find-files-row').length, 20);
+  assert.ok(descendants(findDialog).some(element => element.className === 'rb-find-files-status' &&
+    element.textContent === '20+ matching lines'));
+});
+
 test('IntelliJ Find preview uses each folder’s configured excludes, ignore files, encoding, and symlinks', async () => {
   const searches = [];
   const workbench = createWorkbench('intellij', false, 1, [], {

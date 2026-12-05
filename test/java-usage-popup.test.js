@@ -5,7 +5,7 @@ const {test} = require('node:test');
 const {createUsagePopup, VISIBLE_CONTEXT, PAGE_SIZE, DESKTOP_INPUT_COMMAND,
   DESKTOP_SHOW_COMMAND, DESKTOP_UPDATE_COMMAND, DESKTOP_HIDE_COMMAND} = require('../src/java/usage-popup-vscode');
 
-function fixture({count = 205, inspect, desktop = false, desktopShow, desktopUpdate} = {}) {
+function fixture({count = 205, inspect, desktop = false, desktopShow, desktopUpdate, previewMaxResults} = {}) {
   const calls = {inspections: [], reveals: [], find: [], errors: [], contexts: [], desktop: []};
   const pickers = [];
   const commands = new Map();
@@ -30,6 +30,13 @@ function fixture({count = 205, inspect, desktop = false, desktopShow, desktopUpd
   }
   const vscode = {
     ThemeIcon: class {constructor(id) {this.id = id;}}, CancellationTokenSource,
+    workspace: {getConfiguration(section) {
+      assert.equal(section, 'rocketbrain.workbench');
+      return {get(key, fallback) {
+        assert.equal(key, 'findPreviewMaxResults');
+        return previewMaxResults ?? fallback;
+      }};
+    }},
     commands: {
       executeCommand(id, key, value) {
         if (id === 'setContext') {calls.contexts.push({id, key, value}); return;}
@@ -63,7 +70,7 @@ function fixture({count = 205, inspect, desktop = false, desktopShow, desktopUpd
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-test('quick usages popup shows scope/count, pages by 100 and jumps to the exact selected target', async () => {
+test('quick usages popup caps preview at 100 and jumps to the exact selected target', async () => {
   const f = fixture();
   const query = {uri: {fsPath: '/src/Service.java'}, position: {line: 2, character: 5}, scope: 'folder'};
   const found = await f.service.show(query);
@@ -71,20 +78,30 @@ test('quick usages popup shows scope/count, pages by 100 and jumps to the exact 
   assert.equal(picker.visible, true);
   assert.match(picker.title, /Project Files · Found 205 usages/);
   assert.equal(picker.items.filter(item => item.kind === 'usage').length, PAGE_SIZE);
-  picker.accept(picker.items.find(item => item.kind === 'more'));
-  assert.equal(picker.items.filter(item => item.kind === 'usage').length, 200);
-  picker.accept(picker.items.find(item => item.kind === 'more'));
-  assert.equal(picker.items.filter(item => item.kind === 'usage').length, 205);
-  const selected = picker.items.find(item => item.target?.id === 174);
+  assert.equal(picker.items.find(item => item.kind === 'more').label, 'Show all results in Find…');
+  const selected = picker.items.find(item => item.target?.id === 74);
   picker.accept(selected);
   await flush();
-  assert.deepEqual(f.calls.reveals, [{found, id: 174}]);
+  assert.deepEqual(f.calls.reveals, [{found, id: 74}]);
   assert.equal(f.calls.find.length, 0);
   assert.equal(f.service.isOpen(), false);
   assert.deepEqual(f.calls.contexts, [
     {id:'setContext', key:VISIBLE_CONTEXT, value:true},
     {id:'setContext', key:VISIBLE_CONTEXT, value:false}
   ]);
+  f.service.dispose();
+});
+
+test('configured usages preview limit keeps excess results in the Find window', async () => {
+  const f = fixture({previewMaxResults: 20});
+  const found = await f.service.show({uri: {fsPath: '/src/Service.java'}, position: {line: 2, character: 5}});
+  const picker = f.pickers[0];
+  assert.equal(picker.items.filter(item => item.kind === 'usage').length, 20);
+  picker.accept(picker.items.find(item => item.kind === 'more'));
+  await flush();
+  assert.equal(f.calls.find.length, 1);
+  assert.equal(f.calls.find[0].found, found);
+  assert.equal(f.service.isOpen(), false);
   f.service.dispose();
 });
 
@@ -165,7 +182,7 @@ test('source failure dismisses the popup without showing stale usage rows', asyn
   f.service.dispose();
 });
 
-test('desktop usages popup renders through Workbench and retains paging, filtering and exact navigation', async () => {
+test('desktop usages popup renders through Workbench and retains preview limit, filtering and exact navigation', async () => {
   const f = fixture({desktop: true});
   const query = {uri: {fsPath: '/src/Service.java'}, position: {line: 2, character: 5}, scope: 'folder'};
   const found = await f.service.show(query);
@@ -174,10 +191,7 @@ test('desktop usages popup renders through Workbench and retains paging, filteri
   let display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
   assert.match(display.title, /Project Files · Found 205 usages/);
   assert.equal(display.items.filter(item => item.kind === 'usage').length, PAGE_SIZE);
-  assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'accept',
-    index: display.items.findIndex(item => item.kind === 'more')}), true);
-  display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;
-  assert.equal(display.items.filter(item => item.kind === 'usage').length, 200);
+  assert.ok(display.items.some(item => item.kind === 'more'));
   assert.equal(f.desktopInput({id: display.id, revision: display.revision, action: 'button',
     buttonId: 'filter:java'}), true);
   display = f.calls.desktop.filter(call => call.id === DESKTOP_UPDATE_COMMAND).at(-1).payload;

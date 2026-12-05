@@ -106,6 +106,11 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
   const button = (id, icon, tooltip) => ({id, iconPath: new vscode.ThemeIcon(icon), tooltip});
   const scopeButton = button('scope', 'globe', 'Change search scope');
   const findButton = button('find', 'list-tree', 'Show all results in Find');
+  const previewLimit = () => {
+    const configured = vscode.workspace?.getConfiguration?.('rocketbrain.workbench')
+      ?.get?.('findPreviewMaxResults', PAGE_SIZE);
+    return Number.isInteger(configured) && configured >= 1 && configured <= 10000 ? configured : PAGE_SIZE;
+  };
 
   function close(popup) {
     if (popup.closed) return;
@@ -129,8 +134,8 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
       description: `${target.range.start.line + 1}:${target.range.start.character + 1} · ${target.displayPath}`,
       detail: popup.snippets.get(target.id) || target.label || PROVIDERS[target.provider] || target.provider }));
     if (filtered.length > shown.length) items.push({kind: 'more',
-      label: `Show ${Math.min(PAGE_SIZE, filtered.length - shown.length)} more usages…`,
-      description: `${shown.length} of ${filtered.length} visible`});
+      label: 'Show all results in Find…',
+      description: `${shown.length} of ${filtered.length} visible in this preview`});
     if (!filtered.length) items.push({kind: 'empty', label: report.targets.length ?
       'No usages match the selected filters.' : 'No usages found in this scope.'});
     const count = filtered.length === report.targets.length ? `${filtered.length}` : `${filtered.length} of ${report.targets.length}`;
@@ -170,7 +175,7 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
     popup.cancellation = cancellation;
     popup.report = undefined;
     popup.scope = scope;
-    popup.shownCount = PAGE_SIZE;
+    popup.shownCount = previewLimit();
     popup.hiddenProviders.clear();
     popup.snippets.clear();
     popup.picker.busy = true;
@@ -222,15 +227,13 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
     picker.placeholder = 'Searching for usages…';
     picker.items = [];
     const popup = {picker, query: Object.freeze({...query}), scope: query.scope || DEFAULT_SCOPE,
-      report: undefined, shownCount: PAGE_SIZE, hiddenProviders: new Set(), snippets: new Map(),
+      report: undefined, shownCount: previewLimit(), hiddenProviders: new Set(), snippets: new Map(),
       generation: 0, cancellation: undefined, closed: false, subscriptions: []};
     popup.subscriptions.push(picker.onDidHide(() => close(popup)));
     popup.subscriptions.push(picker.onDidAccept(() => {
       const item = picker.selectedItems?.[0] || picker.activeItems?.[0];
       if (item?.kind === 'more') {
-        popup.shownCount += PAGE_SIZE;
-        render(popup);
-        void hydrate(popup, popup.generation).catch(error);
+        void showAll(popup).catch(error);
       } else void navigate(popup, item).catch(error);
     }));
     popup.subscriptions.push(picker.onDidTriggerButton(selected => {
@@ -243,7 +246,7 @@ function createUsagePopup(vscode, {inspect, reveal, resultsView, describeTarget}
         const provider = selected.id.slice('filter:'.length);
         if (popup.hiddenProviders.has(provider)) popup.hiddenProviders.delete(provider);
         else popup.hiddenProviders.add(provider);
-        popup.shownCount = PAGE_SIZE;
+        popup.shownCount = previewLimit();
         render(popup);
         void hydrate(popup, popup.generation).catch(error);
       }

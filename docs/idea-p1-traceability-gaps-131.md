@@ -12,21 +12,21 @@
 
 | 후보 | 공식 문서에서 확인한 진입·결과 | 현재 연결 판단 |
 | --- | --- | --- |
-| `IDEA-CAND-109-001` 프로젝트 템플릿 | File > New Projects Setup > Save Project as Template; New Project에서 재사용·관리. [원본 기록](idea-official-body-review-addendum-109.json) | 기존 `IDEA-GAP-PROJECT-TEMPLATES-001` 별칭만 있고 전용 소스 표식 없음. |
-| `IDEA-CAND-109-003` Javadoc | 선언에서 `/**` + Enter, 문서 컨텍스트 동작, Tools > Generate Javadoc; 렌더링·출력. [원본 기록](idea-official-body-review-addendum-109.json) | 리팩터링 코드의 Javadoc 참조는 있으나 생성·렌더링 UI 표식 없음. |
-| `IDEA-CAND-110-001` 메뉴·툴바 편집 | Settings > Appearance & Behavior > Menus and Toolbars에서 항목 배치 변경. [원본 기록](idea-official-body-review-addendum-110.json) | `desktop/workbench/rocketbrainTitlebar.ts`에 설정 페이지·렌더 경로 있음. 변경·복원 결과의 수용 계약 없음. |
-| `IDEA-CAND-110-003` 파일 중첩 | Project 탐색기의 파일 중첩 규칙과 표시 결과. [원본 기록](idea-official-body-review-addendum-110.json) | 전용 소스 표식 없음. |
-| `IDEA-CAND-115-001` 보기 모드 | View > Appearance 또는 Quick Switch Scheme에서 Full Screen·Distraction-free·Presentation·Zen·Compact 전환·복원. [원본 기록](idea-official-body-review-addendum-115.json) | `desktop/workbench/rocketbrainTitlebar.ts`에 모드 경로 있음. 모든 진입·복원 조건의 계약 없음. |
-| `IDEA-CAND-115-005` Run Anything | Ctrl 두 번, 실행 구성·명령·프로젝트·HTTP 요청 선택과 상황별 실행. [원본 기록](idea-official-body-review-addendum-115.json) | `src/java/run-anything.js`, `src/java/workbench.js`에 범위 있는 경로 있음. 세부 입력별 설치본 수용 계약 없음. |
-| `IDEA-CAND-115-007` 편집기 매크로 | Edit > Macros에서 녹화·저장·재생·단축키 지정. [원본 기록](idea-official-body-review-addendum-115.json) | 전용 소스 표식 없음. Keymap의 `Macros` 분류 문자열은 매크로 기능 경로가 아니다. |
-| `IDEA-CAND-116-002` 경로 변수 | Settings > Appearance & Behavior > Path Variables; `$name$` 치환과 미해결 변수 알림. [원본 기록](idea-official-body-review-addendum-116.json) | 전용 소스 표식 없음. HTTP URL의 미해결 변수 오류와는 별개. |
-| `IDEA-CAND-116-004` 외부 도구 | Settings > Tools > External Tools; 로컬·SSH 명령, 매크로, 메뉴·단축키·Before launch. [원본 기록](idea-official-body-review-addendum-116.json) | 기존 `IDEA-GAP-EXTERNAL-TOOLS-001` 별칭. Keymap 분류 외 전용 설정·실행 경로 표식 없음. |
-| `IDEA-CAND-116-010` File Watchers | 선택 플러그인 설치 뒤 Settings > Tools > File Watchers, 저장/변경 시 실행·오류 표시. [원본 기록](idea-official-body-review-addendum-116.json) | 기존 `IDEA-GAP-FILE-WATCHERS-001` 별칭. 전용 소스 표식 없음. 플러그인 조건부 요구사항. |
-| `IDEA-CAND-123-005` 메시지 목적지 탐색 | 메시지 목적지 자동완성·Ctrl+클릭·수신자 gutter 사용처. [원본 기록](idea-official-body-review-addendum-123.json) | 전용 소스 표식 없음. Java 일반 정의 이동과 별도 시나리오. |
-| `IDEA-CAND-128-001` Spring 예약 메서드 | 예약 메서드 수동 실행·디버깅. [원본 기록](idea-official-body-review-addendum-128.json) | 전용 소스 표식 없음. |
-| `IDEA-CAND-129-001` Thymeleaf | 템플릿↔컨트롤러 이동과 미리보기. [원본 기록](idea-official-body-review-addendum-129.json) | 전용 소스 표식 없음. |
+| `IDEA-CAND-109-001` 프로젝트 템플릿 | File > New Projects Setup > Save Project as Template; New Project에서 재사용·관리. [공식 문서 기록](idea-official-body-review-addendum-109.json) | 기존 `IDEA-GAP-PROJECT-TEMPLATES-001` 별칭만 있고 전용 소스 표식 없음. |
+| `IDEA-CAND-109-003` Javadoc | 선언에서 `/**` + Enter, 문서 컨텍스트 동작, Tools > Generate Javadoc; 렌더링·출력. [공식 문서 기록](idea-official-body-review-addendum-109.json) | 리팩터링 코드의 Javadoc 참조는 있으나 생성·렌더링 UI 표식 없음. |
+| `IDEA-CAND-110-001` 메뉴·툴바 편집 | Settings > Appearance & Behavior > Menus and Toolbars에서 항목 배치 변경. [공식 문서 기록](idea-official-body-review-addendum-110.json) | `desktop/workbench/rocketbrainTitlebar.ts`에 설정 페이지·렌더 경로 있음. 변경·복원 결과의 수용 계약 없음. |
+| `IDEA-CAND-110-003` 파일 중첩 | Project 탐색기의 파일 중첩 규칙과 표시 결과. [공식 문서 기록](idea-official-body-review-addendum-110.json) | 전용 소스 표식 없음. |
+| `IDEA-CAND-115-001` 보기 모드 | View > Appearance 또는 Quick Switch Scheme에서 Full Screen·Distraction-free·Presentation·Zen·Compact 전환·복원. [공식 문서 기록](idea-official-body-review-addendum-115.json) | `desktop/workbench/rocketbrainTitlebar.ts`에 모드 경로 있음. 모든 진입·복원 조건의 계약 없음. |
+| `IDEA-CAND-115-005` Run Anything | Ctrl 두 번, 실행 구성·명령·프로젝트·HTTP 요청 선택과 상황별 실행. [공식 문서 기록](idea-official-body-review-addendum-115.json) | `src/java/run-anything.js`, `src/java/workbench.js`에 범위 있는 경로 있음. 세부 입력별 설치본 수용 계약 없음. |
+| `IDEA-CAND-115-007` 편집기 매크로 | Edit > Macros에서 녹화·저장·재생·단축키 지정. [공식 문서 기록](idea-official-body-review-addendum-115.json) | 전용 소스 표식 없음. Keymap의 `Macros` 분류 문자열은 매크로 기능 경로가 아니다. |
+| `IDEA-CAND-116-002` 경로 변수 | Settings > Appearance & Behavior > Path Variables; `$name$` 치환과 미해결 변수 알림. [공식 문서 기록](idea-official-body-review-addendum-116.json) | 전용 소스 표식 없음. HTTP URL의 미해결 변수 오류와는 별개. |
+| `IDEA-CAND-116-004` 외부 도구 | Settings > Tools > External Tools; 로컬·SSH 명령, 매크로, 메뉴·단축키·Before launch. [공식 문서 기록](idea-official-body-review-addendum-116.json) | 기존 `IDEA-GAP-EXTERNAL-TOOLS-001` 별칭. Keymap 분류 외 전용 설정·실행 경로 표식 없음. |
+| `IDEA-CAND-116-010` File Watchers | 선택 플러그인 설치 뒤 Settings > Tools > File Watchers, 저장/변경 시 실행·오류 표시. [공식 문서 기록](idea-official-body-review-addendum-116.json) | 기존 `IDEA-GAP-FILE-WATCHERS-001` 별칭. 전용 소스 표식 없음. 플러그인 조건부 요구사항. |
+| `IDEA-CAND-123-005` 메시지 목적지 탐색 | 메시지 목적지 자동완성·Ctrl+클릭·수신자 gutter 사용처. [공식 문서 기록](idea-official-body-review-addendum-123.json) | 전용 소스 표식 없음. Java 일반 정의 이동과 별도 시나리오. |
+| `IDEA-CAND-128-001` Spring 예약 메서드 | 예약 메서드 수동 실행·디버깅. [공식 문서 기록](idea-official-body-review-addendum-128.json) | 전용 소스 표식 없음. |
+| `IDEA-CAND-129-001` Thymeleaf | 템플릿↔컨트롤러 이동과 미리보기. [공식 문서 기록](idea-official-body-review-addendum-129.json) | 전용 소스 표식 없음. |
 
-데이터베이스 전용 기능이나 별도 플러그인 설치가 필요한 후보는 원장의 `documented.entry`와 `priority`를 확인하고 적용 범위를 정해야 한다. 예를 들어 `IDEA-CAND-131-004`는 기본 Git clone·프로젝트 열기가 아니라 **Multi-Project Workspace 플러그인**의 새 Workspace·추가·분리 흐름이다. [원본 기록](idea-official-body-review-addendum-131.json)을 기존 P0의 일반 import/clone과 합치지 않는다.
+데이터베이스 전용 기능이나 별도 플러그인 설치가 필요한 후보는 원장의 `documented.entry`와 `priority`를 확인하고 적용 범위를 정해야 한다. 예를 들어 `IDEA-CAND-131-004`는 기본 Git clone·프로젝트 열기가 아니라 **Multi-Project Workspace 플러그인**의 새 Workspace·추가·분리 흐름이다. [공식 문서 기록](idea-official-body-review-addendum-131.json)을 기존 P0의 일반 import/clone과 합치지 않는다.
 
 ## 위치·설정에서 빠진 개별 계약 예시
 

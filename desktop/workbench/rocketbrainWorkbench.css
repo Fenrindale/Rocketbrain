@@ -3087,6 +3087,9 @@
 }
 .monaco-workbench.rb-workbench .rb-settings-content { box-sizing: border-box; position: relative; flex: 1 1 auto; min-width: 0; padding: 18px 22px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-settings-heading { margin: 0 0 18px; font-size: 16px; }
+.monaco-workbench.rb-workbench .rb-settings-section-heading {
+	margin: 20px 0 6px; font-size: 13px; font-weight: 600;
+}
 .monaco-workbench.rb-workbench .rb-settings-note,
 .monaco-workbench.rb-workbench .rb-settings-field-description,
 .monaco-workbench.rb-workbench .rb-settings-empty { color: var(--vscode-descriptionForeground); line-height: 1.4; }

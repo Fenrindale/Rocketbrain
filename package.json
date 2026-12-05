@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.281.0",
+  "version": "0.282.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3386,6 +3386,14 @@
     "configuration": {
       "title": "Rocketbrain",
       "properties": {
+        "rocketbrain.workbench.findPreviewMaxResults": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 1,
+          "maximum": 10000,
+          "scope": "application",
+          "description": "Advanced Settings | Find / Replace: maximum results shown in Find in Files and Show Usages previews."
+        },
         "rocketbrain.github.cloneUsingSsh": {
           "type": "boolean",
           "default": false,
