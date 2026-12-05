@@ -92,6 +92,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   const bindings = new Map();
   const tableSessions = new Map(), tableOpenings = new Map();
+  const tableBindingForResult = resultId => [...tableSessions.values()].find(binding => binding.resultId === resultId);
+  const tableBindingsForSession = sessionId => [...tableSessions.values()].filter(binding => binding.id === sessionId);
+  function openOwnedSession(db, id) {
+    let readOnly = true;
+    try { readOnly = db.getSessionState(id).readOnly; } catch { /* A dedicated client has no session yet. */ }
+    return db.openSession(id, { readOnly });
+  }
   const schemaMigrations = new Map();
   const schemaRebuilds=new Map(),streamManagers=new Map(),streamReviews=new Map(),streamTransactions=new Map();
   const connectionEvents = new vscode.EventEmitter();
@@ -183,9 +190,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.mysql) for (const binding of tableSessions.values()) {
       if (binding.db !== state.db || binding.epoch !== state.epoch) continue;
       try {
-        sessions.set(binding.id, { ...binding.db.getSessionState(binding.id), editorCount: 1,
-          openEditors: binding.resultId && results.hasTablePanel(binding.resultId) ? 1 : 0,
-          tableSession: true, table: binding.table });
+        const current = sessions.get(binding.id) || { ...binding.db.getSessionState(binding.id), editorCount: 0,
+          openEditors: 0 };
+        current.editorCount++;
+        if (binding.resultId && results.hasTablePanel(binding.resultId)) current.openEditors++;
+        current.tableSession = true; current.table = binding.table;
+        sessions.set(binding.id, current);
       } catch { /* A stale table session is removed during connection cleanup. */ }
     }
     return [...sessions.values()].map(session => ({ ...session, editorClosed: session.openEditors === 0 }));
@@ -195,7 +205,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const clients = [];
     for (const [resultId, context] of tableEditor.contexts) {
       const record = results.history.find(item => item.id === resultId && !item.closing);
-      if (!record || !context.sessionId || context.db !== state.db || context.epoch !== state.epoch) continue;
+      if (!record || !results.hasTablePanel(resultId) || !context.sessionId ||
+          context.db !== state.db || context.epoch !== state.epoch) continue;
       let session;
       try { session = state.db.getSessionState(context.sessionId); } catch { continue; }
       if (record.state !== 'done' || !record.result?.edit ||
@@ -225,7 +236,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const open = openEditorUris();
     return [...profileSessions].map(([id, record]) => {
       const session = record.db.getSessionState(id), editors = linkedEditors(id);
-      return { id, profileId: record.profile.id, connected: session.connected, connectionId: session.connectionId,
+      return { id, profileId: record.profile.id, sessionControl: record.sessionControl || 'legacy',
+        connected: session.connected, connectionId: session.connectionId,
         readOnly: session.readOnly, autocommit: session.autocommit,
         inTransaction: session.inTransaction, outcomeUnknown: session.outcomeUnknown, needsReconnect: session.needsReconnect,
         busy: state.running.has(id) || state.connecting.has(id), linkedEditors: editors.length,
@@ -241,11 +253,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function linkedEditors(id) {
     const linked = allBindings().filter(binding => binding.id === id);
-    if (tableSessions.has(id)) linked.push({ id, uri: { toString: () => `table-data:${id}` } });
+    for (const table of tableBindingsForSession(id)) linked.push({ id, uri: { toString: () => `table-data:${table.clientId}` } });
     return linked;
   }
   async function onTablePanelClosed(record) {
-    const binding = tableSessions.get(record.sessionId);
+    const binding = tableBindingForResult(record.id);
     if (!binding || binding.resultId !== record.id) return;
     let session;
     try { session = binding.db.getSessionState(binding.id); } catch { /* The connection already closed. */ }
@@ -265,9 +277,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         : 'The table data tab closed while editing was enabled. Its session remains open in case a final draft message is still arriving. Reopen the table or use Manage Console Sessions to close it.');
       return;
     }
-    tableSessions.delete(binding.id);
+    tableSessions.delete(binding.clientId);
     results.dropTableResult(record.id);
-    if (session) await binding.db.closeSession(binding.id);
+    if (session && !['single-shared', 'shared-introspection'].includes(binding.db.getSessionControl())) {
+      await binding.db.closeSession(binding.id);
+    }
   }
   function reconcileStreamTransactions(){let removed=false;for(const [id,saved]of streamTransactions){if(!streamManagers.get(saved.db)?.hasPendingTransaction(id)){streamTransactions.delete(id);removed=true;}}if(removed&&!streamTransactions.size)state.running.delete('stream-import');}
   const exclusiveDatabaseWork=()=>{
@@ -511,6 +525,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.running.size || state.connecting.size || state.switching) throw connectionError('Wait for the running query or database switch to finish.');
     if (expectedEpoch !== state.epoch) throw connectionError('The database changed while connecting. Connect again.');
     if(pendingTableDraft())throw connectionError('Apply or discard pending table drafts before changing the database connection.');
+    if (!selectedSource && [...profileSessions.values()].some(record => record.db === state.db && record.ownsDb === false)) {
+      throw connectionError('Close shared profile consoles before changing the active data source.');
+    }
     // Switching a connection rolls back its open transactions through closeSession/dispose.
     const pendingTableTransaction = [...tableSessions.values()].some(binding => {
       try {
@@ -545,9 +562,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       tableSessions.clear();tableOpenings.clear();
       bindings.clear();schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear(); schemaTree.refresh(); updateStatus();
       if (selectedSource) {
-        const closed = await Promise.allSettled([closeDatabaseResources(previous), selectedSource.closeSessions()]);
-        const failure = closed.find(result => result.status === 'rejected');
-        if (failure) throw failure.reason;
+        await selectedSource.closeSessions();
+        await closeDatabaseResources(previous);
       } else await closeDatabaseResources(previous);
     } finally { state.switching = false; }
   }
@@ -583,13 +599,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (state.mysql && !vscode.workspace.isTrusted) throw new Error('Trust this workspace before using a database.');
     const key = document.uri.toString();
     if (!bindings.has(key)) {
-      const binding = { id: `console-${++sequence}`, epoch: state.epoch };
+      const clientId = `console-${++sequence}`;
+      const binding = { id: state.mysql ? state.db.clientSessionId('console', clientId) : clientId,
+        clientId, epoch: state.epoch };
       // Install before awaiting so concurrent actions on the editor share the same session.
       bindings.set(key, binding);
       const db = state.db;
       if (state.mysql) {
         state.connecting.add(binding.id);
-        binding.ready = db.openSession(binding.id, { readOnly: true }).finally(() => state.connecting.delete(binding.id));
+        binding.ready = openOwnedSession(db, binding.id).finally(() => state.connecting.delete(binding.id));
       }
     }
     const bound = bindings.get(key);
@@ -701,7 +719,6 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   async function openProfileConsole(config, { fileUri } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a profile console.');
     if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a profile console.');
-    if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused profile console before opening another.');
     const profile = require('./db/connection-security').connectionProfile(config);
     if (!profile?.id) throw connectionError('Choose a saved database profile.');
     if (fileUri !== undefined && (typeof fileUri !== 'string' || fileUri.length > 4096)) {
@@ -712,30 +729,49 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await managedConsoles.assertFile(managedUri, profile.id);
       if (profileBindings.has(managedUri.toString())) throw connectionError('This query console already has a live session.');
     }
+    const activeShared = state.mysql && state.profile?.id === profile.id &&
+      ['single-shared', 'shared-introspection'].includes(state.db.getSessionControl());
+    const sessionControl = activeShared ? state.db.getSessionControl() : config.sessionControl || 'legacy';
+    if (['single-shared', 'shared-introspection'].includes(sessionControl)) {
+      const existing = [...profileSessions].find(([, row]) => row.profile.id === profile.id &&
+        row.sessionControl === sessionControl);
+      if (existing) {
+        const [id, record] = existing;
+        if (record.routeKey !== tableLayoutConnectionKey(config, profile) ||
+            record.profile.database !== config.database) throw connectionError('The saved source changed. Reconnect its shared session.');
+        const editor = managedUri ? await openManagedProfileEditor(id, managedUri) :
+          await openProfileEditor(id, '-- Shared profile: ' + record.label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
+        return { sessionId: id, uri: editor.document.uri.toString(), profile: { ...record.profile } };
+      }
+    }
+    if (profileSessions.size + state.connecting.size >= 12) throw connectionError('Close an unused profile console before opening another.');
     const label = profile.name + ' · ' + config.database;
-    const db = new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus });
     const epoch = ++sequence, id = 'profile-console-' + epoch;
+    const db = activeShared ? state.db : new MysqlService(config, {
+      reportActivity: activityLog.createReporter(), reportSession: updateStatus,
+      sharedSessionId: ['single-shared', 'shared-introspection'].includes(sessionControl) ? id : 'default' });
+    const sessionId = activeShared ? db.clientSessionId('console', id) : id;
     const endpoint = profile.transport?.kind || `${profile.host || config.host}:${profile.port || config.port || 3306}`;
-    const record = { db, epoch, label, endpoint, routeKey: tableLayoutConnectionKey(config, profile),
+    const record = { db, epoch, label, endpoint, sessionControl, ownsDb: !activeShared,
+      routeKey: tableLayoutConnectionKey(config, profile),
       profile: { id: profile.id, name: profile.name, database: config.database } };
-    state.connecting.add(id);
-    state.candidates.add(db);
-    pendingProfileSources.set(db, profile.id);
+    state.connecting.add(sessionId);
+    if (!activeShared) { state.candidates.add(db); pendingProfileSources.set(db, profile.id); }
     try {
-      await db.openSession(id, { readOnly: true });
+      await openOwnedSession(db, sessionId);
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the profile console.');
-      profileSessions.set(id, record);
-      const editor = managedUri ? await openManagedProfileEditor(id, managedUri) :
-        await openProfileEditor(id, '-- Dedicated profile: ' + label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
-      return { sessionId: id, uri: editor.document.uri.toString(), profile: { ...record.profile } };
+      profileSessions.set(sessionId, record);
+      const editor = managedUri ? await openManagedProfileEditor(sessionId, managedUri) :
+        await openProfileEditor(sessionId, '-- ' + (['dedicated', 'legacy'].includes(sessionControl) ? 'Dedicated' : 'Shared') +
+          ' profile: ' + label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
+      return { sessionId, uri: editor.document.uri.toString(), profile: { ...record.profile } };
     } catch (error) {
-      profileSessions.delete(id);
-      await db.dispose();
+      profileSessions.delete(sessionId);
+      if (!activeShared) await db.dispose();
       throw error;
     } finally {
-      state.connecting.delete(id);
-      state.candidates.delete(db);
-      pendingProfileSources.delete(db);
+      state.connecting.delete(sessionId);
+      if (!activeShared) { state.candidates.delete(db); pendingProfileSources.delete(db); }
       updateStatus();
     }
   }
@@ -1016,16 +1052,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         profileBindings.delete(key);
         if (binding.documentClosed && isVirtualProfileConsole({ uri: binding.uri })) profileFiles.remove(binding.uri);
       }
-      return target.db.dispose();
+      if (target.ownsDb !== false) return target.db.dispose();
     }
-    const table = tableSessions.get(id);
-    if (table) {
-      tableSessions.delete(id);
+    const tables = tableBindingsForSession(id);
+    for (const table of tables) {
+      tableSessions.delete(table.clientId);
       if (table.resultId) results.dropTableResult(table.resultId);
-      await table.db.closeSession(id);
-      return;
     }
-    await state.db.closeSession(id);
+    await (target?.db || state.db).closeSession(id);
     for (const [key, binding] of bindings) if (binding.id === id) bindings.delete(key);
   }
   function savedLogicalRelationships(database, collection = logicalKey) {
@@ -1392,7 +1426,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const key = JSON.stringify([epoch, state.metadata?.database || state.profile?.database || '', name]);
     const existing = results.tableRecord(key);
     if (existing) {
-      const binding = tableSessions.get(existing.sessionId);
+      const binding = tableBindingForResult(existing.id);
       if (!binding || binding.db !== db || binding.epoch !== epoch || binding.resultId !== existing.id ||
           !tableEditor.contexts.has(existing.id)) throw Error('The table data session changed. Resolve it in Manage Console Sessions and reopen the table.');
       results.openTablePanel(existing.id);
@@ -1400,21 +1434,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     if (tableOpenings.has(key)) return tableOpenings.get(key);
     const opening = (async () => {
-      const id = `table-${++sequence}`;
+      const clientId = `table-${++sequence}`;
+      const id = db.clientSessionId('table', clientId);
       let opened = false, binding;
       try {
-        binding = { id, key, table: name, db, epoch, resultId: undefined };
-        tableSessions.set(id, binding);
+        binding = { id, clientId, key, table: name, db, epoch, resultId: undefined };
+        tableSessions.set(clientId, binding);
         const resultId = await tableEditor.open({ table: name, sessionId: id, sql, surface: 'table', tableKey: key,
           onBegin: result => { binding.resultId = result; results.openTablePanel(result); },
           connect: async () => {
             assertTable();
             state.connecting.add(id); updateStatus();
-            try { await db.openSession(id, { readOnly: true }); opened = true; }
+            try { await openOwnedSession(db, id); opened = true; }
             catch (error) {
               // A failed read-only connection has no user transaction. Remove
               // the partial session so Retry starts a fresh connection attempt.
-              await db.closeSession(id).catch(() => {});
+              if (!['single-shared', 'shared-introspection'].includes(db.getSessionControl())) {
+                await db.closeSession(id).catch(() => {});
+              }
               throw error;
             }
             finally { state.connecting.delete(id); updateStatus(); }
@@ -1426,9 +1463,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         // The Retry action establishes a session before reading rows again.
         return resultId;
       } catch (error) {
-        if (binding) tableSessions.delete(id);
+        if (binding) tableSessions.delete(clientId);
         if (binding?.resultId) results.dropTableResult(binding.resultId);
-        if (opened) await db.closeSession(id).catch(() => {});
+        if (opened && !['single-shared', 'shared-introspection'].includes(db.getSessionControl())) {
+          await db.closeSession(id).catch(() => {});
+        }
         throw error;
       }
     })();
@@ -1710,7 +1749,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (state.disposed || !vscode.workspace.isTrusted) throw connectionError('Trust this workspace before disconnecting the data source.');
       const sessions = [...profileSessions].filter(([, record]) => record.profile.id === profileId);
       const activeCatalog = state.profile?.id === profileId ? state.db : undefined;
-      const catalogSessionIds = activeCatalog ? new Set(['default', ...[...bindings.values()].map(binding => binding.id)]) : [];
+      const catalogSessionIds = activeCatalog ? new Set(['default',
+        ...[...bindings.values()].map(binding => binding.id),
+        ...[...tableSessions.values()].filter(binding => binding.db === activeCatalog).map(binding => binding.id)]) : [];
       reconcileStreamTransactions();
       if ([...pendingProfileSources.values()].includes(profileId) ||
           (activeCatalog && (state.running.size || state.connecting.size)) ||
@@ -1804,7 +1845,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       else if (action === 'Close Session') {
         const session = db.getSessionState(id);
         const editorCount = linkedEditors(id).length;
-        const tableResult = tableSessions.get(id)?.resultId;
+        const tableResult = tableBindingsForSession(id)[0]?.resultId;
         const tableRecord = results.history.find(record => record.id === tableResult);
         if (session.inTransaction || session.outcomeUnknown || editorCount > 1 ||
             tableRecord?.hasDraft || tableRecord?.review || tableRecord?.bulkDraft || tableRecord?.editBusy ||
@@ -2027,9 +2068,33 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     return results.openReadOnlyTable(input);
   }
 
+  async function applySessionMode(profileId, nextMode, action) {
+    if (action === 'keep') {
+      if (state.profile?.id === profileId && state.mysql) state.db.applySessionControl(nextMode, 'keep');
+      return { state: 'retained' };
+    }
+    if (action === 'disconnect') {
+      const result = await disconnectProfileSource(profileId, async risk => {
+      const detail = [risk.inTransaction ? 'Uncommitted transactions will be rolled back.' : '',
+        risk.outcomeUnknown ? 'An interrupted write has an uncertain outcome.' : '',
+        risk.editorCount ? `${risk.editorCount} linked editors will lose their current sessions.` : '']
+        .filter(Boolean).join(' ');
+      const answer = await vscode.window.showWarningMessage('Disconnect these data source sessions?',
+        { modal: true, detail }, 'Disconnect Sessions');
+        return answer === 'Disconnect Sessions';
+      });
+      if (result.state === 'retained') throw connectionError('Session mode change was cancelled.');
+      return result;
+    }
+    throw Error('Choose whether to keep or disconnect the current sessions.');
+  }
+
   const api = {
     ...require('./db/authoring-facade').authoringFacade({state,assertReady:assertExclusiveReady,pendingDraft:pendingTableDraft,isTrusted:()=>vscode.workspace.isTrusted,sessions:()=>[...bindings.values()].map(binding=>state.db.getSessionState(binding.id)),updateStatus,refresh:refreshAfterSchemaAttempt}),
-    dispose:disposeDatabase,disconnectMysql:disconnect,activityLog,activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
+    dispose:disposeDatabase,disconnectMysql:disconnect,applySessionMode,activityLog,
+    activeConnectionProfile:()=>state.profile?structuredClone(state.profile):null,
+    activeSessionMode:()=>state.mysql?{ mode:state.db.getSessionControl(),
+      pending:state.db.getPendingSessionControl() }:null,
     setProjectSourceRoots(provider) { project.setSourceRoots(provider); },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
     refreshProjectTree() { project.refresh(); },

@@ -24,6 +24,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       } catch { return []; }
     }) : [];
     return servicesSnapshot({ profiles: dbConnections.list(), activeProfile,
+      activeSessionMode: trusted ? database.activeSessionMode?.() : null,
       activeLabel: trusted ? database.source() : undefined, activeCatalog,
       sessions: trusted ? database.sessions() : [],
       profileSessions: trusted ? database.profileSessionList() : [],
@@ -41,8 +42,10 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     node.revision = source.revision;
     node.catalogToken = source.catalogToken;
     node.contextValue = source.saved ? 'rocketbrain.dbServiceSourceSaved' : 'rocketbrain.dbServiceSourceActive';
-    node.description = [source.status, source.schema].filter(Boolean).join(' · ');
-    node.tooltip = [source.name, source.schema, source.status].filter(Boolean).join('\n');
+    const pending = source.pendingSessionControl ?
+      `Session control: ${source.sessionControl} → ${source.pendingSessionControl} after reconnect` : '';
+    node.description = [source.status, source.schema, pending].filter(Boolean).join(' · ');
+    node.tooltip = [source.name, source.schema, source.status, pending].filter(Boolean).join('\n');
     const tint = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'].includes(source.color)
       ? new vscode.ThemeColor('charts.' + source.color) : undefined;
     node.iconPath = new vscode.ThemeIcon('database', tint);

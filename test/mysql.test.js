@@ -249,6 +249,37 @@ test('metadata has its own connection and a stale selected transaction cannot co
     await service.rollback({ sessionId: 'chosen', expectedConnectionId: after.connectionId });
   });
 });
+
+test('single shared nested introspection stays in owner order and an expired context cannot bypass its queue', async () => {
+  const server = fakeServer();
+  const service = new MysqlService({ ...config, sessionControl: 'single-shared' }, server);
+  try {
+    await service.openSession('default');
+    const owner = service._session('default');
+    const nested = service._enqueue(owner, async () => {
+      await service._metadataQuery('SELECT 101');
+    });
+    const user = service.query('SELECT 202', { sessionId: 'default' });
+    await Promise.all([nested, user]);
+    const initial = server.connections[0].calls.map(call => call.sql);
+    assert.ok(initial.indexOf('SELECT 101') < initial.indexOf('SELECT 202'));
+
+    let release, signal;
+    const gate = new Promise(resolve => { release = resolve; });
+    const late = new Promise(resolve => { signal = resolve; });
+    await service._enqueue(owner, async () => {
+      setTimeout(() => signal(service._metadataQuery('SELECT 303')), 0);
+    });
+    let blocking = false;
+    const hold = service._enqueue(owner, async () => { blocking = true; await gate; });
+    await until(() => blocking);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(server.connections[0].calls.some(call => call.sql === 'SELECT 303'), false);
+    release();
+    await Promise.all([hold, late]);
+    assert.equal(server.connections[0].calls.some(call => call.sql === 'SELECT 303'), true);
+  } finally { await service.dispose(); }
+});
 test('server rejection of READ ONLY never runs user SQL', async () => {
   const server = fakeServer([{ controlError: sql => sql.startsWith('SET SESSION TRANSACTION') ? { code: 'ER_NOT_SUPPORTED_YET' } : null }]);
   await withService(server, async service => {
