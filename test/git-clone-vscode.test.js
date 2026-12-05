@@ -1230,6 +1230,17 @@ test('DataGrip clone open handoff invokes its project route and never the Java i
       assert.deepEqual(app.calls[0], ['rocketbrain.db.project.openClonedDirectory',
         { path: root, openInNewWindow: false, safeMode: true }]);
       app.calls.length = 0;
+      response = { status: 'attached', path: root, model: 'datagrip' };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', {
+        path: root, productMode: 'datagrip', placement: 'attach'
+      }), response);
+      assert.deepEqual(app.calls[0], ['rocketbrain.db.project.openClonedDirectory',
+        { path: root, openInNewWindow: false, safeMode: false, placement: 'attach' }]);
+      app.calls.length = 0;
+      assert.equal((await app.execute('rocketbrain.openClonedProject', {
+        path: root, productMode: 'intellij', placement: 'attach'
+      })).code, 'invalid-placement');
+      assert.deepEqual(app.calls, []);
       response = { status: 'cancelled', step: 'open-folder' };
       assert.deepEqual(await app.execute('rocketbrain.openClonedProject', {
         path: root, productMode: 'datagrip'

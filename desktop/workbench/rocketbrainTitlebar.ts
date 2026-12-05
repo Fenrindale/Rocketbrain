@@ -5818,7 +5818,8 @@ class RocketbrainWorkbench {
 			}
 			render();
 		};
-		const openCloned = async (trust: 'trust' | 'safeMode', openInNewWindow: boolean) => {
+		const openCloned = async (trust: 'trust' | 'safeMode', openInNewWindow: boolean,
+			placement?: 'attach') => {
 			state.stage = 'opening';
 			state.error = '';
 			state.info = 'Checking project trust…';
@@ -5855,10 +5856,14 @@ class RocketbrainWorkbench {
 			renderStatus();
 			const result = await command('rocketbrain.openClonedProject', { path: state.clonedPath,
 				openInNewWindow, safeMode: trust === 'safeMode',
+				...(placement && { placement }),
 				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
 			if (closed) return;
-			if (result.status === 'opening' || result.status === 'imported' || result.status === 'review-required' || result.status === 'source-indexed') {
-				if (result.model === 'datagrip') {
+			if (result.status === 'opening' || result.status === 'attached' || result.status === 'imported' ||
+				result.status === 'review-required' || result.status === 'source-indexed') {
+				if (result.status === 'attached' && result.model === 'datagrip') {
+					this.notifications.info('Cloned directory attached to the current DataGrip project.');
+				} else if (result.model === 'datagrip') {
 					this.notifications.info(result.safeMode ?
 						'DataGrip project opened in Safe Mode. Trust it before using Git and database tools.' :
 						'DataGrip project opened. Its Files and Git directory mapping can be reviewed in Settings.');
@@ -5917,11 +5922,14 @@ class RocketbrainWorkbench {
 				question.textContent = 'Trust this project?';
 				content.append(question);
 				const chooseTrust = (trust: 'trust' | 'safeMode') => {
-					if (Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0) {
+					const hasOpenProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+					const projectWindowPolicy = this.configuration.getValue<string>(cloneMode === 'database' ?
+						'rocketbrain.datagrip.openProjectIn' : 'rocketbrain.java.openProjectIn');
+					if (hasOpenProject && projectWindowPolicy !== 'newWindow' && projectWindowPolicy !== 'thisWindow') {
 						state.pendingTrust = trust;
 						state.stage = 'windowChoice';
 						render();
-					} else void openCloned(trust, false);
+					} else void openCloned(trust, hasOpenProject && projectWindowPolicy === 'newWindow');
 				};
 				actions.append(makeButton('Trust Project', () => chooseTrust('trust'), true),
 					makeButton('Preview in Safe Mode', () => chooseTrust('safeMode')),
@@ -5930,7 +5938,9 @@ class RocketbrainWorkbench {
 				const question = this.element('p', 'rb-clone-question');
 				question.textContent = 'Where would you like to open the cloned project?';
 				content.append(question);
-				actions.append(makeButton('This Window', () => { void openCloned(state.pendingTrust, false); }, true),
+				actions.append(...(cloneMode === 'database' ? [makeButton('Attach', () => {
+					void openCloned(state.pendingTrust, false, 'attach');
+				})] : []), makeButton('This Window', () => { void openCloned(state.pendingTrust, false); }, true),
 					makeButton('New Window', () => { void openCloned(state.pendingTrust, true); }),
 					makeButton('Cancel', () => { state.stage = 'trust'; render(); }));
 			} else if (state.stage === 'opening') {

@@ -7917,7 +7917,8 @@ test('DataGrip Clone leaves the current project untouched on No and opens a new 
         noted.push(request); return { status: 'noted' };
       },
       'rocketbrain.openClonedProject': request => {
-        opened.push(request); return { status: 'opening', model: 'datagrip', safeMode: request.safeMode };
+        opened.push(request); return { status: request.placement === 'attach' ? 'attached' : 'opening',
+          model: 'datagrip', safeMode: request.safeMode };
       },
     },
     trustService: {
@@ -7968,6 +7969,62 @@ test('DataGrip Clone leaves the current project untouched on No and opens a new 
   assert.equal(opened[0].openInNewWindow, true);
   assert.equal(opened[0].safeMode, false);
   assert.equal(workbench.events.some(event => event[1] === 'rocketbrain.java.openProject'), false);
+  const attachedClone = await clone();
+  attachedClone.action('Yes').click();
+  attachedClone.action('Trust Project').click();
+  assert.ok(attachedClone.action('Attach'));
+  attachedClone.action('Attach').click();
+  await flush(); await flush();
+  assert.equal(opened.length, 2);
+  assert.equal(opened[1].placement, 'attach');
+  assert.equal(opened[1].openInNewWindow, false);
+  assert.equal(opened[1].productMode, 'datagrip');
+  assert.equal(descendants(workbench.root).includes(attachedClone.dialog), false);
+  assert.ok(workbench.events.some(event => event[0] === 'info' &&
+    /directory attached to the current DataGrip project/.test(event[1])));
+});
+
+test('Clone follows each mode\'s configured project window policy after trust', async () => {
+  for (const [mode, setting, policy, expectedNewWindow] of [
+    ['intellij', 'rocketbrain.java.openProjectIn', 'newWindow', true],
+    ['datagrip', 'rocketbrain.datagrip.openProjectIn', 'thisWindow', false],
+  ]) {
+    const opened = [];
+    const destination = 'C:\\Projects\\sample';
+    const workbench = createWorkbench(mode, false, 1, [], {
+      configurationService: {
+        keys: () => ({ default: [] }), inspect: () => ({}),
+        getValue: key => key === setting ? policy : undefined,
+      },
+      externalCommands: {
+        'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+        'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination }),
+        'rocketbrain.db.project.noteClonedDirectory': () => ({ status: 'noted' }),
+        'rocketbrain.openClonedProject': request => {
+          opened.push(request); return { status: 'opening', model: mode === 'datagrip' ? 'datagrip' : 'java' };
+        },
+      },
+      trustService: {
+        async setUrisTrust() {},
+        async getUriTrustInfo(uri) { return { uri, trusted: true }; },
+      },
+    });
+    await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+    await flush();
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+    const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+    field('URL').value = 'https://example.invalid/sample.git'; field('URL').listeners.get('input')();
+    field('Clone into').value = destination; field('Clone into').listeners.get('input')();
+    action('Clone').click(); await flush(); await flush();
+    action('Yes').click();
+    action('Trust Project').click(); await flush(); await flush();
+    assert.equal(action('New Window'), undefined, `${mode} ${policy} must not ask again`);
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].openInNewWindow, expectedNewWindow);
+    assert.equal(opened[0].productMode, mode);
+  }
 });
 
 test('DataGrip Settings stages a Git Directory Mapping until Apply', async () => {

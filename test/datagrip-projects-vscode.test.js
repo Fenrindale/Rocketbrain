@@ -277,6 +277,19 @@ test('a cloned directory stays outside the current DataGrip project until Files 
   assert.equal(ui.calls.dialogOptions[1].defaultUri.fsPath, attached);
 });
 
+test('Clone placement Attach adds the verified clone to the current DataGrip project without another chooser', async () => {
+  const ui = host({ folders: [root] });
+  assert.deepEqual(await ui.api.noteClonedDirectory({ path: attached }), { status: 'noted' });
+  assert.deepEqual(await ui.api.openClonedDirectory({ path: attached, placement: 'attach' }),
+    { status: 'attached', path: attached, model: 'datagrip' });
+  assert.equal(ui.calls.attached.length, 1);
+  assert.equal(ui.calls.dialogOptions.length, 0);
+  assert.equal(ui.calls.trust.length, 0);
+  assert.equal(ui.calls.opened.length, 0);
+  await assert.rejects(ui.api.openClonedDirectory({ path: attached, placement: 'unknown' }),
+    /supported cloned project placement/);
+});
+
 test('Directory Mappings maps a selected attached Git root only after the explicit Add action', async () => {
   const ui = host({ folders: [root, attached], picks: [undefined, attached] });
   ui.mapped.add(attached); // Code OSS may detect an attached repository before the explicit mapping.

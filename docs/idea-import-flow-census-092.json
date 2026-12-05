@@ -559,7 +559,7 @@
           "src/git/clone-vscode.js",
           "src/java/project-import-vscode.js"
         ],
-        "finding": "Source continuation exists; uninterrupted Enterprise-to-Java installed journey unknown"
+        "finding": "Source continuation and the configured New/Current/Ask window choice exist; uninterrupted Enterprise-to-Java installed journey remains unknown. DataGrip Clone can attach a verified clone to the current project."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
