@@ -129,10 +129,18 @@ function safeTemporaryTarget(parent, staging, prefix) {
 }
 
 const PUBLISH_RETRY_DELAYS = [100, 250, 500, 1000, 2000, 4000, 8000, 8000];
+// Large Windows checkouts can keep directory handles briefly after git exits.
+// Allow up to 87.85 seconds for those handles to clear before abandoning an
+// otherwise completed clone. Other platforms retain the existing 23.85s budget.
+const WINDOWS_PUBLISH_RETRY_DELAYS = [...PUBLISH_RETRY_DELAYS, ...Array(8).fill(8000)];
 const TRANSIENT_PUBLISH_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 async function publishClone(io, staging, destination, options) {
-  const retryDelays = options.publishRetryDelays || PUBLISH_RETRY_DELAYS;
+  const platform = options.publishPlatform || process.platform;
+  const retryDelays = options.publishRetryDelays ||
+    (platform === 'win32' ? WINDOWS_PUBLISH_RETRY_DELAYS : PUBLISH_RETRY_DELAYS);
+  const wait = options.publishDelay || delay;
+  options.onProgress?.({ phase: 'publish' });
   for (let attempt = 0; ; attempt++) {
     if (options.signal?.aborted) return { status: 'cancelled' };
     if (await exists(destination, io)) return fail('destination-exists',
@@ -146,7 +154,8 @@ async function publishClone(io, staging, destination, options) {
         ...fail('publish-failed', 'Git finished, but the cloned folder could not be placed at its destination. Check file locks and access permissions.'),
         diagnostic: { phase: 'publish', category: 'filesystem', code: error.code }
       };
-      try { await delay(retryDelays[attempt], undefined, { signal: options.signal }); }
+      options.onProgress?.({ phase: 'publish', retry: attempt + 1 });
+      try { await wait(retryDelays[attempt], undefined, { signal: options.signal }); }
       catch (waitError) {
         if (waitError.name === 'AbortError') return { status: 'cancelled' };
         throw waitError;

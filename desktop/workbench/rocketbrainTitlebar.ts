@@ -5469,10 +5469,11 @@ class RocketbrainWorkbench {
 			if (closed || state.stage !== 'cloning') return;
 			const progressPhases: Record<string, string> = { starting: 'Starting', connecting: 'Connecting',
 				receiving: 'Receiving objects', resolving: 'Resolving deltas', checkout: 'Checking out files',
-				submodules: 'Fetching submodules' };
+				submodules: 'Fetching submodules', publish: 'Finishing clone…' };
 			if (result.status !== 'failed' && result.phase && Object.hasOwn(progressPhases, result.phase)) {
 				const percentage = Number.isInteger(result.percent) && result.percent! >= 0 && result.percent! <= 100 ?
 					` · ${result.percent}%` : '';
+				if (state.info === 'Cloning repository…') state.info = '';
 				state.progress = `${progressPhases[result.phase]}${percentage}`;
 				renderStatus();
 			}

@@ -5621,6 +5621,30 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
 });
 
+test('Clone dialog shows publish retries instead of a stale checkout status', async () => {
+  let finishClone;
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneRepository': () => new Promise(resolve => { finishClone = resolve; }),
+    'rocketbrain.cloneStatus': () => ({ phase: 'publish', retry: 2 })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  field('URL').value = 'https://example.invalid/team/project.git';
+  field('URL').listeners.get('input')();
+  field('Clone into').value = 'C:\\Projects\\project';
+  field('Clone into').listeners.get('input')();
+  action('Clone').click();
+  await flush();
+  const status = descendants(dialog).find(element => element.className === 'rb-clone-status');
+  assert.equal(status.textContent, 'Finishing clone…');
+  finishClone({ status: 'cancelled' });
+  await flush();
+});
+
 test('File > New opens the existing-sources branch dialog and keeps Cancel local', async () => {
   const workbench = createWorkbench('intellij');
   const menu = () => workbench.menus.find(row => (row.id?.id ?? row.id) === 'RocketbrainFileNewMenu' &&

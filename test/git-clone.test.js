@@ -120,6 +120,58 @@ test('completed Git clone survives a transient Windows publish lock', async () =
   } finally { await box.dispose(); }
 });
 
+test('Windows publish waits beyond eight transient directory locks and reports its phase', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'long-delayed-publish');
+    let attempts = 0;
+    const waits = [], progress = [];
+    const io = { ...fs, async rename(source, target) {
+      attempts++;
+      if (attempts <= 10) throw Object.assign(Error('simulated Windows lock'), { code: 'EPERM' });
+      return fs.rename(source, target);
+    } };
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination }, {
+      fs: io, publishPlatform: 'win32', publishDelay: async milliseconds => { waits.push(milliseconds); },
+      onProgress: event => progress.push(event)
+    });
+    assert.deepEqual(result, { status: 'cloned', destination, opened: false });
+    assert.equal(attempts, 11);
+    assert.equal(waits.length, 10);
+    assert.deepEqual(waits.slice(-2), [8000, 8000]);
+    assert.equal(progress.filter(event => event.phase === 'publish').length, 11);
+    assert.equal(progress.filter(event => event.phase === 'publish').some(event => 'percent' in event), false);
+    assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '2');
+  } finally { await box.dispose(); }
+});
+
+test('publish wait cancels without placing or retaining a partial checkout', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root);
+    const destination = path.join(box.root, 'cancel-publish');
+    const controller = new AbortController();
+    let attempts = 0;
+    const io = { ...fs, async rename() {
+      attempts++;
+      throw Object.assign(Error('simulated Windows lock'), { code: 'EBUSY' });
+    } };
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination }, {
+      fs: io, signal: controller.signal, publishPlatform: 'win32',
+      publishDelay: (_milliseconds, _value, { signal }) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(Error('cancelled'),
+          { name: 'AbortError' })), { once: true });
+        queueMicrotask(() => controller.abort());
+      })
+    });
+    assert.equal(result.status, 'cancelled');
+    assert.equal(attempts, 1);
+    await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+    assert.deepEqual((await fs.readdir(box.root)).filter(name => name.includes('.rocketbrain-clone-')), []);
+  } finally { await box.dispose(); }
+});
+
 test('persistent publish lock returns a safe diagnostic and cleans staging', async () => {
   const box = await sandbox();
   try {
