@@ -84,8 +84,25 @@ async function fixture(t, environments = {}) {
   };
   const api = registerHttpTools(context, vscode);
   t.after(() => api.dispose());
-  return { root, url: 'http://127.0.0.1:' + server.address().port, hits, fileUri, vscode, api, commands,
+  return { root, url: 'http://127.0.0.1:' + server.address().port, hits, fileUri, vscode, context, api, commands,
     settings, messages, outputs };
+}
+
+function mutableDocument(f, initialText) {
+  let text = initialText, opened;
+  const open = f.vscode.workspace.openTextDocument;
+  f.vscode.workspace.openTextDocument = async uri => {
+    const document = await open(uri);
+    document.getText = () => text;
+    opened = document;
+    return document;
+  };
+  return {
+    edit(value, incrementVersion = true) {
+      text = value;
+      if (incrementVersion && opened) opened.version++;
+    }
+  };
 }
 
 test('named request discovery and exact Run Anything handoff send only the selected loopback request', async t => {
@@ -147,4 +164,37 @@ test('Shift route asks for the HTTP environment and cancellation sends nothing',
   assert.equal(result.status, 200);
   assert.deepEqual(f.hits, ['/env']);
   assert.ok([...f.settings.values()].includes('staging'));
+});
+
+test('named request edit while the progress callback is pending sends nothing', async t => {
+  const f = await fixture(t);
+  const file = path.join(f.root, 'progress.http');
+  const source = '# @name one\nGET ' + f.url + '/good\n';
+  await fs.writeFile(file, source);
+  f.vscode.workspace.files = [f.fileUri(file)];
+  const mutable = mutableDocument(f, source);
+  const selected = (await f.api.namedRequests.list())[0];
+  f.vscode.window.withProgress = async (_options, task) => {
+    mutable.edit(source.replace('/good', '/wrong'));
+    return task(undefined, { isCancellationRequested: false,
+      onCancellationRequested: () => ({ dispose() {} }) });
+  };
+  await assert.rejects(f.api.namedRequests.run({ ...selected, approved: true }), /changed/);
+  assert.deepEqual(f.hits, []);
+});
+
+test('named request edit during asynchronous secret resolution sends nothing', async t => {
+  const f = await fixture(t);
+  const file = path.join(f.root, 'secret.http');
+  const source = '# @name one\nGET ' + f.url + '/good\nAuthorization: Bearer {{secret.token}}\n';
+  await fs.writeFile(file, source);
+  f.vscode.workspace.files = [f.fileUri(file)];
+  const mutable = mutableDocument(f, source);
+  const selected = (await f.api.namedRequests.list())[0];
+  f.context.secrets.get = async () => {
+    mutable.edit(source.replace('/good', '/wrong'), false);
+    return 'test-token';
+  };
+  await assert.rejects(f.api.namedRequests.run({ ...selected, approved: true }), /changed/);
+  assert.deepEqual(f.hits, []);
 });

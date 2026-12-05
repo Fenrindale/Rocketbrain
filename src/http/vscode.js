@@ -168,7 +168,7 @@ function registerHttpTools(context, vscode) {
     current();
     if (selection.chooseEnvironment === true && await selectEnvironment(document) === undefined) return;
     current();
-    return runDocument(document, selection.offset);
+    return runDocument(document, selection.offset, false, current);
   }
   async function saveSecret(document=activeDocument()) {
     const { key }=workspace(document), { name }=currentEnvironment(document,key);
@@ -191,7 +191,8 @@ function registerHttpTools(context, vscode) {
     if (value) await context.secrets.store(secretKey(key,environment,name),value);
     else await context.secrets.delete(secretKey(key,environment,name));
   }
-  async function run(document,offset,{signal,schema=false}={}) {
+  async function run(document,offset,{signal,schema=false,assertCurrent}={}) {
+    assertCurrent?.();
     const { key,folder }=workspace(document), savedVersion=document.version, chosen=currentEnvironment(document,key);
     const request=requestAt(document.getText(),offset);
     const controller=new AbortController();
@@ -201,6 +202,7 @@ function registerHttpTools(context, vscode) {
         readBodyFile:(file,limit)=>readWorkspaceBodyFile(folder.uri.fsPath,file,limit)});
       const proto=ready.method==='GRPC' ? await readProto(folder,ready.proto) : undefined;
       const assertFresh=()=>{
+        assertCurrent?.();
         const now=currentEnvironment(document,key);
         if (workspace(document).key!==key || document.version!==savedVersion || now.name!==chosen.name ||
             JSON.stringify(now.values)!==JSON.stringify(chosen.values)) {
@@ -268,7 +270,7 @@ function registerHttpTools(context, vscode) {
     const id=await chooseConnection(document,'Close WebSocket Connection',true);
     if (id) showTranscript(webSocket.close(document,id));
   }
-  async function runDocument(document,offset,schema=false) {
+  async function runDocument(document,offset,schema=false,assertCurrent) {
     workspace(document);
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
       title:schema?'Inspecting GraphQL Schema':'Running API Request',cancellable:true},async(_,token)=>{
@@ -276,7 +278,8 @@ function registerHttpTools(context, vscode) {
       const subscription=token.onCancellationRequested(()=>controller.abort());
       try {
         if (token.isCancellationRequested) controller.abort();
-        return await run(document,offset,{signal:controller.signal,schema});
+        assertCurrent?.();
+        return await run(document,offset,{signal:controller.signal,schema,assertCurrent});
       } finally {
         subscription.dispose();
       }
