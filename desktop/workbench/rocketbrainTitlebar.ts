@@ -6718,7 +6718,8 @@ class RocketbrainWorkbench {
 				productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' });
 			if (closed) return;
 			if (result.status === 'opening' || result.status === 'attached' || result.status === 'imported' ||
-				result.status === 'review-required' || result.status === 'source-indexed') {
+				result.status === 'review-required' || result.status === 'source-indexed' ||
+				result.status === 'observed-sources' || result.status === 'observed-in-parent') {
 				if (result.status === 'attached' && result.model === 'datagrip') {
 					this.notifications.info('Cloned directory attached to the current DataGrip project.');
 				} else if (result.model === 'datagrip') {
@@ -6731,6 +6732,10 @@ class RocketbrainWorkbench {
 						: 'Java project imported. Review its components in Java Projects.');
 				} else if (result.status === 'source-indexed') {
 					this.notifications.info('Java source index attached. Gradle model import remains incomplete; source navigation is available in Java Projects.');
+				} else if (result.status === 'observed-sources') {
+					this.notifications.info('Java sources recognized in the cloned project. Review their source roots in Java Projects.');
+				} else if (result.status === 'observed-in-parent') {
+					this.notifications.info('Java sources recognized in an existing parent project. Review that project and its source roots in Java Projects.');
 				} else if (result.status === 'review-required') {
 					const reviewedRoots = result.reason === 'source-roots-unobserved' &&
 						Number.isSafeInteger(result.expectedJavaRoots) && result.expectedJavaRoots! > 0 &&
@@ -6764,6 +6769,7 @@ class RocketbrainWorkbench {
 					'setup-needed': 'Finish Java Setup, then choose how to open the project again.',
 					'trust-needed': 'The project is waiting for workspace trust. Review the trust choice and try again.',
 					'engine-not-ready': 'The Java engine is not ready. Start it and try opening the project again.',
+					'not-discovered': 'The Java engine did not recognize this source folder. Review Java Projects or Java output, then retry.',
 					'model-ambiguous': 'Choose a project model in the import review, then try again.',
 					'descriptor-ambiguous': 'The project descriptor needs review before it can be opened.'
 				};

@@ -20,13 +20,14 @@ function git(cwd, ...args) {
 function host(root, commands) {
   return {
     Uri: { file: fsPath => ({ fsPath, scheme: 'file' }) },
-    workspace: { isTrusted: true },
+    workspace: { isTrusted: true, async openTextDocument(uri) { return { uri }; } },
     ProgressLocation: { Notification: 1 },
     window: {
       async showWarningMessage(message) {
         return message === 'Review Java project import' ? 'Continue' : undefined;
       },
       async showInformationMessage() {},
+      async showTextDocument() {},
       async withProgress(_options, run) {
         return run(undefined, { isCancellationRequested: false });
       },
@@ -125,5 +126,50 @@ test('fresh local Git clone opens Maven project and resumes Java import in its n
   assert.equal(imported.status, 'imported');
   assert.equal(configurations, 1);
   assert.equal(values.size, 0);
+  assert.equal(fs.existsSync(path.join(cloned, 'src', 'main', 'java', 'fixture', 'App.java')), true);
+});
+
+test('fresh local Git clone inside an open workspace recognizes Java-only sources', async t => {
+  const temp = fs.realpathSync.native(os.tmpdir());
+  const owned = fs.mkdtempSync(path.join(temp, 'rb-fresh-java-source-clone-'));
+  t.after(() => {
+    assert.equal(path.dirname(owned), temp);
+    assert.match(path.basename(owned), /^rb-fresh-java-source-clone-/);
+    fs.rmSync(owned, { recursive: true, force: true });
+  });
+  const source = path.join(owned, 'source');
+  const remote = path.join(owned, 'remote.git');
+  const cloned = path.join(owned, 'cloned');
+  const javaRoot = path.join(source, 'src', 'main', 'java', 'fixture');
+  fs.mkdirSync(javaRoot, { recursive: true });
+  fs.writeFileSync(path.join(javaRoot, 'App.java'),
+    'package fixture; public class App { public int value() { return 1; } }\n');
+  git(source, 'init');
+  git(source, 'add', '.');
+  git(source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    'commit', '-m', 'fixture');
+  git(owned, 'clone', '--bare', source, remote);
+
+  const commands = new Map();
+  const vscode = host(cloned, commands);
+  const observed = { root: cloned, uri: pathToFileURL(cloned).href,
+    natures: ['org.eclipse.jdt.core.javanature'], buildOnly: false,
+    sourceRoots: [{ path: path.join(cloned, 'src', 'main', 'java'), scope: 'main',
+      unavailable: false }] };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
+    workspaceRoots: () => [owned], configuredJdks: () => [], autoResume: false,
+    async refresh() { return { projects: [observed] }; }
+  });
+  const clone = registerCloneRepository({}, vscode);
+  t.after(() => { clone.dispose(); importer.dispose(); });
+  const result = await vscode.commands.executeCommand('rocketbrain.cloneRepository', {
+    provider: 'url', url: remote, destination: cloned, recurseSubmodules: false
+  });
+  assert.equal(result.status, 'cloned');
+  const opened = await vscode.commands.executeCommand('rocketbrain.openClonedProject', {
+    path: cloned, productMode: 'intellij', openInNewWindow: false
+  });
+  assert.deepEqual(opened, { status: 'observed-sources', path: cloned });
   assert.equal(fs.existsSync(path.join(cloned, 'src', 'main', 'java', 'fixture', 'App.java')), true);
 });

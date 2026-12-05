@@ -1225,6 +1225,14 @@ test('open handoff uses Java Open for trusted and Safe Mode projects and plain f
       assert.equal(app.calls.length, 1);
       assert.equal(app.calls[0][0], 'rocketbrain.java.openProject');
       app.calls.length = 0;
+      for (const status of ['observed-sources', 'observed-in-parent']) {
+        response = { status, root, sourceRoot: path.join(root, 'private-source'),
+          message: 'private-test-token' };
+        assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+          { status, path: root });
+        assert.equal(app.calls.at(-1)[0], 'rocketbrain.java.openProject');
+      }
+      app.calls.length = 0;
       response = { status: 'not-discovered' };
       assert.equal((await app.execute('rocketbrain.openClonedProject', { path: root })).status,
         'not-discovered');

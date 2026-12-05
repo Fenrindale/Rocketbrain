@@ -9140,6 +9140,33 @@ test('Clone shows Java import stage without rendering a raw importer error', asy
   assert.ok(action('Trust Project'), 'the user can retry after reviewing the import result');
 });
 
+test('Clone accepts Java source-root recognition and reports whether it is a separate project', async () => {
+  for (const [status, notice] of [
+    ['observed-sources', 'Java sources recognized in the cloned project'],
+    ['observed-in-parent', 'Java sources recognized in an existing parent project'],
+  ]) {
+    const workbench = createWorkbench('intellij', false, 0, [], {
+      externalCommands: {
+        'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+        'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination: 'C:\\Projects\\sample' }),
+        'rocketbrain.openClonedProject': () => ({ status, path: 'C:\\Projects\\sample',
+          sourceRoot: 'C:\\private\\source', message: 'private-test-token' }),
+      },
+      trustService: {
+        async setUrisTrust() {},
+        async getUriTrustInfo(uri) { return { uri, trusted: true }; },
+      },
+    });
+    const { action, dialog, descendants } = await completeSyntheticClone(workbench);
+    action('Trust Project').click(); await flush(); await flush();
+    assert.equal(descendants(workbench.root).includes(dialog), false,
+      `${status} should complete the Clone follow-up`);
+    const messages = workbench.events.filter(event => event[0] === 'info').map(event => event[1]);
+    assert.ok(messages.some(message => message.includes(notice)));
+    assert.equal(messages.some(message => /private-test-token|private\\source/.test(message)), false);
+  }
+});
+
 test('View modes hide and restore workbench parts while Compact persists independently', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1,
