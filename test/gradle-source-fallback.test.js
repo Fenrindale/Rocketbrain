@@ -56,6 +56,76 @@ test('reviewed Gradle Java roots become a cache-only Eclipse project with origin
   assert.ok(fs.existsSync(path.join(root, 'app/src/main/java/example/app.java')));
 });
 
+test('source-only index keeps conventional roots and adds physical custom source candidates', t => {
+  const { root, storage, descriptor } = fixture(t);
+  const integration = path.join(root, 'app/src/integrationTest/java/example');
+  const fixtures = path.join(root, 'core/src/testFixtures/java/example');
+  const excluded = path.join(root, 'app/src/build/java/example');
+  for (const directory of [integration, fixtures, excluded]) fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(integration, 'Integration.java'), 'package example; class Integration {}\n');
+  fs.writeFileSync(path.join(fixtures, 'Fixture.java'), 'package example; class Fixture {}\n');
+  const plan = reviewGradleSourceFallback(descriptor);
+  assert.deepEqual(plan.sourceRoots.map(source => source.relative), [
+    'app/src/main/java', 'core/src/main/java',
+    'app/src/integrationTest/java', 'core/src/testFixtures/java'
+  ]);
+  assert.equal(plan.customSourceCandidates, 2);
+  assert.ok(plan.sourceRoots.slice(2).every(source => /membership unverified/.test(source.role)));
+  assert.equal(plan.sourceRoots.some(source => source.relative.includes('/build/')), false);
+  const record = createGradleSourceShadow(plan, storage);
+  const classpath = fs.readFileSync(path.join(record.projectRoot, '.classpath'), 'utf8');
+  assert.equal((classpath.match(/kind="src"/g) || []).length, 4);
+  removeGradleSourceShadow(record, storage, [root]);
+});
+
+test('source-only index includes a custom Java folder in the root Gradle project', t => {
+  const { root, descriptor } = fixture(t);
+  fs.mkdirSync(path.join(root, 'src/integrationTest/java/example'), { recursive: true });
+  const plan = reviewGradleSourceFallback(descriptor);
+  assert.equal(plan.customSourceCandidates, 1);
+  assert.ok(plan.sourceRoots.some(source => source.relative === 'src/integrationTest/java'));
+});
+
+test('source-only review becomes stale when a custom Java root is added or removed', t => {
+  const { root, storage, descriptor } = fixture(t);
+  const old = reviewGradleSourceFallback(descriptor);
+  const custom = path.join(root, 'app/src/integrationTest/java');
+  fs.mkdirSync(custom, { recursive: true });
+  assert.throws(() => createGradleSourceShadow(old, storage), /source roots changed/);
+  const current = reviewGradleSourceFallback(descriptor);
+  fs.rmdirSync(custom);
+  assert.throws(() => createGradleSourceShadow(current, storage), /source roots changed/);
+});
+
+test('source-only review skips redirected custom Java roots outside the project', t => {
+  const { root, descriptor } = fixture(t);
+  const outside = path.join(path.dirname(root), 'outside-source');
+  const sourceSet = path.join(root, 'app/src/redirected');
+  fs.mkdirSync(outside);
+  fs.mkdirSync(sourceSet);
+  fs.writeFileSync(path.join(outside, 'keep.java'), 'class Keep {}\n');
+  const link = path.join(sourceSet, 'java');
+  try { fs.symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir'); }
+  catch (error) {
+    if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) return t.skip('Junction creation is unavailable.');
+    throw error;
+  }
+  try {
+    const plan = reviewGradleSourceFallback(descriptor);
+    assert.equal(plan.customSourceCandidates, 0);
+    assert.equal(plan.sourceRoots.some(source => source.relative.includes('redirected')), false);
+    assert.equal(fs.readFileSync(path.join(outside, 'keep.java'), 'utf8'), 'class Keep {}\n');
+  } finally { fs.unlinkSync(link); }
+});
+
+test('source-only review fails closed when custom source root count exceeds the limit', t => {
+  const { root, descriptor } = fixture(t);
+  for (let index = 0; index < 99; index++) {
+    fs.mkdirSync(path.join(root, 'app/src/custom' + index + '/java'), { recursive: true });
+  }
+  assert.throws(() => reviewGradleSourceFallback(descriptor), /at most 100 Java source roots/);
+});
+
 test('source index rejects an altered review and storage inside the original project', t => {
   const { root, descriptor } = fixture(t);
   const plan = reviewGradleSourceFallback(descriptor);

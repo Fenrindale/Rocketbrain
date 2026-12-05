@@ -1094,7 +1094,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         catch (reviewError) { output?.appendLine('Source-only Gradle review: ' + reviewError.message); }
         if (plan) {
           const action = await window.showWarningMessage('Gradle model import did not complete.',
-            { modal: true, detail: `${error.message}\n\nCreate a separate JDT source index for ${plan.sourceRoots.length} statically reviewed Java roots in Rocketbrain app data. This recovery action writes no metadata into the project. The earlier Gradle import may already have created local files. Gradle dependencies, custom source sets and build results remain unavailable through this index. ${plan.missingModules} declarations are missing and ${plan.unverifiedEntries} settings entries are unverified.` },
+            { modal: true, detail: `${error.message}\n\nCreate a separate JDT source index for ${plan.sourceRoots.length} physical Java roots in Rocketbrain app data, including ${plan.customSourceCandidates} candidates under custom src/<name>/java folders. This recovery action writes no metadata into the project. The earlier Gradle import may already have created local files. Custom source-set membership, Gradle dependencies and build results remain unverified through this index. ${plan.missingModules} declarations are missing and ${plan.unverifiedEntries} settings entries are unverified.` },
             'Index Java Sources');
           if (action === 'Index Java Sources') {
             const indexed = await java.activateSourceFallback(plan);

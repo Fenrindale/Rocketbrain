@@ -8,6 +8,10 @@ const { reviewProjectSelection, verifyProjectReview } = require('./project-impor
 
 const STORAGE_NAME = 'gradle-source-index';
 const MAX_SOURCES = 100;
+const MAX_SOURCE_SET_ENTRIES = 256;
+const conventionalSourceSets = new Set(['main', 'test']);
+const excludedSourceSets = new Set(['.git', '.gradle', '.idea', '.metadata',
+  'node_modules', 'target', 'build', 'out', 'bin', 'dist']);
 const XML = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 const same = (left, right) => process.platform === 'win32'
@@ -43,13 +47,55 @@ const physicalWorkspaceRoot = value => {
   } catch { return null; }
 };
 
+function physicalDirectory(directory, root) {
+  if (!inside(root, directory)) return false;
+  try {
+    const stat = fs.lstatSync(directory);
+    return stat.isDirectory() && !stat.isSymbolicLink() &&
+      same(fs.realpathSync.native(directory), directory);
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+function customJavaSourceCandidates(root, members) {
+  const candidates = [], seenModules = new Set();
+  for (const member of [{ root, relative: '.' }, ...members]) {
+    const moduleRoot = path.resolve(member.root);
+    const key = process.platform === 'win32' ? moduleRoot.toLowerCase() : moduleRoot;
+    if (seenModules.has(key)) continue;
+    seenModules.add(key);
+    const src = path.join(moduleRoot, 'src');
+    if (!physicalDirectory(src, root)) continue;
+    const entries = fs.readdirSync(src, { withFileTypes: true });
+    if (entries.length > MAX_SOURCE_SET_ENTRIES) {
+      throw Error('Review at most 256 source-set folder entries per Gradle module.');
+    }
+    entries.sort((left, right) => left.name.localeCompare(right.name));
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink() ||
+          conventionalSourceSets.has(entry.name) || excludedSourceSets.has(entry.name) ||
+          !/^[A-Za-z_$][A-Za-z0-9_$-]{0,79}$/.test(entry.name)) continue;
+      const sourceSet = path.join(src, entry.name);
+      const java = path.join(sourceSet, 'java');
+      if (!physicalDirectory(sourceSet, root) || !physicalDirectory(java, root)) continue;
+      candidates.push({ relative: path.relative(root, java).split(path.sep).join('/'),
+        role: 'physical Java source candidate (Gradle source-set membership unverified)',
+        moduleRoot: member.relative });
+    }
+  }
+  return candidates;
+}
+
 function reviewGradleSourceFallback(descriptor) {
   const review = reviewProjectSelection(descriptor);
   const selected = review.available.find(item => item.model === 'gradle' &&
     sameReviewedDescriptor(item.path, path.resolve(descriptor)));
   if (!selected) throw Error('Select the reviewed Gradle build file for source indexing.');
-  const candidates = [...review.sourceRoots, ...(selected.moduleReview?.members || [])
-    .flatMap(member => member.sourceRoots)];
+  const members = selected.moduleReview?.members || [];
+  const candidates = [...review.sourceRoots, ...members.flatMap(member => member.sourceRoots),
+    ...customJavaSourceCandidates(review.root, members)];
   const sourceRoots = [], seen = new Set();
   for (const candidate of candidates) {
     if (!/(?:^|\/)java$/.test(candidate.relative)) continue;
@@ -70,6 +116,7 @@ function reviewGradleSourceFallback(descriptor) {
   if (sourceRoots.length > MAX_SOURCES) throw Error('Review at most 100 Java source roots for source indexing.');
   return Object.freeze({ root: review.root, descriptor: selected.path,
     descriptorDigest: selected.digest, review, sourceRoots: Object.freeze(sourceRoots),
+    customSourceCandidates: sourceRoots.filter(source => source.role.startsWith('physical Java source candidate')).length,
     declaredModules: selected.moduleReview?.declaredCount || 0,
     reviewedModules: selected.moduleReview?.members.length || 0,
     missingModules: selected.moduleReview?.missing.length || 0,

@@ -44,23 +44,35 @@ test('shadow-only JDT resolves an imported instance call across Gradle source ro
     const original = path.join(base, 'original');
     const app = path.join(original, 'app/src/main/java/fixture/app/App.java');
     const core = path.join(original, 'core/src/main/java/fixture/api/GreetingService.java');
+    const custom = path.join(original, 'app/src/integrationTest/java/fixture/custom/CustomService.java');
+    const fixtures = path.join(original, 'core/src/testFixtures/java/fixture/extra/FixtureService.java');
     const appText = 'package fixture.app; import fixture.api.GreetingService; ' +
+      'import fixture.custom.CustomService; import fixture.extra.FixtureService; ' +
       'class App { GreetingService service = new GreetingService(); ' +
-      'String value = service.message(); }\n';
+      'String value = service.message(); CustomService custom = new CustomService(); ' +
+      'String customValue = custom.result(); FixtureService fixture = new FixtureService(); ' +
+      'String fixtureValue = fixture.value(); }\n';
     const coreText = 'package fixture.api; public class GreetingService { ' +
       'public String message() { return "ready"; } }\n';
-    fs.mkdirSync(path.dirname(app), { recursive: true });
-    fs.mkdirSync(path.dirname(core), { recursive: true });
+    const customText = 'package fixture.custom; public class CustomService { ' +
+      'public String result() { return "custom"; } }\n';
+    const fixtureText = 'package fixture.extra; public class FixtureService { ' +
+      'public String value() { return "fixture"; } }\n';
+    for (const file of [app, core, custom, fixtures]) fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(app, appText);
     fs.writeFileSync(core, coreText);
-    for (const module of ['app', 'core']) {
-      fs.writeFileSync(path.join(original, module, 'build.gradle'), 'plugins { id "java" }\n');
-    }
+    fs.writeFileSync(custom, customText);
+    fs.writeFileSync(fixtures, fixtureText);
+    fs.writeFileSync(path.join(original, 'app/build.gradle'),
+      'plugins { id "java" }\nsourceSets { integrationTest { java.srcDir("src/integrationTest/java") } }\n');
+    fs.writeFileSync(path.join(original, 'core/build.gradle'),
+      'plugins { id "java"; id "java-test-fixtures" }\n');
     fs.writeFileSync(path.join(original, 'build.gradle'), 'plugins { id "java" }\n');
     fs.writeFileSync(path.join(original, 'settings.gradle'), "include ':app', ':core'\n");
     const before = sourceSnapshot(original);
     const plan = reviewGradleSourceFallback(path.join(original, 'build.gradle'));
-    assert.equal(plan.sourceRoots.length, 2);
+    assert.equal(plan.sourceRoots.length, 4);
+    assert.equal(plan.customSourceCandidates, 2);
     const candidates = selectJavaCallCandidates(plan.sourceRoots);
     assert.ok(candidates.some(item => item.crossSourceRoot && item.caller.file === app &&
       item.target.file === core && item.method === 'message'),
@@ -95,21 +107,28 @@ test('shadow-only JDT resolves an imported instance call across Gradle source ro
         return value?.['org.eclipse.jdt.ls.core.sourcePaths']?.length >= plan.sourceRoots.length
           ? value : null;
       }, 60000);
-      assert.equal(observed['org.eclipse.jdt.ls.core.sourcePaths'].length, 2);
-      const definition = await until(async () => {
-        const locations = await lsp.request('textDocument/definition', {
-          textDocument: { uri: pathToFileURL(app).href },
-          position: positionOf(appText, 'service.message()', 'service.'.length + 2)
-        }, 30000);
-        return (Array.isArray(locations) ? locations : locations ? [locations] : [])
-          .find(item => path.resolve(fileURLToPath(item.targetUri || item.uri)) === path.resolve(core));
-      }, 60000);
-      assert.ok(definition);
+      assert.equal(observed['org.eclipse.jdt.ls.core.sourcePaths'].length, 4);
+      for (const [call, offset, target] of [
+        ['service.message()', 'service.'.length + 2, core],
+        ['custom.result()', 'custom.'.length + 2, custom],
+        ['fixture.value()', 'fixture.'.length + 2, fixtures]
+      ]) {
+        const definition = await until(async () => {
+          const locations = await lsp.request('textDocument/definition', {
+            textDocument: { uri: pathToFileURL(app).href },
+            position: positionOf(appText, call, offset)
+          }, 30000);
+          return (Array.isArray(locations) ? locations : locations ? [locations] : [])
+            .find(item => path.resolve(fileURLToPath(item.targetUri || item.uri)) === path.resolve(target));
+        }, 60000);
+        assert.ok(definition, `JDT should resolve ${call} into its physical source root.`);
+      }
       assert.deepEqual(sourceSnapshot(original), before,
         'Shadow-only JDT may not create .project, .settings, .gradle or change source files in the original tree.');
       console.log(JSON.stringify({ reviewedSourceRoots: plan.sourceRoots.length,
         jdtSourceRoots: observed['org.eclipse.jdt.ls.core.sourcePaths'].length,
         importedInstanceCandidate: true, crossRootDefinitionResolved: true,
+        customSourceDefinitionsResolved: 2,
         originalTreeUnchanged: true }));
     } finally { await lsp.close(); }
   });
