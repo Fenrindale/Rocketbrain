@@ -202,7 +202,10 @@ test('DataGrip Copy directory reveals the created tree node when Open in editor 
     const [reports] = await ui.api.provider.getChildren(root);
     const copied = await ui.api.copyItem(reports);
     assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 9;');
-    assert.equal(ui.calls.revealed.length, 1);
+    assert.equal(ui.calls.revealed.length, 1, JSON.stringify({
+      project: ui.project, projectReal: await fs.realpath(ui.project),
+      copied: copied.fsPath, errors: ui.calls.errors,
+    }));
     assert.equal(ui.calls.revealed[0].item.resourceUri.fsPath, copied.fsPath);
     assert.equal(ui.calls.revealed[0].options.select, true);
     assert.equal(ui.calls.shown.length, 0, 'Files reveal is not counted as an editor tab');
