@@ -57,6 +57,7 @@ async function activate(context) {
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
+  context.subscriptions.push(require('./java/javadoc-vscode').registerJavadocActions(vscode, { java }));
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
     .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
   if (databaseError) {
