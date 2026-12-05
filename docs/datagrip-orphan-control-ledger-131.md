@@ -18,7 +18,7 @@
 
 소스 텍스트와 원문 이름이 일치하는 단서가 있는 행은 **15개**다. 예를 들어 Shell Script 설정의 `Working directory`가 Java 실행 코드에, `Collapse all`이 SQL 실행 계획 코드에 있는 식의 이름 일치는 원본 DataGrip 화면의 해당 버튼 구현 근거가 아니다. 따라서 이 15개를 소스 연결률로 계산하지 않았다. 나머지 **534개** 비참조 행의 `not-row-verified-in-current-source`도 저장소 전체에 기능이 없다는 판정이 아니라, 이 행의 UI 진입점·상태·결과를 아직 코드 경로로 확정하지 못했다는 뜻이다.
 
-다음 입력 수락에서는 [Copy dialog](https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html)의 이름·대상 폴더·복사 후 열기, [Log tab](https://www.jetbrains.com/help/datagrip/2026.3/log-tab.html)의 Branches·Commits·Changed Files·Details 배치와 선택 결과, [Run tool window](https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html)의 재실행·중지·출력 탭을 먼저 대조한다. 각 행에 진입점, 활성 조건, 팝업/대화상자, 입력·취소, 실패, 성공, 재열기·지속성 일곱 관문을 구체적으로 작성한 다음, 원본과 설치본에 같은 입력을 보낸 결과를 기록해야 한다. 현재 작성된 **행별 수락 계약은 0개**다.
+다음 입력 수락에서는 [Copy dialog](https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html)의 이름·대상 폴더·복사 후 열기, [Log tab](https://www.jetbrains.com/help/datagrip/2026.3/log-tab.html)의 Branches·Commits·Changed Files·Details 배치와 선택 결과, [Run tool window](https://www.jetbrains.com/help/datagrip/2026.3/run-tool-window.html)의 재실행·중지·출력 탭을 먼저 대조한다. 각 행에 진입점, 활성 조건, 팝업/대화상자, 입력·취소, 실패, 성공, 재열기·지속성 일곱 관문을 구체적으로 작성한 다음, 원본과 설치본에 같은 입력을 보낸 결과를 기록해야 한다. 현재 작성된 **행별 수락 계약은 2개**(`T13R4`, `T14R2`)이며 원본·설치본 수락은 아직 0이다.
 
 원장은 다음 명령으로 재생성·검사한다. 소스가 바뀌면 문자열 단서도 바뀔 수 있으므로 병합 뒤 다시 생성한다.
 

@@ -43,7 +43,7 @@
     },
     "literalTextCandidateRows": 15,
     "officialBodyBehaviorRows": 7,
-    "authoredIndividualAcceptanceContracts": 0,
+    "authoredIndividualAcceptanceContracts": 2,
     "originalInstalledRowObservations": 0,
     "rocketbrainInstalledRowObservations": 0,
     "pairedAcceptedRows": 0
@@ -2042,7 +2042,18 @@
         "rocketbrainInstalled": "not-observed-for-this-row",
         "acceptedGateIds": []
       },
-      "acceptanceContract": "not-yet-authored-at-row-level"
+      "acceptanceContract": {
+        "fixture": "A public project with an editor tab and two visible tool windows.",
+        "gates": {
+          "entryPoint": "Open Settings > Advanced Settings and locate Editor Tabs.",
+          "visibleAndEnabledConditions": "The editor tab is open and the checkbox is available at application scope.",
+          "dialogOrPopup": "The checkbox appears in the Editor Tabs section; double-clicking the tab uses no separate dialog.",
+          "inputAndCancel": "Change the checkbox, Cancel, and reopen to confirm rollback; then Apply and double-click a file tab.",
+          "errorOutcome": "Double-clicking the tab close button or a non-editor tab must not hide tool windows.",
+          "successOutcome": "The first editor-tab double-click hides all visible tool windows; the second restores their prior locations.",
+          "persistenceOrRestart": "Reopen Settings and restart the app to confirm the saved option and reversible window layout."
+        }
+      }
     },
     {
       "id": "DG-UI-advanced-settings:T13R5",
@@ -2257,7 +2268,18 @@
         "rocketbrainInstalled": "not-observed-for-this-row",
         "acceptedGateIds": []
       },
-      "acceptanceContract": "not-yet-authored-at-row-level"
+      "acceptanceContract": {
+        "fixture": "Public Java and SQL projects with at least 21 distinct matching results or usages.",
+        "gates": {
+          "entryPoint": "Open Settings > Advanced Settings > Find / Replace; open Find in Files and Show Usages from the same project.",
+          "visibleAndEnabledConditions": "The numeric option is available at application scope, and both previews have searchable local content.",
+          "dialogOrPopup": "The number field appears under Find / Replace, and each preview shows a route to its full results window.",
+          "inputAndCancel": "Set the value to 20 and Cancel, then reopen; set it to 20 and Apply and run searches with 21 or more results.",
+          "errorOutcome": "Zero and fractional input cannot be saved; a failed search retains an error message rather than a false result count.",
+          "successOutcome": "Each preview shows at most 20 results while the full results window can inspect results beyond the preview.",
+          "persistenceOrRestart": "Reopen Settings and restart the app to confirm 20 persists; restore 100 and confirm the default preview cap."
+        }
+      }
     },
     {
       "id": "DG-UI-advanced-settings:T14R3",

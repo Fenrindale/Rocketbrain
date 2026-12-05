@@ -64,6 +64,38 @@ const officialBodyBehavior = new Map([
   ['DG-UI-copy-dialog:T1R3', 'Controls whether the copied item opens in an editor after copying.'],
   ['DG-UI-run-tool-window:T1R1', 'Reruns the selected SQL file after stopping the current execution.'],
 ]);
+const acceptanceGateNames = ['entryPoint', 'visibleAndEnabledConditions', 'dialogOrPopup',
+  'inputAndCancel', 'errorOutcome', 'successOutcome', 'persistenceOrRestart'];
+const acceptanceContracts = new Map([
+  ['DG-UI-advanced-settings:T13R4', {
+    fixture: 'A public project with an editor tab and two visible tool windows.',
+    gates: {
+      entryPoint: 'Open Settings > Advanced Settings and locate Editor Tabs.',
+      visibleAndEnabledConditions: 'The editor tab is open and the checkbox is available at application scope.',
+      dialogOrPopup: 'The checkbox appears in the Editor Tabs section; double-clicking the tab uses no separate dialog.',
+      inputAndCancel: 'Change the checkbox, Cancel, and reopen to confirm rollback; then Apply and double-click a file tab.',
+      errorOutcome: 'Double-clicking the tab close button or a non-editor tab must not hide tool windows.',
+      successOutcome: 'The first editor-tab double-click hides all visible tool windows; the second restores their prior locations.',
+      persistenceOrRestart: 'Reopen Settings and restart the app to confirm the saved option and reversible window layout.',
+    },
+  }],
+  ['DG-UI-advanced-settings:T14R2', {
+    fixture: 'Public Java and SQL projects with at least 21 distinct matching results or usages.',
+    gates: {
+      entryPoint: 'Open Settings > Advanced Settings > Find / Replace; open Find in Files and Show Usages from the same project.',
+      visibleAndEnabledConditions: 'The numeric option is available at application scope, and both previews have searchable local content.',
+      dialogOrPopup: 'The number field appears under Find / Replace, and each preview shows a route to its full results window.',
+      inputAndCancel: 'Set the value to 20 and Cancel, then reopen; set it to 20 and Apply and run searches with 21 or more results.',
+      errorOutcome: 'Zero and fractional input cannot be saved; a failed search retains an error message rather than a false result count.',
+      successOutcome: 'Each preview shows at most 20 results while the full results window can inspect results beyond the preview.',
+      persistenceOrRestart: 'Reopen Settings and restart the app to confirm 20 persists; restore 100 and confirm the default preview cap.',
+    },
+  }],
+]);
+for (const [id, contract] of acceptanceContracts) {
+  assert.deepEqual(Object.keys(contract.gates).sort(), [...acceptanceGateNames].sort(), id);
+  assert.ok(contract.fixture && Object.values(contract.gates).every(value => typeof value === 'string' && value.trim()), id);
+}
 
 const rows = [];
 const pageSummaries = [];
@@ -116,7 +148,7 @@ for (const page of links.pages.filter(page => page.product === 'DataGrip' && pag
         rocketbrainInstalled: 'not-observed-for-this-row',
         acceptedGateIds: [],
       },
-      acceptanceContract: 'not-yet-authored-at-row-level',
+      acceptanceContract: acceptanceContracts.get(linked.id) ?? 'not-yet-authored-at-row-level',
     });
     count++;
   }
@@ -140,8 +172,7 @@ const result = {
   inputs: Object.fromEntries(Object.entries(sourceFiles).map(([kind, file]) =>
     [kind, { file, sha256: sha256(read(file)) }])),
   sourceSearchScope: 'Literal text candidates were searched in desktop/ and src/ JavaScript and TypeScript only. They are leads, never source-route or installed acceptance evidence.',
-  acceptanceGateNames: ['entryPoint', 'visibleAndEnabledConditions', 'dialogOrPopup',
-    'inputAndCancel', 'errorOutcome', 'successOutcome', 'persistenceOrRestart'],
+  acceptanceGateNames,
   counts: {
     pages: pageSummaries.length,
     rows: rows.length,
@@ -151,7 +182,8 @@ const result = {
     literalTextCandidateRows: rows.filter(row => row.sourceRoute.literalTextCandidates.length).length,
     officialBodyBehaviorRows: rows.filter(row => row.reference.behaviorEvidence ===
       'official-2026.3-page-body-checked-2026-12-06').length,
-    authoredIndividualAcceptanceContracts: 0,
+    authoredIndividualAcceptanceContracts: rows.filter(row => row.acceptanceContract !==
+      'not-yet-authored-at-row-level').length,
     originalInstalledRowObservations: 0,
     rocketbrainInstalledRowObservations: 0,
     pairedAcceptedRows: 0,
