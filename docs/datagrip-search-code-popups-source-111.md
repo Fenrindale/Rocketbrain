@@ -24,7 +24,7 @@ This review addresses `DG-REQ-CAND-113-SEARCH-EVERYWHERE` and `DG-REQ-CAND-113-C
 - Search Everywhere does not enumerate other database schemas or remote providers through the Database tab. It does not transfer database results to a Find tool window. Kind-only names are bounded by the existing 200-object inventory, 150-name service result and 120-result popup limits.
 - The SQL Quick Definition widget uses Code OSS Peek Definition. The original DataGrip popup's visual layout, controls and placement have not been compared in the installed programs.
 - SQL Ctrl+Shift+P Type Info has no dedicated provider and popup. Explorer and result-cell Ctrl+Q still enter Documentation directly, without a quick popup first. See the existing Documentation source reviews for those entries.
-- These changes have headless source checks and a build only. No installed-application key press, MySQL/MariaDB live session, or screenshot comparison is claimed.
+- The kind-only and kind+name server search now has a [separate-connection MySQL/MariaDB check](datagrip-kind-query-live-112.md). Installed-application key presses and screenshot comparison remain unverified.
 
 ## Checks
 

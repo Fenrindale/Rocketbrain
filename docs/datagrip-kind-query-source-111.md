@@ -19,10 +19,11 @@ The [DataGrip 2026.3 Search in DataGrip guide](https://www.jetbrains.com/help/da
 
 - DataGrip can scope Search Everywhere to selected or context data sources. This implementation is limited to the current live MySQL/MariaDB schema. It does not enumerate every introspected object if the bounded inventory is larger than 200.
 - DataGrip's filter categories, all supported database dialects, and the original popup presentation are broader than this implementation.
-- Source tests and a build cover this change. No installed-application input, live MySQL/MariaDB run, or screenshot comparison is claimed while the Windows session is locked.
+- Source tests, a build, and a separate-connection MySQL 8.4.13 / MariaDB 11.4.8 server check cover the database kind lookup. The [live check record](datagrip-kind-query-live-112.md) gives its scope. No installed-application input or screenshot comparison is claimed while the Windows session is locked.
 
 ## Checks
 
 - `node --test test/unified-search.test.js test/search-everywhere-popup.test.js`
 - Targeted `test/desktop-workbench.test.js` DataGrip Search Everywhere test
 - `node scripts/build.js`
+- `ROCKETBRAIN_SEARCH_KIND_LIVE=1 node --test test/search-kind-live.test.js` (owned disposable MySQL and MariaDB fixtures)
