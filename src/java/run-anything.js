@@ -10,9 +10,10 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
 
   function directories() {
     const result = [], seen = new Set();
+    const keyFor = root => process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root);
     for (const project of projects()) {
       if (!project.root || !path.isAbsolute(project.root)) continue;
-      const key = path.resolve(project.root).toLowerCase();
+      const key = keyFor(project.root);
       if (seen.has(key)) continue;
       seen.add(key);
       result.push({ label: project.name, description: 'Project', detail: project.root, contextRoot: project.root });
@@ -20,7 +21,7 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     for (const folder of vscode.workspace.workspaceFolders || []) {
       const root = folder.uri?.fsPath;
       if (!root || !path.isAbsolute(root)) continue;
-      const key = path.resolve(root).toLowerCase();
+      const key = keyFor(root);
       if (seen.has(key)) continue;
       seen.add(key);
       result.push({ label: folder.name || path.basename(root), description: 'Workspace', detail: root, contextRoot: root });
@@ -121,6 +122,7 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
       if (contextMode) {
         contextMode = false;
         picker.placeholder = 'Search configurations and tasks, type ? for commands, or open for recent projects';
+        picker.selectedItems = [];
         picker.value = contextInput;
         updateSuggestions(contextInput);
         return;
@@ -129,6 +131,7 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
       contextMode = true;
       presented = directories();
       picker.placeholder = 'Choose the project or workspace working directory';
+      picker.selectedItems = [];
       picker.value = '';
       picker.items = presented;
     };
