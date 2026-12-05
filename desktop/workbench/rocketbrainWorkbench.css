@@ -1848,6 +1848,26 @@
 	width: min(760px, 100%);
 	height: min(560px, calc(100vh - 32px));
 }
+.monaco-workbench.rb-workbench .rb-file-nesting-dialog {
+	width: min(700px, 100%);
+	height: min(520px, calc(100vh - 32px));
+}
+.monaco-workbench.rb-workbench .rb-file-nesting-content {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.monaco-workbench.rb-workbench .rb-file-nesting-toggle { display: flex; align-items: center; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-file-nesting-labels,
+.monaco-workbench.rb-workbench .rb-file-nesting-rule {
+	display: grid;
+	grid-template-columns: minmax(150px, 1fr) minmax(210px, 1.5fr) auto;
+	align-items: center;
+	gap: 8px;
+}
+.monaco-workbench.rb-workbench .rb-file-nesting-rules { display: flex; flex-direction: column; gap: 7px; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-file-nesting-rule .rb-clone-input { width: 100%; }
+.monaco-workbench.rb-workbench .rb-file-nesting-content > .rb-clone-button { align-self: flex-start; }
 .monaco-workbench.rb-workbench .rb-scopes-list {
 	box-sizing: border-box;
 	display: flex;

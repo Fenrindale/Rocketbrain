@@ -2369,6 +2369,8 @@ class RocketbrainWorkbench {
 			this.openSaveProjectTemplateDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.manageProjectTemplatesDialog', () =>
 			this.openManageProjectTemplatesDialog()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectFileNestingDialog', () =>
+			this.openProjectFileNestingDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
@@ -16779,6 +16781,98 @@ class RocketbrainWorkbench {
 		return [...projectViews, ...this.projectScopes];
 	}
 
+	private async openProjectFileNestingDialog(): Promise<void> {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		type Rule = { parentSuffix: string; childSuffixes: string[] };
+		type Settings = { enabled: boolean; rules: Rule[] };
+		let initial: Settings | undefined;
+		try { initial = await this.commands.executeCommand<Settings>('rocketbrain.project.fileNestingState'); }
+		catch (error) { this.notifications.error(error); return; }
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java' ||
+			!initial || typeof initial.enabled !== 'boolean' || !Array.isArray(initial.rules)) return;
+		const expected: Settings = { enabled: initial.enabled, rules: initial.rules.map(rule =>
+			({ parentSuffix: rule.parentSuffix, childSuffixes: [...rule.childSuffixes] })) };
+		const draft: Settings = { enabled: expected.enabled, rules: expected.rules.map(rule =>
+			({ parentSuffix: rule.parentSuffix, childSuffixes: [...rule.childSuffixes] })) };
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-file-nesting-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'File Nesting');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'File Nesting';
+		const closeButton = this.element('button', 'rb-clone-close');
+		closeButton.type = 'button'; closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
+		header.append(title, closeButton);
+		const content = this.element('div', 'rb-clone-content rb-file-nesting-content');
+		const enableLabel = this.element('label', 'rb-file-nesting-toggle');
+		const enabled = this.element('input', ''); enabled.type = 'checkbox'; enabled.checked = draft.enabled;
+		enabled.setAttribute('aria-label', 'Show files with the same names as nested');
+		enabled.addEventListener('change', () => { draft.enabled = enabled.checked; });
+		const enableText = this.element('span', ''); enableText.textContent = 'Show files with the same names as nested';
+		enableLabel.append(enabled, enableText); content.append(enableLabel);
+		const labels = this.element('div', 'rb-file-nesting-labels');
+		for (const label of ['Parent file suffix', 'Child file suffixes', '']) {
+			const caption = this.element('span', ''); caption.textContent = label; labels.append(caption);
+		}
+		content.append(labels);
+		const list = this.element('div', 'rb-file-nesting-rules'); content.append(list);
+		const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add';
+		content.append(add);
+		const help = this.element('p', 'rb-scopes-help');
+		help.textContent = 'Use exact suffixes without wildcards. Separate child suffixes with commas. Files remain in their original directory.';
+		content.append(help);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const okay = this.element('button', 'rb-clone-button rb-clone-primary'); okay.type = 'button'; okay.textContent = 'OK';
+		actions.append(cancel, okay); footer.append(status, actions);
+		dialog.append(header, content, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let closed = false, busy = false;
+		const finish = () => { if (closed || busy) return; closed = true; backdrop.remove();
+			if (this.closeDialog === finish) this.closeDialog = undefined; previous?.focus?.(); };
+		this.closeDialog = finish;
+		const render = () => {
+			list.replaceChildren(); add.disabled = busy || draft.rules.length >= 32;
+			for (const [index, rule] of draft.rules.entries()) {
+				const row = this.element('div', 'rb-file-nesting-rule');
+				const parent = this.element('input', 'rb-clone-input'); parent.type = 'text';
+				parent.value = rule.parentSuffix; parent.setAttribute('aria-label', `Parent file suffix ${index + 1}`);
+				parent.addEventListener('input', () => { rule.parentSuffix = parent.value; });
+				const children = this.element('input', 'rb-clone-input'); children.type = 'text';
+				children.value = rule.childSuffixes.join(', ');
+				children.setAttribute('aria-label', `Child file suffixes ${index + 1}`);
+				children.addEventListener('input', () => { rule.childSuffixes = children.value.split(',').map(value => value.trim()).filter(Boolean); });
+				const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
+				remove.setAttribute('aria-label', `Remove rule ${index + 1}`);
+				remove.addEventListener('click', () => { draft.rules.splice(index, 1); status.textContent = ''; render(); });
+				row.append(parent, children, remove); list.append(row);
+			}
+		};
+		add.addEventListener('click', () => { if (busy || draft.rules.length >= 32) return;
+			draft.rules.push({ parentSuffix: '', childSuffixes: [] }); status.textContent = ''; render();
+			(list.lastElementChild?.firstElementChild as HTMLElement | null)?.focus(); });
+		okay.addEventListener('click', () => { void (async () => {
+			if (busy) return;
+			busy = true; okay.disabled = true; cancel.disabled = true; closeButton.disabled = true;
+			status.textContent = 'Saving file nesting rules…';
+			try {
+				const result = await this.commands.executeCommand<Settings | null>('rocketbrain.project.saveFileNesting',
+					{ expected, settings: draft });
+				busy = false;
+				if (result && !closed) finish();
+				else if (!closed) status.textContent = 'The rules were not saved. Check the Project error and try again.';
+			} catch (error) { busy = false; if (!closed) status.textContent = String(error); }
+			finally { okay.disabled = false; cancel.disabled = false; closeButton.disabled = false; }
+		})() });
+		cancel.addEventListener('click', finish); closeButton.addEventListener('click', finish);
+		dialog.addEventListener('keydown', event => { if (event.key === 'Escape') {
+			event.preventDefault(); event.stopPropagation(); finish(); } });
+		render(); enabled.focus();
+	}
+
 	private async openProjectScopesDialog(): Promise<void> {
 		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
 		let initial: { scopes?: { id: string; name: string; include: string[]; exclude: string[] }[] };
@@ -17534,6 +17628,13 @@ class RocketbrainWorkbench {
 						});
 					});
 					items.push(item);
+				}
+				if (group === 'appearance') {
+					const nesting = this.element('button', 'rb-tool-window-context-item');
+					nesting.type = 'button'; nesting.textContent = 'File Nesting…';
+					nesting.setAttribute('role', 'menuitem');
+					nesting.addEventListener('click', () => { close(); void this.openProjectFileNestingDialog(); });
+					items.push(nesting);
 				}
 				entry.submenu.replaceChildren(...items);
 			}

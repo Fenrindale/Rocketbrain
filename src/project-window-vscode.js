@@ -5,6 +5,7 @@ const path = require('node:path');
 const { newInDirectory } = require('./desktop-new-resource');
 const { checkPackage } = require('./java/file-templates');
 const { normalizeScopes } = require('./project-scopes');
+const {normalizeFileNesting} = require('./project-file-nesting');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -16,6 +17,8 @@ const COMMANDS = Object.freeze({
   options: 'rocketbrain.project.options',
   optionState: 'rocketbrain.project.optionState',
   applyOption: 'rocketbrain.project.applyOption',
+  fileNestingState: 'rocketbrain.project.fileNestingState',
+  saveFileNesting: 'rocketbrain.project.saveFileNesting',
   scopeState: 'rocketbrain.project.scopeState',
   saveScopes: 'rocketbrain.project.saveScopes',
   newItem: 'rocketbrain.project.newItem',
@@ -47,12 +50,13 @@ const OPTION_CHOICES = Object.freeze([
   ['abbreviateQualifiedNames', 'Abbreviate Qualified Names'],
   ['compactMiddlePackages', 'Compact Middle Packages'],
   ['fileDetails', 'File Details'],
+  ['fileNesting', 'File Nesting…'],
   ['foldersOnTop', 'Folders Always on Top']
 ]);
 const OPTION_GROUPS = Object.freeze({
   behavior: Object.freeze(['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']),
   appearance: Object.freeze(['modules', 'members', 'excludedFiles', 'libraryContents',
-    'flattenPackages', 'abbreviateQualifiedNames', 'compactMiddlePackages', 'fileDetails', 'foldersOnTop'])
+    'flattenPackages', 'abbreviateQualifiedNames', 'compactMiddlePackages', 'fileDetails', 'fileNesting', 'foldersOnTop'])
 });
 const SORT_CHOICES = Object.freeze([
   ['name', 'Name'], ['type', 'Type'],
@@ -199,12 +203,14 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
       .filter(([name]) => !['abbreviateQualifiedNames', 'libraryContents'].includes(name) ||
         project.viewMode === 'packages')
       .filter(([name]) => name !== 'abbreviateQualifiedNames' || project.options.flattenPackages)
-      .map(([name, label]) => ({ name, label, description: project.options[name] ? 'On' : 'Off' }));
+      .map(([name, label]) => ({ name, label, description: name === 'fileNesting' ? 'Configure' :
+        project.options[name] ? 'On' : 'Off' }));
     if (!group || group === 'sortBy') choices.push({ name: 'sortBy', label: 'Sort By', description: project.options.sortBy });
     const title = group ? `Project ${group === 'sortBy' ? 'Sort By' : group === 'behavior' ? 'Behavior' : 'Appearance'}`
       : 'Project View Options';
     const picked = group === 'sortBy' ? choices.at(-1) : await vscode.window.showQuickPick(choices, { title });
     if (!picked || disposed) return;
+    if (picked.name === 'fileNesting') return vscode.commands.executeCommand('rocketbrain.desktop.projectFileNestingDialog');
     if (picked.name === 'sortBy') {
       const selected = await vscode.window.showQuickPick([
         { label: 'Name', id: 'name' }, { label: 'Type', id: 'type' },
@@ -227,7 +233,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
         project.viewMode === 'packages') &&
       (name !== 'abbreviateQualifiedNames' || project.options.flattenPackages);
     const groupItems = group => OPTION_CHOICES
-      .filter(([name]) => OPTION_GROUPS[group].includes(name) && name !== 'foldersOnTop' && visible([name]))
+      .filter(([name]) => OPTION_GROUPS[group].includes(name) && !['foldersOnTop', 'fileNesting'].includes(name) && visible([name]))
       .map(([id, label]) => ({ id, label, kind: 'checkbox', checked: Boolean(project.options[id]),
         enabled: id !== 'openSingleClick' || !project.options.previewTab }));
     return { viewMode: project.viewMode, groups: {
@@ -252,6 +258,20 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     try { await persist(); }
     catch (error) { project.restoreState(before); throw error; }
     return optionState();
+  }
+  function fileNestingState() {
+    return disposed ? null : project.getState().fileNesting;
+  }
+  async function saveFileNesting(request) {
+    if (disposed || !request?.expected || !request?.settings || JSON.stringify(normalizeFileNesting(request.expected)) !==
+        JSON.stringify(project.fileNesting)) {
+      throw Error('File nesting rules changed. Reopen File Nesting.');
+    }
+    const before = project.getState();
+    project.setFileNesting(request.settings);
+    try { await persist(); }
+    catch (error) { project.restoreState(before); throw error; }
+    return project.getState().fileNesting;
   }
   async function newItem(item) {
     const selected = requireCurrent(current(item));
@@ -442,6 +462,8 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.options, options);
   command(COMMANDS.optionState, optionState);
   command(COMMANDS.applyOption, applyOption);
+  command(COMMANDS.fileNestingState, fileNestingState);
+  command(COMMANDS.saveFileNesting, saveFileNesting);
   command(COMMANDS.scopeState, () => ({ scopes: project.getState().scopes, viewMode: project.viewMode }));
   command(COMMANDS.saveScopes, saveScopes);
   command(COMMANDS.newItem, newItem);

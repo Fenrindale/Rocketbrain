@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const yauzl = require('yauzl');
 const { normalizeScopes, scopeVisible } = require('./project-scopes');
+const {normalizeFileNesting, groupFileNames} = require('./project-file-nesting');
 
 const HIDDEN = new Set(['.git', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
@@ -81,6 +82,7 @@ class ProjectTree {
     this.viewMode = 'project';
     this.scopes = [];
     this.options = { ...DEFAULT_OPTIONS };
+    this.fileNesting = normalizeFileNesting();
     this.sourceRoots = sourceRoots;
     this.importedProjects = importedProjects;
     this.activateCommand = 'vscode.open';
@@ -111,6 +113,7 @@ class ProjectTree {
   getParent(item) { return item.parent; }
 
   getState() { return { viewMode: this.viewMode, options: { ...this.options },
+    fileNesting: normalizeFileNesting(this.fileNesting),
     scopes: this.scopes.map(scope => ({ ...scope, include: [...scope.include], exclude: [...scope.exclude] })) }; }
   restoreState(value) {
     if (!value || typeof value !== 'object') return false;
@@ -129,6 +132,8 @@ class ProjectTree {
     this.viewMode = viewMode;
     this.scopes = scopes;
     this.options = options;
+    try { this.fileNesting = normalizeFileNesting(value.fileNesting); }
+    catch { this.fileNesting = normalizeFileNesting(); }
     this.refresh();
     return true;
   }
@@ -168,6 +173,13 @@ class ProjectTree {
     if (this.options[name] === value) return false;
     this.options[name] = value;
     if (name === 'previewTab' && value) this.options.openSingleClick = true;
+    this.refresh();
+    return true;
+  }
+  setFileNesting(value) {
+    const next = normalizeFileNesting(value);
+    if (JSON.stringify(next) === JSON.stringify(this.fileNesting)) return false;
+    this.fileNesting = next;
     this.refresh();
     return true;
   }
@@ -402,14 +414,32 @@ class ProjectTree {
       `${stat.size || 0} B · ${new Date(stat.mtime).toLocaleString()}`;
     return row;
   }
+  nestRows(rows) {
+    if (!this.fileNesting.enabled) return rows;
+    const files = rows.filter(row => row.contextValue === 'rocketbrain.project.file');
+    const byName = new Map(files.map(row => [row.label, row]));
+    const groups = groupFileNames(files.map(row => row.label), this.fileNesting);
+    const nested = new Set();
+    for (const [name, childNames] of groups) {
+      const parent = byName.get(name);
+      const children = childNames.map(child => byName.get(child)).filter(Boolean);
+      if (!parent || !children.length) continue;
+      parent.nestedMemberFile = parent.nodeKind === 'memberFile';
+      parent.nodeKind = 'nestedParent';
+      parent.nestedChildren = children;
+      parent.collapsibleState = this.vscode.TreeItemCollapsibleState.Collapsed;
+      for (const child of children) { child.parent = parent; nested.add(child); }
+    }
+    return rows.filter(row => !nested.has(row));
+  }
   async packageChildren(parent) {
     const { FileType, Uri } = this.vscode;
     const source = parent.sourceRoot || parent.resourceUri;
     const entries = await this.readEntries(parent.resourceUri);
     if (parent.nodeKind === 'packageFlat') {
-      return entries.filter(([, kind]) => !(kind & FileType.Directory))
+      return this.nestRows(entries.filter(([, kind]) => !(kind & FileType.Directory))
         .map(([name, , stat]) => this.withFileDetails(
-          this.item(Uri.joinPath(parent.resourceUri, name), false, name, parent), stat));
+          this.item(Uri.joinPath(parent.resourceUri, name), false, name, parent), stat)));
     }
     if (parent.nodeKind === 'sourceRoot' && this.options.flattenPackages) {
       const found = [], queue = [parent.resourceUri];
@@ -434,7 +464,7 @@ class ProjectTree {
       const files = entries.filter(([, kind]) => !(kind & FileType.Directory))
         .map(([name, , stat]) => this.withFileDetails(
           this.item(Uri.joinPath(parent.resourceUri, name), false, name, parent), stat));
-      return [...found.sort((a, b) => a.label.localeCompare(b.label)), ...files];
+      return this.nestRows([...found.sort((a, b) => a.label.localeCompare(b.label)), ...files]);
     }
     const rows = [];
     for (const [name, kind, stat] of entries) {
@@ -451,7 +481,7 @@ class ProjectTree {
       if (kind & FileType.Directory) { row.nodeKind = 'package'; row.sourceRoot = source; }
       rows.push(this.withFileDetails(row, stat));
     }
-    return rows;
+    return this.nestRows(rows);
   }
   async readEntries(uri) {
     const { workspace, FileType } = this.vscode;
@@ -526,6 +556,11 @@ class ProjectTree {
       return roots;
     }
     try {
+      if (parent.nodeKind === 'nestedParent') return [
+        ...(parent.nestedChildren || []),
+        ...(parent.nestedMemberFile ? this.memberRows(parent,
+          this.memberState.get(parent.resourceUri.toString())?.symbols || []) : [])
+      ];
       if (parent.nodeKind === 'memberFile') return this.memberRows(parent,
         this.memberState.get(parent.resourceUri.toString())?.symbols || []);
       if (parent.nodeKind === 'member') return this.memberRows(parent, parent.memberChildren || []);
@@ -541,13 +576,13 @@ class ProjectTree {
       if (this.viewMode === 'openFiles') return (await this.openFileUris())
         .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
         .map(uri => this.item(uri, false, path.relative(parent.resourceUri.fsPath, uri.fsPath), parent));
-      return (await this.readEntries(parent.resourceUri))
+      return this.nestRows((await this.readEntries(parent.resourceUri))
         .filter(([name, kind]) => !this.currentScope() ||
           this.inScope(Uri.joinPath(parent.resourceUri, name), Boolean(kind & FileType.Directory)))
         .map(([name, kind, stat]) => {
           return this.withFileDetails(this.item(Uri.joinPath(parent.resourceUri, name),
             Boolean(kind & FileType.Directory), name, parent), stat);
-        });
+        }));
     } catch {
       return [];
     }
@@ -582,6 +617,9 @@ class ProjectTree {
     for (let depth = 0; depth < 64; depth++) {
       const direct = nodes.find(item => item.command && samePath(item.resourceUri.fsPath, uri.fsPath));
       if (direct) return direct;
+      const nested = nodes.flatMap(item => item.nestedChildren || [])
+        .find(item => item.command && samePath(item.resourceUri.fsPath, uri.fsPath));
+      if (nested) return nested;
       const ancestors = nodes.filter(item => item.contextValue === 'rocketbrain.project.directory' &&
         !path.isAbsolute(path.relative(item.resourceUri.fsPath, uri.fsPath)) &&
         !path.relative(item.resourceUri.fsPath, uri.fsPath).startsWith('..' + path.sep) &&
@@ -600,6 +638,9 @@ class ProjectTree {
       const direct = nodes.find(item => localUri(item.resourceUri) &&
         samePath(item.resourceUri.fsPath, uri.fsPath));
       if (direct) return direct;
+      const nested = nodes.flatMap(item => item.nestedChildren || [])
+        .find(item => localUri(item.resourceUri) && samePath(item.resourceUri.fsPath, uri.fsPath));
+      if (nested) return nested;
       const ancestors = nodes.filter(item => item.contextValue === 'rocketbrain.project.directory' &&
         localUri(item.resourceUri) && !path.isAbsolute(path.relative(item.resourceUri.fsPath, uri.fsPath)) &&
         !path.relative(item.resourceUri.fsPath, uri.fsPath).startsWith('..' + path.sep) &&

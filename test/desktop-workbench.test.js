@@ -6164,6 +6164,64 @@ test('Project header keeps Behavior, Appearance and Sort By in scoped submenus',
   assert.equal(workbench.activeElement, options);
 });
 
+test('Project Appearance File Nesting opens its dialog and separates Cancel from OK', async () => {
+  let settings = {enabled: false, rules: [{parentSuffix: '.ts', childSuffixes: ['.js', '.js.map']}]};
+  const saves = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {externalCommands: {
+    'rocketbrain.project.optionState': () => ({viewMode: 'project', groups: {
+      behavior: [], appearance: [{id: 'fileDetails', label: 'File Details', kind: 'checkbox', checked: false, enabled: true}],
+      sortBy: [],
+    }}),
+    'rocketbrain.project.fileNestingState': () => settings,
+    'rocketbrain.project.saveFileNesting': request => {
+      saves.push(JSON.parse(JSON.stringify(request)));
+      settings = request.settings;
+      return settings;
+    },
+  }});
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(item => item.attributes.get('aria-label') === 'File Nesting');
+  const button = (scope, label) => descendants(scope).find(item => item.tag === 'button' && item.textContent === label);
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const open = async () => {
+    options.click(); await flush();
+    const popup = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+    const appearance = popup.children.find(item => item.children[0]?.textContent === 'Appearance');
+    appearance.children[0].click();
+    button(appearance.children[1], 'File Nesting…').click(); await flush(); await flush();
+    return dialog();
+  };
+  let current = await open();
+  assert.ok(current);
+  assert.equal(descendants(current).find(item => item.attributes.get('aria-label') ===
+    'Show files with the same names as nested').checked, false);
+  button(current, 'Cancel').click();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(saves, []);
+  current = await open();
+  const enabled = descendants(current).find(item => item.attributes.get('aria-label') ===
+    'Show files with the same names as nested');
+  enabled.checked = true; enabled.listeners.get('change')();
+  button(current, 'Add').click();
+  const parent = descendants(current).find(item => item.attributes.get('aria-label') === 'Parent file suffix 2');
+  const children = descendants(current).find(item => item.attributes.get('aria-label') === 'Child file suffixes 2');
+  parent.value = '.scss'; parent.listeners.get('input')();
+  children.value = '.css, .css.map'; children.listeners.get('input')();
+  button(current, 'OK').click(); await flush(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.deepEqual(saves[0], {expected: {enabled: false, rules: [{parentSuffix: '.ts',
+    childSuffixes: ['.js', '.js.map']}]}, settings: {enabled: true, rules: [
+    {parentSuffix: '.ts', childSuffixes: ['.js', '.js.map']},
+    {parentSuffix: '.scss', childSuffixes: ['.css', '.css.map']},
+  ]}});
+  current = await open();
+  assert.equal(descendants(current).find(item => item.attributes.get('aria-label') ===
+    'Show files with the same names as nested').checked, true);
+  button(current, 'Cancel').click();
+});
+
 test('Project Sort By submenu flips above a bottom row and scrolls in a short viewport', async () => {
   let resolveState;
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {

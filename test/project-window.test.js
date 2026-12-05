@@ -227,7 +227,8 @@ test('Project header option groups use existing choices and persist only a compl
   assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
 
   h.selection.push(items => {
-    assert.deepEqual(items.map(item => item.name), ['members', 'excludedFiles', 'fileDetails', 'foldersOnTop']);
+    assert.deepEqual(items.map(item => item.name),
+      ['members', 'excludedFiles', 'fileDetails', 'fileNesting', 'foldersOnTop']);
     return items.find(item => item.name === 'fileDetails');
   });
   await h.commands.get(COMMANDS.options)('appearance');
@@ -304,6 +305,21 @@ test('Project option submenu commands expose live scoped values and reject stale
   assert.match(h.errors.at(-1), /could not be saved/);
 });
 
+test('Project Options quick picker opens the File Nesting dialog without changing saved rules', async t => {
+  const h = await host(t);
+  const calls = [];
+  const execute = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = async (id, ...args) => {
+    if (id === 'rocketbrain.desktop.projectFileNestingDialog') { calls.push(id); return; }
+    return execute.call(h.vscode.commands, id, ...args);
+  };
+  const before = h.project.getState().fileNesting;
+  h.selection.push(items => items.find(item => item.name === 'fileNesting'));
+  await h.commands.get(COMMANDS.options)('appearance');
+  assert.deepEqual(calls, ['rocketbrain.desktop.projectFileNestingDialog']);
+  assert.deepEqual(h.project.getState().fileNesting, before);
+});
+
 test('Appearance abbreviates flattened package names with collision fallback and restores full names', async t => {
   const h = await host(t);
   const source = path.join(h.root, 'src', 'main', 'java');
@@ -333,6 +349,67 @@ test('Appearance abbreviates flattened package names with collision fallback and
   h.project.setOption('flattenPackages', false);
   assert.equal((await h.commands.get(COMMANDS.optionState)()).groups.appearance
     .some(row => row.id === 'abbreviateQualifiedNames'), false);
+});
+
+test('File Nesting keeps real files in one directory, reveals nested children, and persists only a reviewed apply', async t => {
+  const h = await host(t);
+  const directory = path.join(h.root, 'nesting');
+  const elsewhere = path.join(h.root, 'elsewhere');
+  await fs.mkdir(directory); await fs.mkdir(elsewhere);
+  for (const name of ['file.ts', 'file.js', 'file.js.map']) await fs.writeFile(path.join(directory, name), name);
+  await fs.writeFile(path.join(elsewhere, 'file.js'), 'other directory');
+  const initial = await h.commands.get(COMMANDS.fileNestingState)();
+  assert.equal(initial.enabled, false);
+  const unchanged = (await h.project.getChildren((await h.project.getChildren())[0]))
+    .find(item => item.label === 'nesting');
+  assert.deepEqual((await h.project.getChildren(unchanged)).map(item => item.label),
+    ['file.js', 'file.js.map', 'file.ts']);
+  const settings = {enabled: true, rules: [
+    {parentSuffix: '.ts', childSuffixes: ['.js']},
+    {parentSuffix: '.js', childSuffixes: ['.js.map']},
+  ]};
+  const applied = await h.commands.get(COMMANDS.saveFileNesting)({expected: initial, settings});
+  assert.deepEqual(applied, settings);
+  assert.deepEqual(h.stored.get('rocketbrain.project.window.v1').fileNesting, settings);
+  const root = (await h.project.getChildren())[0];
+  const folder = (await h.project.getChildren(root)).find(item => item.label === 'nesting');
+  const [parent] = await h.project.getChildren(folder);
+  assert.equal(parent.label, 'file.ts');
+  assert.equal(parent.resourceUri.fsPath, path.join(directory, 'file.ts'));
+  assert.equal(parent.command.command, 'rocketbrain.project.activateFile');
+  const children = await h.project.getChildren(parent);
+  assert.deepEqual(children.map(item => item.label), ['file.js', 'file.js.map']);
+  assert.equal(h.project.getParent(children[0]), parent);
+  assert.equal((await h.project.findFile(uri(path.join(directory, 'file.js')))).id, children[0].id);
+  assert.equal((await h.project.findPath(uri(path.join(directory, 'file.js.map')))).id, children[1].id);
+  const elsewhereNode = (await h.project.getChildren(root)).find(item => item.label === 'elsewhere');
+  assert.deepEqual((await h.project.getChildren(elsewhereNode)).map(item => item.label), ['file.js']);
+  assert.equal(await fs.readFile(path.join(directory, 'file.js'), 'utf8'), 'file.js');
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.deepEqual(restarted.getState().fileNesting, settings);
+  assert.equal(await h.commands.get(COMMANDS.saveFileNesting)({expected: initial, settings}), null);
+  assert.match(h.errors.at(-1), /rules changed/);
+  h.context.workspaceState.update = async () => { throw Error('The Project state could not be saved.'); };
+  assert.equal(await h.commands.get(COMMANDS.saveFileNesting)({expected: settings, settings: initial}), null);
+  assert.deepEqual(h.project.getState().fileNesting, settings,
+    'a failed persistence write restores the previously visible nesting rules');
+  assert.match(h.errors.at(-1), /could not be saved/);
+});
+
+test('File Nesting uses the same sibling rule in Packages and Project Files views', async t => {
+  const h = await host(t);
+  const parentFile = path.join(h.packagePath, 'widget.ts');
+  const childFile = path.join(h.packagePath, 'widget.js');
+  await fs.writeFile(parentFile, 'source'); await fs.writeFile(childFile, 'output');
+  h.project.setFileNesting({enabled: true, rules: [{parentSuffix: '.ts', childSuffixes: ['.js']}]});
+  for (const viewMode of ['packages', 'projectFiles']) {
+    h.project.setViewMode(viewMode);
+    const child = await h.project.findFile(uri(childFile));
+    assert.ok(child, `nested child should remain findable in ${viewMode}`);
+    assert.equal(h.project.getParent(child).resourceUri.fsPath, parentFile);
+    assert.equal((await h.project.getChildren(h.project.getParent(child)))[0].id, child.id);
+  }
 });
 
 test('Members turns Java files with type symbols into navigable class, field and method nodes', async t => {
@@ -654,10 +731,12 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.revealUri'));
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.optionState'));
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.applyOption'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.fileNestingState'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.saveFileNesting'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
     COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
-    COMMANDS.optionState, COMMANDS.applyOption,
+    COMMANDS.optionState, COMMANDS.applyOption, COMMANDS.fileNestingState, COMMANDS.saveFileNesting,
     COMMANDS.revealUri].includes(id))) {
     assert.ok(registered.has(id), `${id} is missing from commands`);
   }
