@@ -13,7 +13,8 @@ const rule = (keybinding, command, extensionId = null, clause = undefined, weigh
   ...(weight1 !== undefined && { weight1 })
 });
 const incoming = [
-  rule('ctrl+c', 'editor.action.clipboardCopyAction'),
+  rule('ctrl+c', 'editor.action.clipboardCopyAction', null, undefined, 100),
+  rule('ctrl+x', 'editor.action.clipboardCutAction', null, undefined, 100),
   rule('ctrl+left', 'cursorWordLeft', null,
     'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
   rule('ctrl+shift+left', 'cursorWordLeftSelect', null,
@@ -31,9 +32,9 @@ const incoming = [
   rule('ctrl+shift+x', 'workbench.view.extensions'),
   rule('ctrl+i', 'inlineChat.start'),
   rule('ctrl+i', 'editor.action.triggerSuggest'),
-  rule('ctrl+space', 'editor.action.triggerSuggest'),
+  rule('ctrl+space', 'editor.action.triggerSuggest', null, undefined, 100),
   rule('ctrl+i', 'toggleSuggestionDetails'),
-  rule('ctrl+space', 'toggleSuggestionDetails'),
+  rule('ctrl+space', 'toggleSuggestionDetails', null, undefined, 190),
   rule('ctrl+p', 'workbench.action.quickOpen'),
   rule('ctrl+`', 'workbench.action.terminal.toggleTerminal'),
   rule('f5', 'workbench.action.debug.continue'),
@@ -482,6 +483,43 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('inlineChat.start'), []);
   assert.deepEqual(keys('rocketbrain.contextActions'), []);
   assert.deepEqual(keys('unrelated.command'), []);
+});
+
+test('Windows product editor routes outrank native clipboard and Java completion chords only in guarded contexts', () => {
+  for (const compiled of [false, true]) {
+    const routes = evaluateProfile(compiled, true);
+    const at = (keybinding, command) => routes.filter(item =>
+      item.keybinding.label === keybinding && item.command === command);
+    for (const [keybinding, productCommand, nativeCommand] of [
+      ['ctrl+c', 'rocketbrain.editor.copyWithHistory', 'editor.action.clipboardCopyAction'],
+      ['ctrl+x', 'rocketbrain.editor.cutWithHistory', 'editor.action.clipboardCutAction']
+    ]) {
+      const native = at(keybinding, nativeCommand), product = at(keybinding, productCommand);
+      assert.equal(native.length, 1);
+      assert.equal(product.length, 1);
+      assert.equal(native[0].weight1, 100);
+      assert.equal(product[0].weight1, 101);
+      assert.match(product[0].when.serialize(), /editorTextFocus.*!suggestWidgetVisible.*isWindows/u);
+      assert.match(product[0].when.serialize(), /rocketbrain\.workspaceMode == intellij \|\| rocketbrain\.workspaceMode == datagrip/u);
+      if (keybinding === 'ctrl+x') assert.match(product[0].when.serialize(), /!editorReadonly/u);
+    }
+    const trigger = at('ctrl+space', 'editor.action.triggerSuggest');
+    const details = at('ctrl+space', 'toggleSuggestionDetails');
+    const cycle = at('ctrl+space', 'rocketbrain.java.invokeBasicCompletion');
+    assert.equal(trigger.length, 1);
+    assert.equal(details.length, 1);
+    assert.equal(cycle.length, 2);
+    assert.equal(trigger[0].weight1, 100);
+    assert.equal(details[0].weight1, 190);
+    assert.ok(cycle.every(item => item.weight1 === 191));
+    assert.deepEqual(cycle.map(item => item.commandArgs?.suggestionsVisible), [undefined, true]);
+    assert.ok(cycle.every(item => /rocketbrain\.workspaceMode == intellij.*editorLangId == java.*isWorkspaceTrusted.*isWindows/u
+      .test(item.when.serialize())));
+    assert.ok(cycle.every(item => !item.when.serialize().includes('rocketbrain.workspaceMode == datagrip')));
+    assert.ok(cycle.some(item => item.when.serialize().includes('!suggestWidgetVisible')));
+    assert.ok(cycle.some(item => !item.when.serialize().includes('!suggestWidgetVisible') &&
+      item.when.serialize().includes('suggestWidgetVisible')));
+  }
 });
 
 test('Java Ctrl+Q moves from editor hover into Documentation without stealing suggestion or intention contexts', () => {

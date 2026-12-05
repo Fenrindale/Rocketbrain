@@ -72,6 +72,8 @@ const editorInput = editorFocus + ' && !inQuickOpen && !inQuickInput && !renameI
 const editor = editorInput + ' && !suggestWidgetVisible';
 const wordNavigationEditor = editorInput + ' && isWindows && !accessibilityModeEnabled';
 const editable = editor + ' && !editorReadonly';
+const windowsProductEditor = editor + ' && isWindows && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)';
+const windowsProductEditable = windowsProductEditor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
 const javaContextInput = 'editorTextFocus && !listFocus && editorLangId == java && resourceScheme == file && !renameInputVisible';
 const javaContextLaunch = javaWorkspace + ' && !inDebugMode && ' + javaContextInput;
@@ -106,7 +108,7 @@ const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + 
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
 
 // Use familiar Windows IDE chords only for actions the Desktop build already implements.
-// The four word-navigation overrides below need weight 101 to outrank Code OSS EditorContrib (100)
+// Product editor overrides need weight above their pinned Code OSS competitors.
 // in their product's editor while preserving native text-field shortcuts elsewhere.
 const newBindings = [
   ['ctrl+s', 'workbench.action.files.saveAll', workspace],
@@ -178,8 +180,8 @@ const newBindings = [
   ['alt+shift+,', 'editor.action.fontZoomOut', editor],
   ['ctrl+alt+shift+v', 'editor.action.pasteAsText', editable],
   ['ctrl+shift+v', 'rocketbrain.editor.pasteFromHistory', editable],
-  ['ctrl+c', 'rocketbrain.editor.copyWithHistory', editor],
-  ['ctrl+x', 'rocketbrain.editor.cutWithHistory', editable],
+  ['ctrl+c', 'rocketbrain.editor.copyWithHistory', windowsProductEditor],
+  ['ctrl+x', 'rocketbrain.editor.cutWithHistory', windowsProductEditable],
   ['ctrl+shift+c', 'rocketbrain.desktop.copyActiveFilePath', editor + ' && resourceScheme == file'],
   ['ctrl+shift+c', 'rocketbrain.desktop.copySelectedFilePath', workspace + ' && filesExplorerFocus && foldersViewVisible && listFocus && !inputFocus'],
   ['ctrl+shift+c', 'rocketbrain.project.copyPath', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput && listFocus && !editorTextFocus && focusedView == rocketbrain.project'],
@@ -228,8 +230,8 @@ const newBindings = [
   ['alt+up', 'rocketbrain.java.previousMethod', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['alt+down', 'rocketbrain.sql.nextRoutine', databaseSqlEditor],
   ['alt+up', 'rocketbrain.sql.previousRoutine', databaseSqlEditor],
-  ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && !suggestWidgetVisible'],
-  ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && suggestWidgetVisible', {suggestionsVisible:true}],
+  ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && isWindows && !suggestWidgetVisible'],
+  ['ctrl+space', 'rocketbrain.java.invokeBasicCompletion', javaTypeCompletion + ' && isWindows && suggestWidgetVisible', {suggestionsVisible:true}],
   ['ctrl+shift+space', 'rocketbrain.java.completeExpectedValue', javaTypeCompletion],
   ['ctrl+shift+space', 'rocketbrain.java.expandExpectedValue', 'inQuickInput && rocketbrain.java.expectedCompletionPicker && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted'],
   ['ctrl+shift+space', 'rocketbrain.sql.completeMatchingType', sqlCompletion],
@@ -427,6 +429,11 @@ function expression(registry, parser, conditions) {
     const extensionCommands = new Set(${JSON.stringify(sharedExtensionCommands)});
     const wordNavigationOverrides = new Set(['cursorWordStartLeft', 'cursorWordStartLeftSelect',
       'cursorWordRight', 'cursorWordRightSelect']);
+    // These editor-only routes must outrank the native key at the same chord.
+    // The Java completion cycle also outranks the native suggestion-widget route (190).
+    const clipboardHistoryOverrides = new Set(['rocketbrain.editor.copyWithHistory',
+      'rocketbrain.editor.cutWithHistory']);
+    const javaCompletionOverride = 'rocketbrain.java.invokeBasicCompletion';
     const completionAlias = ${parser}('ctrl+i');
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
@@ -444,7 +451,8 @@ function expression(registry, parser, conditions) {
       if (keybinding) desktopBindings.push({
         keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false,
-        weight1: wordNavigationOverrides.has(command) ? 101 : 0, weight2: 0
+        weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ? 101 :
+          command === javaCompletionOverride ? 191 : 0, weight2: 0
       });
     }
     return desktopBindings;

@@ -34,6 +34,11 @@ assert.equal(bundleHash, expectedBundleHash, 'Unpatched pinned Workbench bundle 
 const sourcePaths = {
   core: 'src/vs/editor/browser/coreCommands.ts',
   word: 'src/vs/editor/contrib/wordOperations/browser/wordOperations.ts',
+  editor: 'src/vs/editor/browser/editorExtensions.ts',
+  clipboard: 'src/vs/editor/contrib/clipboard/browser/clipboard.ts',
+  suggest: 'src/vs/editor/contrib/suggest/browser/suggestController.ts',
+  find: 'src/vs/editor/contrib/find/browser/findController.ts',
+  findIds: 'src/vs/editor/contrib/find/browser/findModel.ts',
   cursor: 'src/vs/editor/common/cursor/cursorWordOperations.ts',
   keyCodes: 'src/vs/base/common/keyCodes.ts',
   registry: 'src/vs/platform/keybinding/common/keybindingsRegistry.ts'
@@ -52,6 +57,17 @@ assert.match(sources.registry.content, /this\._cachedMergedKeybindings\.sort\(so
 assert.match(sources.registry.content, /return a\.weight1 - b\.weight1/);
 assert.match(sources.cursor.content, /WordStartFast\s*=\s*1/);
 assert.match(sources.cursor.content, /Skip over a word made up of one single separator/);
+assert.match(sources.suggest.content, /const weight = KeybindingWeight\.EditorContrib \+ 90/);
+assert.match(sources.suggest.content,
+  /id: 'toggleSuggestionDetails'[\s\S]*?kbOpts:\s*\{[\s\S]*?weight: weight[\s\S]*?primary: KeyMod\.CtrlCmd \| KeyCode\.Space/);
+const compiledDetails = bundleSource.indexOf('id:"toggleSuggestionDetails",precondition:');
+assert.ok(compiledDetails >= 0 && bundleSource.slice(compiledDetails - 5000, compiledDetails).includes('var YP=190'));
+assert.match(bundleSource.slice(compiledDetails, compiledDetails + 260), /kbOpts:\{weight:YP,[^}]*primary:2058/);
+for (const [name, command] of [
+  ['NextMatchFindAction', 'editor.action.nextMatchFindAction'],
+  ['PreviousMatchFindAction', 'editor.action.previousMatchFindAction'],
+  ['NextSelectionMatchFindAction', 'editor.action.nextSelectionMatchFindAction']
+]) assert.ok(sources.findIds.content.includes(`${name}: '${command}'`), `${name} command ID changed`);
 const keyCodeBlock = /export const enum KeyCode \{([\s\S]*?)\n\}/.exec(sources.keyCodes.content)?.[1];
 assert.ok(keyCodeBlock, 'Pinned KeyCode enum is missing');
 const keyCodes = new Map();
@@ -84,7 +100,56 @@ const mismatches = {
   D041: { native: 'cursorWordEndRight', expectedType: 'WordEnd', nativeType: 'WordEnd' },
   D059: { native: 'cursorWordEndRightSelect', expectedType: 'WordEnd', nativeType: 'WordEnd' }
 };
-const wordOverrideKeys = new Set(['ctrl+left', 'ctrl+shift+left', 'ctrl+right', 'ctrl+shift+right']);
+const specialRegistrations = new Map([
+  ['editor.action.clipboardCutAction', ['clipboard', "id: 'editor.action.clipboardCutAction'", 'id:"editor.action.clipboardCutAction",precondition:', 'native-desktop', 'platform.isNative']],
+  ['editor.action.clipboardCopyAction', ['clipboard', "id: 'editor.action.clipboardCopyAction'", 'id:"editor.action.clipboardCopyAction",precondition:', 'native-desktop', 'platform.isNative']],
+  ['editor.action.clipboardPasteAction', ['clipboard', "id: 'editor.action.clipboardPasteAction'", 'id:"editor.action.clipboardPasteAction",precondition:', 'native-desktop', 'platform.isNative']],
+  ['undo', ['editor', "id: 'undo'", 'id:"undo",precondition:', 'global', null]],
+  ['editor.action.selectAll', ['editor', "id: 'editor.action.selectAll'", 'id:"editor.action.selectAll",precondition:', 'global', null]],
+  ['editor.action.triggerSuggest', ['suggest', 'id: TriggerSuggestAction.id', 'this.id="editor.action.triggerSuggest"',
+    'textInputFocus && writable && hasCompletionItemProvider && !suggestWidgetVisible', null]],
+  ['editor.action.nextMatchFindAction', ['find', 'id: FIND_IDS.NextMatchFindAction', 'id:xp.NextMatchFindAction', 'editorFocus', null]],
+  ['editor.action.previousMatchFindAction', ['find', 'id: FIND_IDS.PreviousMatchFindAction', 'id:xp.PreviousMatchFindAction', 'editorFocus', null]],
+  ['editor.action.nextSelectionMatchFindAction', ['find', 'id: FIND_IDS.NextSelectionMatchFindAction', 'id:xp.NextSelectionMatchFindAction', 'editorFocus', null]]
+]);
+const productOverrides = {
+  I020: { command: 'rocketbrain.editor.cutWithHistory', weight1: 101, count: 1, mode: 'intellij' },
+  I021: { command: 'rocketbrain.editor.copyWithHistory', weight1: 101, count: 1, mode: 'intellij' },
+  D017: { command: 'rocketbrain.editor.cutWithHistory', weight1: 101, count: 1, mode: 'datagrip' },
+  D018: { command: 'rocketbrain.editor.copyWithHistory', weight1: 101, count: 1, mode: 'datagrip' },
+  I095: { command: 'rocketbrain.java.invokeBasicCompletion', weight1: 191, count: 2, mode: 'intellij' }
+};
+
+function specialRegistration(command) {
+  const [kind, marker, compiledMarker, condition, guard] = specialRegistrations.get(command);
+  const { content, filename } = sources[kind];
+  const offset = content.indexOf(marker);
+  assert.ok(offset >= 0 && content.indexOf(marker, offset + 1) < 0,
+    `Expected one pinned source registration for ${command}`);
+  const segment = content.slice(offset, offset + 650);
+  assert.match(segment, /kbOpts:/, `${command}: missing key options`);
+  const primary = /kbOpts:[\s\S]*?\bprimary:\s*([^,\r\n}]+)/.exec(segment)?.[1]?.trim();
+  const weightName = /\bweight:\s*KeybindingWeight\.(EditorCore|EditorContrib)/.exec(segment)?.[1];
+  assert.ok(primary && weightName, `${command}: source primary or weight changed`);
+  if (guard) assert.ok(segment.includes(guard), `${command}: native-desktop guard changed`);
+  if (kind === 'suggest') {
+    assert.ok(content.includes("static readonly id = 'editor.action.triggerSuggest'"));
+    assert.match(segment, /EditorContextKeys\.writable[\s\S]*EditorContextKeys\.hasCompletionItemProvider[\s\S]*SuggestContext\.Visible\.toNegated\(\)/);
+    assert.match(segment, /kbExpr:\s*EditorContextKeys\.textInputFocus/);
+  }
+  if (kind === 'find') assert.match(segment, /kbExpr:\s*EditorContextKeys\.focus/);
+  const compiledOffset = bundleSource.indexOf(compiledMarker);
+  assert.ok(compiledOffset >= 0 && bundleSource.indexOf(compiledMarker, compiledOffset + 1) < 0,
+    `Expected one pinned compiled registration for ${command}`);
+  const compiled = bundleSource.slice(compiledOffset, compiledOffset + 400);
+  const compiledPrimary = Number(/kbOpts:[\s\S]*?\bprimary:(\d+)/.exec(compiled)?.[1]);
+  assert.equal(compiledPrimary, numericPrimary(primary), `${command}: compiled key differs from source`);
+  assert.match(compiled, new RegExp(`weight:${weightName === 'EditorCore' ? 0 : 100}\\b`),
+    `${command}: compiled weight changed`);
+  return { sourcePath: filename, sourceLine: content.slice(0, offset).split('\n').length,
+    primary, compiledPrimary, nativeWeight1: weightName === 'EditorCore' ? 0 : 100,
+    condition, guard };
+}
 
 function commandRegistration(kind, command) {
   const content = sources[kind].content;
@@ -115,7 +180,8 @@ function normalizedKey(expression) {
   if (!expression) return null;
   const tokens = [...expression.matchAll(/KeyMod\.(CtrlCmd|Shift|Alt|WinCtrl)|KeyCode\.([A-Za-z0-9]+)/g)];
   const modifiers = tokens.filter(match => match[1]).map(match => match[1] === 'CtrlCmd' ? 'ctrl' : match[1].toLowerCase());
-  const key = tokens.find(match => match[2])?.[2]?.replace(/Arrow$/, '').toLowerCase();
+  const key = tokens.find(match => match[2])?.[2]?.replace(/^Key(?=[A-Z])/, '')
+    .replace(/Arrow$/, '').toLowerCase();
   return key ? [...modifiers, key].join('+') : null;
 }
 function ledgerKey(key) { return key.toLowerCase().replace(/\s+/g, ''); }
@@ -152,7 +218,16 @@ function rocketbrainRoute(key, command) {
     ContextKeyExpr: { deserialize: value => ({ serialize: () => value }) }
   });
   return { retained: routes.includes(candidate),
-    rocketbrainSameKeyInjected: routes.filter(item => item !== candidate && item.keybinding?.label === key).length };
+    sameKeyInjected: routes.filter(item => item !== candidate && item.keybinding?.label === key) };
+}
+function productRoutes(route, product) {
+  const opposite = product === 'idea' ? 'datagrip' : 'intellij';
+  const current = product === 'idea' ? 'intellij' : 'datagrip';
+  return route.sameKeyInjected.filter(item => {
+    const when = item.when.serialize();
+    return !when.includes(`rocketbrain.workspaceMode == ${opposite}`) ||
+      when.includes(`rocketbrain.workspaceMode == ${current}`);
+  });
 }
 
 const ledger = JSON.parse(fs.readFileSync(path.join(root, 'docs/windows-keymap-audit.json'), 'utf8'));
@@ -162,11 +237,47 @@ for (const row of rows) {
   const expected = row.command;
   const kind = coreCommands.has(expected) ? 'core' : wordCommands.has(expected) ? 'word' : null;
   const mismatch = mismatches[row.id];
-  if (!kind && !mismatch) continue;
-  const registration = commandRegistration(kind || 'word', expected);
+  const special = specialRegistrations.has(expected);
+  if (!kind && !mismatch && !special) continue;
   const key = ledgerKey(row.key);
   const route = rocketbrainRoute(key, expected);
-  const expectedInjected = wordOverrideKeys.has(key) ? 1 : 0;
+  const activeRoutes = productRoutes(route, row.product);
+  if (special) {
+    const registration = specialRegistration(expected);
+    const override = productOverrides[row.id];
+    assert.equal(normalizedKey(registration.primary), key,
+      `${row.id}: pinned native key does not match the ledger`);
+    assert.equal(route.retained, true, `${row.id}: Rocketbrain filtered the native candidate`);
+    assert.equal(activeRoutes.length, override?.count || 0,
+      `${row.id}: unexpected Rocketbrain same-key route`);
+    if (override) for (const item of activeRoutes) {
+      assert.equal(item.command, override.command);
+      assert.equal(item.weight1, override.weight1);
+      assert.ok(item.weight1 > registration.nativeWeight1);
+      assert.ok(item.when.serialize().includes(`rocketbrain.workspaceMode == ${override.mode}`));
+      assert.ok(item.when.serialize().includes('editorTextFocus'));
+      assert.ok(item.when.serialize().includes('!suggestWidgetVisible') ||
+        override.command === 'rocketbrain.java.invokeBasicCompletion');
+      if (override.command === 'rocketbrain.java.invokeBasicCompletion') {
+        assert.ok(item.when.serialize().includes('editorLangId == java'));
+        assert.ok(item.when.serialize().includes('isWorkspaceTrusted'));
+      }
+    }
+    evidence.push({ id: row.id, product: row.product, key: row.key,
+      expectedCommand: expected, state: 'pinned-native-default-declared',
+      sourcePath: registration.sourcePath, sourceLine: registration.sourceLine,
+      nativePrimary: registration.primary, compiledNativePrimary: registration.compiledPrimary,
+      nativeWeight1: registration.nativeWeight1, nativeCondition: registration.condition,
+      ...(registration.guard && { nativeGuard: registration.guard }),
+      rocketbrainSameKeyInjected: activeRoutes.length,
+      ...(route.sameKeyInjected.length !== activeRoutes.length &&
+        { rocketbrainOtherModeInjected: route.sameKeyInjected.length - activeRoutes.length }),
+      ...(override && { productModeOverride: { command: override.command, weight1: override.weight1,
+        mode: override.mode, routes: override.count } }) });
+    continue;
+  }
+  const registration = commandRegistration(kind || 'word', expected);
+  const expectedInjected = mismatch ? 1 : 0;
   assert.equal(route.retained, true, `${row.id}: Rocketbrain filtered the native candidate`);
   if (mismatch) {
     const actualRegistration = commandRegistration('word', mismatch.native);
@@ -180,7 +291,7 @@ for (const row of rows) {
     assert.equal(compiledPrimary(expected), null,
       `${row.id}: expected command gained a compiled package primary key`);
     assert.equal(actualRegistration.windowsAccessibilityExcluded, true);
-    assert.equal(route.rocketbrainSameKeyInjected, expectedInjected,
+    assert.equal(activeRoutes.length, expectedInjected,
       `${row.id}: Rocketbrain word-key override changed`);
     evidence.push({ id: row.id, product: row.product, key: row.key,
       expectedCommand: expected, state: 'pinned-native-registration-key-mismatch',
@@ -191,7 +302,7 @@ for (const row of rows) {
       compiledNativePrimary: compiledPrimary(mismatch.native),
       nativeWordNavigationType: actualRegistration.wordNavigationType,
       nativeCondition: 'textInputFocus && !(accessibilityModeEnabled && isWindows)',
-      rocketbrainSameKeyInjected: route.rocketbrainSameKeyInjected });
+      rocketbrainSameKeyInjected: activeRoutes.length });
     continue;
   }
   assert.equal(normalizedKey(registration.primary), key,
@@ -202,7 +313,7 @@ for (const row of rows) {
     `${row.id}: unrecognized native weight`);
   assert.ok(registration.textInputFocus || registration.editorTextFocus,
     `${row.id}: editor focus condition missing`);
-  assert.equal(route.rocketbrainSameKeyInjected, expectedInjected,
+  assert.equal(activeRoutes.length, expectedInjected,
     `${row.id}: Rocketbrain word-key override changed`);
   evidence.push({ id: row.id, product: row.product, key: row.key,
     expectedCommand: expected, state: 'pinned-native-default-declared',
@@ -211,10 +322,10 @@ for (const row of rows) {
     nativeWeight1: registration.weight1,
     condition: registration.tabDoesNotMoveFocus ? 'editorTextFocus && tabDoesNotMoveFocus && writable' :
       registration.windowsAccessibilityExcluded ? 'textInputFocus && !(accessibilityModeEnabled && isWindows)' :
-        'textInputFocus', rocketbrainSameKeyInjected: route.rocketbrainSameKeyInjected });
+        'textInputFocus', rocketbrainSameKeyInjected: activeRoutes.length });
 }
 evidence.sort((a, b) => a.product.localeCompare(b.product) || a.id.localeCompare(b.id));
-assert.equal(evidence.filter(row => row.state === 'pinned-native-default-declared').length, 40);
+assert.equal(evidence.filter(row => row.state === 'pinned-native-default-declared').length, 58);
 assert.equal(evidence.filter(row => row.state === 'pinned-native-registration-key-mismatch').length, 4);
 const report = {
   asOf: '2026-12-06',
@@ -223,8 +334,9 @@ const report = {
     unpatchedWorkbenchBundleSha256: bundleHash, pinnedBundleMatched: true,
     files: Object.values(sources).map(({ filename, blob, sha256 }) => ({ path: filename, blob, sha256 })) },
   method: 'Read exact pinned Code OSS git blobs, compare each source primary key with the unpatched distribution Workbench numeric registration, and run the Rocketbrain default filter with a synthetic native item. No physical key was pressed.',
-  precedenceLimit: 'Rocketbrain injects one editor-scoped, product-scoped override for each of four word keys; the pinned native defaults remain for other inputs. Final installed resolution, user bindings, and original-product behavior remain unverified.',
-  summary: { nativeDefaultDeclared: 40, expectedCommandKeyMismatch: 4, rocketbrainWordOverrideKeys: 4,
+  precedenceLimit: 'Rocketbrain injects four word-key routes, four editor clipboard wrappers, and two Java completion-cycle routes with higher declared weights than their pinned native competitors. Their conditions leave native defaults for other inputs. Final installed resolution, user bindings, and original-product behavior remain unverified.',
+  summary: { nativeDefaultDeclared: 58, expectedCommandKeyMismatch: 4, rocketbrainWordOverrideKeys: 4,
+    productModeOverrideRows: 5,
     originalAndInstalledPairedOutcomes: 0 },
   rows: evidence
 };

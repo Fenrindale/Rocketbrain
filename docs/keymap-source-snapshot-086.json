@@ -4,7 +4,7 @@
   "sourceRevision": "current-worktree",
   "sourceVersion": "0.281.0",
   "sourceSha256": {
-    "keyboard": "e4e929372bf3950b9ed2c206481322ccfe8ecdc42ef553f5b6111c2ef11b03a8",
+    "keyboard": "606c36b1ea9bbca33f66dacee04b8fa548af9bc33803dc0ae5e161302653551a",
     "manifest": "85958418fa66e0ae4ace2e91a6bafd3e3fdb8ca2e44c5b2510419693e69a0072"
   },
   "unit": "selected product + action + Windows input; not the full installed default keymap",
@@ -16,8 +16,8 @@
     "desktop/patch-workbench.cjs",
     "package.json"
   ],
-  "method": "Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; supplement 44 native rows with pinned Code OSS 1.143.1 source registration evidence.",
-  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove conditional default registration; four editor-only Rocketbrain overrides have a higher declared weight in their product mode. Other host/extension/user precedence and installed input remain unverified. The old ledger linked/windowsVerified flags are historical only.",
+  "method": "Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; supplement 62 native rows with pinned Code OSS 1.143.1 source and compiled registration evidence.",
+  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove conditional default registration; four word-key and five clipboard/Java completion product rows have higher-weight Rocketbrain routes in bounded editor contexts. Other host/extension/user precedence and installed input remain unverified. The old ledger linked/windowsVerified flags are historical only.",
   "summary": {
     "denominator": 400,
     "products": {
@@ -30,8 +30,8 @@
         "desktop-digit-family-declared": 2,
         "desktop-gesture-gated-binding-declared": 2,
         "mouse-patch-present-input-unverified": 4,
-        "native-command-retained-key-unverified": 9,
-        "pinned-native-default-declared": 20,
+        "pinned-native-default-declared": 26,
+        "pinned-native-product-override-declared": 3,
         "retained-extension-binding-declared": 2
       },
       "datagrip": {
@@ -39,8 +39,8 @@
         "desktop-digit-family-declared": 2,
         "desktop-gesture-gated-binding-declared": 2,
         "mouse-patch-present-input-unverified": 4,
-        "native-command-retained-key-unverified": 9,
-        "pinned-native-default-declared": 20,
+        "pinned-native-default-declared": 27,
+        "pinned-native-product-override-declared": 2,
         "retained-extension-binding-declared": 2
       }
     },
@@ -50,8 +50,8 @@
       "desktop-digit-family-declared": 4,
       "desktop-gesture-gated-binding-declared": 4,
       "mouse-patch-present-input-unverified": 8,
-      "native-command-retained-key-unverified": 18,
-      "pinned-native-default-declared": 40,
+      "pinned-native-default-declared": 53,
+      "pinned-native-product-override-declared": 5,
       "retained-extension-binding-declared": 4
     },
     "currentInstalledInputAndOutcomeVerified": 0,
@@ -502,7 +502,17 @@
       "expectedCurrentCommands": [
         "editor.action.clipboardCutAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-product-override-declared",
+      "nativeDefaultProductOverridden": true,
+      "pinnedNativeSource": "src/vs/editor/contrib/clipboard/browser/clipboard.ts:42",
+      "productOverrideRoutes": [
+        {
+          "key": "ctrl+x",
+          "command": "rocketbrain.editor.cutWithHistory",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && isWindows && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip) && !editorReadonly"
+        }
+      ],
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.clipboardCutAction"
@@ -520,7 +530,17 @@
       "expectedCurrentCommands": [
         "editor.action.clipboardCopyAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-product-override-declared",
+      "nativeDefaultProductOverridden": true,
+      "pinnedNativeSource": "src/vs/editor/contrib/clipboard/browser/clipboard.ts:79",
+      "productOverrideRoutes": [
+        {
+          "key": "ctrl+c",
+          "command": "rocketbrain.editor.copyWithHistory",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && isWindows && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)"
+        }
+      ],
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.clipboardCopyAction"
@@ -538,7 +558,8 @@
       "expectedCurrentCommands": [
         "editor.action.clipboardPasteAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/clipboard/browser/clipboard.ts:119",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.clipboardPasteAction"
@@ -679,7 +700,8 @@
       "expectedCurrentCommands": [
         "undo"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/editorExtensions.ts:647",
       "matchedRoutes": [],
       "missingCommands": [
         "undo"
@@ -1307,7 +1329,8 @@
       "expectedCurrentCommands": [
         "editor.action.selectAll"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/editorExtensions.ts:703",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.selectAll"
@@ -2063,7 +2086,26 @@
       "expectedCurrentCommands": [
         "editor.action.triggerSuggest"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-product-override-declared",
+      "nativeDefaultProductOverridden": true,
+      "pinnedNativeSource": "src/vs/editor/contrib/suggest/browser/suggestController.ts:802",
+      "productOverrideRoutes": [
+        {
+          "key": "ctrl+space",
+          "command": "rocketbrain.java.invokeBasicCompletion",
+          "weight1": 191,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && rocketbrain.workspaceMode == intellij && resourceScheme == file && editorLangId == java && !editorReadonly && isWorkspaceTrusted && !editorHasMultipleSelections && !editorHasSelection && workspaceFolderCount > 0 && isWindows && !suggestWidgetVisible"
+        },
+        {
+          "key": "ctrl+space",
+          "command": "rocketbrain.java.invokeBasicCompletion",
+          "weight1": 191,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && rocketbrain.workspaceMode == intellij && resourceScheme == file && editorLangId == java && !editorReadonly && isWorkspaceTrusted && !editorHasMultipleSelections && !editorHasSelection && workspaceFolderCount > 0 && isWindows && suggestWidgetVisible",
+          "commandArgs": {
+            "suggestionsVisible": true
+          }
+        }
+      ],
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.triggerSuggest"
@@ -2971,7 +3013,8 @@
       "expectedCurrentCommands": [
         "editor.action.nextMatchFindAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/find/browser/findController.ts:778",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.nextMatchFindAction"
@@ -2988,7 +3031,8 @@
       "expectedCurrentCommands": [
         "editor.action.previousMatchFindAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/find/browser/findController.ts:799",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.previousMatchFindAction"
@@ -3073,7 +3117,8 @@
       "expectedCurrentCommands": [
         "editor.action.nextSelectionMatchFindAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/find/browser/findController.ts:968",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.nextSelectionMatchFindAction"
@@ -5053,7 +5098,17 @@
       "expectedCurrentCommands": [
         "editor.action.clipboardCutAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-product-override-declared",
+      "nativeDefaultProductOverridden": true,
+      "pinnedNativeSource": "src/vs/editor/contrib/clipboard/browser/clipboard.ts:42",
+      "productOverrideRoutes": [
+        {
+          "key": "ctrl+x",
+          "command": "rocketbrain.editor.cutWithHistory",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && isWindows && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip) && !editorReadonly"
+        }
+      ],
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.clipboardCutAction"
@@ -5071,7 +5126,17 @@
       "expectedCurrentCommands": [
         "editor.action.clipboardCopyAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-product-override-declared",
+      "nativeDefaultProductOverridden": true,
+      "pinnedNativeSource": "src/vs/editor/contrib/clipboard/browser/clipboard.ts:79",
+      "productOverrideRoutes": [
+        {
+          "key": "ctrl+c",
+          "command": "rocketbrain.editor.copyWithHistory",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && isWindows && (rocketbrain.workspaceMode == intellij || rocketbrain.workspaceMode == datagrip)"
+        }
+      ],
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.clipboardCopyAction"
@@ -5089,7 +5154,8 @@
       "expectedCurrentCommands": [
         "editor.action.clipboardPasteAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/clipboard/browser/clipboard.ts:119",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.clipboardPasteAction"
@@ -5251,7 +5317,8 @@
       "expectedCurrentCommands": [
         "undo"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/editorExtensions.ts:647",
       "matchedRoutes": [],
       "missingCommands": [
         "undo"
@@ -5879,7 +5946,8 @@
       "expectedCurrentCommands": [
         "editor.action.selectAll"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/editorExtensions.ts:703",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.selectAll"
@@ -6635,7 +6703,8 @@
       "expectedCurrentCommands": [
         "editor.action.triggerSuggest"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/suggest/browser/suggestController.ts:802",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.triggerSuggest"
@@ -7518,7 +7587,8 @@
       "expectedCurrentCommands": [
         "editor.action.nextMatchFindAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/find/browser/findController.ts:778",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.nextMatchFindAction"
@@ -7535,7 +7605,8 @@
       "expectedCurrentCommands": [
         "editor.action.previousMatchFindAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/find/browser/findController.ts:799",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.previousMatchFindAction"
@@ -7620,7 +7691,8 @@
       "expectedCurrentCommands": [
         "editor.action.nextSelectionMatchFindAction"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/find/browser/findController.ts:968",
       "matchedRoutes": [],
       "missingCommands": [
         "editor.action.nextSelectionMatchFindAction"
