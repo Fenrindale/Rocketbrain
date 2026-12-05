@@ -111,6 +111,13 @@ class SchemaTree {
   readOnlyCatalog() {
     return Boolean(this.state.mysql && this.state.profile?.writeProtection?.connectionReadOnly);
   }
+  viewOptions() {
+    return this.schemaCatalog?.treeViewOptions?.() || {
+      hiddenKinds: [], groupSchemaObjects: true, showEmptyGroups: true,
+      commentsInsteadOfDetails: false, schemaRefreshTime: false
+    };
+  }
+  visibleKind(kind) { return !this.viewOptions().hiddenKinds.includes(kind); }
   selectedSchemaNames() {
     const active = this.catalogBinding().catalogDatabase;
     const selected = this.schemaCatalog?.selection?.()?.schemas;
@@ -150,7 +157,8 @@ class SchemaTree {
         !this.catalogKinds || this.activeRoutineCountKey === key) return;
     this.activeRoutineCountKey = key;
     this.activeRoutineCount = undefined;
-    const kinds = ['procedure', 'function'].filter(kind => this.catalogKinds.some(item => item.kind === kind));
+    const kinds = ['procedure', 'function'].filter(kind => this.visibleKind(kind) &&
+      this.catalogKinds.some(item => item.kind === kind));
     if (!kinds.length) { this.activeRoutineCount = 0; return; }
     void Promise.all(kinds.map(kind => this.schemaCatalog.list(binding.catalogDatabase, kind))).then(pages => {
       if (this.activeRoutineCountKey !== key) return;
@@ -175,7 +183,7 @@ class SchemaTree {
     return item;
   }
   schemaItem(parent, name = this.catalogBinding().catalogDatabase) {
-    const { vscode } = this;
+    const { vscode, state } = this;
     const binding = this.catalogBinding();
     if (!name) return null;
     const active = name === binding.catalogDatabase;
@@ -187,7 +195,9 @@ class SchemaTree {
       'rocketbrain.catalogSchema';
     node.schemaName = name;
     node.iconPath = new vscode.ThemeIcon('symbol-namespace');
-    node.description = binding.catalogOffline ? 'offline metadata active' : active && !this.state.desktop ? 'SQL default' : undefined;
+    node.description = binding.catalogOffline ? 'offline metadata active' :
+      active && this.viewOptions().schemaRefreshTime && state.metadata?.loadedAt
+        ? `Refreshed ${state.metadata.loadedAt}` : active && !this.state.desktop ? 'SQL default' : undefined;
     Object.assign(node, binding);
     if (parent.kind === 'profile') node.catalogProfileRevision = parent.profileRevision;
     return node;
@@ -247,16 +257,22 @@ class SchemaTree {
     };
     const tables = state.schema.filter(item => item.kind === 'table').length;
     const views = state.schema.filter(item => item.kind === 'view').length;
-    const kinds = [group('table', 'tables', tables), group('view', 'views', views)];
-    if (this.catalogKinds?.some(item => item.kind === 'procedure' || item.kind === 'function') &&
-        this.activeRoutineCount !== 0) {
+    const options = this.viewOptions();
+    const kinds = [
+      ...(this.visibleKind('table') && (options.showEmptyGroups || tables) ? [group('table', 'tables', tables)] : []),
+      ...(this.visibleKind('view') && (options.showEmptyGroups || views) ? [group('view', 'views', views)] : [])
+    ];
+    if ((this.visibleKind('procedure') || this.visibleKind('function')) &&
+        this.catalogKinds?.some(item => (item.kind === 'procedure' || item.kind === 'function') && this.visibleKind(item.kind)) &&
+        (options.showEmptyGroups || Boolean(this.activeRoutineCount))) {
       kinds.push(group('routine', 'routines', this.activeRoutineCount));
     }
     return kinds;
   }
   findActiveTable(schema, object) {
     if (!schema || !this.currentCatalogNode(schema)) return;
-    const children = this.getChildren(schema);
+    const children = this.viewOptions().groupSchemaObjects ? this.getChildren(schema) :
+      [...this.tableItems(schema, 'table'), ...this.tableItems(schema, 'view')];
     const candidates = children.flatMap(item => item.kind === 'activeKind' &&
       ['table', 'view'].includes(item.objectKind) ? this.getChildren(item) : [item]);
     return candidates.find(item => item.table?.name === object.name &&
@@ -269,7 +285,17 @@ class SchemaTree {
     catch { return this.selectedCatalogNode(parent) ? [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
     if (!this.selectedCatalogNode(parent)) return [];
     if (!visible.names.includes(parent.schemaName)) return [this.catalogMessage(parent, 'Schema unavailable to this account')];
-    return visible.kinds.map(({ kind, label }) => {
+    const options = this.viewOptions();
+    let kinds = visible.kinds.filter(item => this.visibleKind(item.kind));
+    if (!options.showEmptyGroups) {
+      let firstPages;
+      try { firstPages = await Promise.all(kinds.map(item => this.schemaCatalog.list(parent.schemaName, item.kind))); }
+      catch { return this.selectedCatalogNode(parent) ?
+        [this.catalogMessage(parent, 'Catalog unavailable · refresh to retry')] : []; }
+      if (!this.selectedCatalogNode(parent)) return [];
+      kinds = kinds.filter((_, index) => firstPages[index].items.length > 0 || Boolean(firstPages[index].next));
+    }
+    return kinds.map(({ kind, label }) => {
       const item = new this.vscode.TreeItem(label, this.vscode.TreeItemCollapsibleState.Collapsed);
       item.id = JSON.stringify([parent.catalogConnection, parent.schemaName, kind]);
       item.kind = 'catalogKind';
@@ -287,7 +313,7 @@ class SchemaTree {
     return item;
   }
   async catalogObjects(parent, kind = parent.objectKind) {
-    if (!this.selectedCatalogNode(parent)) return [];
+    if (!this.selectedCatalogNode(parent) || !this.visibleKind(kind)) return [];
     const schema = parent.schemaName;
     let page;
     try { page = await this.schemaCatalog.list(schema, kind, parent.after ?? ''); }
@@ -327,9 +353,26 @@ class SchemaTree {
   }
   async activeRoutineItems(parent) {
     if (!this.selectedCatalogNode(parent) || !this.schemaCatalog) return [];
-    const kinds = ['procedure', 'function'].filter(kind => this.catalogKinds?.some(item => item.kind === kind));
+    const kinds = ['procedure', 'function'].filter(kind => this.visibleKind(kind) &&
+      this.catalogKinds?.some(item => item.kind === kind));
     const pages = await Promise.all(kinds.map(kind => this.catalogObjects(parent, kind)));
     return pages.flat().sort((a, b) => a.label.localeCompare(b.label));
+  }
+  async flatCatalogItems(parent) {
+    const groups = await this.catalogKindItems(parent);
+    if (!this.selectedCatalogNode(parent)) return [];
+    if (groups.some(group => !group.objectKind)) return groups;
+    const pages = await Promise.all(groups.map(group => this.catalogObjects(parent, group.objectKind)));
+    if (!this.selectedCatalogNode(parent)) return [];
+    return pages.flat().sort((a, b) => String(a.label).localeCompare(String(b.label)));
+  }
+  async flatActiveItems(parent) {
+    const items = [...this.tableItems(parent, 'table'), ...this.tableItems(parent, 'view')];
+    if (this.visibleKind('procedure') || this.visibleKind('function')) {
+      items.push(...await this.activeRoutineItems(parent));
+    }
+    if (!this.currentCatalogNode(parent)) return [];
+    return items.sort((a, b) => String(a.label).localeCompare(String(b.label)));
   }
   profileItems(group, atRoot = false) {
     const { state, vscode } = this;
@@ -354,7 +397,8 @@ class SchemaTree {
     const { state, vscode } = this;
     if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
     if (parent?.kind?.startsWith('workspace-')) return this.workspaceSource?.getChildren(parent) || [];
-    if (parent?.kind === 'catalogSchema') return this.catalogKindItems(parent);
+    if (parent?.kind === 'catalogSchema') return this.viewOptions().groupSchemaObjects ?
+      this.catalogKindItems(parent) : this.flatCatalogItems(parent);
     if (parent?.kind === 'catalogKind' || parent?.kind === 'catalogMore') return this.catalogObjects(parent);
     if (parent?.kind === 'activeKind') {
       if (!this.selectedCatalogNode(parent)) return [];
@@ -418,15 +462,17 @@ class SchemaTree {
       return this.schemaItems(parent);
     }
     if (parent.kind === 'schema') return this.currentCatalogNode(parent) ?
-      state.desktop && state.mysql ? this.activeKindItems(parent) : this.tableItems(parent) : [];
+      state.desktop && state.mysql ? this.viewOptions().groupSchemaObjects ?
+        this.activeKindItems(parent) : this.flatActiveItems(parent) : this.tableItems(parent) : [];
     if (parent.kind !== 'table') return [];
-    if (state.mysql && !this.currentCatalogNode(parent)) return [];
+    if (state.mysql && (!this.currentCatalogNode(parent) || !this.visibleKind(parent.table?.kind))) return [];
     return (parent.table?.columns || []).map(col => {
       const item = new vscode.TreeItem(col.name);
       item.id = JSON.stringify([state.tableLayoutConnection ?? 'database', parent.catalogDatabase ?? 'main', parent.table.name, col.name]);
       item.parent = parent;
       item.kind = 'column';
-      item.description = col.type + (col.primaryKey ? ' · PK' : '');
+      item.description = this.viewOptions().commentsInsteadOfDetails ? col.comment || undefined :
+        col.type + (col.primaryKey ? ' · PK' : '');
       item.iconPath = new vscode.ThemeIcon(col.primaryKey ? 'key' : 'symbol-field');
       item.contextValue = parent.table.kind === 'view'
         ? (this.readOnlyCatalog() ? 'rocketbrain.viewColumnReadOnly' : 'rocketbrain.viewColumn')
@@ -443,7 +489,8 @@ class SchemaTree {
   tableItems(parent, kind) {
     const { state, vscode } = this;
     const stale = new Map((state.metadata?.refresh?.staleObjects ?? []).map(item => [item.name, item.reason]));
-    return state.schema.filter(table => !kind || table.kind === kind).map(table => {
+    const options = this.viewOptions();
+    return state.schema.filter(table => (!kind || table.kind === kind) && this.visibleKind(table.kind)).map(table => {
       const item = new vscode.TreeItem(table.name, vscode.TreeItemCollapsibleState.Collapsed);
       item.id = JSON.stringify([state.tableLayoutConnection ?? 'database', parent.schemaName ?? 'main', table.name]);
       item.parent = parent;
@@ -454,9 +501,9 @@ class SchemaTree {
       item.table = table;
       item.catalogTableFingerprint = JSON.stringify(table);
       item.iconPath = new vscode.ThemeIcon('table');
-      item.description = state.desktop && state.mysql ?
-        (stale.has(table.name) ? 'last known' : undefined) :
-        `${table.columns.length} columns` + (stale.has(table.name) ? ' · last known' : '');
+      item.description = options.commentsInsteadOfDetails ? table.comment || (stale.has(table.name) ? 'last known' : undefined) :
+        state.desktop && state.mysql ? (stale.has(table.name) ? 'last known' : undefined) :
+          `${table.columns.length} columns` + (stale.has(table.name) ? ' · last known' : '');
       if (stale.has(table.name)) item.tooltip = stale.get(table.name);
       Object.assign(item, this.catalogBinding());
       item.catalogProfileRevision = parent.catalogProfileRevision;

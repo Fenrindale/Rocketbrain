@@ -1608,6 +1608,8 @@ class RocketbrainWorkbench {
 	private disposed = false;
 	private closeDialog: (() => void) | undefined;
 	private closeToolWindowMenu: (() => void) | undefined;
+	private readonly databaseViewOptionHeaders = new WeakSet<HTMLElement>();
+	private databaseViewOptionsRequest = 0;
 	private closeToolbarMenu: (() => void) | undefined;
 	private closeMainGearMenu: (() => void) | undefined;
 	private closeJavaGutterMenu: (() => void) | undefined;
@@ -16650,6 +16652,7 @@ class RocketbrainWorkbench {
 				header.classList.toggle('rb-database-explorer-header', databaseExplorer && name === 'Database Explorer');
 				header.classList.toggle('rb-database-explorer-toolbar-hidden',
 					databaseExplorer && name === 'Database Explorer' && !this.databaseExplorerToolbarVisible);
+				if (name === 'Database Explorer') this.installDatabaseViewOptionsHeader(header);
 			}
 			button.hidden = !target;
 			if (target) {
@@ -16661,6 +16664,182 @@ class RocketbrainWorkbench {
 			(!this.projectDetachedHost && ![...this.toolWindowHeaderButtons].some(([part]) =>
 				this.activeToolWindowAt(part)?.id === projectContainer))) this.closeProjectViewList?.();
 		this.updateDatabaseQuickStart();
+	}
+
+	private installDatabaseViewOptionsHeader(header: HTMLElement): void {
+		if (this.databaseViewOptionHeaders.has(header)) return;
+		this.databaseViewOptionHeaders.add(header);
+		const click = (event: MouseEvent) => {
+			if (this.currentMode() !== 'database' || !header.classList.contains('rb-database-explorer-header')) return;
+			let action = event.target as HTMLElement | null;
+			while (action && action !== header) {
+				const label = action.getAttribute?.('aria-label') ?? action.getAttribute?.('title') ?? '';
+				let withinActions = false;
+				for (let parent = action.parentElement; parent && parent !== header; parent = parent.parentElement) {
+					if (parent.classList.contains('actions') || parent.classList.contains('actions-container')) {
+						withinActions = true; break;
+					}
+				}
+				if (/^View Options(?:\b|$)/i.test(label) && withinActions) break;
+				action = action.parentElement;
+			}
+			if (!action || action === header) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			void this.showDatabaseViewOptionsMenu(action).catch(error => this.notifications.error(error));
+		};
+		header.addEventListener('click', click, true);
+		this.disposables.add({ dispose: () => header.removeEventListener('click', click, true) });
+	}
+
+	private async showDatabaseViewOptionsMenu(button: HTMLElement): Promise<void> {
+		const requestId = ++this.databaseViewOptionsRequest;
+		this.closeToolWindowMenu?.();
+		await this.extensions.activateByEvent('onCommand:rocketbrain.schemaCatalog.viewOptions');
+		type ViewSnapshot = { active: boolean; offer: unknown; kinds: { kind: string; label: string }[];
+			options: { hiddenKinds: string[]; groupSchemaObjects: boolean; allNamespaces: boolean;
+				showEmptyGroups: boolean; commentsInsteadOfDetails: boolean; schemaRefreshTime: boolean } };
+		const command = 'rocketbrain.schemaCatalog.viewOptions';
+		let snapshot = await this.commands.executeCommand<ViewSnapshot>(command, { operation: 'snapshot' });
+		if (requestId !== this.databaseViewOptionsRequest ||
+			this.currentMode() !== 'database' || !button.parentElement) return;
+		const draftHiddenKinds = new Set(snapshot.options.hiddenKinds);
+		let header = button.parentElement;
+		while (header && !header.classList.contains('pane-header')) header = header.parentElement;
+		const explorerPane = header?.parentElement;
+		const document = button.ownerDocument;
+		const window = document.defaultView!;
+		const menuHost = document === this.root.ownerDocument ? this.root :
+			this.databaseDetachedHost?.auxiliary?.container ?? document.body;
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-database-view-options-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Database Explorer View Options');
+		let category: HTMLButtonElement | undefined;
+		let submenu: HTMLElement | undefined;
+		let selected = '';
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('focusin', focusOutside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
+		};
+		const focusOutside = (event: FocusEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const outside = (event: PointerEvent) => {
+			if (menu.contains(event.target as Node)) return;
+			const apply = explorerPane?.contains(event.target as Node) &&
+				JSON.stringify([...draftHiddenKinds].sort()) !== JSON.stringify([...snapshot.options.hiddenKinds].sort());
+			close();
+			if (apply) void this.commands.executeCommand(command, { operation: 'set', offer: snapshot.offer,
+				id: 'filterKinds', hiddenKinds: [...draftHiddenKinds] })
+				.catch(error => this.notifications.error(error));
+		};
+		const menuItems = (parent: HTMLElement): HTMLButtonElement[] => Array.from(parent.children)
+			.map(child => child.firstElementChild as HTMLButtonElement | null)
+			.filter((item): item is HTMLButtonElement => !!item && item.getAttribute('role')?.startsWith('menuitem') === true);
+		const open = (id: string, focus = false) => {
+			selected = id;
+			for (const row of Array.from(menu.children)) {
+				const item = row.firstElementChild as HTMLButtonElement | null;
+				const child = row.children[1] as HTMLElement | undefined;
+				if (!item || !child) continue;
+				const active = item.dataset.category === id;
+				child.hidden = !active;
+				item.setAttribute('aria-expanded', String(active));
+				if (active) { category = item; submenu = child; }
+			}
+			if (focus) menuItems(submenu!)[0]?.focus();
+		};
+		const render = () => {
+			menu.replaceChildren();
+			const add = (title: string, id: string, choices: { label: string; key: string; value: boolean; kind?: string }[]) => {
+				if (!choices.length) return;
+				const row = this.element('div', 'rb-tool-window-context-parent');
+				const parent = this.element('button', 'rb-tool-window-context-item');
+				parent.type = 'button'; parent.textContent = title; parent.dataset.category = id;
+				parent.setAttribute('role', 'menuitem'); parent.setAttribute('aria-haspopup', 'menu');
+				parent.setAttribute('aria-expanded', 'false');
+				const child = this.element('div', 'rb-tool-window-context-submenu');
+				child.setAttribute('role', 'menu'); child.setAttribute('aria-label', title); child.hidden = true;
+				parent.addEventListener('mouseenter', () => open(id));
+				parent.addEventListener('click', () => open(id, true));
+				for (const choice of choices) {
+					const wrapper = this.element('div', 'rb-tool-window-context-parent');
+					const item = this.element('button', 'rb-tool-window-context-item');
+					item.type = 'button'; item.textContent = choice.label;
+					item.setAttribute('role', 'menuitemcheckbox');
+					item.setAttribute('aria-checked', String(choice.value));
+					item.addEventListener('click', () => {
+						if (choice.key === 'filterKind') {
+							if (draftHiddenKinds.has(choice.kind!)) draftHiddenKinds.delete(choice.kind!);
+							else draftHiddenKinds.add(choice.kind!);
+							item.setAttribute('aria-checked', String(!draftHiddenKinds.has(choice.kind!)));
+							return;
+						}
+						void this.commands.executeCommand(command, { operation: 'set', offer: snapshot.offer,
+							id: choice.key, kind: choice.kind, value: !choice.value })
+							.then(async () => {
+								snapshot = await this.commands.executeCommand<ViewSnapshot>(command, { operation: 'snapshot' });
+								if (!menu.parentElement) return;
+								render(); open(id, true);
+							})
+							.catch(error => { close(); this.notifications.error(error); });
+					});
+					wrapper.append(item); child.append(wrapper);
+				}
+				row.append(parent, child); menu.append(row);
+			};
+			if (snapshot.active) {
+				add('Filter', 'filter', snapshot.kinds.map(kind => ({ label: kind.label,
+					key: 'filterKind', kind: kind.kind,
+					value: !draftHiddenKinds.has(kind.kind) })));
+				add('View in Groups', 'groups', [{ label: 'Schema Objects', key: 'groupSchemaObjects',
+					value: snapshot.options.groupSchemaObjects }]);
+				add('Show Elements', 'elements', [
+					{ label: 'All Namespaces', key: 'allNamespaces', value: snapshot.options.allNamespaces },
+					{ label: 'Empty Groups', key: 'showEmptyGroups', value: snapshot.options.showEmptyGroups }]);
+				add('Node Details', 'details', [
+					{ label: 'Comments Instead of Details', key: 'commentsInsteadOfDetails',
+						value: snapshot.options.commentsInsteadOfDetails },
+					{ label: 'Schema Refresh Time', key: 'schemaRefreshTime',
+						value: snapshot.options.schemaRefreshTime }]);
+			} else {
+				const info = this.element('div', 'rb-database-view-options-info');
+				info.textContent = 'Connect a MySQL/MariaDB data source to configure this explorer.';
+				menu.append(info);
+			}
+		};
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); button.focus(); return; }
+			const focused = document.activeElement as HTMLButtonElement | null;
+			if (!focused || !menu.contains(focused)) return;
+			if (event.key === 'ArrowRight' && focused.dataset.category) {
+				event.preventDefault(); open(focused.dataset.category, true);
+			} else if (event.key === 'ArrowLeft' && submenu?.contains(focused)) {
+				event.preventDefault(); submenu.hidden = true; category?.setAttribute('aria-expanded', 'false'); category?.focus();
+			} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+				const items = submenu?.contains(focused) ? menuItems(submenu) : menuItems(menu);
+				const index = items.indexOf(focused);
+				if (index < 0 || !items.length) return;
+				event.preventDefault();
+				items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+			} else if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault(); focused.click();
+			}
+		};
+		render();
+		const rect = button.getBoundingClientRect();
+		const x = Math.max(8, Math.min(rect.left, window.innerWidth - 198));
+		const y = Math.max(8, Math.min(rect.bottom, window.innerHeight - 180));
+		menu.style.left = `${x}px`; menu.style.top = `${y}px`;
+		menu.classList.toggle('rb-tool-window-context-flip', x + 420 > window.innerWidth);
+		menu.classList.toggle('rb-tool-window-context-up', y + 400 > window.innerHeight - 8);
+		menuHost.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('focusin', focusOutside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeToolWindowMenu = close;
+		menuItems(menu)[0]?.focus();
 	}
 
 	private registerToolWindowDrag(button: HTMLButtonElement, target: { id: string; kind: 'view' | 'container' }): void {

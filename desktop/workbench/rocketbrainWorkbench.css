@@ -1102,6 +1102,23 @@
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-database-bar-context-menu {
 	width: 226px;
 }
+.monaco-workbench.rb-workbench .rb-tool-window-context-menu.rb-database-view-options-menu {
+	width: 190px;
+}
+.monaco-workbench.rb-workbench .rb-database-view-options-menu .rb-tool-window-context-submenu {
+	width: 230px;
+	max-height: min(70vh, 400px);
+	overflow-y: auto;
+}
+.monaco-workbench.rb-workbench .rb-database-view-options-menu.rb-tool-window-context-up .rb-tool-window-context-submenu {
+	top: auto;
+	bottom: -4px;
+}
+.monaco-workbench.rb-workbench .rb-database-view-options-info {
+	padding: 8px 10px;
+	line-height: 1.4;
+	color: var(--vscode-descriptionForeground);
+}
 
 .monaco-workbench.rb-workbench .rb-tool-window-context-parent {
 	position: relative;

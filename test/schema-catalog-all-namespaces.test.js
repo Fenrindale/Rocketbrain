@@ -19,7 +19,7 @@ function fixture(total = 3) {
   const storage = new Map(), handlers = new Map(), errors = [], calls = [];
   const changes = new EventEmitter();
   const state = { connection: 'connection-1', epoch: 7, database: 'app', trusted: true,
-    pick: 'All Namespaces' };
+    picks: ['Show Elements', 'All Namespaces'] };
   const context = { workspaceState: {
     get: key => storage.get(key), async update(key, value) { storage.set(key, structuredClone(value)); }
   } };
@@ -27,7 +27,10 @@ function fixture(total = 3) {
     workspace: { get isTrusted() { return state.trusted; } },
     window: {
       registerTreeDataProvider() { return { dispose() {} }; },
-      async showQuickPick(items) { return items.find(item => item.label === state.pick); },
+      async showQuickPick(items) {
+        const chosen = state.picks.shift();
+        return items.find(item => item.label.replace(/^\$\(check\) /, '') === chosen);
+      },
       async showErrorMessage(message) { errors.push(message); }
     },
     commands: { registerCommand(name, handler) { handlers.set(name, handler); return { dispose() { handlers.delete(name); } }; } }
@@ -65,6 +68,47 @@ test('All Namespaces is persisted and a gray-node Refresh explicitly selects its
   await f.handlers.get('rocketbrain.schemaCatalog.toggleAllNamespaces')(false);
   assert.equal(f.catalog.allNamespacesEnabled(), false);
   assert.deepEqual(f.catalog.selection(), { schemas: ['app', 'audit'], excluded: [] });
+  f.catalog.dispose();
+});
+
+test('View Options exposes supported kinds and persists checked tree settings for one connection', async () => {
+  const f = fixture();
+  const initial = await f.catalog.viewOptionsSnapshot();
+  assert.deepEqual(initial.kinds.map(item => item.kind), ['table']);
+  assert.equal(initial.options.groupSchemaObjects, true);
+  await f.catalog.setViewOption({ offer: initial.offer, id: 'filterKind', kind: 'table', value: false });
+  let current = await f.catalog.viewOptionsSnapshot();
+  assert.deepEqual(current.options.hiddenKinds, ['table']);
+  await f.catalog.setViewOption({ offer: current.offer, id: 'groupSchemaObjects', value: false });
+  current = await f.catalog.viewOptionsSnapshot();
+  assert.equal(current.options.groupSchemaObjects, false);
+  await f.catalog.setViewOption({ offer: current.offer, id: 'schemaRefreshTime', value: true });
+  assert.equal(f.catalog.treeViewOptions().schemaRefreshTime, true);
+  current = await f.catalog.viewOptionsSnapshot();
+  await f.catalog.setViewOption({ offer: current.offer, id: 'filterKinds', hiddenKinds: [] });
+  assert.deepEqual(f.catalog.treeViewOptions().hiddenKinds, []);
+  f.state.connection = 'connection-2';
+  f.changes.fire();
+  assert.deepEqual(f.catalog.treeViewOptions().hiddenKinds, []);
+  assert.equal(f.catalog.treeViewOptions().groupSchemaObjects, true);
+  await assert.rejects(f.catalog.setViewOption({ offer: initial.offer, id: 'showEmptyGroups', value: false }),
+    /catalog changed/);
+  f.catalog.dispose();
+});
+
+test('View Options rejects unknown database kinds and untrusted changes', async () => {
+  const f = fixture();
+  const snapshot = await f.catalog.viewOptionsSnapshot();
+  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'filterKind', kind: 'trigger', value: false }),
+    /supported by this database/);
+  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'filterKinds', hiddenKinds: ['trigger'] }),
+    /supported by this database/);
+  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'notImplemented', value: true }),
+    /supported Database Explorer/);
+  f.state.trusted = false;
+  await assert.rejects(f.catalog.setViewOption({ offer: snapshot.offer, id: 'allNamespaces', value: true }),
+    /catalog changed/);
+  assert.equal(f.catalog.allNamespacesEnabled(), false);
   f.catalog.dispose();
 });
 

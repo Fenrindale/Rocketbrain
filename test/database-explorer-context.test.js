@@ -262,6 +262,39 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   f.tree.dispose();
 });
 
+test('Database Explorer View Options change object visibility, grouping, empty folders, and node details', async () => {
+  const f = fixture({ desktop: true });
+  const options = { hiddenKinds: [], groupSchemaObjects: true, showEmptyGroups: true,
+    commentsInsteadOfDetails: false, schemaRefreshTime: false };
+  f.state.schema[0].comment = 'Order records';
+  f.state.schema[0].columns[0].comment = 'Order key';
+  f.state.metadata.loadedAt = '2026-12-06T09:00:00Z';
+  const catalog = { treeViewOptions: () => options, selection: () => ({ schemas: ['app'] }),
+    onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app'], kinds: [{ kind: 'table' }, { kind: 'view' }] }; },
+    async list() { return { items: [], next: '' }; } };
+  f.tree.attachSchemaCatalog(catalog);
+  const groups = () => f.tree.getChildren(f.schema);
+  assert.deepEqual(groups().map(item => item.label), ['tables', 'views']);
+  options.showEmptyGroups = false;
+  assert.deepEqual(groups().map(item => item.label), ['tables']);
+  options.hiddenKinds = ['table'];
+  assert.deepEqual(groups(), []);
+  options.hiddenKinds = [];
+  options.groupSchemaObjects = false;
+  const direct = await groups();
+  assert.deepEqual(direct.map(item => item.label), ['orders']);
+  assert.equal(f.tree.findActiveTable(f.schema, { name: 'orders' }).label, 'orders');
+  assert.equal(f.tree.getChildren(direct[0])[0].description, 'INT · PK');
+  options.commentsInsteadOfDetails = true;
+  const withComments = await groups();
+  assert.equal(withComments[0].description, 'Order records');
+  assert.equal(f.tree.getChildren(withComments[0])[0].description, 'Order key');
+  options.schemaRefreshTime = true;
+  assert.equal(f.tree.schemaItem(f.saved).description, 'Refreshed 2026-12-06T09:00:00Z');
+  f.tree.dispose();
+});
+
 test('Explorer shows Run Function and Run Procedure only on current routine rows', async () => {
   const f = fixture({ desktop: true });
   const catalog = { selection: () => ({ schemas: ['app'] }), onDidChange: () => ({ dispose() {} }),

@@ -3863,9 +3863,18 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     for (const paneTitle of name === 'sidebar' ? settings.sidebarPaneTitles ?? [] : []) {
       const paneHeader = document.createElement('div');
       paneHeader.className = 'pane-header';
+      paneHeader.classList.add('pane-header');
       const heading = document.createElement('h3');
       heading.className = 'title'; heading.textContent = paneTitle;
-      paneHeader.append(heading); host.append(paneHeader); paneHeaders.push(paneHeader);
+      paneHeader.append(heading);
+      if (paneTitle === 'Database Explorer' && settings.databaseViewOptionsAction) {
+        const actions = document.createElement('div');
+        actions.className = 'actions'; actions.classList.add('actions');
+        const viewOptions = document.createElement('button');
+        viewOptions.setAttribute('aria-label', 'View Options');
+        actions.append(viewOptions); paneHeader.append(actions);
+      }
+      host.append(paneHeader); paneHeaders.push(paneHeader);
     }
     host.querySelectorAll = selector => {
       if (selector === '.monaco-pane-view .pane-header') return paneHeaders;
@@ -5342,6 +5351,66 @@ test('DataGrip Explorer keeps one visible title while retaining its view action 
   workbench.button('Database Mode').click();
   await flush();
   assert.equal(explorerHeader.classList.contains('rb-database-explorer-header'), true);
+});
+
+test('Database Explorer toolbar View Options opens anchored functional submenus', async () => {
+  const options = { hiddenKinds: [], groupSchemaObjects: true, allNamespaces: false,
+    showEmptyGroups: true, commentsInsteadOfDetails: false, schemaRefreshTime: false };
+  const calls = [];
+  let generation = 1;
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    sidebarPaneTitles: ['Database Explorer'], databaseViewOptionsAction: true,
+    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => {
+      calls.push(request);
+      if (request.operation === 'snapshot') return { active: true, offer: { generation },
+        kinds: [{ kind: 'table', label: 'Tables' }, { kind: 'view', label: 'Views' }],
+        options: structuredClone(options) };
+      assert.equal(request.offer.generation, generation);
+      if (request.id === 'filterKinds') options.hiddenKinds = [...request.hiddenKinds];
+      else options[request.id] = request.value;
+      generation++;
+      return request.value;
+    } },
+  });
+  await flush();
+  const pane = workbench.part('workbench.parts.sidebar').querySelectorAll('.monaco-pane-view .pane-header')[0];
+  const action = pane.children.find(child => child.className === 'actions').children[0];
+  let intercepted = false;
+  pane.listeners.get('click')({ target: action, preventDefault() { intercepted = true; },
+    stopImmediatePropagation() {} });
+  await flush(); await flush();
+  assert.equal(intercepted, true);
+  let menu = workbench.root.children.find(child =>
+    child.className.includes('rb-database-view-options-menu'));
+  assert.ok(menu);
+  assert.equal(menu.attributes.get('aria-label'), 'Database Explorer View Options');
+  assert.deepEqual(menu.children.map(row => row.children[0].textContent),
+    ['Filter', 'View in Groups', 'Show Elements', 'Node Details']);
+  const filter = menu.children[0];
+  filter.children[0].listeners.get('click')();
+  const table = filter.children[1].children[0].children[0];
+  assert.equal(table.attributes.get('aria-checked'), 'true');
+  table.listeners.get('click')(); await flush(); await flush();
+  assert.deepEqual(options.hiddenKinds, [], 'Filter stages choices until the Explorer is clicked');
+  assert.equal(menu.parentElement, workbench.root, 'the menu remains at the toolbar while filtering');
+  assert.equal(menu.children[0].children[1].children[0].children[0].attributes.get('aria-checked'), 'false');
+  workbench.documentListeners.get('pointerdown')({ target: pane });
+  await flush(); await flush();
+  assert.deepEqual(options.hiddenKinds, ['table']);
+  assert.equal(menu.parentElement, undefined);
+  pane.listeners.get('click')({ target: action, preventDefault() {}, stopImmediatePropagation() {} });
+  await flush(); await flush();
+  menu = workbench.root.children.find(child => child.className.includes('rb-database-view-options-menu'));
+  assert.equal(menu.children[0].children[1].children[0].children[0].attributes.get('aria-checked'), 'false');
+  menu.children[1].children[0].listeners.get('click')();
+  menu.children[1].children[1].children[0].children[0].listeners.get('click')();
+  await flush(); await flush();
+  assert.equal(options.groupSchemaObjects, false);
+  assert.equal(calls.filter(call => call.operation === 'set').length, 2);
+  menu.children[0].children[0].listeners.get('click')();
+  menu.children[0].children[1].children[1].children[0].listeners.get('click')();
+  workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(options.hiddenKinds, ['table'], 'Escape discards an unapplied Filter change');
 });
 
 test('DataGrip Explorer Options toggles its view toolbar without hiding the tool window', async () => {
