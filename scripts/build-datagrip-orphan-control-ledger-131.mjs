@@ -9,6 +9,7 @@ const sourceFiles = {
   links: 'docs/ui-control-requirement-links-20261203.json',
   reference: 'docs/datagrip-ui-reference-controls-20261203.json',
   copyContracts: 'docs/datagrip-copy-dialog-contract-132.json',
+  copyDirectoryContract: 'docs/datagrip-copy-directory-open-contract-133.json',
 };
 const output = 'docs/datagrip-orphan-control-ledger-131.json';
 const read = file => readFileSync(join(root, file), 'utf8');
@@ -16,6 +17,10 @@ const sha256 = content => createHash('sha256').update(content).digest('hex');
 const links = JSON.parse(read(sourceFiles.links));
 const reference = JSON.parse(read(sourceFiles.reference));
 const copyContracts = JSON.parse(read(sourceFiles.copyContracts));
+const copyDirectoryContract = JSON.parse(read(sourceFiles.copyDirectoryContract));
+assert.equal(copyDirectoryContract.rowId, 'DG-UI-copy-dialog:T1R3');
+assert.equal(copyDirectoryContract.pairedObservation.acceptedGates, 0);
+assert.equal(copyDirectoryContract.pairedObservation.candidateGates, 7);
 const referencePages = new Map(reference.pages.map(page => [page.slug, page]));
 
 function codeFiles(directory, result = []) {
@@ -177,6 +182,9 @@ for (const page of links.pages.filter(page => page.product === 'DataGrip' && pag
         acceptedGateIds: [],
       },
       acceptanceContract: acceptanceContracts.get(linked.id) ?? 'not-yet-authored-at-row-level',
+      ...(linked.id === copyDirectoryContract.rowId ? {
+        supplementalScenarioContracts: [sourceFiles.copyDirectoryContract],
+      } : {}),
     });
     count++;
   }
@@ -212,6 +220,7 @@ const result = {
       'official-2026.3-page-body-checked-2026-12-06').length,
     authoredIndividualAcceptanceContracts: rows.filter(row => row.acceptanceContract !==
       'not-yet-authored-at-row-level').length,
+    supplementalScenarioContracts: rows.filter(row => row.supplementalScenarioContracts?.length).length,
     originalInstalledRowObservations: 0,
     rocketbrainInstalledRowObservations: 0,
     pairedAcceptedRows: 0,

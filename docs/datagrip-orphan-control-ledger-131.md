@@ -14,7 +14,7 @@
 
 공식 표에서 **20행의 아이콘·배치 행은 텍스트 이름이 비어 있다**. 이들은 원본 창의 아이콘, 툴팁, 클릭 결과를 Craft Anything CLI로 확인할 때까지 의미를 확정하지 않는다. 공식 본문 설명까지 이번 단계에서 확인한 행은 **7개**, 앞선 검토에서 기대 효과가 기록된 행은 **추가 7개**다. 나머지는 공식 표의 이름과 위치만 근거로 보존한다. 원본과 Rocketbrain 설치본의 개별 행 입력 관찰 및 동일 조건 수락은 모두 **0**이다.
 
-현재 소스에서 행별 실제 동작까지 제한적으로 확인한 것은 [Advanced Settings](https://www.jetbrains.com/help/datagrip/2026.3/advanced-settings.html)의 편집기 탭 더블클릭(`T13R4`)·검색 미리보기 최대 개수(`T14R2`)와 [Copy dialog](https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html)의 세 필드(`T1R1`~`T1R3`)를 합친 **5행**이다. Copy의 디렉터리 Open in editor는 편집기 대신 Files 트리 선택으로 제한된다. 다섯 행 모두 원본/설치본 대조가 끝난 것은 아니다. `T14R3`의 결과 과다 경고 기준은 별도 공식 옵션이고 현재 소스 동작을 행별로 확인하지 않았다. 공식 기본값은 미리보기 100개, 경고 기준 1000개다.
+현재 소스에서 행별 실제 동작까지 제한적으로 확인한 것은 [Advanced Settings](https://www.jetbrains.com/help/datagrip/2026.3/advanced-settings.html)의 편집기 탭 더블클릭(`T13R4`)·검색 미리보기 최대 개수(`T14R2`)와 [Copy dialog](https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html)의 세 필드(`T1R1`~`T1R3`)를 합친 **5행**이다. Copy의 디렉터리 Open in editor는 편집기 대신 Files 트리 선택으로 제한된다. `T1R3`에는 [디렉터리 전용 추가 7관문](datagrip-copy-directory-open-contract-133.json)을 연결했으며 원본·설치본 수락은 0/7이다. 다섯 행 모두 원본/설치본 대조가 끝난 것은 아니다. `T14R3`의 결과 과다 경고 기준은 별도 공식 옵션이고 현재 소스 동작을 행별로 확인하지 않았다. 공식 기본값은 미리보기 100개, 경고 기준 1000개다.
 
 소스 텍스트와 원문 이름이 일치하는 단서가 있는 행은 **19개**다. 예를 들어 Shell Script 설정의 `Working directory`가 Java 실행 코드에, `Collapse all`이 SQL 실행 계획 코드에 있는 식의 이름 일치는 원본 DataGrip 화면의 해당 버튼 구현 근거가 아니다. 따라서 이 19개를 소스 연결률로 계산하지 않았다. 나머지 **531개** 비참조 행의 `not-row-verified-in-current-source`도 저장소 전체에 기능이 없다는 판정이 아니라, 이 행의 UI 진입점·상태·결과를 아직 코드 경로로 확정하지 못했다는 뜻이다.
 

@@ -15,6 +15,10 @@
     "copyContracts": {
       "file": "docs/datagrip-copy-dialog-contract-132.json",
       "sha256": "4de737dcea809aece380ad439f286df00d34807df49cb18cfbd9a6e31a9b7780"
+    },
+    "copyDirectoryContract": {
+      "file": "docs/datagrip-copy-directory-open-contract-133.json",
+      "sha256": "748b80130ee31f4149cf2ba8094df71c2e3b04fc931f4bfd8d97f3dba0f0c887"
     }
   },
   "sourceSearchScope": "Literal text candidates were searched in desktop/ and src/ JavaScript and TypeScript only. They are leads, never source-route or installed acceptance evidence.",
@@ -48,6 +52,7 @@
     "literalTextCandidateRows": 19,
     "officialBodyBehaviorRows": 7,
     "authoredIndividualAcceptanceContracts": 5,
+    "supplementalScenarioContracts": 1,
     "originalInstalledRowObservations": 0,
     "rocketbrainInstalledRowObservations": 0,
     "pairedAcceptedRows": 0
@@ -6192,7 +6197,10 @@
         },
         "knownDifference": "The official page describes opening a copied directory in an editor. This source reveals the directory in Files; no directory editor is implemented.",
         "sourceContractFile": "docs/datagrip-copy-dialog-contract-132.json"
-      }
+      },
+      "supplementalScenarioContracts": [
+        "docs/datagrip-copy-directory-open-contract-133.json"
+      ]
     },
     {
       "id": "DG-UI-file-cache-conflict:T1R1",
