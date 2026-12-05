@@ -16,7 +16,7 @@
     ],
     "dataEditor34SourceAssessment": { "boundedSettings": 9, "relatedRuntimeOnly": 4, "noMatchedRouteInReviewedPaths": 21 },
     "ideaOfficialReferenceBodyDigests": { "reviewed": 1275, "withDigest": 1275, "installedParityAccepted": 0 },
-    "datagripOfficialReferenceAddendum": { "reviewed": 25, "directCanonicalLinksAdded": 0, "installedParityAccepted": 0 },
+    "datagripOfficialReferenceAddendum": { "reviewed": 25, "exactUrlsAlreadyInCanonicalWorkflowGroups": 25, "newContracts": 0, "installedParityAccepted": 0 },
     "fullOfflineTests": { "total": 4018, "passed": 3696, "skipped": 322, "failed": 0 },
     "baseline216RowStatusesChanged": 0,
     "sameInputPairedScreenGates": 0,
@@ -45,18 +45,22 @@
       "docs/datagrip-data-editor-viewer-repo-audit-124.md",
       "docs/idea-official-body-digest-backfill-133.md",
       "docs/datagrip-official-body-addendum-126.md",
+      "docs/datagrip-official-body-addendum-127.md",
+      "docs/datagrip-official-body-reconciliation-128.md",
+      "docs/view-options-flow-gap-128.md",
       "docs/java-ctrl-click-source-audit-126.md",
       "docs/desktop-01260-package-candidate-20261206.md"
     ]
   },
   "datagripOfficialFollowupAfter01260": {
     "date": "2026-12-06",
-    "officialPagesReviewed": 25,
-    "independentFlowReviewProgress": { "reviewed": 50, "identified": 75, "remaining": 25 },
-    "canonicalContractPromotionProposals": 14,
-    "canonicalContractsPromoted": 0,
+    "selectedOfficialTopicsBodyReviewed": 75,
+    "exactUrlsAlreadyInCanonicalWorkflowGroups": 75,
+    "newContracts": 0,
+    "newOfficialUrls": 0,
+    "existingAcceptanceBranchRefinements": 8,
     "installedSameInputAccepted": 0,
-    "evidence": ["docs/datagrip-official-body-addendum-127.md"]
+    "evidence": ["docs/datagrip-official-body-addendum-126.md", "docs/datagrip-official-body-addendum-127.md", "docs/datagrip-official-body-reconciliation-128.md"]
   },
   "desktop01250SourceRound": {
     "date": "2026-12-06",

@@ -8,9 +8,9 @@
 
 Data Editor and Viewer 공식 설정 34행의 소스 판정은 제한된 설정·동작 9, 관련 동작 4, 검토 경로에서 대응 미발견 21이다. [셀 빠른 작업 팝업](datagrip-cell-quick-toolbar-source-127.md)은 셀 옆에서 관련 행·HTTP(S) URL·로컬 파일 URI 작업과 More 설정 진입을 제공한다. 신뢰되지 않은 작업 공간에서는 링크 버튼을 숨긴다. 원본·설치본 동일 입력 수락은 후보 **0/238**, 정식 P0 화면 **0/322**다. 기존 216행의 과거 범위 표시는 구현 182·부분 16·미구현 6·호스트 제공 12이며 제품 동등성 점수가 아니다. 공급자 연결 **0/357**, 선정 키맵 **0/400**, 별도 팝업 **0/14**도 동일 입력 수락이 없다.
 
-[IntelliJ 공식 도움말 원장](idea-official-body-digest-backfill-133.md)은 1,275개 URL 모두 본문 검토 기록과 현재 본문 해시·크기 근거를 갖췄다. [DataGrip 첫 추가 25개 문서](datagrip-official-body-addendum-126.md)와 [후속 25개 문서](datagrip-official-body-addendum-127.md)는 기존 요구사항과 연결되지 않았던 진입·팝업·결과 분기를 보충한다. 독립 흐름 75개 중 50개를 재검토했고, 후속 조사에서 14개의 정식 계약 편입 후보를 제안했다. 이 문서 근거는 실제 설치본 화면 관찰이 아니다.
+[IntelliJ 공식 도움말 원장](idea-official-body-digest-backfill-133.md)은 1,275개 URL 모두 본문 검토 기록과 현재 본문 해시·크기 근거를 갖췄다. [DataGrip 첫 25개](datagrip-official-body-addendum-126.md), [다음 25개](datagrip-official-body-addendum-127.md), [나머지 25개](datagrip-official-body-reconciliation-128.md)의 본문을 다시 확인했다. 75개 URL 모두 더 넓은 정식 워크플로 원장에 이미 연결돼 있고 신규 계약·URL은 0개다. 후속 조사에서 기존 계약의 수락 조건을 세분화할 분기 8개를 기록했다. 이 문서 근거는 실제 설치본 화면 관찰이 아니다.
 
-[등록본 Ctrl+클릭 소스 감사](java-ctrl-click-source-audit-126.md)에서 0.59.0 설치 시각이 Java Ctrl 제스처 보정 커밋보다 앞선 것을 확인했다. 현재 소스의 관련 헤드리스 검사 27개는 통과했지만 모든 클릭이 실패한 실제 원인은 입력 재현 전까지 확정할 수 없다. [Maven 가져오기 전용 JDK 조사](idea-maven-importer-jdk-gap-127.md)는 Runner JRE와 독립된 가져오기 JVM 계약의 부재를 확인했다. [0.126 격리 설치 후보](desktop-01260-package-candidate-20261206.md)의 VSIX·Workbench·확장·결과 UI 해시가 소스와 일치한다.
+[등록본 Ctrl+클릭 소스 감사](java-ctrl-click-source-audit-126.md)에서 0.59.0 설치 시각이 Java Ctrl 제스처 보정 커밋보다 앞선 것을 확인했다. 현재 소스의 관련 헤드리스 검사 27개는 통과했지만 모든 클릭이 실패한 실제 원인은 입력 재현 전까지 확정할 수 없다. [Maven 가져오기 전용 JDK 조사](idea-maven-importer-jdk-gap-127.md)는 Runner JRE와 독립된 가져오기 JVM 계약의 부재를 확인했다. [View Options 대조](view-options-flow-gap-128.md)는 Project 하위 메뉴와 Database Explorer 툴바 메뉴의 구조 차이를 소스에서 확인했다. [0.126 격리 설치 후보](desktop-01260-package-candidate-20261206.md)의 VSIX·Workbench·확장·결과 UI 해시가 소스와 일치한다.
 
 전체 오프라인 시험은 **4,018건 중 3,696건 통과, 322건 조건부 건너뜀, 0건 실패**다. 앞서 실패한 DataGrip TODO 설정 시험 2건도 재검사에서 통과했다. 로그는 `D:\Rocketbrain-CodeOSS\artifacts\desktop-01260-source-20261206\offline-tests-after-fix.log` (SHA-256 `97a73a4dddb86bd84c35de2337196f8c10632dec4623f53c73be592b78191c70`)에 있다. 이번 후보의 실제 MySQL/MariaDB 접속과 원본·설치본 같은 입력 검사는 진행하지 않았다.
 
