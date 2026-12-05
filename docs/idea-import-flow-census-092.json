@@ -6,7 +6,7 @@
   "sourceRecheck": {
     "asOf": "2026-12-05",
     "baseCommit": "4954857fff4a2b1854faf076c92fb3a433bfb223",
-    "flows": ["IMP-010", "IMP-011", "IMP-022", "IMP-024"],
+    "flows": ["IMP-009", "IMP-010", "IMP-011", "IMP-022", "IMP-024"],
     "installedSameInput": "not-observed"
   },
   "coverage": {
@@ -238,9 +238,10 @@
         "status": "source-partial",
         "paths": [
           "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/git/clone-vscode.js",
           "src/java/project-import-vscode.js"
         ],
-        "finding": "Trust and Safe Mode routes exist; full Safe Mode command coverage is unpaired"
+        "finding": "Clone and Open Safe Mode previews now retain a reviewed Maven/Gradle import record, and the workspace trust event resumes it through settings and import review. The preview does not run Java. Full Safe Mode command coverage and installed same-input behavior remain unpaired."
       },
       "originalObservedEvidence": [
         "docs/idea-import-trust-dialog-observation-20261203.md"
@@ -565,7 +566,7 @@
           "src/git/clone-vscode.js",
           "src/java/project-import-vscode.js"
         ],
-        "finding": "Source continuation, New/Current/Ask window choice, and checked module/source-root counts in the Clone review notice exist. DataGrip Clone can attach a verified clone to the current project. The uninterrupted Enterprise-to-Java installed journey remains unknown."
+        "finding": "Clone Safe Mode now hands Maven/Gradle projects to Java Open so a pending model survives the window transition and later trust. Source continuation, New/Current/Ask window choice, and checked module/source-root counts in the Clone review notice exist. DataGrip Clone can attach a verified clone to the current project. The uninterrupted Enterprise-to-Java installed journey remains unknown."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"

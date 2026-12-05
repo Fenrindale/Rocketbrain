@@ -1106,7 +1106,7 @@ test('cancelled clone remains cancelled when its Git operation rejects', async (
   } finally { app.registration.dispose(); }
 });
 
-test('open handoff uses Java Open for trusted projects and plain folder for Safe Mode or unsupported Java', async () => {
+test('open handoff uses Java Open for trusted and Safe Mode projects and plain folder for unsupported Java', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-clone-open-test-'));
   try {
     await fs.mkdir(path.join(root, '.git'));
@@ -1121,17 +1121,20 @@ test('open handoff uses Java Open for trusted projects and plain folder for Safe
       assert.deepEqual(app.calls[0], ['rocketbrain.java.openProject',
         { uri: { fsPath: root }, openInNewWindow: true, origin: 'clone' }]);
       app.calls.length = 0;
+      response = { status: 'opened', safeMode: true, requiresContinuation: false };
       const safe = await app.execute('rocketbrain.openClonedProject', { path: root, safeMode: true });
       assert.equal(safe.status, 'opening');
       assert.equal(safe.safeMode, true);
-      assert.deepEqual(app.calls[0], ['vscode.openFolder', { fsPath: root }, { forceNewWindow: true }]);
+      assert.deepEqual(app.calls[0], ['rocketbrain.java.openProject',
+        { uri: { fsPath: root }, openInNewWindow: true, origin: 'clone', safeMode: true }]);
       app.calls.length = 0;
-      folderResult = false;
+      response = { status: 'cancelled', step: 'open-folder' };
       assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root, safeMode: true }),
         { status: 'cancelled', step: 'open-folder', path: root });
       assert.equal(app.calls.length, 1);
       app.calls.length = 0;
       response = { status: 'unsupported' };
+      folderResult = false;
       assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
         { status: 'cancelled', step: 'open-folder', path: root });
       assert.equal(app.calls.length, 2);

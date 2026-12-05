@@ -605,6 +605,105 @@ test('single-model Maven Open and Import ask project trust before review or Java
   }
 });
 
+test('Safe Mode preview retains Maven and Gradle import until the workspace is trusted', async t => {
+  for (const tool of ['maven', 'gradle']) await t.test(tool, async t => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-safe-import-')));
+    t.after(() => {
+      assert.equal(path.dirname(root), fs.realpathSync.native(os.tmpdir()));
+      assert.match(path.basename(root), /^rb-safe-import-/);
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    const javaRoot = path.join(root, 'src', 'main', 'java');
+    fs.mkdirSync(javaRoot, { recursive: true });
+    fs.writeFileSync(path.join(javaRoot, 'Main.java'), 'class Main {}\n');
+    fs.writeFileSync(path.join(root, tool === 'maven' ? 'pom.xml' : 'build.gradle'),
+      tool === 'maven' ? '<project><modelVersion>4.0.0</modelVersion></project>' :
+        "plugins { id 'java' }");
+    const pending = new Map(), events = [], commands = new Map();
+    let trusted = false, workspaceRoots = [path.dirname(root)], imports = 0;
+    let onTrustGranted, allowOpen = false;
+    const state = { get: key => pending.get(key), async update(key, value) {
+      if (value === undefined) pending.delete(key);
+      else pending.set(key, value);
+    } };
+    const vscode = {
+      Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+      workspace: {
+        get isTrusted() { return trusted; },
+        onDidGrantWorkspaceTrust(listener) {
+          onTrustGranted = listener;
+          return { dispose() {} };
+        }
+      },
+      ProgressLocation: { Notification: 1 },
+      window: {
+        async showWarningMessage(message) {
+          events.push(['warning', message]);
+          return message === 'Review Java project import' ? 'Continue' : undefined;
+        },
+        async showInformationMessage() {},
+        async showQuickPick() { throw Error('A single model needs no picker.'); },
+        async withProgress(_options, run) { return run(undefined, { isCancellationRequested: false }); }
+      },
+      commands: {
+        registerCommand(name, fn) { commands.set(name, fn); return { dispose() { commands.delete(name); } }; },
+        async executeCommand(name, argument) {
+          events.push(['command', name]);
+          if (commands.has(name)) return commands.get(name)(argument);
+          if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'safe-mode', path: root };
+          if (name === 'rocketbrain.desktop.buildImportSettingsDialog') return undefined;
+          if (name === 'vscode.openFolder') {
+            if (!allowOpen) return false;
+            workspaceRoots = [root];
+            return true;
+          }
+          throw Error('Unexpected command ' + name);
+        }
+      }
+    };
+    const importer = registerProjectImportHost(vscode, {
+      java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }),
+        async start() { throw Error('Safe Mode must not start Java.'); } },
+      workspaceRoots: () => workspaceRoots, configuredJdks: () => [],
+      pendingState: state, autoResume: false,
+      async resyncProject() {
+        imports++;
+        return { projects: [{ root, uri: pathToFileURL(root).href, buildOnly: false,
+          natures: [tool === 'maven' ? 'org.eclipse.m2e.core.maven2Nature' :
+            'org.eclipse.buildship.core.gradleprojectnature'],
+          sourceRoots: [{ path: javaRoot, scope: 'main', unavailable: false }] }] };
+      }
+    });
+    t.after(() => importer.dispose());
+    const request = { uri: vscode.Uri.file(root), openInNewWindow: false,
+      ...(tool === 'gradle' && { safeMode: true }) };
+    const cancelled = await importer.openProject(request);
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.step, 'open-folder');
+    assert.equal(pending.size, 0);
+    allowOpen = true;
+    const opened = await importer.openProject(request);
+    assert.equal(opened.status, 'opened');
+    assert.equal(opened.safeMode, true);
+    assert.equal(imports, 0);
+    assert.equal(pending.size, 1);
+    assert.equal([...pending.values()][0].reason, 'trust');
+    assert.equal((await importer.resumePendingImport()).status, 'trust-needed');
+    assert.equal(imports, 0);
+    trusted = true;
+    assert.equal(typeof onTrustGranted, 'function');
+    onTrustGranted();
+    for (let attempt = 0; attempt < 100 && (imports !== 1 || pending.size); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(imports, 1);
+    assert.equal(pending.size, 0);
+    assert.equal(events.filter(item => item[1] === 'rocketbrain.desktop.projectTrustDialog').length,
+      tool === 'gradle' ? 0 : 2);
+    assert.equal(events.filter(item => item[1] === 'Review Java project import').length, 1);
+  });
+});
+
 test('plain folder Open asks trust before opening and preserves Safe Mode without import', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-plain-open-'));
   t.after(() => {

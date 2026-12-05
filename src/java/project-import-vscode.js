@@ -823,26 +823,51 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       return { status: 'descriptor-ambiguous', root: review.root };
     }
     if (!pending) {
-      const trust = await projectTrustChoice(openRoot);
+      const trust = argument?.safeMode === true
+        ? { status: 'safe-mode', path: openRoot } : await projectTrustChoice(openRoot);
       if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: openRoot };
       if (trust?.status === 'safe-mode') {
         verifyReviewedProject(review, pending, selectedModel);
         const roots = workspaceRoots();
-        if (roots.some(root => inside(root, openRoot))) {
-          return { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
+        const alreadyOpen = roots.some(root => same(root, openRoot));
+        const choice = alreadyOpen ? null : await projectWindowChoice(openRoot, argument,
+          'Choose where to preview this project');
+        if (!alreadyOpen && !choice) return { status: 'cancelled', step: 'window', root: openRoot };
+        const key = pendingKey(openRoot), previous = pendingState?.get(key);
+        const restorePreview = async () => {
+          if (pendingState) await pendingState.update(key, previous);
+          publish(previous);
+        };
+        if (pendingState) {
+          const record = { version: 1, root: openRoot,
+            ...(origin === 'clone' && { origin: 'clone' }),
+            ...(!same(openRoot, review.root) && { projectRoot: review.root }),
+            selected: review.selected, reviewId: review.reviewId,
+            model: { model: selectedModel.model, file: selectedModel.file, digest: selectedModel.digest },
+            createdAt: now(), state: 'open-requested', reason: 'trust' };
+          await pendingState.update(key, record);
+          publish(record, 'trust-needed');
         }
-        const choice = await projectWindowChoice(openRoot, argument, 'Choose where to preview this project');
-        if (!choice) return { status: 'cancelled', step: 'window', root: openRoot };
-        const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(openRoot),
-          { forceNewWindow: choice.newWindow });
-        return opened === false ? { status: 'cancelled', step: 'open-folder', root: openRoot } :
-          { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
+        try {
+          if (!alreadyOpen) {
+            const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(openRoot),
+              { forceNewWindow: choice.newWindow });
+            if (opened === false) {
+              await restorePreview();
+              return { status: 'cancelled', step: 'open-folder', root: openRoot };
+            }
+          }
+        } catch (error) {
+          await restorePreview();
+          throw error;
+        }
+        return { status: 'opened', root: openRoot, safeMode: true, requiresContinuation: false };
       }
       verifyReviewedProject(review, pending, selectedModel);
     }
 
     let buildImportSettings;
-    if (!pending && (selectedModel.model === 'gradle' ||
+    if ((!pending || pending.reason === 'trust') && (selectedModel.model === 'gradle' ||
         selectedModel.model === 'maven' && vscode.workspace?.getConfiguration?.('rocketbrain.java')
           ?.get('maven.showSettingsDialogForNewProjects', false) === true)) {
       for (;;) {
@@ -920,7 +945,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
         : ''
     ].join('\n\n');
-    if (!pending) {
+    if (!pending || pending.reason === 'trust') {
       const approved = await window.showWarningMessage('Review Java project import',
         { modal: true, detail }, 'Continue', 'Open Java Setup');
       if (approved === 'Open Java Setup') {
@@ -1431,6 +1456,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         return openSelectedFile();
       }
       return importProject({ uri: vscode.Uri.file(selectedPath),
+        ...(argument?.safeMode === true && { safeMode: true }),
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
       undefined, { origin: argument?.origin });
     }
@@ -1445,6 +1471,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     if (review?.available.length || review?.existingSources?.triggerFile &&
       (!review.existingSources.nestedBuildFile || review.netBeansAnt)) {
       return importProject({ uri: vscode.Uri.file(selectedPath),
+        ...(argument?.safeMode === true && { safeMode: true }),
         ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
       undefined, { origin: argument?.origin });
     }
@@ -1477,12 +1504,14 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           throw Error('The nested project list changed. Review the repository again.');
         }
         return importProject({ uri: vscode.Uri.file(selectedModel.descriptor.path), workspaceRoot: nested.root,
+          ...(argument?.safeMode === true && { safeMode: true }),
           ...(typeof argument?.openInNewWindow === 'boolean' && { openInNewWindow: argument.openInNewWindow }) },
         undefined, { origin: argument?.origin });
       }
       folderOnly = true;
     }
-    const trust = await projectTrustChoice(selectedPath);
+    const trust = argument?.safeMode === true
+      ? { status: 'safe-mode', path: selectedPath } : await projectTrustChoice(selectedPath);
     if (trust?.status === 'cancelled') return { status: 'cancelled', step: 'trust', root: selectedPath };
     const choice = await projectWindowChoice(selectedPath, argument,
       'Choose where to open this project');

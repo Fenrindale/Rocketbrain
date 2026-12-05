@@ -720,10 +720,22 @@ function registerCloneRepository(context, vscode, options = {}) {
       return failed('invalid-mode', 'Choose a supported project mode.');
     }
     if (input?.safeMode === true) {
-      const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
-        { forceNewWindow: newWindow });
-      if (opened === false) return { status: 'cancelled', step: 'open-folder', path: target };
-      return { status: 'opening', path: target, safeMode: true, requiresContinuation: false };
+      const preview = await vscode.commands.executeCommand('rocketbrain.java.openProject',
+        { uri: vscode.Uri.file(target), openInNewWindow: newWindow, origin: 'clone', safeMode: true });
+      if (preview?.status === 'opened' && preview.safeMode === true) {
+        return { status: 'opening', path: target, safeMode: true, requiresContinuation: false };
+      }
+      if (preview?.status === 'cancelled') {
+        return { status: 'cancelled', step: preview.step || 'open-folder', path: target };
+      }
+      if (preview?.status === 'unsupported') {
+        const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target),
+          { forceNewWindow: newWindow });
+        if (opened === false) return { status: 'cancelled', step: 'open-folder', path: target };
+        return { status: 'opening', path: target, safeMode: true, requiresContinuation: false };
+      }
+      return failed('open-failed', 'The cloned project could not be previewed in Safe Mode.',
+        { phase: 'java-project-preview', category: 'unexpected-result' });
     }
     const importResult = await vscode.commands.executeCommand('rocketbrain.java.openProject',
       { uri: vscode.Uri.file(target), openInNewWindow: newWindow, origin: 'clone' });
