@@ -8288,6 +8288,7 @@ class RocketbrainWorkbench {
 		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		let state: ProjectStructureDialogState | undefined;
 		let selectedUri = '', selectedSource = '';
+		let selectedLibraryIndex = -1;
 		let section: 'project' | 'modules' | 'libraries' | 'facets' | 'artifacts' = 'project';
 		let moduleTab: 'Sources' | 'Dependencies' | 'Paths' = 'Sources';
 		let pending: { action: 'add' | 'remove'; directory: string; projectUri: string; revision: string } | undefined;
@@ -8324,7 +8325,7 @@ class RocketbrainWorkbench {
 			}
 			if (section === 'modules') {
 				for (const module of state?.projects || []) {
-					const row = button(module.name, () => { selectedUri = module.uri; selectedSource = ''; render(); });
+					const row = button(module.name, () => { selectedUri = module.uri; selectedSource = ''; selectedLibraryIndex = -1; render(); });
 					row.className = 'rb-project-structure-tree-item rb-project-structure-module' +
 						(selectedUri === module.uri ? ' rb-project-structure-selected' : '');
 					row.title = module.root; row.disabled = Boolean(pending && pending.projectUri !== module.uri);
@@ -8374,7 +8375,22 @@ class RocketbrainWorkbench {
 						if (!project.editableSources) content.append(note('Build-managed source roots are read only here. Change the Maven or Gradle build file, then reimport.'));
 					} else if (moduleTab === 'Dependencies') {
 						content.append(field('Module SDK', project.jdk || 'Not reported by the Java engine'));
-						content.append(note(`${project.libraries.length} dependencies observed by the Java engine. Dependency editing is not available in this dialog.`));
+						const list = this.element('div', 'rb-project-structure-dependencies');
+						list.setAttribute('aria-label', 'Observed module dependencies');
+						if (!project.libraries.length) list.append(note('No runtime classpath entries were reported by the Java engine.'));
+						for (const [index, library] of project.libraries.entries()) {
+							const entry = library.kind === 'modulepath' ? 'Module path' : 'Class path';
+							const row = button(`${index + 1}. ${library.name} · ${entry}`, () => { selectedLibraryIndex = index; render(); });
+							row.className = 'rb-project-structure-dependency' + (selectedLibraryIndex === index ? ' rb-project-structure-selected' : '');
+							row.setAttribute('aria-current', selectedLibraryIndex === index ? 'true' : 'false');
+							row.title = library.path || library.name; list.append(row);
+						}
+						content.append(list);
+						const selected = project.libraries[selectedLibraryIndex];
+						if (selected) content.append(field('Selected entry', selected.name),
+							field('Java engine path', selected.path || 'Unavailable in the imported model'),
+							field('Entry type', selected.kind === 'modulepath' ? 'Module path' : 'Class path'));
+						content.append(note('These are observed runtime classpath entries. Dependency scope and editing are not available from this imported model; change Maven or Gradle dependencies in the build file.'));
 					} else content.append(field('Compiler output', project.outputRoots.join(', ') || 'Not reported by the Java engine'));
 				} else if (section === 'libraries') {
 					content.append(note('Libraries observed in the imported Java model. Edit build-managed dependencies in the build file.'));

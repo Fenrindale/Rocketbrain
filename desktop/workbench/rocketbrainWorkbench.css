@@ -3230,6 +3230,10 @@
 .monaco-workbench.rb-workbench .rb-project-structure-tab { padding: 7px 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--vscode-foreground); font: inherit; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-project-structure-tab.rb-project-structure-selected { border-bottom-color: var(--vscode-focusBorder); }
 .monaco-workbench.rb-workbench .rb-project-structure-sources { min-height: 100px; max-height: 270px; overflow: auto; border: 1px solid var(--vscode-panel-border, var(--rb-border)); padding: 5px; }
+.monaco-workbench.rb-workbench .rb-project-structure-dependencies { min-height: 100px; max-height: 270px; overflow: auto; border: 1px solid var(--vscode-panel-border, var(--rb-border)); padding: 5px; }
+.monaco-workbench.rb-workbench .rb-project-structure-dependency { display: block; box-sizing: border-box; width: 100%; padding: 6px 8px; border: 0; background: transparent; color: var(--vscode-foreground); font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-project-structure-dependency:hover { background: var(--vscode-list-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-project-structure-dependency.rb-project-structure-selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .monaco-workbench.rb-workbench .rb-project-structure-source-actions { display: flex; gap: 8px; margin-top: 8px; }
 .monaco-workbench.rb-workbench .rb-project-structure-pending { margin-top: 16px; padding: 8px 10px; border: 1px solid var(--vscode-focusBorder); overflow-wrap: anywhere; }
 

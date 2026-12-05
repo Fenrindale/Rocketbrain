@@ -6870,6 +6870,40 @@ test('File Project Structure and Windows chord open one staged Java module edito
   action('OK').click();
 });
 
+test('Project Structure Dependencies shows imported classpath entries and selected entry details', async () => {
+  const first = { id: 'one', uri: 'file:///one', root: 'C:\\one', name: 'one', tool: 'maven',
+    buildOnly: false, jdk: 'C:\\jdk', languageLevel: '21', outputRoots: [], sourceRoots: [],
+    libraries: [{ name: 'spring-core.jar', path: 'C:\\m2\\spring-core.jar', kind: 'classpath' },
+      { name: 'module.jar', path: 'C:\\m2\\module.jar', kind: 'modulepath' }],
+    editableSources: false, revision: 'one' };
+  const second = { ...first, id: 'two', uri: 'file:///two', root: 'C:\\two', name: 'two',
+    libraries: [{ name: 'only.jar', path: 'C:\\m2\\only.jar', kind: 'classpath' }], revision: 'two' };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.projectStructure.open': () => ({ projects: [first, second], restricted: false, problem: null })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.projectStructureDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className.includes('rb-project-structure-dialog'));
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog).find(element => element.className === 'rb-project-structure-field' &&
+    element.children[0].textContent === label)?.children[1].textContent;
+  action('Modules').click();
+  action('Dependencies').click();
+  assert.ok(descendants(dialog).some(element => element.attributes.get('aria-label') === 'Observed module dependencies'));
+  assert.ok(action('1. spring-core.jar · Class path'));
+  assert.ok(action('2. module.jar · Module path'));
+  assert.equal(field('Java engine path'), undefined);
+  action('2. module.jar · Module path').click();
+  assert.equal(field('Selected entry'), 'module.jar');
+  assert.equal(field('Java engine path'), 'C:\\m2\\module.jar');
+  assert.equal(field('Entry type'), 'Module path');
+  action('two').click();
+  assert.ok(action('1. only.jar · Class path'));
+  assert.equal(field('Selected entry'), undefined, 'selection does not leak into a different module');
+  action('Cancel').click();
+});
+
 test('Alt+Shift+F10 picker runs a chosen configuration and 0 opens Edit Configurations', async () => {
   const run = [], selected = [];
   const snapshot = { sessionId: 'shortcut-session', selectedId: null, restricted: false, busy: false,
