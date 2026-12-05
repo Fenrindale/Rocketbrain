@@ -30,6 +30,16 @@ test('Introspector files serialize a bounded live model and omit connection secr
     /MySQL or MariaDB/u);
 });
 
+test('large catalogs record the output cap instead of expanding every column', () => {
+  const columns = Array.from({ length: 1000 }, (_, index) => ({ name: `column_${index}`, type: 'VARCHAR(255)' }));
+  const schema = Array.from({ length: 21 }, (_, index) =>
+    ({ kind: 'table', name: `table_${index}`, columns }));
+  const files = diagnosticFiles({ profile, database: 'app', schema });
+  assert.match(files['introspector.txt'], /columns=20000/u);
+  assert.match(files['introspector.txt'], /truncatedColumns=true/u);
+  assert.equal(files['model.xml'].match(/<column /gu)?.length, 20000);
+});
+
 test('Introspector diagnostics use the selected active source, clean stale output, and offer the folder', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-introspector-test-'));
   const storage = path.join(root, 'storage');

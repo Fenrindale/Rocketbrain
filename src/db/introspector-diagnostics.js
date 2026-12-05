@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const MAX_OBJECTS = 5000;
 const MAX_COLUMNS_PER_OBJECT = 1000;
+const MAX_TOTAL_COLUMNS = 20000;
 
 function field(value) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/gu, ' ').slice(0, 256);
@@ -24,16 +25,22 @@ function diagnosticFiles({ profile, database, schema, refresh, capturedAt = new 
     throw Error('A current database metadata snapshot is required.');
   }
   const eligibleObjects = schema.filter(item => ['table', 'view'].includes(item?.kind));
-  const objects = eligibleObjects.slice(0, MAX_OBJECTS)
-    .map(item => ({ kind: item.kind, name: field(item.name), columns: (Array.isArray(item.columns) ? item.columns : [])
-      .slice(0, MAX_COLUMNS_PER_OBJECT).map(column => ({ name: field(column.name), type: field(column.type),
-        nullable: column.nullable === false ? 'false' : column.nullable === true ? 'true' : 'unknown' })) }));
+  let remainingColumns = MAX_TOTAL_COLUMNS;
+  let truncatedColumns = false;
+  const objects = eligibleObjects.slice(0, MAX_OBJECTS).map(item => {
+    const columns = Array.isArray(item.columns) ? item.columns : [];
+    const limit = Math.min(MAX_COLUMNS_PER_OBJECT, remainingColumns);
+    if (columns.length > limit) truncatedColumns = true;
+    const selected = columns.slice(0, limit).map(column => ({ name: field(column.name), type: field(column.type),
+      nullable: column.nullable === false ? 'false' : column.nullable === true ? 'true' : 'unknown' }));
+    remainingColumns -= selected.length;
+    return { kind: item.kind, name: field(item.name), columns: selected };
+  });
   const tableCount = objects.filter(item => item.kind === 'table').length;
   const viewCount = objects.length - tableCount;
   const columnCount = objects.reduce((count, item) => count + item.columns.length, 0);
   const staleCount = Array.isArray(refresh?.staleObjects) ? refresh.staleObjects.length : 0;
   const truncatedObjects = eligibleObjects.length > MAX_OBJECTS;
-  const truncatedColumns = schema.some(item => Array.isArray(item?.columns) && item.columns.length > MAX_COLUMNS_PER_OBJECT);
   const timestamp = capturedAt.toISOString();
   const dataSource = [
     'Rocketbrain data source diagnostic snapshot',
