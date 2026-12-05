@@ -24,6 +24,7 @@ import { ISearchService } from '../services/search/common/search.js';
 import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { IHostService } from '../services/host/browser/host.js';
+import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
 import { EditorInput } from '../common/editor/editorInput.js';
@@ -901,6 +902,7 @@ const layoutsMenu = MenuId.for('RocketbrainLayoutsMenu');
 const quickSwitchSchemeMenu = MenuId.for('RocketbrainQuickSwitchSchemeMenu');
 const mainMenuPlacementMenu = MenuId.for('RocketbrainMainMenuPlacementMenu');
 const navigationBarPlacementMenu = MenuId.for('RocketbrainNavigationBarPlacementMenu');
+const statusBarWidgetsMenu = MenuId.for('RocketbrainStatusBarWidgetsMenu');
 const toolWindowParts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART] as const;
 const toolWindowLocations = {
 	[Parts.SIDEBAR_PART]: ViewContainerLocation.Sidebar,
@@ -990,10 +992,14 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.previewIntention', accesso
 });
 
 const nativeMenuItems = MenuRegistry.getMenuItems.bind(MenuRegistry);
+let collectStatusBarWidgetMenuItems: (() => ReturnType<typeof nativeMenuItems>) | undefined;
 const nativeViewToolGroups = new Set(['3_sidebar', '4_auxbar', '5_panel']);
 const movedFindCommands = new Set(['actions.find', 'editor.action.startFindReplaceAction',
 	'workbench.action.findInFiles', 'workbench.action.replaceInFiles']);
-const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) => nativeMenuItems(menu)
+const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
+	((typeof menu === 'string' ? menu : menu.id) === statusBarWidgetsMenu.id
+		? (collectStatusBarWidgetMenuItems?.() ?? [])
+		: nativeMenuItems(menu))
 	.filter(item => menu !== MenuId.MenubarFileMenu ||
 		('submenu' in item || !['workbench.action.files.newUntitledFile',
 			'workbench.action.files.openFolder'].includes(item.command.id)))
@@ -1313,6 +1319,8 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 1, command: { id: 'rocketbrain.desktop.toggleSingleToolWindowBar', title: 'Use Single Tool Window Bar' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 2, command: { id: 'rocketbrain.desktop.toggleToolbar', title: 'Toolbar' } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 3, command: { id: 'rocketbrain.desktop.toggleStatusBar', title: 'Status Bar' } } },
+	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 3.5,
+		submenu: statusBarWidgetsMenu, title: 'Status Bar Widgets' } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 4, submenu: mainMenuPlacementMenu, title: 'Main Menu' } },
 	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 0,
 		command: { id: 'rocketbrain.desktop.hideMainMenuUnderHamburger', title: 'Hide under Hamburger Button',
@@ -1498,6 +1506,10 @@ class RocketbrainWorkbench {
 	private readonly activeNamedLayouts = new Map<WorkspaceMode, string>();
 	private readonly namedLayoutMenuItems: { dispose(): void }[] = [];
 	private readonly viewingModeMenuItems: { dispose(): void }[] = [];
+	private readonly statusBarWidgetCommands = new Map<string, {
+		id: string; contextKey: string; visible: IContextKey<boolean>; registration: { dispose(): void };
+	}>();
+	private statusBarWidgetCommandSequence = 0;
 	private readonly sideToolWindowBarsHidden = new Map<WorkspaceMode, boolean>();
 	private readonly sideToolWindowBarsExplicit = new Map<WorkspaceMode, boolean>();
 	private toolbarHidden = false;
@@ -1559,8 +1571,19 @@ class RocketbrainWorkbench {
 		@IWebviewService private readonly webviews: IWebviewService,
 		@ISearchService private readonly searchService: ISearchService,
 		@IHostService private readonly hostService: IHostService,
+		@IStatusbarService private readonly statusbar: IStatusbarService,
 	) {
 		this.root = layout.mainContainer;
+		const collectWidgets = () => this.statusBarWidgetMenuItems();
+		collectStatusBarWidgetMenuItems = collectWidgets;
+		this.disposables.add({ dispose: () => {
+			if (collectStatusBarWidgetMenuItems === collectWidgets) collectStatusBarWidgetMenuItems = undefined;
+			for (const widget of this.statusBarWidgetCommands.values()) widget.registration.dispose();
+			this.statusBarWidgetCommands.clear();
+		} });
+		this.disposables.add(this.statusbar.onDidChangeEntryVisibility(({ id, visible }) => {
+			this.statusBarWidgetCommands.get(id)?.visible.set(visible);
+		}));
 		this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
 		this.syncQuickListCommands();
 		this.disposables.add({ dispose: () => {
@@ -9686,6 +9709,43 @@ class RocketbrainWorkbench {
 		this.statusBarHidden = hidden;
 		try { this.layoutStorage?.setItem('rocketbrain.workbench.statusBarHidden', String(hidden)); }
 		catch { /* Keep this window's status bar setting. */ }
+	}
+
+	private statusBarWidgetMenuItems(): ReturnType<typeof nativeMenuItems> {
+		// The pinned Code OSS status bar exposes visibility, but not an entry enumeration.
+		// Read the same live model used by its native status bar context menu.
+		const part = this.statusbar.getPart(this.root) as unknown as {
+			viewModel?: { entries?: readonly { id: string; name: string }[] };
+		};
+		const entries = part.viewModel?.entries;
+		if (!Array.isArray(entries)) return [];
+		const handled = new Set<string>();
+		const items: ReturnType<typeof nativeMenuItems> = [];
+		for (const entry of entries) {
+			if (typeof entry.id !== 'string' || !entry.id || typeof entry.name !== 'string' ||
+				!entry.name.trim() || handled.has(entry.id)) continue;
+			handled.add(entry.id);
+			let widget = this.statusBarWidgetCommands.get(entry.id);
+			if (!widget) {
+				const sequence = ++this.statusBarWidgetCommandSequence;
+				const id = `rocketbrain.desktop.statusBarWidget.${sequence}`;
+				const contextKey = `rocketbrain.statusBarWidget.${sequence}`;
+				const visible = this.context.createKey(contextKey, this.statusbar.isEntryVisible(entry.id));
+				const registration = CommandsRegistry.registerCommand(id, () => {
+					this.statusbar.updateEntryVisibility(entry.id, !this.statusbar.isEntryVisible(entry.id));
+					visible.set(this.statusbar.isEntryVisible(entry.id));
+				});
+				widget = { id, contextKey, visible, registration };
+				this.statusBarWidgetCommands.set(entry.id, widget);
+			} else {
+				widget.visible.set(this.statusbar.isEntryVisible(entry.id));
+			}
+			items.push({ group: 'widgets', order: items.length, command: {
+				id: widget.id, title: entry.name,
+				toggled: ContextKeyExpr.equals(widget.contextKey, true),
+			} });
+		}
+		return items;
 	}
 
 	private toggleToolWindowBars(): void {

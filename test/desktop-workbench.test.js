@@ -3776,6 +3776,26 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const statusItems = document.createElement('div');
   statusItems.className = 'left-items';
   parts.get('workbench.parts.statusbar').append(statusItems);
+  const statusbarEntries = settings.statusbarEntries ?? [];
+  const hiddenStatusbarEntries = settings.hiddenStatusbarEntries ?? new Set();
+  const statusbarVisibilityListeners = new Set();
+  const statusbarService = {
+    getPart(container) {
+      assert.equal(container, root);
+      return { viewModel: { entries: statusbarEntries } };
+    },
+    isEntryVisible: id => !hiddenStatusbarEntries.has(id),
+    updateEntryVisibility(id, visible) {
+      if (visible) hiddenStatusbarEntries.delete(id);
+      else hiddenStatusbarEntries.add(id);
+      events.push(['statusbar-widget', id, visible]);
+      for (const listener of statusbarVisibilityListeners) listener({ id, visible });
+    },
+    onDidChangeEntryVisibility(listener) {
+      statusbarVisibilityListeners.add(listener);
+      return { dispose() { statusbarVisibilityListeners.delete(listener); } };
+    },
+  };
 
   const decorate = () => {};
   class Store {
@@ -3807,6 +3827,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const keybindingEditingIdentifier = Symbol();
   const trustIdentifier = () => {};
   const searchIdentifier = () => {};
+  const statusbarIdentifier = () => {};
   const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
@@ -3869,6 +3890,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     gh: decorate,
     zf: searchIdentifier,
     mi: decorate,
+    Es: statusbarIdentifier,
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -4120,6 +4142,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     settings.webviewService,
     settings.searchService ?? { async textSearch() { return { results: [], limitHit: false }; } },
     settings.hostService ?? { async openWindow(openables, options) { events.push(['open-window', openables, options]); } },
+    statusbarService,
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -4134,6 +4157,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     contextValue: key => contextValues.get(key), rail, header, viewExpanded,
     projectTree, nativeProjectTreeContainer, databaseTree, nativeDatabaseTreeContainer, auxiliaryWindows,
     javaTools, javaBottomTools, javaRightTools, databaseTools, statusItems,
+    statusbarService, statusbarEntries,
     homeSidebar: parts.get('workbench.parts.sidebar').querySelector('.rb-home-sidebar'),
     homeEditor: parts.get('workbench.parts.editor').querySelector('.rb-home-editor'),
     databaseHomeEditor: parts.get('workbench.parts.editor').querySelector('.rb-database-home-editor'),
@@ -4202,6 +4226,48 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
   assert.equal(reopened.statusItems.children[0].hidden, false);
   reopened.updateContext('rocketbrain.workspaceMode', 'datagrip');
   assert.equal(reopened.statusItems.children[0].hidden, true);
+});
+
+test('View Appearance Status Bar Widgets toggles live native entries and reflects external changes', async () => {
+  const hiddenStatusbarEntries = new Set(['encoding']);
+  const statusbarEntries = [
+    { id: 'scm.branch', name: 'Git Branch' },
+    { id: 'encoding', name: 'File Encoding' },
+    { id: 'encoding', name: 'File Encoding' },
+  ];
+  const settings = { statusbarEntries, hiddenStatusbarEntries };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const appearance = workbench.menuRegistry.getMenuItems('appearance');
+  const statusBar = appearance.find(item => item.command?.title === 'Status Bar');
+  const widgets = appearance.find(item => item.title === 'Status Bar Widgets');
+  assert.equal(widgets.submenu.id, 'RocketbrainStatusBarWidgetsMenu');
+  assert.equal(widgets.order > statusBar.order, true);
+  const submenu = () => workbench.menuRegistry.getMenuItems(widgets.submenu);
+  const initial = submenu();
+  assert.deepEqual(Array.from(initial, item => item.command.title), ['Git Branch', 'File Encoding']);
+  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), true);
+  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.2'), false);
+  assert.equal(initial[0].command.toggled.serialize(), 'rocketbrain.statusBarWidget.1 == true');
+
+  await workbench.commands.executeCommand(initial[0].command.id);
+  assert.equal(hiddenStatusbarEntries.has('scm.branch'), true);
+  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.1'), false);
+  workbench.statusbarService.updateEntryVisibility('encoding', true);
+  assert.equal(workbench.contextValue('rocketbrain.statusBarWidget.2'), true);
+  statusbarEntries.push({ id: 'editor.indent', name: 'Indentation' });
+  assert.deepEqual(Array.from(submenu(), item => item.command.title), ['Git Branch', 'File Encoding', 'Indentation']);
+  statusbarEntries.splice(1, 2);
+  assert.deepEqual(Array.from(submenu(), item => item.command.title), ['Git Branch', 'Indentation']);
+
+  const reopened = createWorkbench('intellij', false, 1, [], settings);
+  const restored = reopened.menuRegistry.getMenuItems(widgets.submenu);
+  assert.deepEqual(Array.from(restored, item => item.command.title), ['Git Branch', 'Indentation']);
+  assert.equal(reopened.contextValue('rocketbrain.statusBarWidget.1'), false);
+  const database = createWorkbench('datagrip', false, 1, [], settings);
+  const databaseWidgets = database.menuRegistry.getMenuItems('appearance')
+    .find(item => item.title === 'Status Bar Widgets');
+  assert.deepEqual(Array.from(database.menuRegistry.getMenuItems(databaseWidgets.submenu),
+    item => item.command.title), ['Git Branch', 'Indentation']);
 });
 
 test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, folder, file and active symbol', async () => {
