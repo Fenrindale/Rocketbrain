@@ -512,6 +512,10 @@ const toolbarDefaultLabels: Record<ToolbarSection, string[]> = {
 	java: ['Run Java', 'Debug Java', 'Stop'], database: ['Run SQL'],
 	common: ['Search Everywhere', 'Settings', 'Check for Updates'],
 };
+const toolbarPopularLabels: Record<'java' | 'database', string[]> = {
+	java: ['Build', 'Test', 'Rebuild Project', 'Go to Code Target', 'Find Usages'],
+	database: ['New Connection', 'Open SQL Console', 'Run SQL Script…', 'Commit', 'Rollback'],
+};
 const toolbarIconChoices = ['tools', 'play', 'debug-alt', 'debug-stop', 'beaker', 'gear', 'plug',
 	'terminal', 'file-code', 'check', 'discard', 'search', 'settings-gear', 'cloud-download',
 	'folder', 'repo-clone', 'refresh', 'symbol-method', 'symbol-class', 'references',
@@ -6689,6 +6693,14 @@ class RocketbrainWorkbench {
 		const menu = this.element('div', 'rb-workbench-toolbar-menu');
 		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Main Toolbar');
 		menu.style.left = `${Math.max(0, x)}px`; menu.style.top = `${Math.max(0, y)}px`;
+		const addAction = this.element('button', 'rb-workbench-toolbar-menu-item');
+		addAction.type = 'button'; addAction.textContent = 'Add Action to Main Toolbar';
+		addAction.setAttribute('role', 'menuitem');
+		addAction.setAttribute('aria-haspopup', 'menu'); addAction.setAttribute('aria-expanded', 'false');
+		const choices = this.element('div', 'rb-workbench-toolbar-menu rb-workbench-toolbar-submenu');
+		choices.setAttribute('role', 'menu'); choices.setAttribute('aria-label', 'Add Action to Main Toolbar');
+		choices.hidden = true;
+		if (x > (this.root.ownerDocument.defaultView?.innerWidth ?? 0) - 440) choices.classList.add('rb-workbench-toolbar-submenu-left');
 		const customize = this.element('button', 'rb-workbench-toolbar-menu-item');
 		customize.type = 'button'; customize.textContent = 'Customize Toolbar…';
 		customize.setAttribute('role', 'menuitem');
@@ -6697,13 +6709,53 @@ class RocketbrainWorkbench {
 			this.closeToolbarMenu = undefined;
 		};
 		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const showChoices = () => {
+			const section = this.currentMode() === 'database' ? 'database' : 'java';
+			const available = new Map(this.toolbarActions(section)
+				.filter(action => !this.toolbarState[section].includes(action.label))
+				.map(action => [action.label, action]));
+			choices.replaceChildren();
+			for (const label of toolbarPopularLabels[section]) {
+				const action = available.get(label);
+				if (!action) continue;
+				const button = this.element('button', 'rb-workbench-toolbar-menu-item');
+				button.type = 'button'; button.textContent = action.label;
+				button.setAttribute('role', 'menuitem');
+				button.addEventListener('click', () => {
+					try {
+						this.saveToolbarState({ ...this.toolbarState,
+							[section]: [...this.toolbarState[section], action.label] });
+						close();
+					} catch (error) { this.notifications.error(error); }
+				});
+				choices.append(button);
+			}
+			if (!choices.children.length) {
+				const empty = this.element('div', 'rb-workbench-toolbar-menu-empty');
+				empty.textContent = 'No popular actions available'; choices.append(empty);
+			}
+			choices.hidden = false; addAction.setAttribute('aria-expanded', 'true');
+		};
+		addAction.addEventListener('pointerenter', showChoices);
+		addAction.addEventListener('click', showChoices);
+		addAction.addEventListener('keydown', event => {
+			if (event.key === 'ArrowRight') {
+				event.preventDefault(); showChoices(); choices.querySelector<HTMLButtonElement>('button')?.focus();
+			}
+		});
+		choices.addEventListener('keydown', event => {
+			if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+				event.preventDefault(); event.stopPropagation(); choices.hidden = true;
+				addAction.setAttribute('aria-expanded', 'false'); addAction.focus();
+			}
+		});
 		customize.addEventListener('click', () => {
 			close(); void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'menus-toolbars' });
 		});
 		menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
-		menu.append(customize); this.root.append(menu);
+		menu.append(addAction, choices, customize); this.root.append(menu);
 		this.root.addEventListener('pointerdown', outside);
-		this.closeToolbarMenu = close; customize.focus();
+		this.closeToolbarMenu = close; addAction.focus();
 	}
 
 	private showMainGearMenu(): void {
