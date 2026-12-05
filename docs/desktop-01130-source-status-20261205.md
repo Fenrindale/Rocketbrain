@@ -1,6 +1,6 @@
 # Desktop 0.113.0 소스 상태
 
-2026-12-05. 내장 확장 0.264.0. 이번 변경은 DataGrip Search Everywhere Database 탭의 선택 스키마 범위다. [소스 계약과 실서버 기록](datagrip-search-database-scope-source-113.md)을 기준으로 적었다. 이 버전의 VSIX·Windows 설치 파일을 만들거나 원본과 설치본의 같은 입력을 비교한 기록은 없다.
+2026-12-05. 내장 확장 0.264.0. 이번 변경은 DataGrip Search Everywhere Database 탭의 선택 스키마 범위다. [소스 계약과 실서버 기록](datagrip-search-database-scope-source-113.md)을 기준으로 적었다. 뒤이어 만든 [격리 설치 후보](desktop-01130-package-candidate-20261205.md)의 파일 해시 검사와 원본·설치본의 같은 입력 수락은 구분한다.
 
 Database 탭의 범위 선택기는 현재 MySQL/MariaDB 연결에서 계정에 보이는 스키마 첫 500개와 현재 스키마를 나열하고, 그중 최대 8개를 선택한다. 선택은 연결 revision과 함께 검색 서비스로 전달된다. `Current schema only`는 이전 단일 스키마 범위로 돌아간다. 종류 필터, `/tables` 같은 명령, 이름 검색과 결과 열기는 선택된 스키마만 대상으로 삼는다. 연결 변경이나 요청 범위의 일부 누락을 발견하면 결과를 폐기한다. 기존 결과 상한 120개는 그대로이며, 다른 서버 또는 다른 DBMS의 전체 범위 검색을 구현한 것은 아니다.
 

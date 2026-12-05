@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01130SourceRound": {
     "date": "2026-12-05",
-    "status": "integrated-source-and-owned-mysql-mariadb-verified-installed-input-unverified",
+    "status": "integrated-source-owned-mysql-mariadb-and-isolated-package-hash-verified-installed-input-unverified",
     "desktopVersion": "0.113.0",
     "extensionVersion": "0.264.0",
     "datagripSelectedSchemaSearch": {
@@ -25,7 +25,17 @@
     "officialCandidateReconciliationUnchanged": { "sourceCandidateIds": 175, "existingContractSameFlow": 69, "sameBehaviorCandidate": 1, "specificContractDeltasProposed": 105, "promotedBaselineRows": 0, "installedAccepted": 0 },
     "baseline216RowStatusesChanged": 0,
     "extensionBuildPassed": true,
-    "isolatedPackageProduced": false,
+    "isolatedPackage": {
+      "vsixSha256": "3e1b908d63e114d6b71ffe94bf2637a05cfc746fb609472d24c1e373631bfb6a",
+      "installerSha256": "de05eb5f9d0718791fa5d3d252e3836dd95163ef0d4c5ca4231094305e3413dd",
+      "workbenchSha256": "406da3ff5733c940c2db06bc7eabfe1a7f8c7450e9c98b0f3cee9c51398e14dd",
+      "installedManifestSha256": "21fd7a2fd69ef3b32a1c9c6e5d9c57649d2387377ea680debacee7784026d654",
+      "installedBundleSha256": "b608d8cd12b791fc2d76b661de92fab82ad00dcb0ba5360d952cf3e91322ff83",
+      "installedBundleMatchesSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
     "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
     "sameInputPairedScreenGates": 0,
     "existingSelectedP0ScreenGatesTotal": 322,
@@ -34,6 +44,7 @@
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01130-source-status-20261205.md",
+      "docs/desktop-01130-package-candidate-20261205.md",
       "docs/datagrip-search-database-scope-source-113.md"
     ]
   },
