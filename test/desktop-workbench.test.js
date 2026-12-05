@@ -11,6 +11,7 @@ const { compiledRegistration, patchListContextMenu, patchInitialPersistentHover,
 const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
+const { registerDataGripFileScopes, COMMANDS: fileScopeCommands } = require('../src/db/scopes-vscode');
 
 test('IntelliJ Find in Files previews bounded workspace matches and carries masks into Find', async () => {
   const searches = [], opened = [];
@@ -1252,20 +1253,46 @@ test('DataGrip File Colors stages a local scope color and applies it to the acti
   assert.equal(savedFields.find(element => element.attributes.get('aria-label') === 'Color for Files').value, '#3377aa');
 });
 
-test('DataGrip File Colors respects named-scope order and withholds a stale match', async () => {
+function realFileScopeService() {
+  const values = new Map(), registered = new Map();
+  class Emitter {
+    constructor() { this.event = () => ({ dispose() {} }); }
+    fire() {}
+    dispose() {}
+  }
+  const context = { subscriptions: [], workspaceState: {
+    get: key => values.get(key),
+    async update(key, value) { values.set(key, value); }
+  } };
+  const vscode = { EventEmitter: Emitter, workspace: { isTrusted: true }, commands: {
+    registerCommand(id, handler) { registered.set(id, handler); return { dispose() { registered.delete(id); } }; }
+  } };
+  const service = registerDataGripFileScopes(context, vscode, { getMode: () => 'datagrip' });
+  const externalCommands = Object.fromEntries(Object.values(fileScopeCommands).map(id =>
+    [id, (...args) => registered.get(id)(...args)]));
+  return { service, externalCommands };
+}
+
+test('DataGrip File Colors respects real numeric scope revisions and withholds a stale match', async () => {
   const profileStorage = new Map();
   const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
   const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
+  const { service, externalCommands } = realFileScopeService();
+  await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
   let stale = false;
   const calls = [];
+  const matches = externalCommands[fileScopeCommands.matches];
+  externalCommands[fileScopeCommands.matches] = async request => {
+    calls.push(request);
+    if (stale) {
+      stale = false;
+      await service.save(service.snapshot().scopes, service.snapshot().revision);
+    }
+    return matches(request);
+  };
   const workbench = createWorkbench('datagrip', false, 1, [], {
     profileStorage, workspaceFolders: [folder], activeEditor: { resource },
-    externalCommands: {
-      'rocketbrain.db.fileScopesState': () => ({ revision: 'r1', scopes: [{ id: 'scope:sql', name: 'SQL files' }] }),
-      'rocketbrain.db.fileScopeMatches': request => {
-        calls.push(request); return stale ? undefined : request.scopeId === 'scope:sql' && request.relativePath === 'src/query.sql';
-      }
-    }
+    externalCommands
   });
   const document = workbench.root.ownerDocument;
   const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
@@ -1284,7 +1311,7 @@ test('DataGrip File Colors respects named-scope order and withholds a stale matc
   button('Apply').click(); await flush(); await flush();
   assert.equal(activeTab.style.backgroundColor, '#2255bb');
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),
-    { scopeId: 'scope:sql', relativePath: 'src/query.sql', expectedRevision: 'r1' });
+    { scopeId: 'scope:sql', relativePath: 'src/query.sql', expectedRevision: 1 });
   const list = descendants(dialog()).find(element => element.className === 'rb-file-colors-list');
   list.children[1].children.find(element => element.tag === 'button' && element.textContent === 'Up').click();
   button('Apply').click(); await flush(); await flush();
@@ -1294,6 +1321,42 @@ test('DataGrip File Colors respects named-scope order and withholds a stale matc
   workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
   await flush(); await flush();
   assert.equal(activeTab.style.backgroundColor, '', 'stale scope matching does not retain a misleading color');
+});
+
+test('DataGrip Scopes Apply repaints an unchanged tab when its named scope changes or is removed', async () => {
+  const { service, externalCommands } = realFileScopeService();
+  await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    profileStorage: new Map(), workspaceFolders: [folder], activeEditor: { resource }, externalCommands
+  });
+  const document = workbench.root.ownerDocument;
+  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
+  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
+  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  await flush(); await flush();
+  field('Scope to color').value = 'scope:sql';
+  button('Add').click();
+  field('Color for SQL files').value = '#2255bb'; field('Color for SQL files').listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '#2255bb');
+  button('Manage Scopes…').click(); await flush(); await flush();
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Appearance & Behavior › Scopes'));
+  field('Pattern').value = 'file:*.java'; field('Pattern').listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(service.snapshot().revision, 2);
+  assert.equal(activeTab.style.backgroundColor, '', 'changed scope clears the stale active-tab background');
+  field('Pattern').value = 'file:*.sql'; field('Pattern').listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '#2255bb', 'restored scope repaints the unchanged tab');
+  button('Remove Scope').click(); button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '', 'deleted scope clears the active-tab background');
 });
 
 test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced lists its remaining limit', async () => {

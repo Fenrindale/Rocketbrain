@@ -8578,11 +8578,11 @@ class RocketbrainWorkbench {
 		if (!resource) return;
 		const relativePath = this.attachedRelativeFile(resource);
 		if (!relativePath) return;
-		let revision: string | undefined;
+		let revision: number | undefined;
 		if (state.associations.some(item => item.scopeId !== 'files')) {
 			try {
-				const snapshot = await this.commands.executeCommand<{ revision?: string }>('rocketbrain.db.fileScopesState');
-				if (typeof snapshot?.revision !== 'string') return;
+				const snapshot = await this.commands.executeCommand<{ revision?: number }>('rocketbrain.db.fileScopesState');
+				if (typeof snapshot?.revision !== 'number' || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) return;
 				revision = snapshot.revision;
 			} catch { return; }
 		}
@@ -15119,6 +15119,7 @@ class RocketbrainWorkbench {
 					}
 					fileScopeDraft = { revision: state.revision, scopes: state.scopes.map(scope => ({ ...scope })), dirty: false };
 					applied++;
+					await this.refreshFileColoredTab();
 				} catch (error) { failed++; message = `Scopes: ${String(error)}`; }
 			}
 			if (fileColorsDraft) {
