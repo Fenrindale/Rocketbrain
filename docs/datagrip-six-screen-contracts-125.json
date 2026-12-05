@@ -78,7 +78,7 @@
       "id": "DG-SCREEN-125-GENERATE-CODE",
       "topic": "generating-code.html",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html",
-      "sourceAssessment": "A selected MySQL/MariaDB table or view can generate one bounded Java POJO through the Explorer context route; the full dialect-specific Code > Generate entity popup and multi-object scripted extension are not established.",
+      "sourceAssessment": "Up to 32 selected current MySQL/MariaDB tables or views can generate bounded Java POJOs through the Explorer context route; the full dialect-specific Code > Generate entity popup, Groovy output contract and installed multi-selection behavior are not established.",
       "sourcePaths": ["src/db/database-explorer-actions-vscode.js", "src/db/pojo-source.js", "package.json"],
       "gates": {
         "entryPoint": "Compare Code > Generate and Alt+Insert for a SQL editor, then Tools > Scripted Extensions > Generate POJOs.groovy for selected tables/views.",
