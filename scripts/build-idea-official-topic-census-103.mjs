@@ -6,6 +6,7 @@ const source = 'https://www.jetbrains.com/help/idea/2026.3/sitemap.xml';
 const indexSource = 'https://www.jetbrains.com/help/idea/2026.3/llms.txt';
 const output = path.resolve(process.argv[2] || 'docs/idea-official-topic-census-20261205.json');
 const requirements = JSON.parse(await fs.readFile('docs/reference-requirements-20261201.json', 'utf8'));
+const priorUiReview = JSON.parse(await fs.readFile('docs/idea-ui-reference-body-review-20261202.json', 'utf8'));
 
 function slug(value) {
   try {
@@ -71,15 +72,24 @@ for (const row of requirements.rows) {
 for (const row of requirements.supplementalRequirements) {
   link(row.referenceSources?.idea, row.id);
 }
+const priorUiEntries = new Map(priorUiReview.entries.map(entry => [slug(entry.officialUrl), entry]));
+if (priorUiEntries.size !== priorUiReview.entries.length || priorUiEntries.has(null))
+  throw Error('Previous UI Reference review URLs are not unique official topics.');
 const topics = pageUrls.map(url => {
   const key = slug(url);
   const ids = [...(linked.get(key) || [])].sort();
+  const previous = priorUiEntries.get(key);
   return { slug: key, url, ...(titles.has(key) ? { officialTitle: titles.get(key) } : {}),
     ...(sections.has(key) ? { officialSections: [...sections.get(key)].sort() } : {}),
     ...(ids.length ? { historicalRequirementIds: ids } : {}),
-    triage: 'unreviewed-official-index' };
+    ...(previous ? { previousBodyReview: { verdict: previous.verdict,
+      relatedIds: previous.relatedIds || [] } } : {}),
+    triage: previous ? 'previous-body-reviewed-installed-unobserved' : 'unreviewed-official-index' };
 }).sort((a, b) => a.slug.localeCompare(b.slug));
 const linkedTopics = topics.filter(topic => topic.historicalRequirementIds?.length).length;
+const priorReviewedTopics = topics.filter(topic => topic.previousBodyReview).length;
+if (priorReviewedTopics !== priorUiReview.entries.length)
+  throw Error('Previous UI Reference review is not fully represented in the current sitemap.');
 const result = {
   schemaVersion: 1,
   asOf: new Date().toISOString().slice(0, 10),
@@ -87,12 +97,15 @@ const result = {
   sourceSha256: createHash('sha256').update(xml).digest('hex'),
   indexSource,
   indexSha256: createHash('sha256').update(index).digest('hex'),
-  scope: 'Official IntelliJ IDEA 2026.3 sitemap and topic-index titles only; no article-body or installed-UI observation.',
+  scope: 'This pass read official sitemap and topic-index titles only, crosslinked a prior UI Reference body review, and observed no installed UI.',
+  previousUiReferenceBodyReview: 'docs/idea-ui-reference-body-review-20261202.json',
   counts: { sitemapUrls: urls.length, nonHtmlResources: urls.length - topics.length,
     sitemapTopics: topics.length, historicallyLinkedTopics: linkedTopics,
     indexedTopics: topics.filter(topic => topic.officialTitle).length,
     unindexedTopics: topics.filter(topic => !topic.officialTitle).length,
-    unreviewedTopics: topics.length, notHistoricallyLinkedTopics: topics.length - linkedTopics },
+    previouslyBodyReviewedTopics: priorReviewedTopics,
+    topicsWithoutRecordedBodyReview: topics.length - priorReviewedTopics,
+    notHistoricallyLinkedTopics: topics.length - linkedTopics },
   sectionIndex: sectionDefs,
   topics
 };

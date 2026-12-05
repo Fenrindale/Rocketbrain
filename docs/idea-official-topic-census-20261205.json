@@ -5,7 +5,8 @@
   "sourceSha256": "3ddac62245c6c984577b3a27f5171ff33dbd1b960d27d3a0ccc6f2e383b61612",
   "indexSource": "https://www.jetbrains.com/help/idea/2026.3/llms.txt",
   "indexSha256": "6c19d54fef85c17bd31d5ab54e75ebbf1e87db300506c1ae900d6013723e1d13",
-  "scope": "Official IntelliJ IDEA 2026.3 sitemap and topic-index titles only; no article-body or installed-UI observation.",
+  "scope": "This pass read official sitemap and topic-index titles only, crosslinked a prior UI Reference body review, and observed no installed UI.",
+  "previousUiReferenceBodyReview": "docs/idea-ui-reference-body-review-20261202.json",
   "counts": {
     "sitemapUrls": 1276,
     "nonHtmlResources": 1,
@@ -13,7 +14,8 @@
     "historicallyLinkedTopics": 96,
     "indexedTopics": 1275,
     "unindexedTopics": 0,
-    "unreviewedTopics": 1275,
+    "previouslyBodyReviewedTopics": 283,
+    "topicsWithoutRecordedBodyReview": 992,
     "notHistoricallyLinkedTopics": 1179
   },
   "sectionIndex": [
@@ -242,7 +244,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-TODO-WINDOW-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "add-edit-palette-component.html",
@@ -260,7 +268,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-TODO-WINDOW-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "add-items-to-project.html",
@@ -332,7 +346,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-112",
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "advanced.html",
@@ -341,7 +362,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-036"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "agentic-debugging.html",
@@ -566,7 +593,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001",
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "application-servers-settings.html",
@@ -575,7 +609,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-068"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "application-servers-support.html",
@@ -605,7 +645,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "arquillian.html",
@@ -708,7 +754,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-053",
+          "IDEA-054"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "big-data-tools-alibaba-oss.html",
@@ -963,7 +1016,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "build-tools.html",
@@ -990,7 +1049,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-EXTERNAL-TOOLS-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "bytecode-viewer.html",
@@ -1044,7 +1109,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "cells.html",
@@ -1215,7 +1284,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-editor-tips-and-ref-db-tools-and-sql.html",
@@ -1233,7 +1308,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-inspection.html",
@@ -1265,7 +1346,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-go.html",
@@ -1283,7 +1370,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-java.html",
@@ -1292,7 +1385,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-jsp.html",
@@ -1301,7 +1400,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-jspx.html",
@@ -1310,7 +1415,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-kotlin.html",
@@ -1319,7 +1430,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-markdown.html",
@@ -1337,7 +1454,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-case.html",
@@ -1346,7 +1469,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-code-generation.html",
@@ -1355,7 +1484,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-code.html",
@@ -1364,7 +1499,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-ddl.html",
@@ -1373,7 +1514,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-expressions.html",
@@ -1382,7 +1529,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-queries.html",
@@ -1391,7 +1544,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-tabs-and-indents.html",
@@ -1400,7 +1559,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-sql-wrapping.html",
@@ -1409,7 +1574,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-stylus.html",
@@ -1418,7 +1589,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-velocity.html",
@@ -1436,7 +1613,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style-yaml.html",
@@ -1445,7 +1628,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "code-style.html",
@@ -1637,7 +1826,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "compiler-kotlin-compiler.html",
@@ -1646,7 +1841,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-044"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "compiler-validation.html",
@@ -1655,7 +1856,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-103",
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "compiler.html",
@@ -1664,7 +1872,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "compiling-applications.html",
@@ -1730,7 +1944,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "configure-project-settings.html",
@@ -2042,7 +2262,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-109"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "console-python-console.html",
@@ -2051,7 +2277,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-109"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "console.html",
@@ -2060,7 +2292,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-109"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "content-roots.html",
@@ -2123,7 +2361,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-01"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "copyright-profiles.html",
@@ -2132,7 +2376,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-076"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "copyright-settings.html",
@@ -2141,7 +2391,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-076"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "copyright.html",
@@ -2324,7 +2580,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-070",
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "create-snowflake-data-source-with-google-sso-and-mfa.html",
@@ -2591,7 +2854,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-114"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "custom-profiler-configurations.html",
@@ -2798,7 +3067,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "db-tutorial-connecting-to-ms-sql-server.html",
@@ -2960,7 +3235,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "delegate-build-and-run-actions-to-maven.html",
@@ -3017,7 +3298,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "deployment-console.html",
@@ -3035,7 +3322,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "deployment-mappings-tab.html",
@@ -3044,7 +3337,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "deployment-starting-page.html",
@@ -3143,7 +3442,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-022"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "dialects.html",
@@ -3152,7 +3457,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "differences-viewer-for-folders.html",
@@ -3161,7 +3472,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-002"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "differences-viewer.html",
@@ -3170,7 +3487,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-002"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
@@ -3317,7 +3640,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-DOCUMENTATION-WINDOW-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "documentdb.html",
@@ -3353,7 +3682,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-039"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "dynamodb.html",
@@ -3380,7 +3715,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "edit-scala-code.html",
@@ -3398,7 +3739,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-009"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "editing-csv-and-tsv-files.html",
@@ -3536,7 +3883,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-065",
+          "IDEA-102"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "erlang.html",
@@ -3683,7 +4037,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-044"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-constant-refactoring-dialog.html",
@@ -3692,7 +4052,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-025"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-constant.html",
@@ -3710,7 +4076,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-field-dialog.html",
@@ -3719,7 +4089,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-025"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-field.html",
@@ -3737,7 +4113,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-interface-dialog.html",
@@ -3746,7 +4128,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-031"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-interface.html",
@@ -3776,7 +4164,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-026",
+          "IDEA-047"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-method-dialog.html",
@@ -3785,7 +4180,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-026"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-method-object-dialog.html",
@@ -3794,7 +4195,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-044"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-method.html",
@@ -3815,7 +4222,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-parameter-object-dialog.html",
@@ -3824,7 +4235,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-044"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-parameter.html",
@@ -3842,7 +4259,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-045"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-superclass.html",
@@ -3869,7 +4292,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-025"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "extract-variable.html",
@@ -3926,7 +4355,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-02"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "file-navigation.html",
@@ -3962,7 +4397,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-079"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "files-without-project.html",
@@ -4002,7 +4443,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-003",
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "find-usages-class-options.html",
@@ -4011,7 +4459,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "find-usages-dialog.html",
@@ -4020,7 +4474,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "find-usages-method-options.html",
@@ -4029,7 +4489,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "find-usages-package-options.html",
@@ -4038,7 +4504,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "find-usages-throw-options.html",
@@ -4047,7 +4519,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "find-usages-variable-options.html",
@@ -4056,7 +4534,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-016"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "finding-and-replacing-text-in-file.html",
@@ -4122,7 +4606,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "forward-credentials.html",
@@ -4167,7 +4657,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-042"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "gant.html",
@@ -4601,7 +5097,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-070"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "gradle.html",
@@ -4649,7 +5151,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-047"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "groovy.html",
@@ -4670,7 +5178,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "gui-designer.html",
@@ -4679,7 +5193,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-04"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "guided-tour-around-the-user-interface.html",
@@ -4701,7 +5221,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "gwt.html",
@@ -4963,7 +5489,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "ide-scripting-console.html",
@@ -5104,7 +5634,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-038"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "inspector.html",
@@ -5323,7 +5859,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-042",
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "java-ee-application-facet-page.html",
@@ -5350,7 +5893,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "javadocs.html",
@@ -5389,7 +5936,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "javascript-specific-guidelines.html",
@@ -5446,7 +5999,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-070"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "jpa-buddy-coding-assistance.html",
@@ -5584,7 +6143,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-110"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "jupyter-vcs.html",
@@ -5593,7 +6158,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-110"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "jupyter.html",
@@ -5602,7 +6173,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-110"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "jvm-frameworks.html",
@@ -5659,7 +6236,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-dialog-js-tagged-literal-injection.html",
@@ -5668,7 +6251,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-dialog-sql-type-injection.html",
@@ -5677,7 +6266,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-dialog-xml-attribute-injection.html",
@@ -5686,7 +6281,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-dialog-xml-tag-injection.html",
@@ -5695,7 +6296,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-generic-javascript.html",
@@ -5704,7 +6311,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-generic-php.html",
@@ -5713,7 +6326,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-generic-python.html",
@@ -5722,7 +6341,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-groovy.html",
@@ -5731,7 +6356,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injection-settings-sql-injection.html",
@@ -5740,7 +6371,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-injections-settings.html",
@@ -5749,7 +6386,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "language-servers.html",
@@ -5896,7 +6539,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-090"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "logpoints.html",
@@ -6085,7 +6734,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "maven-importing.html",
@@ -6094,7 +6749,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "maven-projects-tool-window.html",
@@ -6103,7 +6764,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "maven-refactorings.html",
@@ -6121,7 +6788,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "maven-runner.html",
@@ -6130,7 +6803,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "maven-support.html",
@@ -6160,7 +6839,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "mcp-server.html",
@@ -6181,7 +6866,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-118"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "message-queues.html",
@@ -6328,7 +7019,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-dialogs.html",
@@ -6337,7 +7034,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-directory-dialog.html",
@@ -6346,7 +7047,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-file-dialog.html",
@@ -6355,7 +7062,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-inner-to-upper-level-dialog-for-java.html",
@@ -6364,7 +7077,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-members-dialog.html",
@@ -6373,7 +7092,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-namespace-dialog.html",
@@ -6382,7 +7107,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-package-dialog.html",
@@ -6391,7 +7122,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "move-refactorings.html",
@@ -6480,7 +7217,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-033"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "new-ui.html",
@@ -6498,7 +7241,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-FILE-WATCHERS-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "next.html",
@@ -6534,7 +7283,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "node-multiprocess-debugging.html",
@@ -6606,7 +7361,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "nullable-notnull-configuration.html",
@@ -6615,7 +7376,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-036"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "nuxt.html",
@@ -6744,7 +7511,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "output-layout-tab.html",
@@ -6886,7 +7659,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-114"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "podman-integration.html",
@@ -7144,7 +7923,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "pull-members-up-dialog.html",
@@ -7183,7 +7966,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-109"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "python.html",
@@ -7243,7 +8032,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "query-files.html",
@@ -7336,7 +8131,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001",
+          "IDEA-012"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rearrange-code.html",
@@ -7403,7 +8205,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-05"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "reference-keymap-mac-default.html",
@@ -7554,7 +8362,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-directory.html",
@@ -7563,7 +8377,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-field.html",
@@ -7572,7 +8392,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-file.html",
@@ -7581,7 +8407,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-method.html",
@@ -7590,7 +8422,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-package.html",
@@ -7599,7 +8437,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-parameter.html",
@@ -7608,7 +8452,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-table-or-column.html",
@@ -7617,7 +8467,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialog-for-a-variable.html",
@@ -7626,7 +8482,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-dialogs.html",
@@ -7635,7 +8497,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rename-refactorings.html",
@@ -7759,7 +8627,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "rows.html",
@@ -7831,7 +8705,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-cucumberjs.html",
@@ -7840,7 +8720,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-glassfish-server.html",
@@ -7867,7 +8754,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-gulp-js.html",
@@ -7876,7 +8770,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-jar.html",
@@ -7885,7 +8786,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-java-application.html",
@@ -7912,7 +8819,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-jboss-server.html",
@@ -7930,7 +8844,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-jetty.html",
@@ -7939,7 +8860,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-068",
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-junit.html",
@@ -7957,7 +8885,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-kotlin-script.html",
@@ -7993,7 +8928,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-node-js-remote-debug.html",
@@ -8002,7 +8944,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-node-js.html",
@@ -8011,7 +8960,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-node-webkit.html",
@@ -8020,7 +8976,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-nodeunit.html",
@@ -8029,7 +8992,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-npm.html",
@@ -8038,7 +9008,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-phonegap-cordova.html",
@@ -8047,7 +9024,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-plugin.html",
@@ -8056,7 +9040,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-protractor.html",
@@ -8065,7 +9056,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-sbt-task.html",
@@ -8101,7 +9099,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-093",
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-spring-boot.html",
@@ -8146,7 +9151,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-068",
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-websphere-server.html",
@@ -8155,7 +9167,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-068",
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-configuration-xslt.html",
@@ -8185,7 +9204,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "run-debug-gradle.html",
@@ -8395,7 +9420,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "running-unit-tests-on-jest.html",
@@ -8479,7 +9510,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-046"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "sbt.html",
@@ -8488,7 +9525,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-046"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "scala-classes.html",
@@ -8710,7 +9753,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-020"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "set-up-a-git-repository.html",
@@ -8791,7 +9840,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-055"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-appearance-and-behavior-data-editor-and-viewer.html",
@@ -8800,7 +9855,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-appearance.html",
@@ -8809,7 +9870,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001",
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-auto-import.html",
@@ -8818,7 +9886,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-011",
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-build-execution-deployment.html",
@@ -8827,7 +9902,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-build-tools.html",
@@ -8836,7 +9917,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-css.html",
@@ -8845,7 +9932,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-html.html",
@@ -8854,7 +9947,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-javascript.html",
@@ -8863,7 +9962,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-json.html",
@@ -8872,7 +9977,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-less.html",
@@ -8881,7 +9992,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-other-file-types.html",
@@ -8890,7 +10007,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-sass.html",
@@ -8899,7 +10022,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-scss.html",
@@ -8908,7 +10037,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-sql.html",
@@ -8917,7 +10052,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style-xml.html",
@@ -8926,7 +10067,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-code-style.html",
@@ -8935,7 +10082,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-colors-and-fonts.html",
@@ -8944,7 +10097,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-console-folding.html",
@@ -8953,7 +10112,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-debugger.html",
@@ -8971,7 +10136,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-deployment.html",
@@ -8980,7 +10151,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-docker-compose.html",
@@ -8989,7 +10166,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-099"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-docker-console.html",
@@ -8998,7 +10181,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-099"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-docker-registry.html",
@@ -9007,7 +10196,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-099"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-docker.html",
@@ -9016,7 +10211,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-099"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-editor-appearance.html",
@@ -9025,7 +10226,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001",
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-editor-breadcrumbs.html",
@@ -9034,7 +10242,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-editor-font.html",
@@ -9043,7 +10257,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-editor-general.html",
@@ -9052,7 +10272,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-010"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-editor-tabs.html",
@@ -9061,7 +10287,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-editor.html",
@@ -9070,7 +10302,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-emmet.html",
@@ -9079,7 +10317,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-file-and-code-templates.html",
@@ -9088,7 +10332,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-014"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-file-colors.html",
@@ -9097,7 +10347,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-080"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-file-encodings.html",
@@ -9106,7 +10362,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-110"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-gutter-icons.html",
@@ -9115,7 +10377,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-http-proxy.html",
@@ -9124,7 +10392,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-03"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-keymap.html",
@@ -9133,7 +10407,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-and-frameworks.html",
@@ -9142,7 +10422,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-default-xml-schemas.html",
@@ -9151,7 +10435,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-092"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-javascript.html",
@@ -9160,7 +10450,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-schemas-and-dtds.html",
@@ -9169,7 +10465,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-092"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-sql-dialects.html",
@@ -9178,7 +10480,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-sql-resolution-scopes.html",
@@ -9187,7 +10495,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-stylesheets.html",
@@ -9196,7 +10510,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-typescript.html",
@@ -9205,7 +10525,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-languages-xml-catalog.html",
@@ -9214,7 +10540,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-092"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-live-templates.html",
@@ -9223,7 +10555,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-009"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-notifications.html",
@@ -9232,7 +10570,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-057"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-path-variables.html",
@@ -9241,7 +10585,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-058"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-postfix-completion.html",
@@ -9250,7 +10600,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-009"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-preferences-dialog.html",
@@ -9259,7 +10615,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-112",
+          "IDEA-113"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-quick-lists.html",
@@ -9268,7 +10631,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-QUICK-LISTS-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-required-plugins.html",
@@ -9277,7 +10646,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-114"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-scopes.html",
@@ -9286,7 +10661,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-080"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-html-css.html",
@@ -9295,7 +10676,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-javascript.html",
@@ -9304,7 +10691,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-json.html",
@@ -9313,7 +10706,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-markdown.html",
@@ -9322,7 +10721,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-php.html",
@@ -9331,7 +10736,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-python.html",
@@ -9340,7 +10751,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-ruby.html",
@@ -9349,7 +10766,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-scala.html",
@@ -9358,7 +10781,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-sql.html",
@@ -9367,7 +10796,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-twig.html",
@@ -9376,7 +10811,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys-yaml.html",
@@ -9385,7 +10826,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-smart-keys.html",
@@ -9394,7 +10841,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-todo.html",
@@ -9403,7 +10856,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-TODO-WINDOW-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-ai-tools.html",
@@ -9412,7 +10871,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-105",
+          "IDEA-115"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-csv-formats.html",
@@ -9421,7 +10887,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-data-views.html",
@@ -9430,7 +10902,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-other.html",
@@ -9439,7 +10917,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-query-files-and-consoles.html",
@@ -9448,7 +10932,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-tool-window.html",
@@ -9457,7 +10947,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database-user-parameters.html",
@@ -9466,7 +10962,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-database.html",
@@ -9475,7 +10977,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-diff-and-merge.html",
@@ -9484,7 +10992,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-002"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-external-diff-tools.html",
@@ -9493,7 +11007,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-002"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-external-tools.html",
@@ -9502,7 +11022,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-EXTERNAL-TOOLS-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-file-watchers.html",
@@ -9511,7 +11037,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-FILE-WATCHERS-001",
+          "IDEA-OFFICIAL-GAP-117"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-python-external-documentation.html",
@@ -9520,7 +11053,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-109"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-python-integrated-tools.html",
@@ -9529,7 +11068,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-109"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-remote-ssh-external-tools.html",
@@ -9538,7 +11083,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-EXTERNAL-TOOLS-001",
+          "IDEA-096"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-rsync.html",
@@ -9547,7 +11099,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-111"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-server-certificates.html",
@@ -9556,7 +11114,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-121"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-settings-repository.html",
@@ -9565,7 +11129,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-ssh-configurations.html",
@@ -9574,7 +11142,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-096"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-ssh-terminal.html",
@@ -9583,7 +11157,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-101"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-startup-tasks.html",
@@ -9592,7 +11172,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-06"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-terminal.html",
@@ -9601,7 +11187,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-101"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools-web-browsers.html",
@@ -9610,7 +11202,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-tools.html",
@@ -9619,7 +11217,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-usage-statistics.html",
@@ -9628,7 +11230,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-112"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "settings-version-control-changelist-conflicts.html",
@@ -9709,7 +11317,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-120"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "share-code-with-gists.html",
@@ -10271,7 +11885,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "tables-filter.html",
@@ -10343,7 +11963,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "template-data-languages.html",
@@ -10490,7 +12116,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-063"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "textmate.html",
@@ -10538,7 +12170,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-TODO-WINDOW-001"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "tool-window-layouts.html",
@@ -10745,7 +12383,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-106"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "typescript-support.html",
@@ -11150,7 +12794,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-105"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "v8-cpu-and-memory-profiling.html",
@@ -11213,7 +12863,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-090"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "version-control-tool-window-history-tab.html",
@@ -11222,7 +12878,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-090"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "version-control-tool-window-integrate-to-branch-info-view.html",
@@ -11231,7 +12893,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-093"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "version-control-tool-window-repository-and-incoming-tabs.html",
@@ -11240,7 +12908,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-023"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "version-control-tool-window-update-info-tab.html",
@@ -11249,7 +12923,14 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-090",
+          "IDEA-093"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "version-control-tool-window.html",
@@ -11258,7 +12939,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-090"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "vertica.html",
@@ -11378,7 +13065,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-114"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "virtual-columns.html",
@@ -11462,7 +13155,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-108"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "web-development.html",
@@ -11534,7 +13233,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-068"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "web-services.html",
@@ -11552,7 +13257,11 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "reference-index-or-obsolete",
+        "relatedIds": []
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "webassembly-project.html",
@@ -11937,7 +13646,13 @@
       "officialSections": [
         "UI Reference"
       ],
-      "triage": "unreviewed-official-index"
+      "previousBodyReview": {
+        "verdict": "product-or-plugin-condition",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-092"
+        ]
+      },
+      "triage": "previous-body-reviewed-installed-unobserved"
     },
     {
       "slug": "yaml.html",
