@@ -3,8 +3,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
-const { parseJavaFile } = require('../spring/java');
-const { pomFacts } = require('./dependency-builds');
+const { parseJavaFile, lexJava } = require('../spring/java');
+const { pomFacts, gradleStatements } = require('./dependency-builds');
 const { inside } = require('./workbench-model');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
@@ -26,13 +26,76 @@ function packageParts(value) {
   return parts;
 }
 
-function importedMavenProject(projects, moduleRoot, mainRoot, testRoot) {
-  return Array.isArray(projects) && projects.some(project =>
-    project && !project.buildOnly && project.tool === 'maven' &&
+function importedTestProject(projects, moduleRoot, mainRoot, testRoot) {
+  const matches = Array.isArray(projects) ? projects.filter(project =>
+    project && !project.buildOnly && ['maven', 'gradle'].includes(project.tool) &&
     typeof project.root === 'string' && same(project.root, moduleRoot) &&
     ['main', 'test'].every((scope, index) => project.sourceRoots?.some(root =>
       root && typeof root.path === 'string' && !root.generated && !root.unavailable && root.scope === scope &&
-      same(root.path, index === 0 ? mainRoot : testRoot))));
+      same(root.path, index === 0 ? mainRoot : testRoot)))) : [];
+  const tools = new Set(matches.map(project => project.tool));
+  return tools.size === 1 ? matches[0].tool : null;
+}
+
+function directJUnit5GradleDependency(text) {
+  const { tokens, issues } = lexJava(text);
+  if (issues.length) return false;
+  const literal = /^(?:org\.junit\.jupiter):(junit-jupiter|junit-jupiter-api)(?::[A-Za-z0-9_.-]+)?$/;
+  let depth = 0;
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (depth === 0 && token.text === 'dependencies' && tokens[index + 1]?.text === '{') {
+      let end = index + 2, nesting = 1;
+      for (; end < tokens.length && nesting; end++) {
+        if (tokens[end].text === '{') nesting++;
+        else if (tokens[end].text === '}') nesting--;
+      }
+      if (nesting) return false;
+      const statements = gradleStatements(text, tokens.slice(index + 2, end - 1), tokens[end - 1].start);
+      for (const statement of statements) {
+        if (statement[0]?.text !== 'testImplementation') continue;
+        const dependency = statement.length === 2 && ['string', 'char'].includes(statement[1].kind)
+          ? statement[1].value : statement.length === 4 && statement[1].text === '(' &&
+            ['string', 'char'].includes(statement[2].kind) && statement[3].text === ')'
+            ? statement[2].value : null;
+        if (typeof dependency === 'string' && literal.test(dependency)) return true;
+      }
+      index = end - 1;
+      continue;
+    }
+    if (token.text === '{') depth++;
+    else if (token.text === '}') depth--;
+    if (depth < 0) return false;
+  }
+  return false;
+}
+
+async function junit5Build(moduleRoot, tool) {
+  if (tool === 'maven') {
+    const buildPath = path.join(moduleRoot, 'pom.xml');
+    const text = await regularFile(buildPath, 'Maven POM');
+    const pom = pomFacts({ path: buildPath, text });
+    if (!pom.dependencies.some(dependency => dependency.group === 'org.junit.jupiter' &&
+        ['junit-jupiter', 'junit-jupiter-api'].includes(dependency.artifact) &&
+        dependency.scope === 'test'))
+      throw fail('Add a direct JUnit 5 test dependency to this Maven module before creating a test.');
+    return { buildPath, buildHash: digest(text) };
+  }
+  const candidates = ['build.gradle', 'build.gradle.kts'];
+  const present = [];
+  for (const name of candidates) {
+    const buildPath = path.join(moduleRoot, name);
+    if (await fs.lstat(buildPath).then(() => true, error => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    })) present.push(buildPath);
+  }
+  if (present.length !== 1) throw fail('Use one ordinary Gradle build file in this module before creating a test.');
+  const buildPath = present[0];
+  const text = await regularFile(buildPath, 'Gradle build file');
+  if (!directJUnit5GradleDependency(text))
+    throw fail('Add a direct literal JUnit 5 testImplementation dependency to this Gradle module before creating a test.');
+  return { buildPath, buildHash: digest(text) };
 }
 
 async function regularFile(file, label) {
@@ -59,16 +122,16 @@ async function prepareTestModel({ workspaceRoot, sourceFile, sourceText, sourceV
       break;
     }
   }
-  if (sourceIndex < 0) throw fail('Create Test supports imported Maven main sources.');
+  if (sourceIndex < 0) throw fail('Create Test requires an imported Java main source root.');
   const moduleRoot = path.join(workspace, ...relative.slice(0, sourceIndex));
   const mainRoot = path.join(moduleRoot, 'src', 'main', 'java');
   const testRoot = path.join(moduleRoot, 'src', 'test', 'java');
-  if (!importedMavenProject(projects, moduleRoot, mainRoot, testRoot))
-    throw fail('Import the Maven project with main and test source roots before creating a test.');
+  const tool = importedTestProject(projects, moduleRoot, mainRoot, testRoot);
+  if (!tool) throw fail('Import one Maven or Gradle module with main and test Java source roots before creating a test.');
   const testStat = await fs.lstat(testRoot).catch(() => null);
   if (!testStat?.isDirectory() || testStat.isSymbolicLink() ||
       !inside(moduleRoot, await fs.realpath(testRoot)))
-    throw fail('Create an ordinary Maven Test Sources Root first.');
+    throw fail('Create an ordinary Java Test Sources Root first.');
   const parsed = parseJavaFile({ text: sourceText });
   if (parsed.issues.length || parsed.types.length !== 1 || parsed.types[0].kind !== 'class')
     throw fail('Create Test supports one unambiguous Java class in a saved file.');
@@ -81,21 +144,15 @@ async function prepareTestModel({ workspaceRoot, sourceFile, sourceText, sourceV
   if (sourceParts.length !== actualParts.length ||
       sourceParts.some((part, index) => part !== actualParts[index]))
     throw fail('The Java package must match the main source directory.');
-  const pomPath = path.join(moduleRoot, 'pom.xml');
-  const pomText = await regularFile(pomPath, 'Maven POM');
-  const pom = pomFacts({ path: pomPath, text: pomText });
-  if (!pom.dependencies.some(dependency => dependency.group === 'org.junit.jupiter' &&
-      ['junit-jupiter', 'junit-jupiter-api'].includes(dependency.artifact) &&
-      dependency.scope === 'test'))
-    throw fail('Add a direct JUnit 5 test dependency to this Maven module before creating a test.');
+  const build = await junit5Build(moduleRoot, tool);
   const methods = (type.methods || []).filter(method => !method.constructor &&
     method.modifiers.includes('public') && validName(method.name));
   if (!methods.length || methods.length > MAX_METHODS ||
       new Set(methods.map(method => method.name)).size !== methods.length)
     throw fail('Create Test supports 1–40 public methods with distinct names.');
   return {
-    workspace, source, sourceVersion, sourceHash: digest(sourceText), pomPath, pomHash: digest(pomText),
-    moduleRoot, mainRoot, testRoot, sourceClass: type.name, sourcePackage,
+    workspace, source, sourceVersion, sourceHash: digest(sourceText), ...build,
+    tool, moduleRoot, mainRoot, testRoot, sourceClass: type.name, sourcePackage,
     defaultClassName: `${type.name}Test`,
     methods: methods.map(method => ({ id: method.name, label: method.name }))
   };
@@ -135,9 +192,9 @@ async function checkFresh(model, current) {
   if (current.sourceVersion !== model.sourceVersion ||
       typeof current.sourceText !== 'string' || digest(current.sourceText) !== model.sourceHash ||
       await regularFile(model.source, 'Java source') !== current.sourceText ||
-      digest(await regularFile(model.pomPath, 'Maven POM')) !== model.pomHash ||
-      !importedMavenProject(current.projects, model.moduleRoot, model.mainRoot, model.testRoot))
-    throw fail('The Java source or Maven project changed. Open Create Test again.');
+      digest(await regularFile(model.buildPath, model.tool === 'maven' ? 'Maven POM' : 'Gradle build file')) !== model.buildHash ||
+      importedTestProject(current.projects, model.moduleRoot, model.mainRoot, model.testRoot) !== model.tool)
+    throw fail('The Java source or imported project changed. Open Create Test again.');
   const testStat = await fs.lstat(model.testRoot).catch(() => null);
   if (!testStat?.isDirectory() || testStat.isSymbolicLink() ||
       !same(await fs.realpath(model.testRoot), model.testRoot))

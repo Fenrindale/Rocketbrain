@@ -20,8 +20,13 @@ async function fixture(t, options = {}) {
   await fs.mkdir(path.dirname(source), { recursive: true });
   if (!options.noTestRoot) await fs.mkdir(testRoot, { recursive: true });
   await fs.writeFile(source, options.source ?? sourceText);
-  await fs.writeFile(path.join(root, 'pom.xml'), options.pom ?? pomText);
-  const projects = [{ root, tool: 'maven', sourceRoots: [
+  const tool = options.tool ?? 'maven';
+  const buildName = tool === 'gradle' ? options.buildName ?? 'build.gradle.kts' : 'pom.xml';
+  const buildText = tool === 'gradle' ? options.build ??
+    'plugins { java }\ndependencies { testImplementation("org.junit.jupiter:junit-jupiter:5.11.4") }\n' :
+    options.pom ?? pomText;
+  await fs.writeFile(path.join(root, buildName), buildText);
+  const projects = [{ root, tool, sourceRoots: [
     { path: path.join(root, 'src/main/java'), scope: 'main' },
     { path: testRoot, scope: 'test' }
   ] }];
@@ -32,7 +37,7 @@ async function fixture(t, options = {}) {
   const current = () => ({ sourceText: options.source ?? sourceText, sourceVersion: 1, projects });
   const selection = (override = {}) => ({ className: 'WorkerTest', destinationPackage: 'demo',
     methods: ['work'], setUp: false, tearDown: false, ...override });
-  return { root, source, testRoot, projects, prepare, current, selection };
+  return { root, source, testRoot, projects, buildName, buildText, prepare, current, selection };
 }
 
 test('Create Test preview uses only selected methods and writes nothing before explicit apply', async t => {
@@ -64,6 +69,80 @@ test('concurrent creation and later reentry cannot overwrite an existing test', 
   const again = await env.prepare();
   await assert.rejects(publishTest(again, env.selection(), env.current()), /already exists/i);
   assert.equal(await fs.readFile(target, 'utf8'), content);
+});
+
+test('Create Test accepts imported Gradle modules with a direct JUnit 5 dependency and leaves the build untouched', async t => {
+  for (const [buildName, build] of [
+    ['build.gradle.kts', 'plugins { java }\ndependencies {\n    testImplementation(platform("org.junit:junit-bom:5.11.4"))\n    testImplementation("org.junit.jupiter:junit-jupiter")\n}\n'],
+    ['build.gradle', "plugins { id 'java' }\ndependencies {\n    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.11.4'\n}\n"]
+  ]) {
+    const env = await fixture(t, { tool: 'gradle', buildName, build });
+    const model = await env.prepare();
+    assert.equal(model.tool, 'gradle');
+    assert.equal(model.buildPath, path.join(env.root, buildName));
+    const preview = renderTest(model, env.selection({ methods: ['count'], setUp: true }));
+    assert.match(preview.content, /@BeforeEach/);
+    assert.match(preview.content, /void testCount\(\)/);
+    assert.doesNotMatch(preview.content, /testWork/);
+    await assert.rejects(fs.stat(preview.target), { code: 'ENOENT' });
+    const published = await publishTest(model, env.selection({ methods: ['count'] }), env.current());
+    assert.equal(await fs.readFile(published.target, 'utf8'), published.content);
+    assert.equal(await fs.readFile(path.join(env.root, buildName), 'utf8'), build);
+  }
+});
+
+test('Gradle Create Test refuses comments, computed declarations, changed builds and ambiguous descriptors', async t => {
+  for (const build of [
+    '// dependencies { testImplementation("org.junit.jupiter:junit-jupiter") }\ndependencies { testImplementation("org.testng:testng:7.11.0") }',
+    'dependencies { testImplementation(libs.junit.jupiter) }',
+    'dependencies { testCompileOnly("org.junit.jupiter:junit-jupiter:5.11.4") }',
+    'dependencies { if (useJUnit) { testImplementation("org.junit.jupiter:junit-jupiter") } }',
+    'dependencies { testImplementation(platform("org.junit:junit-bom:5.11.4")) }',
+    'dependencies { testImplementation("org.junit.jupiter:junit-jupiter:${junitVersion}") }'
+  ]) {
+    const env = await fixture(t, { tool: 'gradle', build });
+    await assert.rejects(env.prepare(), /direct literal JUnit 5/i);
+  }
+  const changed = await fixture(t, { tool: 'gradle' });
+  const model = await changed.prepare();
+  await fs.appendFile(path.join(changed.root, changed.buildName), '\n// edited after review\n');
+  await assert.rejects(publishTest(model, changed.selection(), changed.current()), /changed/i);
+  await assert.rejects(fs.stat(path.join(changed.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
+  const ambiguous = await fixture(t, { tool: 'gradle' });
+  await fs.writeFile(path.join(ambiguous.root, 'build.gradle'), "dependencies { testImplementation 'org.junit.jupiter:junit-jupiter' }");
+  await assert.rejects(ambiguous.prepare(), /one ordinary Gradle build file/i);
+});
+
+test('Gradle Java class reaches the existing Create Test dialog and Cancel writes no file', async t => {
+  const env = await fixture(t, { tool: 'gradle' });
+  const commands = new Map();
+  let dialogRequest;
+  const uri = fsPath => ({ scheme: 'file', fsPath });
+  const document = { uri: uri(env.source), languageId: 'java', version: 1,
+    getText: () => sourceText, isDirty: false, isClosed: false };
+  const vscode = {
+    CodeActionKind: { QuickFix: 'quickfix' },
+    CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } },
+    languages: { registerCodeActionsProvider: () => ({ dispose() {} }) },
+    commands: {
+      registerCommand(id, action) { commands.set(id, action); return { dispose() { commands.delete(id); } }; },
+      async executeCommand(id, request) {
+        assert.equal(id, 'rocketbrain.desktop.createTestDialog');
+        dialogRequest = request;
+        return { status: 'cancelled' };
+      }
+    },
+    workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(env.root) }) },
+    window: { activeTextEditor: { document }, showErrorMessage: message => assert.fail(message) }
+  };
+  const adapter = registerCreateTest(vscode, { workbench: { getSnapshot: () => ({ projects: env.projects }) } });
+  try {
+    await commands.get(COMMAND)();
+    assert.equal(dialogRequest.library, 'JUnit 5');
+    assert.equal(dialogRequest.className, 'WorkerTest');
+    assert.deepEqual(dialogRequest.methods.map(method => method.id), ['work', 'count']);
+    await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
+  } finally { adapter.dispose(); }
 });
 
 test('Create Test fails closed when source, POM, roots or methods are outside the supported contract', async t => {
