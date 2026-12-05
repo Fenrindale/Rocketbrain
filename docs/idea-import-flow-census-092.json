@@ -639,7 +639,7 @@
           "entry": "File > New Projects Setup > Settings for New Projects > Build Tools > Maven > Show settings dialog for new Maven projects; then first open of an existing Maven project",
           "controls": ["User settings file", "Local repository"],
           "officialReference": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
-          "sourceFinding": "The optional dialog stages and projects a user settings.xml path into JDT LS; the local repository picker is absent.",
+          "sourceFinding": "The optional dialog stages a user settings.xml path and selected local repository. Real JDT LS imported an owned dependency present only in that repository and navigated to its declaration; installed dialog input remains unobserved.",
           "originalObservedEvidence": [],
           "installedSameInput": "not-observed"
         },
@@ -667,11 +667,12 @@
         "paths": [
           "src/java/project-import-vscode.js",
         "src/java/build-import-settings.js",
+        "src/java/maven-import-settings.js",
         "src/java/runtime.js",
           "desktop/workbench/rocketbrainTitlebar.ts",
           "package.json"
         ],
-      "finding": "The optional first-import dialog and user settings.xml projection to JDT are source-tested. The first-import local repository picker is absent; Maven home/wrapper and importer JDK are separate settings-page contracts without a JDT import projection. Original and installed screen parity is unobserved"
+      "finding": "The optional first-import dialog stages user settings.xml and local repository choices; real JDT LS imported an owned dependency available only in the selected repository and resolved its declaration. Maven home/wrapper and importer JDK remain separate settings-page contracts without a JDT import projection. The external Maven model analyser does not yet consume a custom repository. Original and installed screen parity is unobserved"
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
