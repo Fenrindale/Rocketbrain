@@ -206,7 +206,8 @@ test('DataGrip Copy directory reveals the created tree node when Open in editor 
       project: ui.project, projectReal: await fs.realpath(ui.project),
       copied: copied.fsPath, errors: ui.calls.errors,
     }));
-    assert.equal(ui.calls.revealed[0].item.resourceUri.fsPath, copied.fsPath);
+    assert.equal(await fs.realpath(ui.calls.revealed[0].item.resourceUri.fsPath),
+      await fs.realpath(copied.fsPath));
     assert.equal(ui.calls.revealed[0].options.select, true);
   } finally { await ui.dispose(); }
 });
