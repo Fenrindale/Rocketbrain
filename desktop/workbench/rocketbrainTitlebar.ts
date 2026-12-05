@@ -11799,7 +11799,10 @@ class RocketbrainWorkbench {
 				const name = this.element('strong', ''); name.textContent = item.label;
 				const detail = this.element('small', ''); detail.textContent = item.description || item.detail || '';
 				main.append(name, detail); row.append(kind, main);
-				row.addEventListener('click', () => { selectedIndex = index; void openSelected(false, false); });
+				row.addEventListener('click', event => {
+					selectedIndex = index;
+					void openSelected(event?.shiftKey === true, event?.altKey === true);
+				});
 				results.append(row);
 			}
 			updateContext(); updateFooter();

@@ -2656,6 +2656,37 @@ test('IntelliJ Run Anything opens a focused central popup and dispatches only a 
   assert.equal(dialog(), undefined);
 });
 
+test('Run Anything honors Shift and Alt when a suggestion is clicked', async () => {
+  const executed = [];
+  const catalog = { sessionId: 'mouse-selection', defaultDirectory: '/workspace/demo', directories: [], rows: [
+    { id: 'run', kind: 'configuration', label: 'Run fixture', description: '', detail: '' },
+    { id: 'http', kind: 'http', label: 'Send fixture', description: '', detail: '' },
+    { id: 'task', kind: 'task', label: 'mvn test', description: '', detail: '' },
+  ] };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.workbench.runAnythingCatalog': () => catalog,
+    'rocketbrain.java.workbench.runAnythingExecute': request => executed.push(request),
+  } });
+  const popup = () => workbench.root.querySelector('.rb-run-anything-backdrop');
+  const rows = () => popup().children[0].children.find(element => element.className === 'rb-run-anything-results').children;
+  const click = (index, modifiers) => rows()[index].listeners.get('click')({ shiftKey: false, altKey: false, ...modifiers });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  click(2, { shiftKey: true }); await flush();
+  assert.equal(executed.length, 0, 'Shift on a task must not silently run it');
+  assert.ok(popup(), 'unsupported Shift selection keeps the popup open');
+  click(0, { shiftKey: true }); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(executed[0])), { sessionId: 'mouse-selection', rowId: 'run',
+    debug: true, currentFileDirectory: false });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  click(1, { shiftKey: true }); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(executed[1])), { sessionId: 'mouse-selection', rowId: 'http',
+    debug: true, currentFileDirectory: false });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  click(2, { altKey: true }); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(executed[2])), { sessionId: 'mouse-selection', rowId: 'task',
+    debug: false, currentFileDirectory: true });
+});
+
 test('IntelliJ Run Anything keeps the query through directory choice and cancels without execution', async () => {
   const executed = [], opened = [];
   const recent = { folderUri: { fsPath: '/workspace/recent', path: '/workspace/recent',
