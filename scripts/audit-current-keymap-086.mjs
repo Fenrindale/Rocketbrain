@@ -60,7 +60,9 @@ const commandDrift = Object.freeze({
 const currentOnlyDrift = Object.freeze({
   I100: ['rocketbrain.editor.quickDocumentation'],
   I133: ['rocketbrain.desktop.findInFilesDialog'],
-  I134: ['rocketbrain.desktop.replaceInFilesDialog']
+  I134: ['rocketbrain.desktop.replaceInFilesDialog'],
+  D129: ['rocketbrain.desktop.findInFilesDialog'],
+  D130: ['rocketbrain.desktop.replaceInFilesDialog']
 });
 const directionalCommands = Object.freeze({
   I101: ['rocketbrain.java.moveStatementUp'], I102: ['rocketbrain.java.moveStatementDown'],
@@ -208,7 +210,7 @@ const summary = {
   nativePairedOutcomeVerified: 0
 };
 if (summary.denominator !== 400 || summary.products.idea !== 206 || summary.products.datagrip !== 194 ||
-    summary.commandDriftRows !== (baseline ? 15 : 18) || resultRows.some(row =>
+    summary.commandDriftRows !== (baseline ? 15 : 20) || resultRows.some(row =>
       row.state === 'partial-command-route' || row.state === 'source-route-unlocated' ||
       row.state === 'mouse-patch-unlocated' || row.state === 'gesture-gate-unlocated')) {
   throw Error('Current keymap routes need review: ' + JSON.stringify({summary, rows: resultRows.filter(row =>

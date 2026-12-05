@@ -168,6 +168,93 @@ test('IntelliJ Replace in Files preserves replacement across configured Search V
   }
 });
 
+test('DataGrip Find in Files owns the dialog and previews an attached SQL file', async () => {
+  const searches = [], opened = [];
+  const resource = { scheme: 'file', path: '/project/queries/report.sql',
+    toString: () => 'file:///project/queries/report.sql' };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
+    searchService: { async textSearch(query) {
+      searches.push(query);
+      return { limitHit: false, results: [{ resource, results: [{ previewText: 'select name from customer',
+        rangeLocations: [{ source: { startLineNumber: 4, startColumn: 8 } }] }] }] };
+    } },
+    externalCommands: { 'vscode.open': (...args) => opened.push(args) },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  assert.equal(workbench.menus.filter(row => row.id?.id === 'RocketbrainFindMenu' &&
+    row.item.command?.id === 'rocketbrain.desktop.findInFilesDialog').length, 2);
+  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
+  assert.equal(dialog().attributes.get('aria-label'), 'Find in Files');
+  assert.equal(field('File mask pattern').placeholder, '*.sql,!generated/**');
+  field('Text to find').value = 'customer'; field('Text to find').listeners.get('input')();
+  field('File mask').checked = true; field('File mask').listeners.get('change')();
+  field('File mask pattern').value = '*.sql'; field('File mask pattern').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  assert.equal(searches.length, 1);
+  assert.equal(searches[0].onlyFileScheme, true);
+  assert.equal(searches[0].contentPattern.pattern, 'customer');
+  assert.deepEqual(Object.keys(searches[0].includePattern), ['**/*.sql']);
+  assert.equal(descendants(dialog()).some(element => element.textContent === 'report.sql:4'), true);
+  descendants(dialog()).find(element => element.className === 'rb-find-files-row').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(opened[0][0].path, resource.path);
+  assert.equal(opened[0][1].selection.start.line, 3);
+});
+
+test('DataGrip Replace in Files transfers SQL replacement for review and Escape leaves files untouched', async () => {
+  const calls = [];
+  const searchView = { searchAndReplaceWidget: {
+    toggleReplace(value) { calls.push(['replace-visible', value]); },
+    focus() { calls.push(['focus']); },
+  }, setSearchParameters(options) { calls.push(['parameters', options]); },
+  toggleQueryDetails(moveFocus, show) { calls.push(['details', moveFocus, show]); } };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }], searchView,
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
+  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
+  field('Replace with').value = 'new';
+  field('File mask').checked = true; field('File mask').listeners.get('change')();
+  field('File mask pattern').value = '*.sql'; field('File mask pattern').listeners.get('input')();
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(dialog(), undefined);
+  assert.equal(calls.length, 0);
+  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
+  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
+  field('Replace with').value = 'new';
+  field('File mask').checked = true; field('File mask').listeners.get('change')();
+  field('File mask pattern').value = '*.sql'; field('File mask pattern').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  button('Open in Find Window').click(); await flush();
+  assert.deepEqual(calls.map(row => row[0]), ['replace-visible', 'parameters', 'details', 'focus']);
+  assert.equal(calls[1][1].query, 'old');
+  assert.equal(calls[1][1].replace, 'new');
+  assert.equal(calls[1][1].filesToInclude, '*.sql');
+  assert.equal(workbench.events.some(row => row[0] === 'command' && row[1] === 'workbench.action.replaceInFiles'), false);
+});
+
+test('Find in Files reports a project-folder requirement in an empty DataGrip project', async () => {
+  let searches = 0;
+  const workbench = createWorkbench('datagrip', false, 0, [], {
+    workspaceFolders: [], searchService: { async textSearch() { searches++; return { results: [] }; } },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
+  const dialog = workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
+  assert.ok(dialog);
+  assert.equal(descendants(dialog).find(element => element.className === 'rb-find-files-status').textContent,
+    'Open or attach a local project folder to search files.');
+  assert.equal(descendants(dialog).find(element => element.textContent === 'Open in Find Window').disabled, true);
+  assert.equal(searches, 0);
+});
+
 const dataSourcesBackdrop = workbench => workbench.auxiliaryWindows
   .map(window => window.container.querySelector('.rb-datasources-backdrop')).find(Boolean);
 

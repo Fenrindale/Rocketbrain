@@ -1099,7 +1099,7 @@
       "sourceState": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/workbench/rocketbrainTitlebar.ts",
-        "line": 14966,
+        "line": 14970,
         "marker": "event.code === 'NumpadAdd'"
       },
       "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
@@ -1117,7 +1117,7 @@
       "sourceState": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/workbench/rocketbrainTitlebar.ts",
-        "line": 14968,
+        "line": 14972,
         "marker": "event.code === 'NumpadSubtract'"
       },
       "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
@@ -1135,7 +1135,7 @@
       "sourceState": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/workbench/rocketbrainTitlebar.ts",
-        "line": 14995,
+        "line": 14999,
         "marker": "event.key === 'Enter' || (event.key === ' ' && isCategory)"
       },
       "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
@@ -1153,7 +1153,7 @@
       "sourceState": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/workbench/rocketbrainTitlebar.ts",
-        "line": 14966,
+        "line": 14970,
         "marker": "event.code === 'NumpadAdd'"
       },
       "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
@@ -1171,7 +1171,7 @@
       "sourceState": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/workbench/rocketbrainTitlebar.ts",
-        "line": 14968,
+        "line": 14972,
         "marker": "event.code === 'NumpadSubtract'"
       },
       "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
@@ -1189,7 +1189,7 @@
       "sourceState": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/workbench/rocketbrainTitlebar.ts",
-        "line": 14995,
+        "line": 14999,
         "marker": "event.key === 'Enter' || (event.key === ' ' && isCategory)"
       },
       "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",

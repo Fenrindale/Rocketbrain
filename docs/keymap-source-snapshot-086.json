@@ -4,7 +4,7 @@
   "sourceRevision": "current-worktree",
   "sourceVersion": "0.280.0",
   "sourceSha256": {
-    "keyboard": "4cecfeb13a1824af77a37ef0def31e7be6ed07ff4579ed1cc6222a2faebda98e",
+    "keyboard": "54044070ae21e66e698395e97eb2fb620e256b57366f9b7a6432187f1dca99e9",
     "manifest": "6dea4e7e553edef4dcdd839754d4257d1b38dc480f228e36418f2db7843a5e1e"
   },
   "unit": "selected product + action + Windows input; not the full installed default keymap",
@@ -46,7 +46,7 @@
         "retained-extension-binding-declared": 2
       }
     },
-    "commandDriftRows": 18,
+    "commandDriftRows": 20,
     "states": {
       "desktop-binding-declared": 318,
       "desktop-digit-family-declared": 4,
@@ -7547,14 +7547,15 @@
       "action": "파일 여러 개에서 검색",
       "ledgerCommand": "workbench.action.findInFiles",
       "expectedCurrentCommands": [
-        "workbench.action.findInFiles"
+        "rocketbrain.desktop.findInFilesDialog"
       ],
+      "commandDrift": true,
       "state": "desktop-binding-declared",
       "matchedRoutes": [
         {
           "source": "desktop",
           "key": "ctrl+shift+f",
-          "command": "workbench.action.findInFiles",
+          "command": "rocketbrain.desktop.findInFilesDialog",
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == datagrip"
         }
       ],
@@ -7569,14 +7570,15 @@
       "action": "파일 여러 개에서 바꾸기",
       "ledgerCommand": "workbench.action.replaceInFiles",
       "expectedCurrentCommands": [
-        "workbench.action.replaceInFiles"
+        "rocketbrain.desktop.replaceInFilesDialog"
       ],
+      "commandDrift": true,
       "state": "desktop-binding-declared",
       "matchedRoutes": [
         {
           "source": "desktop",
           "key": "ctrl+shift+r",
-          "command": "workbench.action.replaceInFiles",
+          "command": "rocketbrain.desktop.replaceInFilesDialog",
           "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == datagrip"
         }
       ],

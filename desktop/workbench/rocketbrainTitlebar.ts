@@ -1372,10 +1372,10 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.replaceInFilesDialog', title: 'Replace in Files…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 2,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
-		command: { id: 'workbench.action.findInFiles', title: 'Find in Files…' } } },
+		command: { id: 'rocketbrain.desktop.findInFilesDialog', title: 'Find in Files…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 3,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
-		command: { id: 'workbench.action.replaceInFiles', title: 'Replace in Files…' } } },
+		command: { id: 'rocketbrain.desktop.replaceInFilesDialog', title: 'Replace in Files…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '3_bookmarks', order: 0, submenu: bookmarksMenu, title: 'Bookmarks' } },
 	{ id: bookmarksMenu, item: { group: 'navigation', order: 0, command: { id: 'rocketbrain.bookmarks.toggle', title: 'Add or Remove Line Bookmark' } } },
 	{ id: bookmarksMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.bookmarks.assign', title: 'Assign Mnemonic' } } },
@@ -12787,9 +12787,9 @@ class RocketbrainWorkbench {
 	}
 
 	private openFindFilesDialog(replace: boolean): void {
-		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		if (this.closeDialog || this.disposed) return;
 		const folders = this.workspace.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file');
-		if (!folders.length) return;
+		const databaseMode = this.currentMode() === 'database';
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
 		const previous = document.activeElement as HTMLElement | null;
@@ -12828,7 +12828,8 @@ class RocketbrainWorkbench {
 		const regex = checkbox('Regex');
 		const maskEnabled = checkbox('File mask');
 		const maskInput = this.element('input', 'rb-find-files-mask'); maskInput.type = 'text';
-		maskInput.placeholder = '*.java,*.xml,!Test*.java'; maskInput.setAttribute('aria-label', 'File mask pattern');
+		maskInput.placeholder = databaseMode ? '*.sql,!generated/**' : '*.java,*.xml,!Test*.java';
+		maskInput.setAttribute('aria-label', 'File mask pattern');
 		maskInput.disabled = true; controls.append(maskInput);
 		const preview = this.element('div', 'rb-find-files-preview'); preview.setAttribute('role', 'listbox');
 		preview.setAttribute('aria-label', 'Find in Files preview');
@@ -12880,6 +12881,9 @@ class RocketbrainWorkbench {
 			const ticket = ++generation;
 			if (timer !== undefined) window.clearTimeout(timer);
 			stopSearch(); rows = []; limitHit = false; busy = false; message = '';
+			if (!folders.length) {
+				message = 'Open or attach a local project folder to search files.'; showRows(); return;
+			}
 			const pattern = searchInput.value;
 			if (!pattern) { showRows(); return; }
 			if (pattern.length > 500) { message = 'Search text is limited to 500 characters.'; showRows(); return; }
