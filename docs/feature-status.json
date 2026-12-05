@@ -52,6 +52,8 @@
     "dataEditorViewerReferenceControls": { "officialTableRows": 34, "candidatePairedGates": 238, "accepted": 0, "addedToScreenGateDenominator": false },
     "appearanceTabsReferenceControls": { "officialTableRows": 44, "candidatePairedGates": 308, "accepted": 0, "addedToScreenGateDenominator": false },
     "keymapMenusReferenceControls": { "officialTableRows": 19, "candidatePairedGates": 133, "accepted": 0, "addedToScreenGateDenominator": false },
+    "datagripUiReferenceIndex": { "pages": 141, "tableRows": 1462, "scopedRows": 97, "unclassifiedRows": 1365, "pairedAccepted": 0, "addedToScreenGateDenominator": false },
+    "ideaProvisionalDepthTriage": { "topics": 129, "priorityBodiesHashRechecked": 10, "pairedAccepted": 0 },
     "offlineTests": { "total": 3755, "passed": 3438, "skipped": 317, "failed": 0 },
     "publicCi": { "sourceCommit": "2797f7d7e7b891aedb4ed7dfe0a2df3edfabb2a2", "workflowsPassed": 8, "workflowsTotal": 8 },
     "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
@@ -70,6 +72,10 @@
       "docs/datagrip-appearance-tabs-control-requirements-20261205.md",
       "docs/datagrip-keymap-menu-control-requirements-20261205.json",
       "docs/datagrip-keymap-menu-control-requirements-20261205.md",
+      "docs/datagrip-ui-reference-row-index-20261205.json",
+      "docs/datagrip-ui-reference-row-index-20261205.md",
+      "docs/idea-provisional-depth-triage-099.json",
+      "docs/idea-provisional-depth-triage-099.md",
       "docs/desktop-0990-source-status-20261205.md",
       "docs/desktop-0990-package-candidate-20261205.md"
     ]
