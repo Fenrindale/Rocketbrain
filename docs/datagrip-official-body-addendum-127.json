@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "asOf": "2026-12-06",
   "product": "DataGrip 2026.3",
-  "scope": "Second deterministic 25-topic review of new independent UI/settings flows without direct canonical requirement links.",
+  "scope": "Second deterministic 25-topic body rereview of independent UI/settings flows without direct IDs in the earlier topic overlay; full canonical workflow groups already contain their exact URLs.",
   "method": "Re-fetch official 2026.3 HTML article bytes, paraphrase user-visible branches and map to existing triage groups. No installed product input or binary inspection.",
   "selection": {
     "sourceOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
@@ -38,6 +38,7 @@
     "priorOfficialTopics": 557,
     "priorWithoutDirectRequirementUrl": 474,
     "priorAddendumSelected": 25,
+    "priorWithoutDirectRequirementUrlScope": "earlier topic overlay directRequirementIds only; full canonical workflow groups already link the selected URLs",
     "independentWithoutDirectRequirementUrl": 75,
     "independentReviewedAcrossTwoAddenda": 50,
     "independentRemainingAfterThisAddendum": 25
@@ -47,17 +48,22 @@
     "liveOfficialBodiesFetched": 25,
     "currentHashMatchesPrior": 25,
     "mappedToExistingCandidateGroup": 25,
-    "proposedCanonicalContractGroups": 14,
+    "mappedToExistingCanonicalWorkflowGroup": 25,
+    "exactOfficialUrlsAlreadyInCanonicalWorkflowGroups": 25,
+    "existingCanonicalWorkflowGroups": 14,
+    "existingCanonicalWorkflowGroupsAcrossTwoAddenda": 30,
+    "exactOfficialUrlsAlreadyInCanonicalWorkflowGroupsAcrossTwoAddenda": 50,
+    "newCanonicalContractProposals": 0,
     "exactCanonicalRequirementLinksAdded": 0,
     "originalInstalledInteractions": 0,
     "rocketbrainInstalledInteractions": 0,
     "pairedAccepted": 0
   },
-  "interpretation": "Body-to-candidate evidence is added; no source implementation or installed parity is inferred.",
-  "proposedCanonicalContracts": [
+  "interpretation": "Body detail and current hashes are added for 25 already URL-linked canonical workflow groups; no new contract, source implementation or installed parity is inferred.",
+  "existingCanonicalWorkflowGroups": [
     {
-      "proposalId": "DG-NEW-ACCESSIBILITY",
-      "reason": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI.",
+      "workflowGroupId": "DG-NEW-ACCESSIBILITY",
+      "additionalBodyReviewFocus": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI.",
       "documentedBy": [
         "accessibility.html",
         "settings-accessibility.html"
@@ -71,11 +77,11 @@
         "successOutcome": "Keyboard focus, sound, contrast and zoom reflect selected accessibility settings",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-TODO",
-      "reason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow.",
+      "workflowGroupId": "DG-NEW-TODO",
+      "additionalBodyReviewFocus": "TODO patterns, filters and the four-tab tool window form one independent editor workflow.",
       "documentedBy": [
         "add-edit-filter.html",
         "add-edit-pattern-dialog.html",
@@ -92,11 +98,11 @@
         "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-CODE-FOLDING",
-      "reason": "Folding settings change both the gutter controls and initial file-open state.",
+      "workflowGroupId": "DG-NEW-CODE-FOLDING",
+      "additionalBodyReviewFocus": "Folding settings change both the gutter controls and initial file-open state.",
       "documentedBy": [
         "code-folding-settings.html"
       ],
@@ -109,11 +115,11 @@
         "successOutcome": "Chosen regions collapse or expand and default fold rules affect newly opened code",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-INSPECTION-PROFILES",
-      "reason": "Profile creation, sharing, import and export have distinct Settings and file-picker outcomes.",
+      "workflowGroupId": "DG-NEW-INSPECTION-PROFILES",
+      "additionalBodyReviewFocus": "Profile creation, sharing, import and export have distinct Settings and file-picker outcomes.",
       "documentedBy": [
         "customizing-profiles.html"
       ],
@@ -126,11 +132,11 @@
         "successOutcome": "Selected profile controls enabled inspections and severity for its scope",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-DOCUMENTATION-WINDOW",
-      "reason": "Ctrl+Q switches from a popup to a docked tool window with its own navigation and options.",
+      "workflowGroupId": "DG-NEW-DOCUMENTATION-WINDOW",
+      "additionalBodyReviewFocus": "Ctrl+Q switches from a popup to a docked tool window with its own navigation and options.",
       "documentedBy": [
         "documentation-tool-window.html"
       ],
@@ -143,11 +149,11 @@
         "successOutcome": "Documentation appears in the window and follows configured selection/navigation",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-INLAY-HINTS",
-      "reason": "Hint context actions, global toggle and SQL-only hint contexts require separate input checks.",
+      "workflowGroupId": "DG-NEW-INLAY-HINTS",
+      "additionalBodyReviewFocus": "Hint context actions, global toggle and SQL-only hint contexts require separate input checks.",
       "documentedBy": [
         "inlay-hints.html"
       ],
@@ -160,11 +166,11 @@
         "successOutcome": "Hints display or disappear according to category and language settings",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-CAND-LANGUAGE-REGION",
-      "reason": "First-start region choice and later language/plugin settings form a persistent application flow.",
+      "workflowGroupId": "DG-CAND-LANGUAGE-REGION",
+      "additionalBodyReviewFocus": "First-start region choice and later language/plugin settings form a persistent application flow.",
       "documentedBy": [
         "language-and-region.html"
       ],
@@ -177,11 +183,11 @@
         "successOutcome": "Language and region selections affect displayed UI and region-dependent services or routing.",
         "restartOrPersistence": "The article does not state when language changes take effect; observe immediate versus restart behavior."
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
-      "reason": "Menu/toolbar action trees and Restore Actions alter the actual position of commands.",
+      "workflowGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "additionalBodyReviewFocus": "Menu/toolbar action trees and Restore Actions alter the actual position of commands.",
       "documentedBy": [
         "menus-and-toolbars-appearance-settings.html"
       ],
@@ -194,11 +200,11 @@
         "successOutcome": "Selected menus and toolbar positions contain the configured actions",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-PLUGIN-MANAGEMENT",
-      "reason": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions.",
+      "workflowGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "additionalBodyReviewFocus": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions.",
       "documentedBy": [
         "plugins-settings.html",
         "settings-required-plugins.html"
@@ -212,11 +218,11 @@
         "successOutcome": "Installed/enabled plugin contributes its declared UI commands and project requirements",
         "restartOrPersistence": "Restart prompt and enabled state must be checked after relaunch"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-FILE-SCOPES-COLORS",
-      "reason": "Scope patterns and file-color associations affect tabs, Files and search results.",
+      "workflowGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+      "additionalBodyReviewFocus": "Scope patterns and file-color associations affect tabs, Files and search results.",
       "documentedBy": [
         "settings-file-colors.html",
         "settings-scopes.html"
@@ -230,11 +236,11 @@
         "successOutcome": "Local/shared scope include/exclude rules and priority-ordered colors change Files, tabs, search and operations constrained to the selected scope",
         "restartOrPersistence": "Local rules in IDE configuration and shared rules in project .idea files; installed reopening behavior not tested"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-SMART-KEYS",
-      "reason": "General and language-specific typing options change editor input for several file contexts.",
+      "workflowGroupId": "DG-NEW-SMART-KEYS",
+      "additionalBodyReviewFocus": "General and language-specific typing options change editor input for several file contexts.",
       "documentedBy": [
         "settings-smart-keys-html-css.html",
         "settings-smart-keys-json.html",
@@ -250,11 +256,11 @@
         "successOutcome": "Typing/navigation follows selected Smart Keys rules",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-UPDATE-UX",
-      "reason": "The standalone top-right update control, choices and policy settings are application-level flow.",
+      "workflowGroupId": "DG-NEW-UPDATE-UX",
+      "additionalBodyReviewFocus": "The standalone top-right update control, choices and policy settings are application-level flow.",
       "documentedBy": [
         "update.html"
       ],
@@ -267,11 +273,11 @@
         "successOutcome": "Chosen update installs and exposes the newer version",
         "restartOrPersistence": "New version/restart outcome and ignored-update persistence require installed observation"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-NEW-STRUCTURAL-SEARCH",
-      "reason": "Modifier panels and Find/Replace result actions go beyond plain text search.",
+      "workflowGroupId": "DG-NEW-STRUCTURAL-SEARCH",
+      "additionalBodyReviewFocus": "Modifier panels and Find/Replace result actions go beyond plain text search.",
       "documentedBy": [
         "structural-search-and-replace-examples.html"
       ],
@@ -284,11 +290,11 @@
         "successOutcome": "SQL syntax-aware matches or selected replacements are applied",
         "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     },
     {
-      "proposalId": "DG-CAND-HELP-DIAGNOSTICS",
-      "reason": "SQL logs and per-source introspection diagnostic mode produce different support artifacts.",
+      "workflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+      "additionalBodyReviewFocus": "SQL logs and per-source introspection diagnostic mode produce different support artifacts.",
       "documentedBy": [
         "troubleshooting-materials.html",
         "reporting-loading-of-database-objects-takes-too-much-time.html"
@@ -302,7 +308,7 @@
         "successOutcome": "Selected log opens, debug categories are configured, or contextual help/support entry opens with appropriate product context.",
         "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
       },
-      "status": "proposed; original and Rocketbrain installed input not compared"
+      "status": "existing-canonical-workflow-group; original and Rocketbrain installed input not compared"
     }
   ],
   "rows": [
@@ -330,6 +336,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-ACCESSIBILITY",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-ACCESSIBILITY",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
@@ -341,11 +348,12 @@
           "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -376,6 +384,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-TODO",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
@@ -389,11 +398,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -424,6 +434,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-TODO",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
@@ -437,11 +448,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -472,6 +484,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-CODE-FOLDING",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-CODE-FOLDING",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Editor folding gutters and Settings | Editor | General | Code Folding",
@@ -485,11 +498,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Folding settings change both the gutter controls and initial file-open state."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Folding settings change both the gutter controls and initial file-open state."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -520,6 +534,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-INSPECTION-PROFILES",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-INSPECTION-PROFILES",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Editor | Inspections > profile actions",
@@ -531,11 +546,12 @@
           "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Profile creation, sharing, import and export have distinct Settings and file-picker outcomes."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Profile creation, sharing, import and export have distinct Settings and file-picker outcomes."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -566,6 +582,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-DOCUMENTATION-WINDOW",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-DOCUMENTATION-WINDOW",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Quick Documentation Ctrl+Q twice or popup Open in Documentation Tool Window",
@@ -579,11 +596,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Ctrl+Q switches from a popup to a docked tool window with its own navigation and options."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Ctrl+Q switches from a popup to a docked tool window with its own navigation and options."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -614,6 +632,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-INLAY-HINTS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-INLAY-HINTS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Editor hint context menu or Settings | Editor | Inlay Hints",
@@ -627,11 +646,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-INLAY_HINTS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Hint context actions, global toggle and SQL-only hint contexts require separate input checks."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Hint context actions, global toggle and SQL-only hint contexts require separate input checks."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -662,6 +682,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-LANGUAGE-REGION",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-LANGUAGE-REGION",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "First launch region prompt; Settings > Appearance & Behavior > System Settings > Language and Region.",
@@ -673,11 +694,12 @@
           "restartOrPersistence": "The article does not state when language changes take effect; observe immediate versus restart behavior."
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "First-start region choice and later language/plugin settings form a persistent application flow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "First-start region choice and later language/plugin settings form a persistent application flow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -708,6 +730,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | Menus and Toolbars",
@@ -721,11 +744,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Menu/toolbar action trees and Restore Actions alter the actual position of commands."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Menu/toolbar action trees and Restore Actions alter the actual position of commands."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -756,6 +780,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Plugins",
@@ -769,11 +794,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -804,6 +830,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-ACCESSIBILITY",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-ACCESSIBILITY",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
@@ -817,11 +844,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -852,6 +880,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SCOPES-COLORS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
@@ -865,11 +894,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Scope patterns and file-color associations affect tabs, Files and search results."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Scope patterns and file-color associations affect tabs, Files and search results."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -900,6 +930,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Plugins",
@@ -913,11 +944,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -948,6 +980,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SCOPES-COLORS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
@@ -961,11 +994,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_SCOPES"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Scope patterns and file-color associations affect tabs, Files and search results."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Scope patterns and file-color associations affect tabs, Files and search results."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -996,6 +1030,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-SMART-KEYS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Editor | General | Smart Keys",
@@ -1009,11 +1044,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "General and language-specific typing options change editor input for several file contexts."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1044,6 +1080,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-SMART-KEYS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Editor | General | Smart Keys",
@@ -1057,11 +1094,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "General and language-specific typing options change editor input for several file contexts."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1092,6 +1130,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-SMART-KEYS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Editor | General | Smart Keys",
@@ -1105,11 +1144,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "General and language-specific typing options change editor input for several file contexts."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1140,6 +1180,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-SMART-KEYS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Editor | General | Smart Keys",
@@ -1153,11 +1194,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "General and language-specific typing options change editor input for several file contexts."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1188,6 +1230,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-TODO",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
@@ -1201,11 +1244,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-SETTINGS_TODO"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1236,6 +1280,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-TODO",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
@@ -1249,11 +1294,12 @@
         "existingScreenCandidateIds": [
           "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW"
         ],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1284,6 +1330,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-TODO",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
@@ -1295,11 +1342,12 @@
           "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1330,6 +1378,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-UPDATE-UX",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-UPDATE-UX",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | System Settings | Updates or Help | Check for Updates",
@@ -1341,11 +1390,12 @@
           "restartOrPersistence": "New version/restart outcome and ignored-update persistence require installed observation"
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "The standalone top-right update control, choices and policy settings are application-level flow."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "The standalone top-right update control, choices and policy settings are application-level flow."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1376,6 +1426,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-STRUCTURAL-SEARCH",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STRUCTURAL-SEARCH",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Edit | Find | Search Structurally / Replace Structurally",
@@ -1387,11 +1438,12 @@
           "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "Modifier panels and Find/Replace result actions go beyond plain text search."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "Modifier panels and Find/Replace result actions go beyond plain text search."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1422,6 +1474,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
@@ -1433,11 +1486,12 @@
           "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "SQL logs and per-source introspection diagnostic mode produce different support artifacts."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "SQL logs and per-source introspection diagnostic mode produce different support artifacts."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1468,6 +1522,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
@@ -1479,11 +1534,12 @@
           "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
         },
         "existingScreenCandidateIds": [],
-        "canonicalDisposition": "proposed-contract-not-yet-adopted",
-        "proposedContractReason": "SQL logs and per-source introspection diagnostic mode produce different support artifacts."
+        "canonicalDisposition": "already-present-in-canonical-workflow-group",
+        "additionalBodyReviewFocus": "SQL logs and per-source introspection diagnostic mode produce different support artifacts."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",

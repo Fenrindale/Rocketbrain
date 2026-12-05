@@ -38,8 +38,9 @@ const facts = [
   ['troubleshooting-materials', 'Help > About, Show Log, Show SQL Log or Diagnostic Tools > Debug Log Settings.', 'Copy product info, locate IDE/SQL logs, and set diagnostic log categories.', 'About dialog, OS log directory, SQL log and Custom Debug Log Configuration dialog.', null, null, 'Diagnostic files and settings become available for troubleshooting.', 'SQL logs remain on disk until deleted/overwritten and rotate at a size threshold.', 'Logs can contain JDBC URLs and query text; privacy-sensitive, provider dependent.'],
   ['reporting-loading-of-database-objects-takes-too-much-time', 'Data source context menu > Diagnostics > Diagnostic Mode.', 'Enable diagnostic mode, rerun introspection, disable it and open the resulting log from notification.', 'Data source Diagnostics menu and Diagnostic log stopped notification.', 'Diagnostic Mode is disabled manually after the run; cancellation of introspection is unspecified.', null, 'Detailed timestamped introspection log is written for support review.', 'Log remains on disk until removed; exact retention is unspecified.', 'Introspected providers; collected metadata and log content depend on data source.'],
 ];
-// Existing triage IDs are proposed contract identifiers, not accepted 216-row feature IDs.
-const proposalReasons = {
+// These triage IDs already exist in the 184-group canonical workflow ledger;
+// they are separate from the 216 baseline feature rows.
+const reviewFocusByGroupId = {
   'DG-NEW-ACCESSIBILITY': 'First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI.',
   'DG-NEW-TODO': 'TODO patterns, filters and the four-tab tool window form one independent editor workflow.',
   'DG-NEW-CODE-FOLDING': 'Folding settings change both the gutter controls and initial file-open state.',
@@ -94,8 +95,10 @@ const args = process.argv.slice(2);
 const overlay = JSON.parse(await readFile(path.join(root, 'docs/datagrip-official-topic-overlay-20261205.json'), 'utf8'));
 const triage = JSON.parse(await readFile(path.join(root, 'docs/datagrip-p0-topic-triage-20261202.json'), 'utf8'));
 const prior = JSON.parse(await readFile(path.join(root, 'docs/datagrip-official-body-addendum-126.json'), 'utf8'));
+const canonicalWorkflowShard = JSON.parse(await readFile(path.join(root, 'docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json'), 'utf8'));
 const bySlug = new Map(overlay.topics.map(row => [row.slug, row]));
 const groups = new Map(triage.newIndependentCandidates.map(row => [row.id, row]));
+const canonicalById = new Map(canonicalWorkflowShard.items.map(row => [row.id, row]));
 const priorSlugs = new Set(prior.rows.map(row => row.slug));
 const noDirect = overlay.topics.filter(row => row.directRequirementIds.length === 0);
 const independentNoDirect = noDirect.filter(row => row.category.verdict === 'new-independent-flow');
@@ -114,6 +117,10 @@ function build(metadata) {
     }
     const group = groups.get(topic.triageTarget);
     if (!group) throw new Error(slug + ': candidate group missing');
+    const canonicalGroup = canonicalById.get(group.id);
+    if (!canonicalGroup || !canonicalGroup.provenance?.officialUrls?.includes(meta.url)) {
+      throw new Error(slug + ': exact URL and group ID missing from full canonical workflow ledger');
+    }
     return {
       slug: topic.slug,
       title: topic.title.replace(/ \| DataGrip Documentation$/, ''),
@@ -125,14 +132,16 @@ function build(metadata) {
       documented: { entry, action, popupOrSetting, cancel, error, success, restartOrPersistence, providerApplicability },
       mapping: {
         directRequirementIds: [], existingCandidateGroupId: group.id,
+        existingCanonicalWorkflowGroupId: canonicalGroup.id,
         existingCandidatePriority: group.priority,
         existingCandidateCheckpoints: group.acceptanceCheckpoints,
         existingScreenCandidateIds: topic.screenCandidateIds,
-        canonicalDisposition: 'proposed-contract-not-yet-adopted',
-        proposedContractReason: proposalReasons[group.id],
+        canonicalDisposition: 'already-present-in-canonical-workflow-group',
+        additionalBodyReviewFocus: reviewFocusByGroupId[group.id],
       },
       gaps: {
-        exactOfficialUrlInCanonicalRequirement: 'absent',
+        exactOfficialUrlInCanonicalRequirement: 'present-in-workflow-group',
+        directRequirementIdsInEarlierTopicOverlay: 'absent',
         sourceImplementationAuditThisTranche: 'not-performed',
         originalInstalledInteraction: 'not-observed',
         rocketbrainInstalledInteraction: 'not-observed',
@@ -140,20 +149,20 @@ function build(metadata) {
       },
     };
   });
-  const proposedCanonicalContracts = [...new Set(rows.map(row => row.mapping.existingCandidateGroupId))]
+  const existingCanonicalWorkflowGroups = [...new Set(rows.map(row => row.mapping.existingCanonicalWorkflowGroupId))]
     .map(id => ({
-      proposalId: id,
-      reason: proposalReasons[id],
+      workflowGroupId: id,
+      additionalBodyReviewFocus: reviewFocusByGroupId[id],
       documentedBy: rows.filter(row => row.mapping.existingCandidateGroupId === id).map(row => row.slug),
       acceptanceCheckpoints: groups.get(id).acceptanceCheckpoints,
-      status: 'proposed; original and Rocketbrain installed input not compared',
+      status: 'existing-canonical-workflow-group; original and Rocketbrain installed input not compared',
     }));
-  if (proposedCanonicalContracts.length !== 14 || proposedCanonicalContracts.some(row => !row.reason)) {
-    throw new Error('Expected 14 reasoned canonical contract proposals');
+  if (existingCanonicalWorkflowGroups.length !== 14 || existingCanonicalWorkflowGroups.some(row => !row.additionalBodyReviewFocus)) {
+    throw new Error('Expected 14 existing canonical workflow groups with documented body detail');
   }
   return {
     schemaVersion: 1, asOf: '2026-12-06', product: 'DataGrip 2026.3',
-    scope: 'Second deterministic 25-topic review of new independent UI/settings flows without direct canonical requirement links.',
+    scope: 'Second deterministic 25-topic body rereview of independent UI/settings flows without direct IDs in the earlier topic overlay; full canonical workflow groups already contain their exact URLs.',
     method: 'Re-fetch official 2026.3 HTML article bytes, paraphrase user-visible branches and map to existing triage groups. No installed product input or binary inspection.',
     selection: {
       sourceOverlay: 'docs/datagrip-official-topic-overlay-20261205.json',
@@ -161,6 +170,7 @@ function build(metadata) {
       priorAddendum: 'docs/datagrip-official-body-addendum-126.json',
       order: slugs.map(slug => slug + '.html'), priorOfficialTopics: overlay.topics.length,
       priorWithoutDirectRequirementUrl: noDirect.length, priorAddendumSelected: prior.rows.length,
+      priorWithoutDirectRequirementUrlScope: 'earlier topic overlay directRequirementIds only; full canonical workflow groups already link the selected URLs',
       independentWithoutDirectRequirementUrl: independentNoDirect.length,
       independentReviewedAcrossTwoAddenda: prior.rows.length + rows.length,
       independentRemainingAfterThisAddendum: independentNoDirect.length - prior.rows.length - rows.length,
@@ -169,21 +179,26 @@ function build(metadata) {
       selected: rows.length, liveOfficialBodiesFetched: rows.length,
       currentHashMatchesPrior: rows.filter(row => row.source.matchesPriorRecordedSha256).length,
       mappedToExistingCandidateGroup: rows.filter(row => row.mapping.existingCandidateGroupId).length,
-      proposedCanonicalContractGroups: proposedCanonicalContracts.length,
+      mappedToExistingCanonicalWorkflowGroup: rows.filter(row => row.mapping.existingCanonicalWorkflowGroupId).length,
+      exactOfficialUrlsAlreadyInCanonicalWorkflowGroups: rows.filter(row => row.gaps.exactOfficialUrlInCanonicalRequirement === 'present-in-workflow-group').length,
+      existingCanonicalWorkflowGroups: existingCanonicalWorkflowGroups.length,
+      existingCanonicalWorkflowGroupsAcrossTwoAddenda: new Set([...prior.rows, ...rows].map(row => row.mapping.existingCandidateGroupId)).size,
+      exactOfficialUrlsAlreadyInCanonicalWorkflowGroupsAcrossTwoAddenda: prior.rows.length + rows.length,
+      newCanonicalContractProposals: 0,
       exactCanonicalRequirementLinksAdded: 0,
       originalInstalledInteractions: 0, rocketbrainInstalledInteractions: 0, pairedAccepted: 0,
     },
-    interpretation: 'Body-to-candidate evidence is added; no source implementation or installed parity is inferred.',
-    proposedCanonicalContracts,
+    interpretation: 'Body detail and current hashes are added for 25 already URL-linked canonical workflow groups; no new contract, source implementation or installed parity is inferred.',
+    existingCanonicalWorkflowGroups,
     rows,
   };
 }
 function renderMarkdown(model) {
   const lines = [
     '# DataGrip 2026.3 공식 본문 추가 조사 127', '',
-    '기존 474개 정확한 요구사항 URL 공백에서 126 묶음과 겹치지 않는 설정·툴창 중심 25개를 공식 HTML 본문으로 다시 읽었다. 독립 흐름으로 분류된 75개 중 두 묶음에서 50개를 다시 읽었고 25개가 남는다. URL·본문 크기·SHA-256과 진입, 팝업·설정, 취소, 오류, 성공, 지속 조건은 [JSON](datagrip-official-body-addendum-127.json)에 기록했다.', '',
-    '기존 후보 그룹 연결 25개를 14개 정식 계약 편입 제안으로 묶었다. 현재 216행 원장에 편입하거나 정확한 URL을 추가한 행은 0개다. 원본·Rocketbrain 설치본 입력과 동일 입력 수락도 각각 0개다. 문서 검토가 기능 구현이나 화면 동등성을 뜻하지 않는다.', '',
-    '| 공식 문서 | 기존 후보 | 진입 | 적용 범위 |',
+    '앞선 주제 오버레이에서 직접 ID가 빈 474개 중 126 묶음과 겹치지 않는 설정·툴창 중심 25개를 공식 HTML 본문으로 다시 읽었다. 이 빈 직접 ID는 전체 정식 요구사항 원장의 URL 공백을 뜻하지 않는다. 독립 흐름으로 분류된 75개 중 두 묶음에서 50개를 다시 읽었고 25개가 남는다. URL·본문 크기·SHA-256과 진입, 팝업·설정, 취소, 오류, 성공, 지속 조건은 [JSON](datagrip-official-body-addendum-127.json)에 기록했다.', '',
+    `두 묶음 50개 문서의 정확한 URL은 모두 기존 정식 워크플로 그룹 ${model.counts.existingCanonicalWorkflowGroupsAcrossTwoAddenda}개에 이미 연결돼 있다. 이번 묶음 그룹 ID는 14개이며 새 계약·URL 추가는 0개다. 기존 216행 기능표와 184개 워크플로 그룹은 다른 단위다. 이 조사는 본문 근거와 분기 설명을 보충했으며 원본·Rocketbrain 설치본 입력과 동일 입력 수락은 각각 0개다.`, '',
+    '| 공식 문서 | 기존 정식 워크플로 그룹 | 진입 | 적용 범위 |',
     '| --- | --- | --- | --- |',
   ];
   for (const row of model.rows) {
@@ -191,11 +206,11 @@ function renderMarkdown(model) {
     lines.push('| [' + row.title + '](' + row.source.url + ') | ' + row.mapping.existingCandidateGroupId
       + ' | ' + escape(row.documented.entry) + ' | ' + escape(row.documented.providerApplicability) + ' |');
   }
-  lines.push('', '## 정식 요구사항 편입 제안', '',
-    '| 후보 계약 | 제안 이유 | 공식 문서 수 |',
+  lines.push('', '## 기존 정식 워크플로 그룹 대조', '',
+    '| 워크플로 그룹 | 본문 재검토 초점 | 공식 문서 수 |',
     '| --- | --- | ---: |');
-  for (const row of model.proposedCanonicalContracts) {
-    lines.push('| ' + row.proposalId + ' | ' + row.reason + ' | ' + row.documentedBy.length + ' |');
+  for (const row of model.existingCanonicalWorkflowGroups) {
+    lines.push('| ' + row.workflowGroupId + ' | ' + row.additionalBodyReviewFocus + ' | ' + row.documentedBy.length + ' |');
   }
   lines.push('', '## 판정 기준', '',
     'JSON의 null은 공식 문서에서 해당 결과를 명시하지 않는다는 뜻이다. 기존 후보 매핑은 화면·기능·키 입력 수락이 아니다. 잠금 해제 완료 안내 후 Craft Anything CLI로 원본과 설치본의 같은 입력, 팝업, 취소, 오류, 성공 및 재열기를 관찰한다.', '');
@@ -203,6 +218,16 @@ function renderMarkdown(model) {
 }
 if (args[0] === '--write') {
   const model = build(await limitedMap(slugs, 4, fetchArticle));
+  await writeFile(jsonPath, JSON.stringify(model, null, 2) + '\n');
+  await writeFile(markdownPath, renderMarkdown(model));
+  process.stdout.write(JSON.stringify(model.counts) + '\n');
+} else if (args[0] === '--rewrite-stored') {
+  const stored = JSON.parse(await readFile(jsonPath, 'utf8'));
+  const metadata = stored.rows.map((row, i) => ({
+    slug: facts[i][0], url: row.source.url, bytes: row.source.utf8Bytes,
+    sha256: row.source.sha256, characters: row.source.articleTextCharacters,
+  }));
+  const model = build(metadata);
   await writeFile(jsonPath, JSON.stringify(model, null, 2) + '\n');
   await writeFile(markdownPath, renderMarkdown(model));
   process.stdout.write(JSON.stringify(model.counts) + '\n');
@@ -229,5 +254,5 @@ if (args[0] === '--write') {
   }
   process.stdout.write(args[0] + ' passed: ' + rebuilt.rows.length + ' topics\n');
 } else {
-  throw new Error('Use --write, --check or --verify-live');
+  throw new Error('Use --write, --rewrite-stored, --check or --verify-live');
 }

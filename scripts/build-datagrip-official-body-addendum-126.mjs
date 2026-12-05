@@ -325,10 +325,11 @@ if (args[0] === '--inspect') {
   const result = await limitedMap(slugs, 4, fetchArticle);
   process.stdout.write(JSON.stringify(result.map(({ slug, url, bytes, sha256 }) => ({ slug, url, bytes, sha256 })), null, 2) + '\n');
 } else {
-  const [overlay, triage, screenContracts] = await Promise.all([
+  const [overlay, triage, screenContracts, canonicalWorkflowShard] = await Promise.all([
     readFile(path.join(root, 'docs/datagrip-official-topic-overlay-20261205.json'), 'utf8').then(JSON.parse),
     readFile(path.join(root, 'docs/datagrip-p0-topic-triage-20261202.json'), 'utf8').then(JSON.parse),
     readFile(path.join(root, 'docs/datagrip-six-screen-contracts-125.json'), 'utf8').then(JSON.parse),
+    readFile(path.join(root, 'docs/requirements-coverage-ledger-20261202-workflowGroups-0001.json'), 'utf8').then(JSON.parse),
   ]);
   const noDirect = overlay.topics.filter(topic => topic.directRequirementIds.length === 0);
   if (slugs.length !== 25 || new Set(slugs).size !== 25 || Object.keys(facts).length !== 25) {
@@ -337,6 +338,7 @@ if (args[0] === '--inspect') {
   if (noDirect.length !== 474) throw new Error(`Expected 474 exact-URL gaps, found ${noDirect.length}`);
   const topicBySlug = new Map(overlay.topics.map(topic => [topic.slug, topic]));
   const groupById = new Map(triage.newIndependentCandidates.map(group => [group.id, group]));
+  const canonicalById = new Map(canonicalWorkflowShard.items.map(group => [group.id, group]));
   const screenByTopic = new Map(screenContracts.screens.map(screen => [screen.topic, screen]));
   const build = metadata => {
     const rows = metadata.map(({ slug, url, bytes, sha256, text, articleTextCharacters }) => {
@@ -351,6 +353,10 @@ if (args[0] === '--inspect') {
       if (!Array.isArray(tuple) || tuple.length !== 8) throw new Error(`${slug}: missing authored body findings`);
       const group = groupById.get(topic.triageTarget);
       if (!group) throw new Error(`${slug}: triage candidate group missing`);
+      const canonicalGroup = canonicalById.get(group.id);
+      if (!canonicalGroup || !canonicalGroup.provenance?.officialUrls?.includes(url)) {
+        throw new Error(`${slug}: exact URL and group ID missing from full canonical workflow ledger`);
+      }
       const screen = screenByTopic.get(topic.slug);
       return {
         slug: topic.slug,
@@ -371,6 +377,7 @@ if (args[0] === '--inspect') {
         mapping: {
           directRequirementIds: [],
           existingCandidateGroupId: group.id,
+          existingCanonicalWorkflowGroupId: canonicalGroup.id,
           existingCandidatePriority: group.priority,
           existingCandidateCheckpoints: group.acceptanceCheckpoints,
           existingScreenCandidateIds: topic.screenCandidateIds,
@@ -378,7 +385,8 @@ if (args[0] === '--inspect') {
           existingScreenSourceAssessment: screen?.sourceAssessment ?? null,
         },
         gaps: {
-          exactOfficialUrlInCanonicalRequirement: 'absent',
+          exactOfficialUrlInCanonicalRequirement: 'present-in-workflow-group',
+          directRequirementIdsInEarlierTopicOverlay: 'absent',
           sourceImplementationAuditThisTranche: 'not-performed',
           originalInstalledInteraction: 'not-observed',
           rocketbrainInstalledInteraction: 'not-observed',
@@ -390,7 +398,7 @@ if (args[0] === '--inspect') {
       schemaVersion: 1,
       asOf: '2026-12-06',
       product: 'DataGrip 2026.3',
-      scope: 'Deterministic 25-topic rereview of prior new-independent-flow topics without exact canonical requirement URLs.',
+      scope: 'Deterministic 25-topic body rereview of topics without direct IDs in the earlier topic overlay; full canonical workflow groups already contain their exact URLs.',
       officialBodyFormat: 'HTML; official .md and .html.md variants for confirm-drop-dialog returned HTTP 404 on 2026-12-06.',
       method: 'Re-fetch exact official HTML bytes, extract the article body, paraphrase user-visible behavior, then join existing candidate groups and six prior source-screen contracts. No original binary, private source, GUI input or server credentials were read.',
       selection: {
@@ -401,19 +409,22 @@ if (args[0] === '--inspect') {
         priorOfficialTopics: overlay.topics.length,
         priorBodyReviewed: overlay.counts.previouslyRecordedBodyReviewed,
         priorWithoutDirectRequirementUrl: noDirect.length,
+        priorWithoutDirectRequirementUrlScope: 'earlier topic overlay directRequirementIds only; full canonical workflow groups already link the selected URLs',
       },
       counts: {
         selected: rows.length,
         liveOfficialBodiesFetched: rows.filter(row => row.source.articleTextCharacters !== null).length,
         currentHashMatchesPrior: rows.filter(row => row.source.matchesPriorRecordedSha256).length,
         mappedToExistingCandidateGroup: rows.filter(row => row.mapping.existingCandidateGroupId).length,
+        mappedToExistingCanonicalWorkflowGroup: rows.filter(row => row.mapping.existingCanonicalWorkflowGroupId).length,
+        exactOfficialUrlsAlreadyInCanonicalWorkflowGroups: rows.filter(row => row.gaps.exactOfficialUrlInCanonicalRequirement === 'present-in-workflow-group').length,
         mappedToPriorScreenContract: rows.filter(row => row.mapping.existingScreenContractId).length,
         exactCanonicalRequirementLinksAdded: 0,
         originalInstalledInteractions: 0,
         rocketbrainInstalledInteractions: 0,
         pairedAccepted: 0,
       },
-      interpretation: 'This closes 25 body-to-candidate evidence gaps only. Missing exact links and unobserved installed results are not proof that a feature is absent or present.',
+      interpretation: 'This adds article-body detail and current hashes for 25 already URL-linked canonical workflow groups. No new contract or installed acceptance is inferred.',
       rows,
     };
   };
@@ -421,18 +432,18 @@ if (args[0] === '--inspect') {
     const lines = [
       '# DataGrip 2026.3 공식 본문 추가 조사 126',
       '',
-      `기존 공식 HTML 주제 ${model.selection.priorOfficialTopics}개 중 정확한 요구사항 URL이 없는 ${model.selection.priorWithoutDirectRequirementUrl}개에서, 독립 흐름 ${model.counts.selected}개를 고정 순서로 다시 읽었다. 원문은 DataGrip 2026.3 공식 HTML이며 각 행의 URL·UTF-8 바이트 수·SHA-256은 [JSON](datagrip-official-body-addendum-126.json)에 있다. 공식 Markdown 경로 두 형태는 404여서 HTML 본문을 사용했다.`,
+      `기존 공식 HTML 주제 ${model.selection.priorOfficialTopics}개 중 앞선 주제 오버레이의 직접 ID가 빈 ${model.selection.priorWithoutDirectRequirementUrl}개에서, 독립 흐름 ${model.counts.selected}개를 고정 순서로 다시 읽었다. 이 빈 직접 ID는 전체 정식 요구사항 원장의 URL 공백을 뜻하지 않는다. 원문은 DataGrip 2026.3 공식 HTML이며 각 행의 URL·UTF-8 바이트 수·SHA-256은 [JSON](datagrip-official-body-addendum-126.json)에 있다. 공식 Markdown 경로 두 형태는 404여서 HTML 본문을 사용했다.`,
       '',
-      `기존 후보 그룹 연결 ${model.counts.mappedToExistingCandidateGroup}개, 기존 125 화면 계약 연결 ${model.counts.mappedToPriorScreenContract}개. 현재 원장에 정확한 URL을 추가하지 않았다. 원본과 Rocketbrain 설치본 입력·비교 수락은 각각 0개다.`,
+      `25개 모두 기존 정식 워크플로 그룹 ID와 정확한 공식 URL이 이미 연결돼 있다. 기존 125 화면 계약 연결은 ${model.counts.mappedToPriorScreenContract}개다. 이 조사는 본문 근거와 분기 설명을 보충했으며 새 계약·URL은 추가하지 않았다. 원본과 Rocketbrain 설치본 입력·비교 수락은 각각 0개다.`,
       '',
-      '| 공식 문서 | 기존 후보 | 기존 화면 계약 | 적용 범위 |',
+      '| 공식 문서 | 기존 정식 워크플로 그룹 | 기존 화면 계약 | 적용 범위 |',
       '| --- | --- | --- | --- |',
     ];
     for (const row of model.rows) {
       lines.push(`| [${row.title}](${row.source.url}) | ${row.mapping.existingCandidateGroupId} | ${row.mapping.existingScreenContractId ?? '—'} | ${row.documented.providerApplicability} |`);
     }
     lines.push('', '## 판정 기준', '',
-      'JSON의 `documented`는 공식 본문을 의역한 관찰 가능 동작이다. `null`은 문서가 그 결과를 명시하지 않았다는 뜻이다. `mapping`은 기존 후보·화면 계약의 위치이며 기능 구현이나 설치본 동등성 판정이 아니다.',
+      'JSON의 `documented`는 공식 본문을 의역한 관찰 가능 동작이다. `null`은 문서가 그 결과를 명시하지 않았다는 뜻이다. `mapping`은 기존 정식 워크플로 그룹·화면 계약의 위치이며 기능 구현이나 설치본 동등성 판정이 아니다.',
       '',
       '잠금 해제 알림 이후 Craft Anything CLI로 원본과 Rocketbrain 설치본에 같은 입력을 넣어 진입·활성 조건·창·취소·오류·성공·재시작을 별도로 비교해야 한다. 그때까지 이 25개는 수락 관문으로 세지 않는다.',
       '',
@@ -444,6 +455,16 @@ if (args[0] === '--inspect') {
   if (args[0] === '--write') {
     const fetched = await limitedMap(slugs, 4, fetchArticle);
     const model = build(fetched);
+    await writeFile(jsonPath, JSON.stringify(model, null, 2) + '\n');
+    await writeFile(mdPath, renderMarkdown(model));
+    process.stdout.write(JSON.stringify(model.counts) + '\n');
+  } else if (args[0] === '--rewrite-stored') {
+    const stored = JSON.parse(await readFile(jsonPath, 'utf8'));
+    const model = build(stored.rows.map(row => ({
+      slug: row.slug.replace(/\.html$/, ''), url: row.source.url,
+      bytes: row.source.utf8Bytes, sha256: row.source.sha256,
+      articleTextCharacters: row.source.articleTextCharacters,
+    })));
     await writeFile(jsonPath, JSON.stringify(model, null, 2) + '\n');
     await writeFile(mdPath, renderMarkdown(model));
     process.stdout.write(JSON.stringify(model.counts) + '\n');
@@ -468,6 +489,6 @@ if (args[0] === '--inspect') {
     }
     process.stdout.write(`${args[0]} passed: ${stored.rows.length} topics\n`);
   } else {
-    throw new Error('Use --write, --check, --verify-live, --inspect <slugs>, or --fetch-meta');
+    throw new Error('Use --write, --rewrite-stored, --check, --verify-live, --inspect <slugs>, or --fetch-meta');
   }
 }

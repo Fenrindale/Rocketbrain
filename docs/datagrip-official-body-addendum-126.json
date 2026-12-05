@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "asOf": "2026-12-06",
   "product": "DataGrip 2026.3",
-  "scope": "Deterministic 25-topic rereview of prior new-independent-flow topics without exact canonical requirement URLs.",
+  "scope": "Deterministic 25-topic body rereview of topics without direct IDs in the earlier topic overlay; full canonical workflow groups already contain their exact URLs.",
   "officialBodyFormat": "HTML; official .md and .html.md variants for confirm-drop-dialog returned HTTP 404 on 2026-12-06.",
   "method": "Re-fetch exact official HTML bytes, extract the article body, paraphrase user-visible behavior, then join existing candidate groups and six prior source-screen contracts. No original binary, private source, GUI input or server credentials were read.",
   "selection": {
@@ -38,20 +38,23 @@
     ],
     "priorOfficialTopics": 557,
     "priorBodyReviewed": 557,
-    "priorWithoutDirectRequirementUrl": 474
+    "priorWithoutDirectRequirementUrl": 474,
+    "priorWithoutDirectRequirementUrlScope": "earlier topic overlay directRequirementIds only; full canonical workflow groups already link the selected URLs"
   },
   "counts": {
     "selected": 25,
     "liveOfficialBodiesFetched": 25,
     "currentHashMatchesPrior": 25,
     "mappedToExistingCandidateGroup": 25,
+    "mappedToExistingCanonicalWorkflowGroup": 25,
+    "exactOfficialUrlsAlreadyInCanonicalWorkflowGroups": 25,
     "mappedToPriorScreenContract": 6,
     "exactCanonicalRequirementLinksAdded": 0,
     "originalInstalledInteractions": 0,
     "rocketbrainInstalledInteractions": 0,
     "pairedAccepted": 0
   },
-  "interpretation": "This closes 25 body-to-candidate evidence gaps only. Missing exact links and unobserved installed results are not proof that a feature is absent or present.",
+  "interpretation": "This adds article-body detail and current hashes for 25 already URL-linked canonical workflow groups. No new contract or installed acceptance is inferred.",
   "rows": [
     {
       "slug": "confirm-drop-dialog.html",
@@ -78,6 +81,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-DROP-OBJECT",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-DROP-OBJECT",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Explorer object context > Object Actions | Drop or Delete",
@@ -93,7 +97,8 @@
         "existingScreenSourceAssessment": "MySQL/MariaDB table and view subset: central Confirm Drop, SQL edit, qualification, IF EXISTS, console handoff and guarded execution. Other object types and provider-specific CASCADE/reformat behavior are not established."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -125,6 +130,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | Menus and Toolbars",
@@ -140,7 +146,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -172,6 +179,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-PROJECT-ANALYSIS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PROJECT-ANALYSIS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Open/clone project, change plugins/branch or update files externally",
@@ -187,7 +195,8 @@
         "existingScreenSourceAssessment": "Bounded SQL-file project analysis has a status item, Processes dialog, pause/resume, exclusions and source limits; equivalence of the full smart-feature index and original process states is unproved."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -219,6 +228,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SCOPES-COLORS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
@@ -234,7 +244,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -266,6 +277,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
@@ -281,7 +293,8 @@
         "existingScreenSourceAssessment": "The saved JDBC-source action opens a limited form and in-memory event metadata/connection-attempt summary; driver log files, extra path and custom java.util.logging configuration are unavailable."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -313,6 +326,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-HELP-DIAGNOSTICS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
@@ -328,7 +342,8 @@
         "existingScreenSourceAssessment": "A bounded active MySQL/MariaDB source action creates three local diagnostic files and a directory notification; equality of their model content and original introspection context is unproved."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -360,6 +375,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-GENERATE-DB-ENTITY-CODE",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Code | Generate / Alt+Insert for DB entities; Explorer object > Tools | Scripted Extensions | Generate POJOs.groovy for Java classes",
@@ -375,7 +391,8 @@
         "existingScreenSourceAssessment": "Up to 32 selected current MySQL/MariaDB tables or views can generate bounded Java POJOs through the Explorer context route; the full dialect-specific Code > Generate entity popup, Groovy output contract and installed multi-selection behavior are not established."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -407,6 +424,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-NOTIFICATIONS",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-NOTIFICATIONS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings > Appearance & Behavior > Notifications; View > Tool Windows > Notifications or its bar/status icon.",
@@ -422,7 +440,8 @@
         "existingScreenSourceAssessment": "Database mode has a settings page, balloons and a Timeline tool-window route, but original event-group popup types, sound, suggestions, unread indicators and lifecycle are not established across all events."
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -454,6 +473,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-STRUCTURE-WINDOW",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STRUCTURE-WINDOW",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "View | Tool Windows | Structure / Alt+7 or editor Ctrl+F12",
@@ -469,7 +489,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -501,6 +522,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-CUSTOM-INSPECTIONS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-CUSTOM-INSPECTIONS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Editor | Inspections > Add Custom Inspection",
@@ -516,7 +538,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -548,6 +571,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-REPAIR-IDE",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-REPAIR-IDE",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Find Action > Repair IDE or Invalidate Caches",
@@ -563,7 +587,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -595,6 +620,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-LIGHTEDIT",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-LIGHTEDIT",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Open a single file from the shell or file manager without a project",
@@ -610,7 +636,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -642,6 +669,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Plugins",
@@ -657,7 +685,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -689,6 +718,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-MULTICURSOR",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-MULTICURSOR",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Editor mouse/keyboard Add Caret or selection actions",
@@ -704,7 +734,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -736,6 +767,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-REPAIR-IDE",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-REPAIR-IDE",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Find Action > Repair IDE or Invalidate Caches",
@@ -751,7 +783,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -783,6 +816,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-COMPOUND-RUN",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-COMPOUND-RUN",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Run/Debug Configurations > Compound configuration or Before Launch tasks",
@@ -798,7 +832,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -830,6 +865,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-FILE-SAVE-ACTIONS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-FILE-SAVE-ACTIONS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | System Settings and Tools | Actions on Save",
@@ -845,7 +881,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -877,6 +914,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-STRUCTURAL-SEARCH",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STRUCTURAL-SEARCH",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Edit | Find | Search Structurally / Replace Structurally",
@@ -892,7 +930,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -924,6 +963,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-QUICK-LISTS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-QUICK-LISTS",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | Quick Lists",
@@ -941,7 +981,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -973,6 +1014,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-CAND-SPELLCHECKING",
+        "existingCanonicalWorkflowGroupId": "DG-CAND-SPELLCHECKING",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Misspelled editor word > Alt+Enter; Settings > Editor > Inspections/Spelling; Code > Analyze Code > Run Inspection by Name.",
@@ -988,7 +1030,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1020,6 +1063,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-STICKY-LINES",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STICKY-LINES",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Editor sticky line context menu > Configure Sticky Lines",
@@ -1035,7 +1079,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1067,6 +1112,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-STRUCTURAL-SEARCH",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-STRUCTURAL-SEARCH",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Edit | Find | Search Structurally / Replace Structurally",
@@ -1082,7 +1128,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1114,6 +1161,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-EDITOR-MACROS",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-EDITOR-MACROS",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "Find Action > Start Macro Recording / Playback",
@@ -1129,7 +1177,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1161,6 +1210,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-PRINT-FILES",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-PRINT-FILES",
         "existingCandidatePriority": "P2",
         "existingCandidateCheckpoints": {
           "entryPoint": "File | Print on file, selected source or fragment",
@@ -1176,7 +1226,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",
@@ -1208,6 +1259,7 @@
       "mapping": {
         "directRequirementIds": [],
         "existingCandidateGroupId": "DG-NEW-UPDATE-UX",
+        "existingCanonicalWorkflowGroupId": "DG-NEW-UPDATE-UX",
         "existingCandidatePriority": "P1",
         "existingCandidateCheckpoints": {
           "entryPoint": "Settings | Appearance & Behavior | System Settings | Updates or Help | Check for Updates",
@@ -1225,7 +1277,8 @@
         "existingScreenSourceAssessment": null
       },
       "gaps": {
-        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "exactOfficialUrlInCanonicalRequirement": "present-in-workflow-group",
+        "directRequirementIdsInEarlierTopicOverlay": "absent",
         "sourceImplementationAuditThisTranche": "not-performed",
         "originalInstalledInteraction": "not-observed",
         "rocketbrainInstalledInteraction": "not-observed",

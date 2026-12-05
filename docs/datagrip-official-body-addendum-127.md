@@ -1,10 +1,10 @@
 # DataGrip 2026.3 공식 본문 추가 조사 127
 
-기존 474개 정확한 요구사항 URL 공백에서 126 묶음과 겹치지 않는 설정·툴창 중심 25개를 공식 HTML 본문으로 다시 읽었다. 독립 흐름으로 분류된 75개 중 두 묶음에서 50개를 다시 읽었고 25개가 남는다. URL·본문 크기·SHA-256과 진입, 팝업·설정, 취소, 오류, 성공, 지속 조건은 [JSON](datagrip-official-body-addendum-127.json)에 기록했다.
+앞선 주제 오버레이에서 직접 ID가 빈 474개 중 126 묶음과 겹치지 않는 설정·툴창 중심 25개를 공식 HTML 본문으로 다시 읽었다. 이 빈 직접 ID는 전체 정식 요구사항 원장의 URL 공백을 뜻하지 않는다. 독립 흐름으로 분류된 75개 중 두 묶음에서 50개를 다시 읽었고 25개가 남는다. URL·본문 크기·SHA-256과 진입, 팝업·설정, 취소, 오류, 성공, 지속 조건은 [JSON](datagrip-official-body-addendum-127.json)에 기록했다.
 
-기존 후보 그룹 연결 25개를 14개 정식 계약 편입 제안으로 묶었다. 현재 216행 원장에 편입하거나 정확한 URL을 추가한 행은 0개다. 원본·Rocketbrain 설치본 입력과 동일 입력 수락도 각각 0개다. 문서 검토가 기능 구현이나 화면 동등성을 뜻하지 않는다.
+두 묶음 50개 문서의 정확한 URL은 모두 기존 정식 워크플로 그룹 30개에 이미 연결돼 있다. 이번 묶음 그룹 ID는 14개이며 새 계약·URL 추가는 0개다. 기존 216행 기능표와 184개 워크플로 그룹은 다른 단위다. 이 조사는 본문 근거와 분기 설명을 보충했으며 원본·Rocketbrain 설치본 입력과 동일 입력 수락은 각각 0개다.
 
-| 공식 문서 | 기존 후보 | 진입 | 적용 범위 |
+| 공식 문서 | 기존 정식 워크플로 그룹 | 진입 | 적용 범위 |
 | --- | --- | --- | --- |
 | [Accessibility](https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html) | DG-NEW-ACCESSIBILITY | First launch screen-reader suggestion, Settings > Appearance & Behavior > Accessibility, or View > Appearance > Zoom IDE. | IDE-wide Windows, macOS and Linux UI; screen-reader integrations differ by OS. |
 | [Add / Edit Filter Dialog](https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html) | DG-NEW-TODO | Settings > Editor > TODO > Filters > Add or Edit. | Project source comments; no database provider dependency. |
@@ -32,9 +32,9 @@
 | [Troubleshooting materials](https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html) | DG-CAND-HELP-DIAGNOSTICS | Help > About, Show Log, Show SQL Log or Diagnostic Tools > Debug Log Settings. | Logs can contain JDBC URLs and query text; privacy-sensitive, provider dependent. |
 | [Loading of database objects takes too much time](https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html) | DG-CAND-HELP-DIAGNOSTICS | Data source context menu > Diagnostics > Diagnostic Mode. | Introspected providers; collected metadata and log content depend on data source. |
 
-## 정식 요구사항 편입 제안
+## 기존 정식 워크플로 그룹 대조
 
-| 후보 계약 | 제안 이유 | 공식 문서 수 |
+| 워크플로 그룹 | 본문 재검토 초점 | 공식 문서 수 |
 | --- | --- | ---: |
 | DG-NEW-ACCESSIBILITY | First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI. | 2 |
 | DG-NEW-TODO | TODO patterns, filters and the four-tab tool window form one independent editor workflow. | 5 |
