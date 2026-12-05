@@ -35,6 +35,7 @@ const specs = [
     sourceFormId: 'editor-tabs',
     expectedRows: 17,
     expectedFields: [
+      ['Tab placement', 'workbench.editor.showTabs'],
       ['Show tabs in', 'workbench.editor.wrapTabs'],
       ['When one row does not fit', 'workbench.editor.tabSizing'],
       ['Show pinned tabs in a separate row', 'workbench.editor.pinnedTabsOnSeparateRow'],

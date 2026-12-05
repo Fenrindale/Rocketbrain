@@ -11,8 +11,8 @@
   "countedInCanonicalP0ScreenGates": false,
   "counts": {
     "officialReferenceTableRows": 44,
-    "exactLabelSourceCandidates": 7,
-    "notLinkedInCurrentSettingsForms": 37,
+    "exactLabelSourceCandidates": 8,
+    "notLinkedInCurrentSettingsForms": 36,
     "candidateGateCells": 308,
     "pairedAcceptedGateCells": 0
   },
@@ -772,7 +772,7 @@
       "referenceHtmlSha256": "0326c826bd4ecd89b7812c41d711731b90d198b53edc4616e2f89dacaf3a5850",
       "sourceFormId": "editor-tabs",
       "rowCount": 17,
-      "exactLabelSourceCandidates": 4,
+      "exactLabelSourceCandidates": 5,
       "sourceFieldsWithoutExactReferenceLabel": [
         {
           "label": "When one row does not fit",
@@ -790,10 +790,10 @@
           "controlType": "unknown",
           "behavior": "unknown-until-original-input",
           "currentSourceEntry": {
-            "status": "not-linked-in-current-settings-form",
+            "status": "possible-bounded-correspondence",
             "path": "desktop/workbench/rocketbrainTitlebar.ts",
-            "setting": null,
-            "note": "This scoped form check is not a whole-repository implementation verdict."
+            "setting": "workbench.editor.showTabs",
+            "note": "The current Settings form has an exact label match. Options, effects and persistence have not been paired with the original."
           },
           "originalInstalledObservation": "not-observed-for-this-row",
           "rocketbrainInstalledObservation": "not-observed-for-this-row",

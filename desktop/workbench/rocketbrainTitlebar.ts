@@ -555,6 +555,9 @@ const settingsPages: SettingsPage[] = [
 			description: 'Highlight other occurrences of the selected text in the active file.' },
 	], note: 'Caret animation, method separators, and detailed whitespace options are not available yet.' },
 	{ id: 'editor-tabs', path: ['Editor', 'General', 'Editor Tabs'], fields: [
+		{ key: 'workbench.editor.showTabs', label: 'Tab placement', kind: 'select',
+			description: 'Place tabs at the top or hide the tab strip. Other placements are not available yet.',
+			options: [{ value: 'multiple', label: 'Top' }, { value: 'none', label: 'None' }] },
 		{ key: 'workbench.editor.wrapTabs', label: 'Show tabs in', kind: 'select', valueType: 'boolean',
 			description: 'Arrange editor tabs in one row or multiple rows.',
 			options: [{ value: 'false', label: 'One row' }, { value: 'true', label: 'Multiple rows' }] },
@@ -567,7 +570,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Display file type icons in editor tabs.' },
 		{ key: 'workbench.editor.enablePreview', label: 'Enable preview tab', kind: 'checkbox',
 			description: 'Reuse a preview tab while browsing files.' },
-	], note: 'Tab placement, tab limits, close policy, and database title options are not available yet.' },
+	], note: 'Bottom, left, and right tab placement, tab limits, close policy, and database title options are not available yet.' },
 	{ id: 'editor-code-style', path: ['Editor', 'Code Style'], fields: [
 		{ key: 'editor.tabSize', label: 'Tab size', kind: 'number', min: 1, max: 16,
 			description: 'Number of spaces displayed for a tab.' },
@@ -741,6 +744,7 @@ const vcsMenu = MenuId.for('RocketbrainVcsMenu');
 const findMenu = MenuId.for('RocketbrainFindMenu');
 const bookmarksMenu = MenuId.for('RocketbrainBookmarksMenu');
 const windowMenu = MenuId.for('RocketbrainWindowMenu');
+const editorTabsMenu = MenuId.for('RocketbrainEditorTabsMenu');
 const activeToolWindowMenu = MenuId.for('RocketbrainActiveToolWindowMenu');
 const layoutsMenu = MenuId.for('RocketbrainLayoutsMenu');
 const quickSwitchSchemeMenu = MenuId.for('RocketbrainQuickSwitchSchemeMenu');
@@ -1177,7 +1181,12 @@ MenuRegistry.appendMenuItems([
 	{ id: MenuId.MenubarMainMenu, item: { order: 7.5, submenu: windowMenu,
 		title: { value: 'Window', original: 'Window', mnemonicTitle: '&&Window' } } },
 	{ id: windowMenu, item: { group: '1_tool_windows', order: 0, submenu: activeToolWindowMenu, title: 'Active Tool Window' } },
-	{ id: windowMenu, item: { group: '2_layouts', order: 0, submenu: layoutsMenu, title: 'Layouts' } },
+	{ id: windowMenu, item: { group: '2_editor_tabs', order: 0, submenu: editorTabsMenu, title: 'Editor Tabs' } },
+	{ id: windowMenu, item: { group: '3_layouts', order: 0, submenu: layoutsMenu, title: 'Layouts' } },
+	{ id: editorTabsMenu, item: { group: 'settings', order: 0,
+		command: { id: 'rocketbrain.desktop.configureEditorTabs', title: 'Configure Editor Tabs…' } } },
+	{ id: MenuId.EditorTitleContext, item: { group: '9_configuration', order: 0,
+		command: { id: 'rocketbrain.desktop.configureEditorTabs', title: 'Configure Editor Tabs…' } } },
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 0, command: { id: 'rocketbrain.desktop.hideActiveToolWindow', title: 'Hide Active Tool Window' } } },
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.toggleToolWindows', title: 'Hide All Windows / Restore Windows' } } },
 	{ id: activeToolWindowMenu, item: { group: 'navigation', order: 2, command: { id: 'rocketbrain.desktop.focusLastTool', title: 'Jump to Last Tool Window' } } },
@@ -2038,6 +2047,8 @@ class RocketbrainWorkbench {
 				accessor.get(IKeybindingEditingService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsForNewProjects', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'new-project-defaults', scope: 'newProjects' })));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.configureEditorTabs', () =>
+			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.importSettingsDialog', () =>
 			this.openManualSettingsImport()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.invalidateCachesDialog', () =>

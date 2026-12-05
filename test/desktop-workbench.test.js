@@ -826,6 +826,46 @@ test('Editor Appearance and Editor Tabs keep the original hierarchy and persist 
   assert.equal(restoredFields.find(element => element.attributes.get('aria-label') === 'Enable preview tab').checked, false);
 });
 
+test('Window and tab context menus reopen Editor Tabs after the tab strip is hidden', async () => {
+  const defaults = new Map([['workbench.editor.showTabs', 'multiple']]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); user.set(key, value); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const menu = id => workbench.menus.find(row => (row.id?.id ?? row.id) === id &&
+    row.item.command?.id === 'rocketbrain.desktop.configureEditorTabs');
+  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainWindowMenu' &&
+    row.item.submenu?.id === 'RocketbrainEditorTabsMenu' && row.item.title === 'Editor Tabs'));
+  assert.ok(menu('RocketbrainEditorTabsMenu'));
+  assert.ok(menu('editor-title-context'));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = host => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const control = host => descendants(dialog(host)).find(element => element.attributes.get('aria-label') === 'Tab placement');
+  const button = (host, label) => descendants(dialog(host)).find(element => element.tag === 'button' && element.textContent === label);
+
+  await workbench.commands.executeCommand(menu('RocketbrainEditorTabsMenu').item.command.id);
+  assert.equal(control(workbench).value, 'multiple');
+  control(workbench).value = 'none'; control(workbench).listeners.get('change')();
+  button(workbench, 'Cancel').click();
+  assert.deepEqual(writes, []);
+
+  await workbench.commands.executeCommand(menu('editor-title-context').item.command.id);
+  control(workbench).value = 'none'; control(workbench).listeners.get('change')();
+  button(workbench, 'OK').click(); await flush();
+  assert.deepEqual(writes, [['workbench.editor.showTabs', 'none', 2]]);
+  assert.equal(dialog(workbench), undefined);
+
+  const restored = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await restored.commands.executeCommand('rocketbrain.desktop.configureEditorTabs');
+  assert.equal(control(restored).value, 'none');
+  control(restored).value = 'multiple'; control(restored).listeners.get('change')();
+  button(restored, 'OK').click(); await flush();
+  assert.deepEqual(writes[1], ['workbench.editor.showTabs', 'multiple', 2]);
+});
+
 test('DataGrip Smart Keys stages host editor behavior and applies only selected application settings', async () => {
   const defaults = new Map([
     ['editor.autoClosingBrackets', 'languageDefined'],
@@ -2867,6 +2907,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       MenubarGoMenu: 'go', MenubarSelectionMenu: 'selection', MenubarTerminalMenu: 'terminal',
       MenubarDebugMenu: 'run',
       MenubarViewMenu: 'view', MenubarAppearanceMenu: 'appearance',
+      EditorTitleContext: 'editor-title-context',
       SCMTitle: 'scm-title',
       for(identifier) { return { id: identifier }; },
     },
