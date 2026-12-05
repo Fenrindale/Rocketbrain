@@ -14,6 +14,8 @@ const COMMANDS = Object.freeze({
   nextView: 'rocketbrain.project.nextView',
   previousView: 'rocketbrain.project.previousView',
   options: 'rocketbrain.project.options',
+  optionState: 'rocketbrain.project.optionState',
+  applyOption: 'rocketbrain.project.applyOption',
   scopeState: 'rocketbrain.project.scopeState',
   saveScopes: 'rocketbrain.project.saveScopes',
   newItem: 'rocketbrain.project.newItem',
@@ -48,6 +50,11 @@ const OPTION_GROUPS = Object.freeze({
   appearance: Object.freeze(['modules', 'excludedFiles', 'compactMiddlePackages',
     'flattenPackages', 'fileDetails', 'foldersOnTop'])
 });
+const SORT_CHOICES = Object.freeze([
+  ['name', 'Name'], ['type', 'Type'],
+  ['modifiedNewest', 'Modification Time (Newest First)'],
+  ['modifiedOldest', 'Modification Time (Oldest First)']
+]);
 const PACKAGE_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const PREVIEW_MAX_BYTES = 256 * 1024;
 const PREVIEW_MAX_LINES = 5000;
@@ -203,6 +210,39 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     await persist();
     return project.getState();
   }
+  function optionState() {
+    if (disposed) return null;
+    const visible = ([name]) =>
+      (name !== 'excludedFiles' || project.viewMode === 'project') &&
+      (!['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
+        project.viewMode === 'packages');
+    const groupItems = group => OPTION_CHOICES
+      .filter(([name]) => OPTION_GROUPS[group].includes(name) && name !== 'foldersOnTop' && visible([name]))
+      .map(([id, label]) => ({ id, label, kind: 'checkbox', checked: Boolean(project.options[id]),
+        enabled: id !== 'openSingleClick' || !project.options.previewTab }));
+    return { viewMode: project.viewMode, groups: {
+      behavior: groupItems('behavior'),
+      appearance: groupItems('appearance'),
+      sortBy: [...SORT_CHOICES.map(([id, label]) => ({ id, label, kind: 'radio',
+        checked: project.options.sortBy === id, enabled: true })),
+      { id: 'foldersOnTop', label: 'Folders Always on Top', kind: 'checkbox',
+        checked: Boolean(project.options.foldersOnTop), enabled: true }]
+    } };
+  }
+  async function applyOption(request) {
+    if (disposed || !request || !Object.hasOwn(OPTION_GROUPS, request.group) && request.group !== 'sortBy' ||
+        request.expectedViewMode !== project.viewMode) throw Error('The Project view changed. Reopen Options.');
+    const choice = optionState().groups[request.group].find(row => row.id === request.id);
+    if (!choice || !choice.enabled || choice.checked !== request.expectedChecked ||
+        typeof request.expectedChecked !== 'boolean') throw Error('The Project option changed. Reopen Options.');
+    if (choice.kind === 'radio' && choice.checked) return optionState();
+    const before = project.getState();
+    project.setOption(choice.kind === 'radio' ? 'sortBy' : choice.id,
+      choice.kind === 'radio' ? choice.id : !choice.checked);
+    try { await persist(); }
+    catch (error) { project.restoreState(before); throw error; }
+    return optionState();
+  }
   async function newItem(item) {
     const selected = requireCurrent(current(item));
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before creating a Project item.');
@@ -346,6 +386,8 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.nextView, () => cycleView(1));
   command(COMMANDS.previousView, () => cycleView(-1));
   command(COMMANDS.options, options);
+  command(COMMANDS.optionState, optionState);
+  command(COMMANDS.applyOption, applyOption);
   command(COMMANDS.scopeState, () => ({ scopes: project.getState().scopes, viewMode: project.viewMode }));
   command(COMMANDS.saveScopes, saveScopes);
   command(COMMANDS.newItem, newItem);

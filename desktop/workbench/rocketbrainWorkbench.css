@@ -1163,6 +1163,12 @@
 	box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
 }
 
+.monaco-workbench.rb-workbench .rb-tool-window-context-submenu.rb-project-option-submenu {
+	width: 272px;
+	max-height: min(70vh, 520px);
+	overflow-y: auto;
+}
+
 .monaco-workbench.rb-workbench .rb-tool-window-context-submenu[hidden] {
 	display: none;
 }

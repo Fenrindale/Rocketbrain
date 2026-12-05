@@ -138,6 +138,13 @@ const navigationBarShowMembersStorageKey = 'rocketbrain.workbench.navigationBarS
 const keepPopupsOpenForToggleItemsStorageKey = 'rocketbrain.workbench.keepPopupsOpenForToggleItems.v1';
 const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
+type ProjectOptionGroup = 'behavior' | 'appearance' | 'sortBy';
+interface ProjectOptionSnapshot {
+	viewMode: string;
+	groups: Record<ProjectOptionGroup, {
+		id: string; label: string; kind: 'checkbox' | 'radio'; checked: boolean; enabled: boolean;
+	}[]>;
+}
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
 	{ id: 'dock-pinned', label: 'Dock Pinned' },
 	{ id: 'dock-unpinned', label: 'Dock Unpinned' },
@@ -16726,6 +16733,9 @@ class RocketbrainWorkbench {
 		let viewModeSubmenu: HTMLElement | undefined;
 		let resize: HTMLButtonElement | undefined;
 		let resizeSubmenu: HTMLElement | undefined;
+		const projectSubmenus = new Map<ProjectOptionGroup, { button: HTMLButtonElement; submenu: HTMLElement }>();
+		let projectSnapshot: ProjectOptionSnapshot | undefined;
+		let projectOptionPending = false;
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
@@ -16733,9 +16743,13 @@ class RocketbrainWorkbench {
 			document.removeEventListener('keydown', keydown, true);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
-		const openSubmenu = (selected: 'move' | 'viewMode' | 'resize') => {
+		const openSubmenu = (selected: 'move' | 'viewMode' | 'resize' | ProjectOptionGroup) => {
 			submenu.hidden = selected !== 'move';
 			move.setAttribute('aria-expanded', String(selected === 'move'));
+			for (const [group, entry] of projectSubmenus) {
+				entry.submenu.hidden = selected !== group;
+				entry.button.setAttribute('aria-expanded', String(selected === group));
+			}
 			if (viewMode && viewModeSubmenu) {
 				viewModeSubmenu.hidden = selected !== 'viewMode';
 				viewMode.setAttribute('aria-expanded', String(selected === 'viewMode'));
@@ -16748,6 +16762,10 @@ class RocketbrainWorkbench {
 		const closeSubmenus = () => {
 			submenu.hidden = true;
 			move.setAttribute('aria-expanded', 'false');
+			for (const entry of projectSubmenus.values()) {
+				entry.submenu.hidden = true;
+				entry.button.setAttribute('aria-expanded', 'false');
+			}
 			if (viewMode && viewModeSubmenu) {
 				viewModeSubmenu.hidden = true;
 				viewMode.setAttribute('aria-expanded', 'false');
@@ -16772,31 +16790,43 @@ class RocketbrainWorkbench {
 			if (event.key === 'Escape') {
 				event.preventDefault();
 				event.stopPropagation();
-				close();
-				button.focus();
+				const projectParent = [...projectSubmenus.values()]
+					.find(entry => !entry.submenu.hidden && entry.submenu.contains(focused))?.button;
+				const parent = projectParent ?? (!submenu.hidden && submenu.contains(focused) ? move
+					: viewMode && viewModeSubmenu && !viewModeSubmenu.hidden && viewModeSubmenu.contains(focused) ? viewMode
+						: resize && resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resize : undefined);
+				if (parent) { closeSubmenus(); parent.focus(); }
+				else { close(); button.focus(); }
 			} else if (!focused || !menu.contains(focused)) {
 				return;
 			} else if (event.key === 'ArrowRight' &&
-				(focused === move || focused === viewMode || focused === resize)) {
+				(focused === move || focused === viewMode || focused === resize ||
+					[...projectSubmenus.values()].some(entry => entry.button === focused))) {
 				event.preventDefault();
 				event.stopPropagation();
-				const selected = focused === viewMode ? 'viewMode'
-					: focused === resize ? 'resize' : 'move';
+				const projectGroup = [...projectSubmenus].find(([, entry]) => entry.button === focused)?.[0];
+				const selected = projectGroup ?? (focused === viewMode ? 'viewMode'
+					: focused === resize ? 'resize' : 'move');
 				openSubmenu(selected);
-				menuItems(selected === 'viewMode' ? viewModeSubmenu! : selected === 'resize' ? resizeSubmenu! : submenu)[0]?.focus();
+				menuItems(projectGroup ? projectSubmenus.get(projectGroup)!.submenu
+					: selected === 'viewMode' ? viewModeSubmenu! : selected === 'resize' ? resizeSubmenu! : submenu)[0]?.focus();
 			} else if (event.key === 'ArrowLeft' &&
-				(submenu.contains(focused) || viewModeSubmenu?.contains(focused) || resizeSubmenu?.contains(focused))) {
+				(submenu.contains(focused) || viewModeSubmenu?.contains(focused) || resizeSubmenu?.contains(focused) ||
+					[...projectSubmenus.values()].some(entry => entry.submenu.contains(focused)))) {
 				event.preventDefault();
 				event.stopPropagation();
-				const parent = submenu.contains(focused) ? move
-					: viewModeSubmenu?.contains(focused) ? viewMode : resize;
+				const projectParent = [...projectSubmenus.values()].find(entry => entry.submenu.contains(focused))?.button;
+				const parent = projectParent ?? (submenu.contains(focused) ? move
+					: viewModeSubmenu?.contains(focused) ? viewMode : resize);
 				closeSubmenus();
 				parent?.focus();
 			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp' ||
 				event.key === 'Home' || event.key === 'End') {
-				const container = !submenu.hidden && submenu.contains(focused) ? submenu
+				const projectContainer = [...projectSubmenus.values()].find(entry =>
+					!entry.submenu.hidden && entry.submenu.contains(focused))?.submenu;
+				const container = projectContainer ?? (!submenu.hidden && submenu.contains(focused) ? submenu
 					: viewModeSubmenu && !viewModeSubmenu.hidden && viewModeSubmenu.contains(focused) ? viewModeSubmenu
-						: resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resizeSubmenu : menu;
+						: resizeSubmenu && !resizeSubmenu.hidden && resizeSubmenu.contains(focused) ? resizeSubmenu : menu);
 				const items = menuItems(container);
 				const index = items.indexOf(focused as HTMLElement);
 				if (index < 0 || !items.length) return;
@@ -16814,6 +16844,65 @@ class RocketbrainWorkbench {
 				item.click();
 			}
 		};
+		const renderProjectOptions = (snapshot: ProjectOptionSnapshot,
+			focusChoice?: { group: ProjectOptionGroup; id: string }): boolean => {
+			if (!snapshot || typeof snapshot.viewMode !== 'string' || !snapshot.groups ||
+				![...projectSubmenus.keys()].every(group => Array.isArray(snapshot.groups[group]))) return false;
+			projectSnapshot = snapshot;
+			for (const [group, entry] of projectSubmenus) {
+				const items: HTMLButtonElement[] = [];
+				for (const option of snapshot.groups[group]) {
+					if (!option || typeof option.id !== 'string' || typeof option.label !== 'string' ||
+						(option.kind !== 'checkbox' && option.kind !== 'radio') ||
+						typeof option.checked !== 'boolean' || typeof option.enabled !== 'boolean') continue;
+					const item = this.element('button', 'rb-tool-window-context-item');
+					item.type = 'button'; item.textContent = option.label;
+					item.dataset.projectOptionId = option.id;
+					item.setAttribute('role', option.kind === 'radio' ? 'menuitemradio' : 'menuitemcheckbox');
+					item.setAttribute('aria-checked', String(option.checked));
+					item.disabled = !option.enabled;
+					item.addEventListener('click', () => {
+						if (projectOptionPending || item.disabled || !projectSnapshot) return;
+						projectOptionPending = true;
+						void this.commands.executeCommand<ProjectOptionSnapshot>('rocketbrain.project.applyOption', {
+							group, id: option.id, expectedViewMode: projectSnapshot.viewMode,
+							expectedChecked: option.checked
+						}).then(next => {
+							projectOptionPending = false;
+							if (this.closeToolWindowMenu !== close) return;
+							if (!next || !renderProjectOptions(next, { group, id: option.id })) {
+								close(); button.focus(); return;
+							}
+							openSubmenu(group);
+						}).catch(error => {
+							projectOptionPending = false;
+							if (this.closeToolWindowMenu === close) this.notifications.error(error);
+						});
+					});
+					items.push(item);
+				}
+				entry.submenu.replaceChildren(...items);
+			}
+			if (focusChoice) {
+				const entry = projectSubmenus.get(focusChoice.group);
+				const item = entry && Array.from(entry.submenu.children).find(child =>
+					(child as HTMLElement).dataset.projectOptionId === focusChoice.id) as HTMLElement | undefined;
+				(item && !(item as HTMLButtonElement).disabled ? item : entry?.button)?.focus();
+			} else {
+				const entry = [...projectSubmenus.values()].find(value =>
+					!value.submenu.hidden && document.activeElement === value.button);
+				if (entry) menuItems(entry.submenu)[0]?.focus();
+			}
+			return true;
+		};
+		const showProjectOptionsUnavailable = () => {
+			for (const entry of projectSubmenus.values()) {
+				const unavailable = this.element('button', 'rb-tool-window-context-item');
+				unavailable.type = 'button'; unavailable.textContent = 'Project options unavailable';
+				unavailable.disabled = true; unavailable.setAttribute('role', 'menuitem');
+				entry.submenu.replaceChildren(unavailable);
+			}
+		};
 		move.addEventListener('click', () => openSubmenu('move'));
 		move.addEventListener('mouseenter', () => openSubmenu('move'));
 		moveRow.append(move, submenu);
@@ -16826,12 +16915,20 @@ class RocketbrainWorkbench {
 				item.type = 'button';
 				item.textContent = title;
 				item.setAttribute('role', 'menuitem');
-				item.addEventListener('click', () => {
-					close();
-					void this.commands.executeCommand('rocketbrain.project.options', group)
-						.catch(error => this.notifications.error(error));
-				});
-				row.append(item);
+				item.setAttribute('aria-haspopup', 'menu');
+				item.setAttribute('aria-expanded', 'false');
+				const optionMenu = this.element('div', 'rb-tool-window-context-submenu rb-project-option-submenu');
+				optionMenu.setAttribute('role', 'menu');
+				optionMenu.setAttribute('aria-label', title);
+				optionMenu.hidden = true;
+				const loading = this.element('button', 'rb-tool-window-context-item');
+				loading.type = 'button'; loading.textContent = 'Loading…'; loading.disabled = true;
+				loading.setAttribute('role', 'menuitem');
+				optionMenu.append(loading);
+				item.addEventListener('click', () => openSubmenu(group));
+				item.addEventListener('mouseenter', () => openSubmenu(group));
+				projectSubmenus.set(group, { button: item, submenu: optionMenu });
+				row.append(item, optionMenu);
 				menu.append(row);
 			}
 			const editScopes = this.element('button', 'rb-tool-window-context-item');
@@ -17035,6 +17132,18 @@ class RocketbrainWorkbench {
 		document.addEventListener('keydown', keydown, true);
 		this.closeToolWindowMenu = close;
 		(menu.firstElementChild?.firstElementChild as HTMLElement | null)?.focus();
+		if (projectSubmenus.size) {
+			void this.commands.executeCommand<ProjectOptionSnapshot>('rocketbrain.project.optionState')
+				.then(snapshot => {
+					if (this.closeToolWindowMenu !== close || renderProjectOptions(snapshot)) return;
+					showProjectOptionsUnavailable();
+				}).catch(error => {
+					if (this.closeToolWindowMenu === close) {
+						showProjectOptionsUnavailable();
+						this.notifications.error(error);
+					}
+				});
+		}
 	}
 
 	private async moveToolWindow(id: string, kind: 'view' | 'container', destination: ToolWindowDestination): Promise<void> {

@@ -108,7 +108,7 @@ async function host(t) {
   const context = { subscriptions: [], workspaceState: {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
   const controller = registerProjectWindow(context, vscode, { project, projectView });
-  return { root, source, packagePath, file, project, projectView, controller, vscode, selection, previews, quickPicks,
+  return { root, source, packagePath, file, project, projectView, controller, context, vscode, selection, previews, quickPicks,
     opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, visibility, activeEditors, tabs,
     webviewCalls: () => webviewCalls };
 }
@@ -224,6 +224,55 @@ test('Project header option groups use existing choices and persist only a compl
   const quickPickCount = h.quickPicks.length;
   await h.commands.get(COMMANDS.options)('unknown');
   assert.equal(h.quickPicks.length, quickPickCount);
+});
+
+test('Project option submenu commands expose live scoped values and reject stale clicks', async t => {
+  const h = await host(t);
+  const state = () => h.commands.get(COMMANDS.optionState)();
+  const apply = request => h.commands.get(COMMANDS.applyOption)(request);
+  const initial = await state();
+  assert.equal(initial.viewMode, 'project');
+  assert.deepEqual(initial.groups.behavior.map(row => row.label),
+    ['Enable Preview Tab', 'Open Files with Single Click', 'Always Select Opened File']);
+  assert.deepEqual(initial.groups.appearance.map(row => row.id),
+    ['excludedFiles', 'fileDetails']);
+  assert.deepEqual(initial.groups.sortBy.map(row => row.checked), [true, false, false, false, true]);
+  const quickPicksBefore = h.quickPicks.length;
+  const preview = await apply({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project',
+    expectedChecked: false });
+  assert.equal(preview.groups.behavior[0].checked, true);
+  assert.equal(preview.groups.behavior[1].checked, true);
+  assert.equal(preview.groups.behavior[1].enabled, false);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
+  assert.equal(h.quickPicks.length, quickPicksBefore, 'the header action must stay in its menu');
+  assert.equal(await apply({ group: 'behavior', id: 'openSingleClick', expectedViewMode: 'project',
+    expectedChecked: true }), null);
+  assert.equal(h.project.options.openSingleClick, true);
+  assert.match(h.errors.at(-1), /Project option changed/);
+  h.project.setViewMode('packages');
+  assert.equal(await apply({ group: 'appearance', id: 'excludedFiles', expectedViewMode: 'project',
+    expectedChecked: false }), null);
+  assert.match(h.errors.at(-1), /Project view changed/);
+  const packages = await state();
+  assert.deepEqual(packages.groups.appearance.map(row => row.id),
+    ['modules', 'compactMiddlePackages', 'flattenPackages', 'fileDetails']);
+  const flattened = await apply({ group: 'appearance', id: 'flattenPackages', expectedViewMode: 'packages',
+    expectedChecked: false });
+  assert.equal(flattened.groups.appearance.find(row => row.id === 'flattenPackages').checked, true);
+  const sorted = await apply({ group: 'sortBy', id: 'type', expectedViewMode: 'packages',
+    expectedChecked: false });
+  assert.deepEqual(sorted.groups.sortBy.map(row => row.checked), [false, true, false, false, true]);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.sortBy, 'type');
+  const folders = await apply({ group: 'sortBy', id: 'foldersOnTop', expectedViewMode: 'packages',
+    expectedChecked: true });
+  assert.equal(folders.groups.sortBy.at(-1).checked, false);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.foldersOnTop, false);
+  assert.equal(h.quickPicks.length, quickPicksBefore);
+  h.context.workspaceState.update = async () => { throw Error('The Project state could not be saved.'); };
+  assert.equal(await apply({ group: 'appearance', id: 'fileDetails', expectedViewMode: 'packages',
+    expectedChecked: false }), null);
+  assert.equal(h.project.options.fileDetails, false, 'a failed save restores the prior tree option');
+  assert.match(h.errors.at(-1), /could not be saved/);
 });
 
 test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {
@@ -417,9 +466,12 @@ test('Project view bridge selects and cycles the same persisted view used by the
 test('Project title, item menu and navigation keys stay in the IntelliJ Project view', () => {
   const manifest = require('../package.json');
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.revealUri'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.optionState'));
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.applyOption'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
     COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
+    COMMANDS.optionState, COMMANDS.applyOption,
     COMMANDS.revealUri].includes(id))) {
     assert.ok(registered.has(id), `${id} is missing from commands`);
   }

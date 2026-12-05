@@ -5561,22 +5561,87 @@ test('Project Options keyboard reaches View Mode, selects a mode, and returns fo
   assert.equal(workbench.activeElement, options);
 });
 
-test('Project header routes observed option entries to their existing scoped controls', async () => {
+test('Project header keeps Behavior, Appearance and Sort By in scoped submenus', async () => {
+  const requests = [];
+  let state = { viewMode: 'project', groups: {
+    behavior: [{ id: 'previewTab', label: 'Enable Preview Tab', kind: 'checkbox', checked: false, enabled: true },
+      { id: 'alwaysSelectOpenedFile', label: 'Always Select Opened File', kind: 'checkbox', checked: false, enabled: true }],
+    appearance: [{ id: 'fileDetails', label: 'File Details', kind: 'checkbox', checked: false, enabled: true }],
+    sortBy: [{ id: 'name', label: 'Name', kind: 'radio', checked: true, enabled: true },
+      { id: 'type', label: 'Type', kind: 'radio', checked: false, enabled: true },
+      { id: 'foldersOnTop', label: 'Folders Always on Top', kind: 'checkbox', checked: true, enabled: true }],
+  } };
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.optionState': () => state,
+    'rocketbrain.project.applyOption': request => {
+      requests.push(request);
+      assert.equal(request.expectedViewMode, 'project');
+      const current = state.groups[request.group].find(item => item.id === request.id);
+      assert.equal(current.checked, request.expectedChecked);
+      state = { ...state, groups: { ...state.groups,
+        [request.group]: state.groups[request.group].map(item => ({ ...item,
+          checked: request.group === 'sortBy' && current.kind === 'radio' && item.kind === 'radio'
+            ? item.id === request.id
+            : item.id === request.id ? !item.checked : item.checked })) } };
+      return state;
+    },
+  } });
+  await flush();
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const row = title => popup().children.find(item => item.children[0]?.textContent === title);
+  const key = name => workbench.documentListeners.get('keydown')({ key: name,
+    preventDefault() {}, stopPropagation() {} });
+  options.click(); await flush();
+  assert.equal(workbench.activeElement, row('Behavior').children[0]);
+  key('ArrowRight');
+  assert.equal(row('Behavior').children[1].hidden, false);
+  assert.equal(workbench.activeElement.textContent, 'Enable Preview Tab');
+  key('ArrowDown');
+  assert.equal(workbench.activeElement.textContent, 'Always Select Opened File');
+  key('ArrowLeft');
+  assert.equal(workbench.activeElement, row('Behavior').children[0]);
+  row('Behavior').children[1].children[0].click(); await flush();
+  assert.ok(popup(), 'a checkbox change stays in the same Project menu');
+  assert.equal(row('Behavior').children[1].children[0].attributes.get('aria-checked'), 'true');
+  row('Appearance').children[0].click();
+  assert.equal(row('Behavior').children[1].hidden, true);
+  assert.equal(row('Appearance').children[1].hidden, false);
+  row('Appearance').children[1].children[0].click(); await flush();
+  assert.equal(row('Appearance').children[1].children[0].attributes.get('aria-checked'), 'true');
+  row('Sort By').children[0].click();
+  row('Sort By').children[1].children[1].click(); await flush();
+  assert.deepEqual(row('Sort By').children[1].children.map(item => item.attributes.get('aria-checked')),
+    ['false', 'true', 'true']);
+  row('Sort By').children[1].children[2].click(); await flush();
+  assert.deepEqual(row('Sort By').children[1].children.map(item => item.attributes.get('aria-checked')),
+    ['false', 'true', 'false']);
+  assert.deepEqual(requests.map(request => [request.group, request.id]),
+    [['behavior', 'previewTab'], ['appearance', 'fileDetails'], ['sortBy', 'type'],
+      ['sortBy', 'foldersOnTop']]);
+  assert.equal(workbench.events.some(event => event[0] === 'command' &&
+    event[1] === 'rocketbrain.project.options'), false, 'header must not open the palette Quick Pick');
+  key('Escape');
+  assert.ok(popup(), 'first Escape returns to the parent menu row');
+  assert.equal(workbench.activeElement, row('Sort By').children[0]);
+  key('Escape');
+  assert.equal(popup(), undefined);
+  assert.equal(workbench.activeElement, options);
+});
+
+test('Project Options does not show editable values when the Project extension is unavailable', async () => {
   const workbench = createWorkbench('intellij');
   await flush();
   const options = workbench.toolHeader('sidebar').children.find(child =>
     child.className.includes('rb-tool-header-options'));
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
-  for (const [title, group] of [
-    ['Behavior', 'behavior'], ['Appearance', 'appearance'], ['Sort By', 'sortBy']
-  ]) {
-    options.click();
-    popup().children.find(row => row.children[0]?.textContent === title).children[0].click();
-    await flush();
-    assert.equal(popup(), undefined);
-    assert.ok(workbench.events.some(event => event[0] === 'command' &&
-      event[1] === 'rocketbrain.project.options' && event[2] === group));
-  }
+  options.click(); await flush();
+  const behavior = popup().children.find(row => row.children[0]?.textContent === 'Behavior');
+  behavior.children[0].click();
+  assert.equal(behavior.children[1].children[0].textContent, 'Project options unavailable');
+  assert.equal(behavior.children[1].children[0].disabled, true);
+  assert.ok(popup(), 'the user can still leave the Project menu');
 });
 
 test('Project Edit Scopes entry opens an editor with cancel, save, and a selectable scope view', async () => {
