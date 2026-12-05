@@ -1212,6 +1212,15 @@ test('open handoff uses Java Open for trusted and Safe Mode projects and plain f
         { status: 'review-required', path: root, reason: 'source-roots-unobserved',
           expectedJavaRoots: 16, observedJavaRoots: 15, unobservedJavaRoots: 1,
           noNewJdtComponent: true });
+      response = { status: 'imported', completeness: 'partial',
+        components: [path.join(root, 'private-module')],
+        message: `private-test-token ${root}` };
+      const partialImport = await app.execute('rocketbrain.openClonedProject', { path: root });
+      assert.deepEqual(partialImport, { status: 'imported', path: root, completeness: 'partial' });
+      assert.ok(!JSON.stringify(partialImport).includes('private-test-token'));
+      response = { ...response, completeness: 'complete' };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
+        { status: 'imported', path: root });
       response = { status: 'error', message: `private-test-token ${root}` };
       const importFailure = await app.execute('rocketbrain.openClonedProject', { path: root });
       assert.deepEqual(importFailure, {

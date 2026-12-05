@@ -9432,6 +9432,7 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     { status: 'opening', requiresContinuation: true },
     { status: 'opening', model: 'folder', requiresContinuation: false },
     { status: 'imported' },
+    { status: 'imported', completeness: 'partial' },
     { status: 'source-indexed' },
     { status: 'review-required' },
     { status: 'review-required', reason: 'source-roots-unobserved',
@@ -9459,6 +9460,8 @@ test('Clone distinguishes opened folders from Java import completion in its resu
     if (result.requiresContinuation) assert.match(notice, /Java import continues.*Java Projects/);
     else if (result.model === 'folder') assert.match(notice, /build file with Import Project/);
     else if (result.status === 'source-indexed') assert.match(notice, /source index attached.*model import remains incomplete/);
+    else if (result.status === 'imported' && result.completeness === 'partial')
+      assert.match(notice, /components are available, but the full Gradle model is unverified/);
     else if (result.status === 'review-required' && result.reason === 'source-roots-unobserved')
       assert.match(notice, /JDT reported 15\/15 reviewed Java modules and 15\/16 reviewed Java source roots\. No new JDT project component was observed during this import attempt\. Java import needs review/);
     else if (result.status === 'review-required')

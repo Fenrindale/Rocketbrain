@@ -341,6 +341,7 @@ type CloneCommandResult = { status: string; code?: string; message?: string; des
 	repositories?: { name: string; url: string }[];
 	accountId?: string;
 	reason?: string; expectedJavaRoots?: number; observedJavaRoots?: number; unobservedJavaRoots?: number;
+	completeness?: 'partial';
 	reviewedModules?: number; observedModules?: number; unobservedReviewedModules?: number; noNewJdtComponent?: boolean;
 	accounts?: { provider: CloneProvider; server: string; accountLabel: string; accountId?: string;
 		id?: string; defaultForProject?: boolean }[];
@@ -6266,7 +6267,9 @@ class RocketbrainWorkbench {
 						'DataGrip project opened in Safe Mode. Trust it before using Git and database tools.' :
 						'DataGrip project opened. Its Files and Git directory mapping can be reviewed in Settings.');
 				} else if (result.status === 'imported') {
-					this.notifications.info('Java project imported. Review its components in Java Projects.');
+					this.notifications.info(result.completeness === 'partial'
+						? 'Java project components are available, but the full Gradle model is unverified. Review Java Projects.'
+						: 'Java project imported. Review its components in Java Projects.');
 				} else if (result.status === 'source-indexed') {
 					this.notifications.info('Java source index attached. Gradle model import remains incomplete; source navigation is available in Java Projects.');
 				} else if (result.status === 'review-required') {

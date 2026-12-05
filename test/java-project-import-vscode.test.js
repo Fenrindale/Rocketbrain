@@ -338,7 +338,7 @@ test('incomplete Gradle review keeps an observed subset pending until every exis
   const importer = registerProjectImport(vscode, {
     java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
     workspaceRoots: () => [root], configuredJdks: () => [], pendingState, autoResume: false,
-    async resyncProject() { resyncs++; return { projects: [project(members[0])] }; },
+    async resyncProject() { resyncs++; return { projects: (allObserved ? members : members.slice(0, 1)).map(project) }; },
     async refresh() { return { projects: (allObserved ? members : members.slice(0, 1)).map(project) }; }
   });
   try {
@@ -361,6 +361,11 @@ test('incomplete Gradle review keeps an observed subset pending until every exis
     assert.equal(pending.size, 0);
     assert.equal(resyncs, 1, 'status checks must not rerun Gradle');
     assert.ok(warnings.some(message => /module/i.test(message)));
+    const direct = await importer.importProject({ uri: vscode.Uri.file(root) }, undefined,
+      { origin: 'clone' });
+    assert.equal(direct.status, 'imported');
+    assert.equal(direct.completeness, 'partial',
+      'all observed reviewed modules do not prove the unresolved Gradle declarations');
   } finally { importer.dispose(); }
 });
 

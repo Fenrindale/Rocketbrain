@@ -748,7 +748,8 @@ function registerCloneRepository(context, vscode, options = {}) {
     if (importResult?.status === 'opened') return { status: 'opening', path: target,
       requiresContinuation: importResult.requiresContinuation === true,
       ...(importResult.model === 'folder' && { model: 'folder' }) };
-    if (importResult?.status === 'imported') return { status: 'imported', path: target };
+    if (importResult?.status === 'imported') return { status: 'imported', path: target,
+      ...(importResult.completeness === 'partial' && { completeness: 'partial' }) };
     if (importResult?.status === 'source-indexed') return { status: 'source-indexed', path: target };
     if (importResult?.status === 'existing-observation' || importResult?.status === 'review-required') {
       // The importer may have observed every module while one reviewed Java
