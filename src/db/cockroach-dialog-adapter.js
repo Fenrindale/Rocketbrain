@@ -130,38 +130,54 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       serverVersion: jdbc.cockroachVersion }; }
     finally { await jdbc.close(); }
   }
-  async function closeSaved() {
-    trusted();
+  async function closeActive() {
     const previous = active; active = undefined;
-    if (previous) { changed(); await previous.jdbc.close(); }
+    if (previous) {
+      try { changed(); }
+      finally { await previous.jdbc.close(); }
+    }
+  }
+  function closeSaved() {
+    trusted();
+    return mutate(async () => { trusted(); await closeActive(); });
   }
   function current() {
     trusted();
     if (!active) return null;
     if (!stored().some(item => item.id === active.id && item.revision === active.revision)) {
-      void closeSaved(); return null;
+      const stale = active;
+      active = undefined;
+      void Promise.resolve().then(() => stale.jdbc.close()).catch(() => {});
+      changed();
+      return null;
     }
     return active;
   }
-  async function openSaved({ id, revision, password = '' }) {
+  function openSaved({ id, revision, password = '' }) {
     trusted();
-    const saved = stored().find(item => item.id === id && item.revision === revision);
-    if (!saved) throw fail('The CockroachDB data source changed. Reopen Database Explorer.');
-    await closeSaved();
-    await sourceApproval(saved);
-    const jdbc = await connect(saved, saved.approved, password);
-    try {
+    return mutate(async () => {
       trusted();
-      if (!stored().some(item => item.id === id && item.revision === revision))
-        throw fail('The CockroachDB data source changed while connecting.');
-      active = { id, revision, connectionId: randomUUID(), jdbc,
-        connection: jdbc.catalog.connection,
-        objects: jdbc.catalog.objects.filter(object => object.catalog === saved.database &&
-          object.schema === saved.schema && tableKinds.has(object.kind)),
-        truncated: jdbc.catalog.truncated === true };
-      changed();
-      return session();
-    } catch (cause) { await jdbc.close(); throw cause; }
+      const saved = stored().find(item => item.id === id && item.revision === revision);
+      if (!saved) throw fail('The CockroachDB data source changed. Reopen Database Explorer.');
+      await closeActive();
+      await sourceApproval(saved);
+      const jdbc = await connect(saved, saved.approved, password);
+      try {
+        trusted();
+        if (!stored().some(item => item.id === id && item.revision === revision))
+          throw fail('The CockroachDB data source changed while connecting.');
+        active = { id, revision, connectionId: randomUUID(), jdbc,
+          connection: jdbc.catalog.connection,
+          objects: jdbc.catalog.objects.filter(object => object.catalog === saved.database &&
+            object.schema === saved.schema && tableKinds.has(object.kind)),
+          truncated: jdbc.catalog.truncated === true };
+        changed();
+        return session();
+      } catch (cause) {
+        if (active?.jdbc === jdbc) active = undefined;
+        await jdbc.close(); throw cause;
+      }
+    });
   }
   function session() {
     const opened = current();
@@ -225,7 +241,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       driverApprovals.delete(reviewed.id);
-      if (active?.id === reviewed.id) await closeSaved();
+      if (active?.id === reviewed.id) await closeActive();
       changed();
       return list().find(item => item.id === reviewed.id);
     });
@@ -239,15 +255,14 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       await state.update(storageKey, { version: 1,
         profiles: profiles.filter(item => item.id !== id) });
       driverApprovals.delete(id); sourceApprovals.delete(id);
-      if (active?.id === id) await closeSaved();
+      if (active?.id === id) await closeActive();
       changed();
       return { removed: true };
     });
   }
   return { list, normalize: cockroachProfile, test, save, remove, openSaved, session,
     objectRequest, describeObject, querySaved, closeSaved,
-    async dispose() { disposed = true; const previous = active; active = undefined;
-      if (previous) await previous.jdbc.close();
+    async dispose() { disposed = true; await pending; await closeActive();
       driverApprovals.clear(); sourceApprovals.clear(); } };
 }
 

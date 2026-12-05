@@ -93,6 +93,80 @@ test('verified TLS source approval is tied to the root CA bytes, including chang
   assert.equal(opens, 2, 'a CA changed during approval cannot reach the JDBC connector');
 });
 
+test('concurrent CockroachDB opens, close and disposal retain exactly one owned JDBC session', async () => {
+  const values = new Map(), closed = [];
+  const jar = path.resolve('test', 'fixtures', 'pgjdbc.jar');
+  const profile = { id: randomUUID(), name: 'Concurrent source', host: '127.0.0.1',
+    port: 26257, database: 'defaultdb', schema: 'public', user: 'root', jar,
+    connectionType: 'default', authMode: 'no-auth', tlsMode: 'loopback' };
+  let made = 0;
+  const adapter = createCockroachDialogAdapter({
+    state: { get: key => values.get(key), update: async (key, value) => values.set(key, value) },
+    getJavaHome: () => path.resolve('test', 'jdk'), approve: async () => true,
+    approveSource: async () => true,
+    inspect: async () => ({ jar, driverClass: 'org.postgresql.Driver',
+      sha256: 'a'.repeat(64), classpathFingerprint: 'b'.repeat(64), size: 1024, libraries: [] }),
+    open: async () => {
+      const number = ++made;
+      await new Promise(resolve => setTimeout(resolve, number === 1 ? 25 : 5));
+      return { catalog: { connection: { product: 'PostgreSQL',
+        catalog: 'defaultdb', schema: 'public' }, objects: [] },
+      run: async () => ({ rows: [['CockroachDB fixture']] }),
+      close: async () => { closed.push(number); } };
+    }
+  });
+  try {
+    const saved = await adapter.save({ profile, rememberPassword: false });
+    const target = { id: saved.id, revision: saved.revision };
+    const [first, second] = await Promise.all([adapter.openSaved(target), adapter.openSaved(target)]);
+    assert.equal(made, 2);
+    assert.deepEqual(closed, [1], 'the first connection closes before the second takes ownership');
+    assert.equal(adapter.session().connectionId, second.connectionId);
+    assert.notEqual(first.connectionId, second.connectionId);
+    const closing = adapter.closeSaved();
+    const third = adapter.openSaved(target);
+    await closing;
+    const last = await third;
+    assert.deepEqual(closed, [1, 2], 'close cannot detach a newer queued connection');
+    assert.equal(adapter.session().connectionId, last.connectionId);
+  } finally { await adapter.dispose(); }
+  assert.deepEqual(closed, [1, 2, 3], 'disposal closes the final owned connection');
+});
+
+test('disposal waits for a CockroachDB connection in flight and closes it once', async () => {
+  const values = new Map(), closed = [];
+  const jar = path.resolve('test', 'fixtures', 'pgjdbc.jar');
+  const profile = { id: randomUUID(), name: 'Disposal source', host: '127.0.0.1',
+    port: 26257, database: 'defaultdb', schema: 'public', user: 'root', jar,
+    connectionType: 'default', authMode: 'no-auth', tlsMode: 'loopback' };
+  let started, release;
+  const entered = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const adapter = createCockroachDialogAdapter({
+    state: { get: key => values.get(key), update: async (key, value) => values.set(key, value) },
+    getJavaHome: () => path.resolve('test', 'jdk'), approve: async () => true,
+    approveSource: async () => true,
+    inspect: async () => ({ jar, driverClass: 'org.postgresql.Driver',
+      sha256: 'a'.repeat(64), classpathFingerprint: 'b'.repeat(64), size: 1024, libraries: [] }),
+    open: async () => {
+      started();
+      await gate;
+      return { catalog: { connection: { product: 'PostgreSQL',
+        catalog: 'defaultdb', schema: 'public' }, objects: [] },
+      run: async () => ({ rows: [['CockroachDB fixture']] }),
+      close: async () => { closed.push(1); } };
+    }
+  });
+  const saved = await adapter.save({ profile, rememberPassword: false });
+  const opening = adapter.openSaved({ id: saved.id, revision: saved.revision });
+  await entered;
+  const disposal = adapter.dispose();
+  release();
+  await assert.rejects(opening, /Trust the workspace/);
+  await disposal;
+  assert.deepEqual(closed, [1]);
+});
+
 test('central Add, Test, Apply, Explorer and SQL read owned CockroachDB',
   { skip: !fixture.java || !fixture.jar || !fixture.port, timeout: 90000 }, async t => {
     const values = new Map();
