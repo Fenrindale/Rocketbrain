@@ -479,6 +479,7 @@
       { "command": "rocketbrain.mongodb.close", "title": "Close MongoDB Connection", "category": "Rocketbrain", "enablement": "rocketbrain.mongoConnected" },
       { "command": "rocketbrain.jdbc.addDriver", "title": "Add JDBC Driver", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.openProfile", "title": "Open JDBC Connection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(plug)" },
+      { "command": "rocketbrain.jdbc.showLogSettings", "title": "Show JDBC Log Settings…", "category": "Diagnostics", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.profiles", "title": "Manage JDBC Profiles", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.newQuery", "title": "New JDBC Query", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.oracle.debugRoutine", "title": "Debug Oracle Routine", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
@@ -2235,6 +2236,7 @@
       { "id": "rocketbrain.db.sqlScriptsMenu", "label": "SQL Scripts" },
       { "id": "rocketbrain.db.schemaToolsMenu", "label": "Schema Snapshots and Dependencies" },
       { "id": "rocketbrain.db.explorer.newObjectMenu", "label": "New" },
+      { "id": "rocketbrain.db.explorer.diagnosticsMenu", "label": "Diagnostics" },
       { "id": "rocketbrain.db.explorer.objectActionsMenu", "label": "Object Actions" },
       { "id": "rocketbrain.db.explorer.diagramsMenu", "label": "Diagrams" },
       { "id": "rocketbrain.db.explorer.toolsMenu", "label": "Tools" },
@@ -2257,6 +2259,9 @@
       "rocketbrain.db.explorer.diagramsMenu": [
         { "command": "rocketbrain.db.explorer.diagram", "group": "navigation@1" },
         { "command": "rocketbrain.db.explorer.diagramPopup", "group": "navigation@2" }
+      ],
+      "rocketbrain.db.explorer.diagnosticsMenu": [
+        { "command": "rocketbrain.jdbc.showLogSettings", "group": "logging@1" }
       ],
       "rocketbrain.db.explorer.newObjectMenu": [
         { "command": "rocketbrain.db.explorer.newTable", "when": "viewItem == rocketbrain.schema && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@1" },
@@ -2772,6 +2777,7 @@
         { "command": "rocketbrain.bookmarks.assignResource", "when": "rocketbrain.bookmarks.available && resourceScheme == file", "group": "bookmarks@2" }
       ],
       "view/item/context": [
+        { "submenu": "rocketbrain.db.explorer.diagnosticsMenu", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem =~ /^rocketbrain\\.(?:jdbc|connection|oracle|h2|hsqldb|derby|cockroach|sqlServer|sqlite|duckdb)Profile(?:Active)?$/ && isWorkspaceTrusted", "group": "diagnostics@1" },
         { "command": "rocketbrain.java.refactorPreview.close", "when": "view == rocketbrain.java.refactorPreview && (viewItem == rocketbrain.refactor.pending || viewItem == rocketbrain.refactor.applied)", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.diff", "when": "view == rocketbrain.java.refactorPreview && (viewItem == rocketbrain.refactor.file || viewItem == rocketbrain.refactor.edit)", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.toggle", "when": "view == rocketbrain.java.refactorPreview && viewItem == rocketbrain.refactor.optional", "group": "navigation@1" },

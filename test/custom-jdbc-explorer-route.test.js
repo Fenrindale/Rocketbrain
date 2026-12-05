@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { classpathFingerprint } = require('../src/db/jdbc');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
+const manifest = require('../package.json');
 
 test('saved custom JDBC source is the explorer node and its query result uses the source identity', async () => {
   const driverId = randomUUID(), versionId = randomUUID(), hash = 'a'.repeat(64);
@@ -18,23 +19,31 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   const state = { get: key => structuredClone(stateValues.get(key)),
     async update(key, value) { stateValues.set(key, structuredClone(value)); } };
   const registered = new Map();
-  let explorer, published;
+  let explorer, published, provider, virtualText;
+  const modalQueue = [], modalRequests = [];
   const vscode = {
     workspace: { isTrusted: true, getConfiguration: () => ({ get: () => '' }),
-      registerTextDocumentContentProvider: () => ({ dispose() {} }) },
+      registerTextDocumentContentProvider: (_scheme, value) => { provider = value; return { dispose() {} }; },
+      openTextDocument: async uri => ({ uri }) },
+    Uri: { from: value => value },
     commands: {
       registerCommand(id, callback) { registered.set(id, callback); return { dispose() {} }; },
       async executeCommand(id, ...args) {
         if (id === 'setContext') return;
+        if (id === 'rocketbrain.desktop.promptForm') {
+          modalRequests.push(args[0]);
+          return modalQueue.shift();
+        }
         return registered.get(id)?.(...args);
       }
     },
     window: {
       activeTextEditor: { selection: { isEmpty: true },
         document: { languageId: 'rocketbrain-jdbc', getText: () => 'SELECT TITLE FROM BOOKS' } },
-      async showInputBox() { return ''; },
+      async showInputBox() { return 'fixture-secret'; },
       async showInformationMessage() {},
       async showErrorMessage(message) { throw Error(message); },
+      async showTextDocument(document) { virtualText = provider.provideTextDocumentContent(document.uri); },
       withProgress(_options, run) {
         return run({}, { isCancellationRequested: false,
           onCancellationRequested: () => ({ dispose() {} }) });
@@ -57,6 +66,14 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   assert.deepEqual(roots.map(node => node.label), ['Reports Source']);
   assert.equal(roots[0].sourceId, saved.id);
   assert.equal(roots[0].command.command, 'rocketbrain.jdbc.openSource');
+  modalQueue.push({ action: 'cancel', values: { captureSummary: true } });
+  await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);
+  modalQueue.push({ action: 'ok', values: { captureSummary: true } });
+  assert.deepEqual(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]),
+    { driverLogging: false, captureSummary: true });
+  assert.deepEqual(modalRequests[1].fields.slice(0, 4).map(field => field.disabled),
+    [true, true, true, true]);
+  assert.match(modalRequests[1].description, /not supported/u);
   let live = null;
   const catalog = { connection: { product: 'Fixture SQL', catalog: 'reports', version: '1' },
     objects: [{ name: 'BOOKS', schema: 'PUBLIC', kind: 'TABLE' }] };
@@ -64,7 +81,7 @@ test('saved custom JDBC source is the explorer node and its query result uses th
     assert.equal(id, driverId);
     assert.equal(credential.url, 'jdbc:fixture://localhost/reports');
     assert.equal(credential.user, 'reader');
-    assert.equal(credential.password, '');
+    assert.equal(credential.password, 'fixture-secret');
     live = randomUUID(); return catalog;
   };
   api.connectionId = () => live;
@@ -76,6 +93,11 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   };
   api.close = () => { live = null; };
   await vscode.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: saved.id });
+  modalQueue.push({ action: 'view', values: {} });
+  const attempt = await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);
+  assert.equal(attempt.outcome, 'connected');
+  assert.match(virtualText, /not a JDBC driver log/u);
+  assert.doesNotMatch(virtualText, /fixture-secret|jdbc:fixture/u);
   const openRoot = explorer.getChildren()[0];
   assert.equal(openRoot.collapsibleState, 1);
   const children = explorer.getChildren(openRoot);
@@ -84,4 +106,28 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   await vscode.commands.executeCommand('rocketbrain.jdbc.run');
   assert.equal(published.source, 'Reports Source');
   assert.deepEqual(published.report.rows, [['observed']]);
+
+  const visibleErrors = [];
+  vscode.window.showErrorMessage = async message => { visibleErrors.push(message); };
+  api.open = async () => { throw Error('fixture-secret jdbc:fixture://private-host'); };
+  await vscode.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: saved.id });
+  modalQueue.push({ action: 'view', values: {} });
+  const failed = await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);
+  assert.equal(failed.outcome, 'failed');
+  assert.equal(failed.category, 'source');
+  assert.doesNotMatch(virtualText + visibleErrors.join(' '), /fixture-secret|private-host/u);
+
+  modalQueue.push({ action: 'cancel', values: {} });
+  assert.deepEqual(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', {
+    contextValue: 'rocketbrain.connectionProfile', profileId: randomUUID()
+  }), { driverLogging: false, captureSummary: false });
+  assert.deepEqual(modalRequests.at(-1).fields.map(field => field.disabled), [true, true, true, true]);
+});
+
+test('DataGrip data source context exposes Diagnostics then JDBC Log Settings', () => {
+  const menus = manifest.contributes.menus;
+  const route = menus['view/item/context'].find(item => item.submenu === 'rocketbrain.db.explorer.diagnosticsMenu');
+  assert.match(route.when, /jdbc.*Profile/u);
+  assert.match(route.when, /connection/u);
+  assert.equal(menus['rocketbrain.db.explorer.diagnosticsMenu'][0].command, 'rocketbrain.jdbc.showLogSettings');
 });

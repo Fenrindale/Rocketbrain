@@ -274,6 +274,7 @@ interface DialogField {
 	required?: boolean;
 	maxLength?: number;
 	options?: { label: string; value: string }[];
+	disabled?: boolean;
 }
 
 interface DialogRequest {
@@ -2517,6 +2518,7 @@ class RocketbrainWorkbench {
 			}
 			if (field.placeholder) control.setAttribute('placeholder', field.placeholder.slice(0, 160));
 			control.required = field.required === true;
+			control.disabled = field.disabled === true;
 			label.append(control);
 			form.append(label);
 			controls.set(field.name, control);

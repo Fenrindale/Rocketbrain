@@ -11,6 +11,7 @@ const { openPostgreSqlGrid } = require('./postgresql-grid-vscode');
 const { observedPostgreSqlObject, openPostgreSqlObjectData } = require('./postgresql-object-data');
 const { createCustomDriverDialogAdapter } = require('./custom-driver-dialog-adapter');
 const { createCustomJdbcSourceAdapter } = require('./custom-jdbc-source-adapter');
+const { createJdbcConnectionDiagnostics } = require('./jdbc-connection-diagnostics');
 const { safeJdbcError } = require('./jdbc-safe-error');
 
 const language = 'rocketbrain-jdbc';
@@ -41,6 +42,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
     changed: () => database?.refreshDatabaseExplorer() });
   api.dialogSourceAdapter = sourceAdapter;
+  const connectionDiagnostics = createJdbcConnectionDiagnostics();
   const output = new Map();
   const planPreviews = new Map();
   const command = (name, fn) => context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.jdbc.' + name, async (...args) => {
@@ -59,6 +61,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   context.subscriptions.push(api, sourceAdapter, vscode.workspace.registerTextDocumentContentProvider(scheme, {
     provideTextDocumentContent(uri) { return output.get(uri.path.split('/')[1]) || 'This JDBC result has expired.'; }
   }));
+  context.subscriptions.push({ dispose: () => connectionDiagnostics.clear() });
 
   async function showDocument(title, text, options = { preview: true }) {
     const id = randomUUID();
@@ -180,7 +183,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const password = savedPassword === undefined ?
       await vscode.window.showInputBox({ title: 'JDBC Password', password: true }) : savedPassword;
     if (password === undefined) return;
-    const catalog = await progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password }, { signal }));
+    const catalog = await connectionDiagnostics.capture('driver:' + profile.id, () =>
+      progress('Opening JDBC Connection', signal => api.open(profile.id, { url, user, password }, { signal })));
     if (profile.postgresql && configuredUser) await passwordStore.rememberForConnection(profile.id, password);
     await vscode.window.showInformationMessage('Opened ' + profile.name + ' · ' + catalog.connection.product + '.');
     return catalog;
@@ -419,10 +423,67 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const password = await vscode.window.showInputBox({ title: 'JDBC Password · ' + row.profile.name,
       password: true });
     if (password === undefined) return;
-    const catalog = await progress('Opening JDBC Data Source', signal =>
-      sourceAdapter.open({ id, password, signal }));
+    const catalog = await connectionDiagnostics.capture('source:' + id, () =>
+      progress('Opening JDBC Data Source', signal => sourceAdapter.open({ id, password, signal })));
     await vscode.window.showInformationMessage('Opened ' + row.profile.name + ' · ' + catalog.connection.product + '.');
     return catalog;
+  });
+  command('showLogSettings', async target => {
+    const focused = target && typeof target === 'object' ? target : database?.selectedDatabaseExplorerItem?.();
+    const source = focused?.sourceId && sourceAdapter.list().find(row => row.id === focused.sourceId);
+    const profile = !source && /^rocketbrain\.jdbcProfile(?:Active)?$/u.test(focused?.contextValue || '') &&
+      focused?.profileId && api.list().find(row => row.id === focused.profileId);
+    if (!source && !profile) {
+      if (!/^rocketbrain\.(?:connection|oracle|h2|hsqldb|derby|cockroach|sqlServer|sqlite|duckdb)Profile(?:Active)?$/u
+        .test(focused?.contextValue || '')) {
+        throw dialogError('Choose a saved data source in Database Explorer.');
+      }
+      await vscode.commands.executeCommand('rocketbrain.desktop.promptForm', {
+        title: 'JDBC Log Settings',
+        description: 'JDBC driver logging is unavailable for this data source in Rocketbrain. No driver log is created.',
+        fields: [
+          { name: 'enabled', label: 'Enabled (unavailable)', type: 'checkbox', disabled: true },
+          { name: 'level', label: 'Driver log Level', type: 'text', disabled: true },
+          { name: 'extraPath', label: 'Driver log extra path', type: 'text', disabled: true },
+          { name: 'customConfiguration', label: 'Custom configuration', type: 'text', disabled: true }
+        ],
+        actions: [{ id: 'cancel', label: 'Close', primary: true }]
+      });
+      return { driverLogging: false, captureSummary: false };
+    }
+    const key = source ? 'source:' + source.id : 'driver:' + profile.id;
+    const current = () => source ? sourceAdapter.list().some(row => row.id === source.id && row.revision === source.revision) :
+      api.list().some(row => row.id === profile.id);
+    const result = await vscode.commands.executeCommand('rocketbrain.desktop.promptForm', {
+      title: 'JDBC Log Settings',
+      description: 'JDBC driver logging is not supported for this source. No driver log file is created. You can capture a limited connection attempt summary in memory after pressing OK and connecting again.',
+      fields: [
+        { name: 'enabled', label: 'Enabled (driver logging unavailable)', type: 'checkbox', value: false, disabled: true },
+        { name: 'level', label: 'Driver log Level', type: 'select', value: 'INFO', disabled: true,
+          options: [{ label: 'INFO', value: 'INFO' }] },
+        { name: 'extraPath', label: 'Driver log extra path', type: 'text', value: '', disabled: true },
+        { name: 'customConfiguration', label: 'Custom configuration', type: 'text', value: '', disabled: true },
+        { name: 'captureSummary', label: 'Capture connection attempt summary in memory', type: 'checkbox',
+          value: connectionDiagnostics.isEnabled(key) }
+      ],
+      actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'view', label: 'View Last Attempt' },
+        { id: 'ok', label: 'OK', primary: true }]
+    });
+    if (!result || result.action === 'cancel') return;
+    if (!current()) throw dialogError('The JDBC data source changed. Open its diagnostics again.');
+    if (result.action === 'view') {
+      const last = connectionDiagnostics.last(key);
+      const lines = ['Connection attempt summary (not a JDBC driver log)',
+        'Stored in memory only; no driver messages or credentials are captured.', ''];
+      if (last) lines.push('Outcome: ' + last.outcome, 'Category: ' + last.category,
+        'Completed: ' + last.capturedAt, 'Duration: ' + last.durationMs + ' ms');
+      else lines.push('No connection attempt has been captured for this source.');
+      await showDocument('jdbc-connection-attempt.txt', lines.join('\n'));
+      return last;
+    }
+    if (result.action !== 'ok') return;
+    connectionDiagnostics.setEnabled(key, result.values?.captureSummary === true);
+    return { driverLogging: false, captureSummary: connectionDiagnostics.isEnabled(key) };
   });
   command('newQuery', async () => {
     if (!api.active()) throw Error('Open a saved JDBC connection first.');
