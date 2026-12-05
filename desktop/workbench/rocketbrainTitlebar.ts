@@ -4165,7 +4165,7 @@ class RocketbrainWorkbench {
 							if (urlInput) urlInput.readOnly = true;
 							row(url);
 							const note = this.element('p', 'rb-datasources-note');
-							note.textContent = 'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console supports simple read-only SELECT of observed tables and views.';
+							note.textContent = 'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
 							general.append(note); fields.append(general);
 						} else if (cockroach) {
 							fields.append(makeField('TLS', String(profile.tlsMode || 'loopback'), value => {

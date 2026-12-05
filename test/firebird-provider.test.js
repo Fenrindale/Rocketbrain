@@ -110,7 +110,8 @@ test('a delayed older Connect cannot replace the newest Firebird source or reviv
   assert.equal(adapter.session().profileId, savedB.id);
   assert.equal(adapter.session().connectionId, openedB.connectionId);
   assert.ok(sourceWarnings.every(warning =>
-    warning.includes('No verified TLS or SSH') && warning.includes('do not assume this connection is encrypted')));
+    warning.includes('No verified TLS or SSH') && warning.includes('do not assume this connection is encrypted') &&
+    warning.includes('least-privilege database account')));
 
   requests.clear();
   needed = 1;

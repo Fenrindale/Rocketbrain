@@ -961,7 +961,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const quote=name=>'"'+String(name).replaceAll('"','""')+'"';
   const candidate=(opened.objects||[]).map(object=>
    `SELECT * FROM ${object.schema?quote(object.schema)+'.':''}${quote(object.name)};`)[0];
-  const content=candidate?candidate+'\n':'-- Enter one read-only Firebird SELECT.\n';
+  const content=candidate?candidate+'\n':'-- Enter one simple Firebird SELECT. Use a least-privilege database account.\n';
   const document=await vscode.workspace.openTextDocument({language:'sql',content});
   firebirdConsoles.set(document.uri.toString(),opened.connectionId);
   await vscode.window.showTextDocument(document);

@@ -22,7 +22,12 @@ const simpleSelect = new RegExp(`^\\s*SELECT\\s+${projection}\\s+FROM\\s+(?<firs
 const sqlName = value => value?.startsWith('"') ? value.slice(1, -1).replaceAll('""', '"') : value?.toUpperCase();
 
 function validateFirebirdSelect(sql, objects) {
-  validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
+  try { validateQuery(sql, { readOnly: true, allowOptimizerHints: false }); }
+  catch (error) {
+    if (error.code === 'ROCKETBRAIN_READ_ONLY')
+      throw fail('The Firebird console accepts only simple SELECT syntax. This restriction is not a write sandbox.');
+    throw error;
+  }
   const match = simpleSelect.exec(sql);
   if (!match) throw fail('This Firebird console accepts one simple SELECT of an observed table or view.');
   const schema = match.groups.second ? sqlName(match.groups.first) : null;
@@ -97,7 +102,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     const endpoint = firebirdJdbcUrl(profile), cached = sourceApprovals.get(profile.id);
     if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, endpoint,
-      warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. Connect only to a Firebird server you trust.' })) {
+      warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.' })) {
       throw fail('The Firebird database trust approval was cancelled.');
     }
     trusted();
