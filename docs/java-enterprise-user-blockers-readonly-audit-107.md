@@ -14,6 +14,8 @@
 
 현재 소스는 [`onLanguage:java`](../package.json)로 확장을 활성화하고 [`registerJavaDefinitionStartup`](../src/java/startup.js)을 [`src/java/index.js`](../src/java/index.js)에서 등록한다. 정의 요청은 엔진 시작·`ServiceReady` 대기·JDT 제공자 전달을 거친다. 이 연결은 소스 경로이며 등록 설치본의 마우스 입력 성공을 뜻하지 않는다. 12월 1일의 별도 구형 `qa-install`(확장 0.180.25) 로그에는 Oracle probe 등록에 따른 활성화 실패가 1건 있지만, 등록 0.59.0이나 최신 후보의 실패로 옮겨 적지 않는다.
 
+로그 귀속 주의: 위 12월 1~2일 원시 로그만으로 당시 실행 파일·내장 확장 버전을 확인할 수 없다. 과거 조사에서는 0.33.0/0.187.0 세션으로 분류했지만 이번 원시 로그 읽기에서 이를 독립 재증명하지 못했다. 사용자 클릭 시도도 기록되지 않았다. 따라서 정의 요청 표식 0건을 현재 등록 0.59.0의 Ctrl+클릭 결과로 해석하지 않는다.
+
 ## GitHub Enterprise 가져오기
 
 현재 소스의 Clone 창은 GitHub Enterprise 계정의 Server·Token·Log In·저장소 선택 경로와 별도 Repository URL 경로를 제공한다. [`clone-vscode.js`](../src/git/clone-vscode.js)는 계정 인증·저장소 조회·Git 복제와 Java 프로젝트 열기를 구분하고, [`clone-core.js`](../src/git/clone-core.js)는 최종 폴더 게시 실패를 별도 분류한다. 내부 GitHub CLI 인증 함수도 있지만, 원본 관찰을 반영한 Enterprise 계정 창은 그 버튼을 제공하지 않는다. 따라서 미관찰 버튼을 추가하지 않았다.
