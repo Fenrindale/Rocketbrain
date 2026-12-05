@@ -1,8 +1,49 @@
 {
-  "version": "0.266.0",
+  "version": "0.267.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01160SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.116.0",
+    "extensionVersion": "0.267.0",
+    "scope": [
+      "Navigation Bar Show Members menu, rendering and persistence",
+      "Basic provider Create Data Source entry to bounded custom JDBC",
+      "Clone Safe Mode pending Java import continuation after trust"
+    ],
+    "integratedWorkbenchTests": { "total": 313, "passed": 313, "failed": 0 },
+    "focusedCloneImportBuildTests": { "total": 74, "passed": 74, "failed": 0 },
+    "dataSourceAndCustomJdbcSessionTests": { "total": 32, "passed": 32, "failed": 0 },
+    "extensionBuildPassed": true,
+    "providerSourceOverlayUnchanged": { "providerFamilies": 51, "centralLimitedRoutes": 11, "separateMongoDbRoute": 1, "withoutDedicatedRoute": 39, "installedPairedGates": 0 },
+    "isolatedPackage": {
+      "vsixSha256": "d87a281a4e98f4e58adda3747aee483319cd269e775757928d3be6a6c296a5cd",
+      "installerSha256": "1bf8eb5b171d9e5d8e477e9acb4924b68d2fd93159d309f54b2e3ce8d2914435",
+      "workbenchSha256": "f49b1b9d7b3873c7eeea168a3584044cb2d81c2c8e32ee69fc2048771fc496cf",
+      "installedManifestSha256": "0f42dc346ee17091e9d6890cacdd1e238b7b9dbeea12f028cccbf7fb807aa861",
+      "installedBundleSha256": "868e14517cdbecf510d9d3677abf1977e31b3e68610a263467454ca47c0462d8",
+      "installedBundleMatchesSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01160-source-status-20261205.md",
+      "docs/desktop-01160-package-candidate-20261205.md",
+      "docs/idea-navigation-bar-members-source-116.md",
+      "docs/datagrip-basic-custom-jdbc-entry-116.md",
+      "docs/idea-clone-safe-preview-continuation-116.md"
+    ]
+  },
   "desktop01150SourceRound": {
     "date": "2026-12-05",
     "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1613,11 +1654,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.115.0",
-    "extensionVersion": "0.266.0",
-    "scope": "create-test-project-structure-status-widgets-clone-notice-build-reload-source-and-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.116.0",
+    "extensionVersion": "0.267.0",
+    "scope": "navigation-bar-members-basic-custom-jdbc-entry-safe-clone-import-source-and-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn116": true,
     "historicalCarryForwardFieldsNotRecheckedIn115": true,
     "historicalCarryForwardFieldsNotRecheckedIn114": true,
     "historicalCarryForwardFieldsNotRecheckedIn113": true,
