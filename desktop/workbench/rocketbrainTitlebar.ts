@@ -310,7 +310,7 @@ type CloneCommandResult = { status: string; code?: string; message?: string; des
 		id?: string; defaultForProject?: boolean }[];
 	phase?: string; percent?: number; truncated?: boolean; searched?: boolean; requiresContinuation?: boolean;
 	page?: number; nextPage?: number;
-	model?: string; safeMode?: boolean;
+	model?: string; safeMode?: boolean; projectKind?: 'folder' | 'default' | 'none';
 	diagnostic?: { phase?: string; category?: string; httpStatus?: number; exitCode?: number; code?: string } };
 
 const cloneFailureStages: Record<string, string> = {
@@ -5432,6 +5432,7 @@ class RocketbrainWorkbench {
 		let repositorySearchTimer: number | undefined;
 		let repositorySearchGeneration = 0;
 		let accountRequestGeneration = 0;
+		let placementLookupPending = false;
 		const accountSelectionTouched = new Set<CloneProvider>();
 		const win = document.defaultView;
 		const enterpriseServerUrl = (): URL | undefined => {
@@ -5921,18 +5922,33 @@ class RocketbrainWorkbench {
 				const question = this.element('p', 'rb-clone-question');
 				question.textContent = 'Trust this project?';
 				content.append(question);
-				const chooseTrust = (trust: 'trust' | 'safeMode') => {
-					const hasOpenProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
-					const projectWindowPolicy = this.configuration.getValue<string>(cloneMode === 'database' ?
-						'rocketbrain.datagrip.openProjectIn' : 'rocketbrain.java.openProjectIn');
-					if (hasOpenProject && projectWindowPolicy !== 'newWindow' && projectWindowPolicy !== 'thisWindow') {
-						state.pendingTrust = trust;
-						state.stage = 'windowChoice';
-						render();
-					} else void openCloned(trust, hasOpenProject && projectWindowPolicy === 'newWindow');
+				const chooseTrust = async (trust: 'trust' | 'safeMode') => {
+					if (placementLookupPending) return;
+					placementLookupPending = true;
+					try {
+						const hasOpenProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
+						const projectWindowPolicy = this.configuration.getValue<string>(cloneMode === 'database' ?
+							'rocketbrain.datagrip.openProjectIn' : 'rocketbrain.java.openProjectIn');
+						let defaultProject = false;
+						if (cloneMode === 'database' && !hasOpenProject) {
+							const current = await command('rocketbrain.db.project.currentKind');
+							if (closed || state.stage !== 'trust') return;
+							if (current.status !== 'listed' || !['default', 'none'].includes(current.projectKind ?? '')) {
+								setError('The current DataGrip project could not be determined. Try again.');
+								return;
+							}
+							defaultProject = current.projectKind === 'default';
+						}
+						if (defaultProject || (hasOpenProject && projectWindowPolicy !== 'newWindow' &&
+							projectWindowPolicy !== 'thisWindow')) {
+							state.pendingTrust = trust;
+							state.stage = 'windowChoice';
+							render();
+						} else void openCloned(trust, hasOpenProject && projectWindowPolicy === 'newWindow');
+					} finally { placementLookupPending = false; }
 				};
-				actions.append(makeButton('Trust Project', () => chooseTrust('trust'), true),
-					makeButton('Preview in Safe Mode', () => chooseTrust('safeMode')),
+				actions.append(makeButton('Trust Project', () => { void chooseTrust('trust'); }, true),
+					makeButton('Preview in Safe Mode', () => { void chooseTrust('safeMode'); }),
 					makeButton("Don't Open", finishWithoutOpening));
 			} else if (state.stage === 'windowChoice') {
 				const question = this.element('p', 'rb-clone-question');

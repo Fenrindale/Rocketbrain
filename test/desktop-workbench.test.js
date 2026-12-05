@@ -8027,6 +8027,61 @@ test('Clone follows each mode\'s configured project window policy after trust', 
   }
 });
 
+test('DataGrip Clone offers Attach for the zero-folder default project and waits for its kind', async () => {
+  for (const kind of ['default', 'none']) {
+    let releaseKind;
+    const pendingKind = new Promise(resolve => { releaseKind = resolve; });
+    const opened = [], destination = 'C:\\Projects\\sample';
+    const workbench = createWorkbench('datagrip', false, 0, [], {
+      configurationService: {
+        keys: () => ({ default: [] }), inspect: () => ({}),
+        getValue: key => key === 'rocketbrain.datagrip.openProjectIn' ? 'newWindow' : undefined,
+      },
+      externalCommands: {
+        'rocketbrain.cloneStatus': () => ({ status: 'running' }),
+        'rocketbrain.cloneRepository': () => ({ status: 'cloned', destination }),
+        'rocketbrain.db.project.noteClonedDirectory': () => ({ status: 'noted' }),
+        'rocketbrain.db.project.currentKind': () => pendingKind,
+        'rocketbrain.openClonedProject': request => {
+          opened.push(request); return { status: request.placement === 'attach' ? 'attached' : 'opening',
+            model: 'datagrip' };
+        },
+      },
+      trustService: {
+        async setUrisTrust() {},
+        async getUriTrustInfo(uri) { return { uri, trusted: true }; },
+      },
+    });
+    await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+    await flush();
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+    const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+    field('URL').value = 'https://example.invalid/sample.git'; field('URL').listeners.get('input')();
+    field('Clone into').value = destination; field('Clone into').listeners.get('input')();
+    action('Clone').click(); await flush(); await flush();
+    action('Yes').click();
+    action('Trust Project').click(); await flush();
+    assert.equal(opened.length, 0, 'no folder changes while project kind is pending');
+    releaseKind({ status: 'listed', projectKind: kind });
+    await flush(); await flush();
+    if (kind === 'default') {
+      assert.ok(action('Attach'), 'virtual default project can receive a cloned folder');
+      assert.equal(opened.length, 0, 'the choice remains explicit');
+      action('Attach').click(); await flush(); await flush();
+      assert.equal(opened[0].placement, 'attach');
+    } else {
+      assert.equal(action('Attach'), undefined);
+      assert.equal(opened[0].placement, undefined);
+    }
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].openInNewWindow, false);
+    assert.equal(opened[0].productMode, 'datagrip');
+    assert.equal(workbench.events.some(event => event[1] === 'vscode.openFolder'), false);
+  }
+});
+
 test('DataGrip Settings stages a Git Directory Mapping until Apply', async () => {
   let mapped = false;
   const applied = [];

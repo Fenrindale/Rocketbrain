@@ -290,6 +290,34 @@ test('Clone placement Attach adds the verified clone to the current DataGrip pro
     /supported cloned project placement/);
 });
 
+test('the current project kind identifies a virtual default project without opening or attaching a folder', async () => {
+  for (const [options, expected] of [
+    [{ withDefaultProject: true }, 'default'],
+    [{ folders: [root] }, 'folder'],
+    [{}, 'none'],
+  ]) {
+    const ui = host(options);
+    assert.deepEqual(ui.api.currentProjectKind(), { status: 'listed', projectKind: expected });
+    assert.deepEqual(await ui.commandsRegistered.get(commands.currentKind)(),
+      { status: 'listed', projectKind: expected });
+    assert.deepEqual(ui.calls.attached, []);
+    assert.deepEqual(ui.calls.opened, []);
+    assert.deepEqual(ui.defaultDirectories, []);
+  }
+});
+
+test('Clone Attach in a zero-folder default project changes only its Files attachment', async () => {
+  const ui = host({ withDefaultProject: true });
+  assert.equal((await ui.api.noteClonedDirectory({ path: attached })).status, 'noted');
+  assert.deepEqual(await ui.api.openClonedDirectory({ path: attached, placement: 'attach' }),
+    { status: 'attached', path: attached, model: 'datagrip' });
+  assert.deepEqual(ui.defaultDirectories, [attached]);
+  assert.deepEqual(ui.vscode.workspace.workspaceFolders, []);
+  assert.deepEqual(ui.calls.attached, []);
+  assert.deepEqual(ui.calls.opened, []);
+  assert.deepEqual(ui.calls.dialogOptions, []);
+});
+
 test('Directory Mappings maps a selected attached Git root only after the explicit Add action', async () => {
   const ui = host({ folders: [root, attached], picks: [undefined, attached] });
   ui.mapped.add(attached); // Code OSS may detect an attached repository before the explicit mapping.
