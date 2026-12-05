@@ -21,7 +21,7 @@ import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
 import { ISearchService } from '../services/search/common/search.js';
-import type { ITextQuery } from '../services/search/common/search.js';
+import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
@@ -499,6 +499,18 @@ interface SearchEverywhereResponse {
 }
 
 interface FindPreviewRow { resource: URI; line: number; column: number; text: string; }
+type FindPreviewFolderQuery = ITextQuery['folderQueries'][number];
+function findPreviewFolderQuery(folder: URI, config: ISearchConfiguration | undefined): FindPreviewFolderQuery {
+	// Match QueryBuilder.getFolderQueryForRoot: SearchService does not add these folder settings.
+	const excluded = { ...(config?.files?.exclude || {}), ...(config?.search?.exclude || {}) };
+	return { folder,
+		...(Object.keys(excluded).length ? { excludePattern: [{ pattern: excluded }] } : {}),
+		fileEncoding: config?.files?.encoding,
+		disregardIgnoreFiles: !config?.search?.useIgnoreFiles,
+		disregardGlobalIgnoreFiles: !config?.search?.useGlobalIgnoreFiles,
+		disregardParentIgnoreFiles: !config?.search?.useParentIgnoreFiles,
+		ignoreSymlinks: !config?.search?.followSymlinks };
+}
 function findFileMasks(value: string): { include?: Record<string, true>; exclude?: Record<string, true>;
 	filesToInclude?: string; filesToExclude?: string } {
 	if (!value.trim()) return {};
@@ -11606,7 +11618,8 @@ class RocketbrainWorkbench {
 				timer = undefined;
 				const source = new CancellationTokenSource(); cancellation = source;
 				const search: ITextQuery = { type: 2,
-					folderQueries: folders.map(folder => ({ folder: folder.uri, ignoreSymlinks: true })),
+					folderQueries: folders.map(folder => findPreviewFolderQuery(folder.uri,
+						this.configuration.getValue<ISearchConfiguration>({ resource: folder.uri }))),
 					contentPattern: { pattern, isRegExp: regex.checked, isWordMatch: wholeWords.checked,
 						isCaseSensitive: matchCase.checked }, maxResults: 101, onlyFileScheme: true,
 					previewOptions: { matchLines: 1, charsPerLine: 260 },
@@ -11646,8 +11659,25 @@ class RocketbrainWorkbench {
 				filesToInclude: masks.filesToInclude, filesToExclude: masks.filesToExclude,
 				showIncludesExcludes: !!(masks.filesToInclude || masks.filesToExclude), triggerSearch: true };
 			close();
-			void this.commands.executeCommand('workbench.action.findInFiles', options)
-				.catch(error => this.notifications.error(error));
+			if (replace) {
+				// findInFiles drops `replace` when search.mode uses a Search Editor.
+				// The pinned Search View supports replacement in every configured search mode.
+				void this.views.openView('workbench.view.search', false).then(view => {
+					if (!view) throw new Error('Find Window could not be opened.');
+					const searchView = view as unknown as {
+						searchAndReplaceWidget: { toggleReplace(show: boolean): void; focus(): void };
+						setSearchParameters(args: typeof options): void;
+						toggleQueryDetails(moveFocus: boolean, show: boolean): void;
+					};
+					searchView.searchAndReplaceWidget.toggleReplace(true);
+					searchView.setSearchParameters(options);
+					searchView.toggleQueryDetails(false, options.showIncludesExcludes);
+					searchView.searchAndReplaceWidget.focus();
+				}).catch(error => this.notifications.error(error));
+			} else {
+				void this.commands.executeCommand('workbench.action.findInFiles', options)
+					.catch(error => this.notifications.error(error));
+			}
 		};
 		for (const input of [searchInput, matchCase, wholeWords, regex, maskEnabled, maskInput]) {
 			input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', () => {

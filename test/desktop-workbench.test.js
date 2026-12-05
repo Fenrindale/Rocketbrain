@@ -58,12 +58,58 @@ test('IntelliJ Find in Files previews bounded workspace matches and carries mask
   assert.equal(opened[1][2].selection.start.line, 2);
 });
 
+test('IntelliJ Find preview uses each folder’s configured excludes, ignore files, encoding, and symlinks', async () => {
+  const searches = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    workspaceFolders: [
+      { uri: { scheme: 'file', path: '/project-one' } },
+      { uri: { scheme: 'file', path: '/project-two' } },
+    ],
+    folderConfigurations: {
+      '/project-one': { files: { exclude: { '**/generated/**': true, '**/shared/**': false }, encoding: 'utf8' },
+        search: { exclude: { '**/shared/**': true, '**/scratch/**': true }, useIgnoreFiles: true,
+          useGlobalIgnoreFiles: false, useParentIgnoreFiles: true, followSymlinks: true } },
+      '/project-two': { files: { exclude: { '**/vendor/**': true }, encoding: 'utf16le' },
+        search: { useIgnoreFiles: false, useGlobalIgnoreFiles: true,
+          useParentIgnoreFiles: false, followSymlinks: false } },
+    },
+    searchService: { async textSearch(query) { searches.push(query); return { results: [], limitHit: false }; } },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
+  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
+  const searchInput = descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Text to find');
+  searchInput.value = 'needle'; searchInput.listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  assert.equal(searches.length, 1);
+  assert.equal(searches[0].folderQueries.length, 2);
+  assert.deepEqual({ ...searches[0].folderQueries[0].excludePattern[0].pattern }, {
+    '**/generated/**': true, '**/shared/**': true, '**/scratch/**': true,
+  });
+  assert.equal(searches[0].folderQueries[0].fileEncoding, 'utf8');
+  assert.equal(searches[0].folderQueries[0].disregardIgnoreFiles, false);
+  assert.equal(searches[0].folderQueries[0].disregardGlobalIgnoreFiles, true);
+  assert.equal(searches[0].folderQueries[0].disregardParentIgnoreFiles, false);
+  assert.equal(searches[0].folderQueries[0].ignoreSymlinks, false);
+  assert.deepEqual({ ...searches[0].folderQueries[1].excludePattern[0].pattern }, { '**/vendor/**': true });
+  assert.equal(searches[0].folderQueries[1].fileEncoding, 'utf16le');
+  assert.equal(searches[0].folderQueries[1].disregardIgnoreFiles, true);
+  assert.equal(searches[0].folderQueries[1].disregardGlobalIgnoreFiles, false);
+  assert.equal(searches[0].folderQueries[1].disregardParentIgnoreFiles, true);
+  assert.equal(searches[0].folderQueries[1].ignoreSymlinks, true);
+});
+
 test('IntelliJ Replace in Files cancels invalid masks and transfers replacement for review', async () => {
   const opened = [], searches = [];
+  const searchView = { searchAndReplaceWidget: {
+    toggleReplace(value) { opened.push(['replace-visible', value]); },
+    focus() { opened.push(['focus']); },
+  }, setSearchParameters(options) { opened.push(['parameters', options]); },
+  toggleQueryDetails(moveFocus, show) { opened.push(['details', moveFocus, show]); } };
   const workbench = createWorkbench('intellij', false, 1, [], {
     workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
     searchService: { async textSearch(query) { searches.push(query); return { results: [], limitHit: false }; } },
-    externalCommands: { 'workbench.action.findInFiles': options => opened.push(options) },
+    searchView,
   });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
@@ -85,9 +131,40 @@ test('IntelliJ Replace in Files cancels invalid masks and transfers replacement 
   field('Replace with').value = 'new';
   await new Promise(resolve => setTimeout(resolve, 225)); await flush();
   button('Open in Find Window').click(); await flush();
-  assert.equal(opened[0].query, 'old');
-  assert.equal(opened[0].replace, 'new');
-  assert.equal(opened[0].triggerSearch, true);
+  assert.deepEqual(opened.map(entry => entry[0]), ['replace-visible', 'parameters', 'details', 'focus']);
+  assert.equal(opened[0][1], true);
+  assert.equal(opened[1][1].query, 'old');
+  assert.equal(opened[1][1].replace, 'new');
+  assert.equal(opened[1][1].triggerSearch, true);
+  assert.equal(workbench.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.findInFiles'), false);
+});
+
+test('IntelliJ Replace in Files preserves replacement across configured Search View and Editor modes', async () => {
+  for (const searchMode of ['view', 'newEditor', 'reuseEditor']) {
+    const received = [];
+    const workbench = createWorkbench('intellij', false, 1, [], {
+      searchMode,
+      workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
+      searchView: { searchAndReplaceWidget: {
+        toggleReplace(visible) { received.push(['visible', visible]); },
+        focus() { received.push(['focus']); },
+      }, setSearchParameters(options) { received.push(['parameters', options]); },
+      toggleQueryDetails(_moveFocus, show) { received.push(['details', show]); } },
+    });
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
+    const dialog = workbench.root.querySelector('.rb-find-files-backdrop').children[0];
+    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+    field('Text to find').value = 'before'; field('Text to find').listeners.get('input')();
+    field('Replace with').value = 'after';
+    await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+    descendants(dialog).find(element => element.textContent === 'Open in Find Window').click(); await flush();
+    assert.equal(received[0][1], true, searchMode);
+    assert.equal(received[1][1].replace, 'after', searchMode);
+    assert.equal(received[1][1].query, 'before', searchMode);
+    assert.equal(workbench.events.some(event => event[0] === 'open-view' && event[1] === 'workbench.view.search'), true, searchMode);
+    assert.equal(workbench.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.findInFiles'), false, searchMode);
+  }
 });
 
 const dataSourcesBackdrop = workbench => workbench.auxiliaryWindows
@@ -2957,6 +3034,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   };
   const configurationIdentifier = () => {};
   const configurationService = settings.configurationService ?? {
+    getValue: key => typeof key === 'object' && key?.resource
+      ? settings.folderConfigurations?.[key.resource.path]
+      : key === 'search' ? { mode: settings.searchMode } : undefined,
     keys: () => ({ default: [] }), inspect: () => ({}), async updateValue() {},
   };
   const extensionsIdentifier = Symbol();
@@ -3208,6 +3288,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
       async openView(id) {
         events.push(['open-view', id]);
+        if (id === 'workbench.view.search' && settings.searchView) return settings.searchView;
         if (id === 'outline' && settings.outlineDirectOpenFails && !openingOutlineViaFocus) return undefined;
         if (viewExpanded.has(id)) viewExpanded.set(id, true);
         if (id === 'rocketbrain.project') projectTree.container = nativeProjectTreeContainer;
