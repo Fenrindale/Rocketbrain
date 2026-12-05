@@ -1,4 +1,4 @@
-# Database Explorer View Options — 0.129 source candidate
+# Database Explorer View Options — Desktop 0.127 source candidate
 
 This change follows the public [DataGrip 2026.3 Database Explorer documentation](https://www.jetbrains.com/help/datagrip/2026.3/database-explorer.html) and the local gap record in `view-options-flow-gap-128.md`. It does not use JetBrains source code. The native `View Options` action in the Database Explorer toolbar opens a menu anchored to that button; the Workbench catches that action before the extension command's fallback Quick Pick.
 

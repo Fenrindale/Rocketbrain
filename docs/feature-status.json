@@ -1,8 +1,47 @@
 {
-  "version": "0.277.0",
+  "version": "0.278.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01270SourceRound": {
+    "date": "2026-12-06",
+    "status": "project-and-database-view-options-java-right-database-rail-source-tested-installed-input-unverified",
+    "desktopVersion": "0.127.0",
+    "extensionVersion": "0.278.0",
+    "scope": [
+      "IDEA Project header Behavior, Appearance and Sort By scoped submenus with keyboard and viewport behavior",
+      "Java right Database Explorer button with default-profile migration and custom layout preservation",
+      "DataGrip Database Explorer View Options menu with bounded MySQL/MariaDB filter, grouping, visibility and node details"
+    ],
+    "focusedIntegratedTests": { "total": 389, "passed": 389, "failed": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "dataEditorCandidatePairedGates": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "82c521f69f883659dd5321d07a50bc83e308a7d4d87816faf50342f11f2fd3aa",
+      "installerSha256": "3c706fea5950ce28419f2bdae2195a973a9befa8cd53b62123efb7def33ecf35",
+      "workbenchSha256": "93b712e2d8e1a8152ba53759eea5c66dfe3da4f37246a3ce1b3f2be2b0ae560f",
+      "installedManifestSha256": "735b1a88d3fae3191a15c051adcadac462624459442727cec4a0db8b01a94aa4",
+      "installedBundleSha256": "55414ee7fb55fa109ff412c61bc2f98aa1035128800932b617543ba61c98d71d",
+      "installedResultsBundleSha256": "cca9bebce793c6b2a3376f94553d77aa1076ef87d7ddea06e028a1136ff3e29b",
+      "registeredAppVersionUnchanged": "0.59.0",
+      "installedGuiAccepted": false
+    },
+    "evidence": [
+      "docs/desktop-01270-source-status-20261206.md",
+      "docs/desktop-01270-package-candidate-20261206.md",
+      "docs/project-view-options-submenus-source-129.md",
+      "docs/datagrip-database-explorer-view-options-129.md",
+      "docs/java-db-right-rail-default-migration-129.md",
+      "docs/view-options-flow-gap-128.md",
+      "docs/shell-screenshot-structure-gap-129.md",
+      "docs/ui-paired-next-input-plan-127.md"
+    ]
+  },
   "desktop01260SourceRound": {
     "date": "2026-12-06",
     "status": "source-settings-git-maven-cell-actions-official-body-audit-isolated-package-verified-installed-input-unverified",
@@ -2140,9 +2179,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.126.0",
-    "extensionVersion": "0.277.0",
-    "scope": "git-executable-maven-runner-query-paging-immediate-cell-submit-quick-cell-actions-source-awaiting-installed-input-comparison",
+    "desktopVersion": "0.127.0",
+    "extensionVersion": "0.278.0",
+    "scope": "project-view-options-db-explorer-view-options-java-right-database-rail-source-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
