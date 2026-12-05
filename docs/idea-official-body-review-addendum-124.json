@@ -1,0 +1,1005 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 985,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 1025,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 250,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 4
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-124-001",
+      "title": "Agent provider authorization and first-session wizard",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/air-quickstart-guide.html",
+      "relatedRequirementIds": [
+        "IDEA-116",
+        "IDEA-115"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-124-002",
+      "title": "Import settings from Cursor/Grok Build on first run",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/migrate-from-cursor.html",
+      "relatedRequirementIds": [
+        "IDEA-112",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-124-003",
+      "title": "Package/class migration map creation and scoped refactoring",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/migrate.html",
+      "relatedRequirementIds": [
+        "IDEA-033",
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-124-004",
+      "title": "Remote SSH agent and port forwarding controls",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/security-model.html",
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-118"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "agents-in-ide.html",
+      "officialTitle": "Agents in IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/agents-in-ide.html",
+      "markdownBodySha256": "38d5a6e4933e7965a2d8d591353b1f65f40d40900fe6782f407e2529b582205b",
+      "markdownBodyBytes": 12039,
+      "relatedRequirementIds": [
+        "IDEA-116",
+        "IDEA-115"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "agent-ui",
+      "documented": {
+        "entry": "Enable Air plugin; main toolbar agent widget or View > Tool Windows > Agent Sessions.",
+        "interaction": "Choose agent/preset, start a session, attach project context and review proposed diffs.",
+        "result": "Agent session appears in tool window and changes enter IDE review flow."
+      },
+      "nextSameInputCheck": "Compare toolbar widget, dropdown, New Session, session list and diff controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ai-assistant-in-jetbrains-ides.html",
+      "officialTitle": "AI Assistant in JetBrains IDEs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ai-assistant-in-jetbrains-ides.html",
+      "markdownBodySha256": "674c048a5cfb3c379bcdcc8334fe066b46ec774a227d0948a8e7419dc666548f",
+      "markdownBodyBytes": 2483,
+      "relatedRequirementIds": [
+        "IDEA-115",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ai-status",
+      "documented": {
+        "entry": "Open AI Assistant feature entry and check plugin/subscription.",
+        "interaction": "Follow the plugin availability and supported AI workflow references.",
+        "result": "Current page is an overview, not a full same-input operation."
+      },
+      "nextSameInputCheck": "Compare actual AI Assistant toolbar/tool-window entry separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ai.html",
+      "officialTitle": "AI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ai.html",
+      "markdownBodySha256": "0546a0ff8c732e08e8d43c84df72069fefc722be197a9dfbb88f2b70fd2f849c",
+      "markdownBodyBytes": 900,
+      "relatedRequirementIds": [
+        "IDEA-115",
+        "IDEA-116"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ai-overview",
+      "documented": {
+        "entry": "Open AI help index.",
+        "interaction": "Choose agent debugging or external client connection linked procedure.",
+        "result": "Index provides navigation, without a unique action of its own."
+      },
+      "nextSameInputCheck": "Verify concrete linked entry points before parity claim.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "air-quickstart-guide.html",
+      "officialTitle": "Get started with Air",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/air-quickstart-guide.html",
+      "markdownBodySha256": "74566fc4e03aaad95eca86fc99af1d2f5387c12c060c0c1a0fa8d1ada7715ae4",
+      "markdownBodyBytes": 11235,
+      "relatedRequirementIds": [
+        "IDEA-116",
+        "IDEA-115"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-124-001",
+        "title": "Agent provider authorization and first-session wizard"
+      },
+      "workGroup": "agent-setup",
+      "documented": {
+        "entry": "Settings > Plugins > Air, then main-toolbar New Session.",
+        "interaction": "Open project, choose/authorize agent provider, configure session, attach files/commits/skills and send prompt.",
+        "result": "Agent task runs; review/accept changes in session UI."
+      },
+      "nextSameInputCheck": "Compare first-run provider sign-in, session composer, attach menu and change review.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connect-to-registries.html",
+      "officialTitle": "Connect to container registries",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connect-to-registries.html",
+      "markdownBodySha256": "f45efaeeff229c10c895c257767d290b3f7c66a9811b7d862a87ffc83cdf0cf8",
+      "markdownBodyBytes": 2198,
+      "relatedRequirementIds": [
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "container-registry",
+      "documented": {
+        "entry": "Settings > Build, Execution, Deployment > Docker > Docker Registry.",
+        "interaction": "Add Docker V2 registry and Google Artifact Registry credentials/settings.",
+        "result": "Private container registry becomes available to Docker integration."
+      },
+      "nextSameInputCheck": "Compare Add dialog, credential fields and registry listing.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cpu-and-allocation-profiling-basic-concepts.html",
+      "officialTitle": "Introduction to CPU and allocation profiling",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cpu-and-allocation-profiling-basic-concepts.html",
+      "markdownBodySha256": "0251f13b9c2906ac6c32a1bdf6ae46a031e17d18311fd44dbe4d1fcd2aea4fd9",
+      "markdownBodyBytes": 4575,
+      "relatedRequirementIds": [
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-overview",
+      "documented": {
+        "entry": "Open profiler from supported Run/Profile action.",
+        "interaction": "Choose CPU or allocation profiling and inspect recorded call/allocation data.",
+        "result": "Profiler trace can identify execution and memory hotspots."
+      },
+      "nextSameInputCheck": "Compare Profile action, recording controls and result view; this page is conceptual.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
+      "officialTitle": "Directories used by the IDE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
+      "markdownBodySha256": "ddbfe135a20a6241df2175836a6bb3476ab9723e46d1284badefeb1f394af7db",
+      "markdownBodyBytes": 8504,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ide-files",
+      "documented": {
+        "entry": "Help > Diagnostic Tools > Special Files and Folders.",
+        "interaction": "Inspect config/system/plugins/log paths, use context action to reveal or change directory, clean old versions.",
+        "result": "IDE storage location is shown or adjusted."
+      },
+      "nextSameInputCheck": "Compare dialog/list, context actions, path and restart behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "discover-intellij-idea.html",
+      "officialTitle": "IntelliJ IDEA overview",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/discover-intellij-idea.html",
+      "markdownBodySha256": "b95ff773acf08ee85bd328177369639694e2b001b5a7bbec2a3933a9f738c3ce",
+      "markdownBodyBytes": 22729,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-002",
+        "IDEA-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ide-overview",
+      "documented": {
+        "entry": "Open IDEA overview; use Double Shift, File Structure and Recent Locations in editor.",
+        "interaction": "Navigate project symbols/actions and recent code snippets through documented popups.",
+        "result": "Chosen declaration/file/action opens in appropriate context."
+      },
+      "nextSameInputCheck": "Compare overview key entry points and popup list/result; avoid claiming all overview features.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "faq-about-dev-containers.html",
+      "officialTitle": "FAQ about Dev Containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/faq-about-dev-containers.html",
+      "markdownBodySha256": "3c39296488130e84a88055b7ea49e9ac1166ffda502242ff0af4ad0abc242f4f",
+      "markdownBodyBytes": 3902,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-conditions",
+      "documented": {
+        "entry": "Open Dev Container FAQ for build and SSH branches.",
+        "interaction": "Inspect logs, Docker volume/SSH clone behavior and local-vs-remote build constraints.",
+        "result": "FAQ documents troubleshooting conditions, not a single new UI flow."
+      },
+      "nextSameInputCheck": "Compare error branch and log controls only when reproduced.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "faq-about-remote-development.html",
+      "officialTitle": "FAQ about remote development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/faq-about-remote-development.html",
+      "markdownBodySha256": "8f448e60e74e35d272005cf26eba3962c903e9dc5690563a5e6fad47744e6fd4",
+      "markdownBodyBytes": 7607,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-097"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-conditions",
+      "documented": {
+        "entry": "Open Remote Development FAQ.",
+        "interaction": "Review Gateway/back-end, plugins, keymap, license, latency and connection conditions.",
+        "result": "FAQ constrains expectations but does not prove an installed workflow."
+      },
+      "nextSameInputCheck": "Use concrete remote wizard pages for UI verification.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "forward-credentials.html",
+      "officialTitle": "Sharing credentials",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/forward-credentials.html",
+      "markdownBodySha256": "9edd5e55662676464fa42adb45d5a1ea39fad31bc6c06b5c1db8767f77fc29cf",
+      "markdownBodyBytes": 2462,
+      "relatedRequirementIds": [
+        "IDEA-098",
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-ssh",
+      "documented": {
+        "entry": "Start a remote Dev Container from a Git repository requiring SSH access.",
+        "interaction": "Create/forward SSH keys into container during preparation, then Continue.",
+        "result": "Container can clone private source using forwarded credentials."
+      },
+      "nextSameInputCheck": "Compare credential prompt, key forwarding state, clone result and Continue action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "fully-offline-mode.html",
+      "officialTitle": "Fully offline mode",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/fully-offline-mode.html",
+      "markdownBodySha256": "56a89ad3c2ed322850936c0ae7e021f9e2f1fbe3627ce3f15f658e59d6615772",
+      "markdownBodyBytes": 7079,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-112"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-offline",
+      "documented": {
+        "entry": "Prepare remote development in an air-gapped network.",
+        "interaction": "Stage backend/client installers and configure version management without online download.",
+        "result": "Gateway/Client connects to prepared backend without Internet."
+      },
+      "nextSameInputCheck": "Compare installer upload, version picker and failure/retry under offline mode.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-dev-containers.html",
+      "officialTitle": "Tutorial: Getting Started with Dev Containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-dev-containers.html",
+      "markdownBodySha256": "53c9b0fcd4ef51ed17206d7213ab050b166704907ab2ec8b2808503d30f1d552",
+      "markdownBodyBytes": 7431,
+      "relatedRequirementIds": [
+        "IDEA-098",
+        "IDEA-118"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-wizard",
+      "documented": {
+        "entry": "Project context menu > New > Dev Container Config, then open devcontainer.json.",
+        "interaction": "Use gutter Create Dev Container and Mount Sources; select backend version and trust project.",
+        "result": "Container builds and JetBrains Client opens project."
+      },
+      "nextSameInputCheck": "Compare config template, gutter popup, backend picker, trust dialog and opened client.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-client-crypto-api-reference.html",
+      "officialTitle": "HTTP Client Crypto API reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-client-crypto-api-reference.html",
+      "markdownBodySha256": "5fec5d65c65d4fc59564dc6a716770b57938175479c834e32ed4051a25ff3d97",
+      "markdownBodyBytes": 16162,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-script",
+      "documented": {
+        "entry": "Open HTTP Client pre/post request script in .http file.",
+        "interaction": "Use hash, HMAC, RSA, ECDSA and JWT signing APIs with request values.",
+        "result": "Script computes signatures/tokens for request authentication or validation."
+      },
+      "nextSameInputCheck": "Compare API completion, encoded output and request header/body.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-response-handling-api-reference.html",
+      "officialTitle": "HTTP Response handling API reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-response-handling-api-reference.html",
+      "markdownBodySha256": "f70f83ac84c01171a61aaed8e59910d260889c9447e4e911c201790d0e6d508d",
+      "markdownBodyBytes": 803,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-script",
+      "documented": {
+        "entry": "Open HTTP Response handling API reference from .http script.",
+        "interaction": "Follow API reference link; this page is short redirect/index.",
+        "result": "No distinct script action is established by this page alone."
+      },
+      "nextSameInputCheck": "Compare the linked concrete examples and runtime behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "http-response-handling-examples.html",
+      "officialTitle": "Response handling examples",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/http-response-handling-examples.html",
+      "markdownBodySha256": "6c148a3b627e77bc0ba92d3e4449dc2747c5b0f0fafc9f167a6ea8ebf025a9f4",
+      "markdownBodyBytes": 9376,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-script",
+      "documented": {
+        "entry": "Add a response handler to an .http request.",
+        "interaction": "Assert status/headers/body, store cookie/global values, process event stream or XML DOM.",
+        "result": "HTTP test reports pass/fail and later requests can reuse stored values."
+      },
+      "nextSameInputCheck": "Compare handler edit, run output, assertion error and persisted variable.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "increasing-memory-heap.html",
+      "officialTitle": "Increase the memory heap of the IDE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/increasing-memory-heap.html",
+      "markdownBodySha256": "49a69b94db67351a394d059a6199c50a904cb461f5119a3634530e98067bd63e",
+      "markdownBodyBytes": 3401,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ide-memory",
+      "documented": {
+        "entry": "Help > Change Memory Settings.",
+        "interaction": "Enter heap size, Save and Restart; optionally enable memory indicator.",
+        "result": "IDE restarts with changed maximum heap and optional status indicator."
+      },
+      "nextSameInputCheck": "Compare dialog, allowed range, restart prompt and memory indicator.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "installation-guide.html",
+      "officialTitle": "Install IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/installation-guide.html",
+      "markdownBodySha256": "141424053ebeae1d43015fc93cb81a8715b97cde6652d85f034c22b1b18f3e52",
+      "markdownBodyBytes": 16641,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "app-install",
+      "documented": {
+        "entry": "Launch Toolbox or standalone Windows installer.",
+        "interaction": "Choose install directory and Windows integration options including Open Folder as Project and file associations.",
+        "result": "IDE is installed and OS context/file associations appear."
+      },
+      "nextSameInputCheck": "Compare installer screens and first launch; separate from in-app parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "intellij-idea-single-distribution.html",
+      "officialTitle": "IntelliJ IDEA as a unified product",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/intellij-idea-single-distribution.html",
+      "markdownBodySha256": "fe706068fced6ee548ab6b59cc385faeb3694b24532d9486fd705a01de4639f5",
+      "markdownBodyBytes": 3602,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "product-edition",
+      "documented": {
+        "entry": "Open unified-product onboarding/license view.",
+        "interaction": "Choose free or Ultimate subscription/trial branch.",
+        "result": "Available feature set changes by entitlement."
+      },
+      "nextSameInputCheck": "Compare edition/trial prompt and action availability; do not equate license with UI behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jetbrains-gateway.html",
+      "officialTitle": "Install JetBrains Gateway",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jetbrains-gateway.html",
+      "markdownBodySha256": "15783b9905a58d27c0aa81b35d9cbb6def39ca202d735442d8fe912f24720e42",
+      "markdownBodyBytes": 3521,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-launcher",
+      "documented": {
+        "entry": "Welcome > Remote Development or File > Remote Development; enable Gateway plugin if needed.",
+        "interaction": "Select connection type or install standalone Gateway via Toolbox/manual package.",
+        "result": "Gateway wizard opens for remote project connection."
+      },
+      "nextSameInputCheck": "Compare Welcome/File entry, plugin gate and connection-type chooser.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jetbrainsd.html",
+      "officialTitle": "JetBrainsd service",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jetbrainsd.html",
+      "markdownBodySha256": "5f36623d000e67706b90314addcb4075d5d04f984e4b13fb984d09a0ad2f6cc4",
+      "markdownBodyBytes": 1996,
+      "relatedRequirementIds": [
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-daemon",
+      "documented": {
+        "entry": "Inspect JetBrainsd service location for remote development.",
+        "interaction": "Use documented OS path/check procedure; page does not define a new editor UI flow.",
+        "result": "Daemon component can be located for diagnostics."
+      },
+      "nextSameInputCheck": "Verify daemon path/service state separately from installed UI parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "migrate-from-cursor.html",
+      "officialTitle": "Migrate from Grok Build",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/migrate-from-cursor.html",
+      "markdownBodySha256": "f2f54637be87d78de4fe41092637a495d6187be056fe32d6cab2525eb592efa9",
+      "markdownBodyBytes": 14417,
+      "relatedRequirementIds": [
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-124-002",
+        "title": "Import settings from Cursor/Grok Build on first run"
+      },
+      "workGroup": "migration-onboarding",
+      "documented": {
+        "entry": "First-run Import Settings > Grok Build (earlier label Cursor).",
+        "interaction": "Select UI theme, keymap, extensions/settings, then open/create project and learn workflow replacements.",
+        "result": "Selected settings are imported into IDEA."
+      },
+      "nextSameInputCheck": "Compare first-run migration picker, field checkboxes, keymap/theme result and project opening.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "migrate-from-windsurf.html",
+      "officialTitle": "Migrate from Windsurf",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/migrate-from-windsurf.html",
+      "markdownBodySha256": "781b257d490993ccabaf5f13130d6d3ebb7890346531260a447ee52a7b3648e9",
+      "markdownBodyBytes": 14404,
+      "relatedRequirementIds": [
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "migration-onboarding",
+      "documented": {
+        "entry": "First-run Import Settings > Windsurf.",
+        "interaction": "Select UI theme, keymap, extensions/settings; open/create project and map common workflows.",
+        "result": "Selected Windsurf settings are imported into IDEA."
+      },
+      "nextSameInputCheck": "Compare first-run picker, imported options and resulting theme/keymap.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "migrate.html",
+      "officialTitle": "Migrate",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/migrate.html",
+      "markdownBodySha256": "be5f468ff763427bd777b04f63f87ce3cdae89a6ae49015c0a58d0c563c57132",
+      "markdownBodyBytes": 2637,
+      "relatedRequirementIds": [
+        "IDEA-033",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-124-003",
+        "title": "Package/class migration map creation and scoped refactoring"
+      },
+      "workGroup": "java-migration-refactor",
+      "documented": {
+        "entry": "Refactor > Migrate Packages and Classes.",
+        "interaction": "Choose scope and migration map, run; create/edit map of old/new package or class names and share it.",
+        "result": "References are rewritten across selected project files."
+      },
+      "nextSameInputCheck": "Compare map editor, scope dialog, preview/conflicts and resulting references.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "oauth-2-0-authorization.html",
+      "officialTitle": "OAuth 2.0 authorization",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/oauth-2-0-authorization.html",
+      "markdownBodySha256": "66d9834e7048e7ad779fb51cbfa070f1f3056b77785a95d3634360f53ad13058",
+      "markdownBodyBytes": 16005,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-oauth",
+      "documented": {
+        "entry": "In .http file Run with environment > Add > Auth Configuration.",
+        "interaction": "Choose grant type/parameters, insert {{$auth.token()}} template, acquire/refresh token, handle private variables and browser cookies.",
+        "result": "HTTP request receives OAuth token from selected auth configuration."
+      },
+      "nextSameInputCheck": "Compare Add Auth dialog, grant-specific fields, gutter token action and request result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "open-telemetry-tracing-and-metrics.html",
+      "officialTitle": "OpenTelemetry tracing and metrics",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/open-telemetry-tracing-and-metrics.html",
+      "markdownBodySha256": "7c4a98bb88b3c29ae21552f437be1a09242e233502cc8cf94ed87c4078a89b7a",
+      "markdownBodyBytes": 7268,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "diagnostics-telemetry",
+      "documented": {
+        "entry": "Configure IDE/remote development OpenTelemetry tracing.",
+        "interaction": "Set span/metric flags and collect connection diagnostics.",
+        "result": "Diagnostic spans/metrics are produced for remote session troubleshooting."
+      },
+      "nextSameInputCheck": "Compare settings/flags and generated trace, not a normal project UI control.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "openapi.html",
+      "officialTitle": "OpenAPI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/openapi.html",
+      "markdownBodySha256": "63b81edbd1f1d20f43af787655e5e92e3ff7641c9adaf71903dd37a9f5b15b7e",
+      "markdownBodyBytes": 15036,
+      "relatedRequirementIds": [
+        "IDEA-103",
+        "IDEA-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "openapi-editor",
+      "documented": {
+        "entry": "Project New > OpenAPI Specification or generate from URL mappings.",
+        "interaction": "Choose version/format, edit references with Ctrl+click, split Swagger/Redoc preview, add remote spec, compare specs or generate code.",
+        "result": "Specification, preview and generated client/server code synchronize."
+      },
+      "nextSameInputCheck": "Compare New dialog, editor preview controls, reference navigation, compare and codegen dialogs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "podman-integration.html",
+      "officialTitle": "Start Dev Container with Podman",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/podman-integration.html",
+      "markdownBodySha256": "4354d562518f080d02988331192cdba001230b2682526656e6c79678c30375ce",
+      "markdownBodyBytes": 1473,
+      "relatedRequirementIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-podman",
+      "documented": {
+        "entry": "Settings > Build, Execution, Deployment > Docker; add Podman configuration.",
+        "interaction": "Welcome > Remote Development > Create Dev Container; choose Podman and project.",
+        "result": "Dev Container is built through Podman connection."
+      },
+      "nextSameInputCheck": "Compare Docker/Podman config, Welcome wizard and build result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "prerequisites-for-dev-containers.html",
+      "officialTitle": "Prerequisites",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/prerequisites-for-dev-containers.html",
+      "markdownBodySha256": "76b3040b67f0ee63d191467894731260211611a51896856d1f38034fbf12dbc7",
+      "markdownBodyBytes": 3452,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-conditions",
+      "documented": {
+        "entry": "Open local/remote Dev Container prerequisites.",
+        "interaction": "Check Docker/WSL/SSH requirements before Create Dev Container.",
+        "result": "Supported prerequisites permit build; unmet condition blocks or warns."
+      },
+      "nextSameInputCheck": "Compare required fields and failure messages in actual wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "prerequisites.html",
+      "officialTitle": "System requirements for remote development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/prerequisites.html",
+      "markdownBodySha256": "5af2a9d29bdf3d4920eb1305ad54cbcc9ba1d07870c9aaae204fd3372c908389",
+      "markdownBodyBytes": 2116,
+      "relatedRequirementIds": [
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-conditions",
+      "documented": {
+        "entry": "Open remote development system requirements.",
+        "interaction": "Check server CPU/RAM/OS and unsupported platform constraints.",
+        "result": "Only supported backend machines can host remote IDE."
+      },
+      "nextSameInputCheck": "Compare hardware/OS message during connection failure.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "recent-dev-containers.html",
+      "officialTitle": "Recent Dev Containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/recent-dev-containers.html",
+      "markdownBodySha256": "749a6b760bd95f915db3a15b0d2c3dd521c9e8eb81602820efa0ed96de982749",
+      "markdownBodyBytes": 805,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-home",
+      "documented": {
+        "entry": "Welcome > Remote Development > Dev Containers tab.",
+        "interaction": "Inspect recent projects; close project while keeping or stopping container.",
+        "result": "Recent container persists or stops according to selected close branch."
+      },
+      "nextSameInputCheck": "Compare tab, recent card actions and close prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "remote-development-a.html",
+      "officialTitle": "Connect and work with JetBrains Gateway",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-development-a.html",
+      "markdownBodySha256": "6c6ac4b61e2c2c90faa910f826619675fd0700e90ec278c111565c283767570e",
+      "markdownBodyBytes": 29182,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "gateway-ssh",
+      "documented": {
+        "entry": "Launch Gateway > SSH connection wizard.",
+        "interaction": "Choose SSH config/auth, Test Connection, backend version/project, Download IDE and Connect; later stop/update/uninstall backend.",
+        "result": "Remote IDE opens in JetBrains Client; recent project/backend controls appear."
+      },
+      "nextSameInputCheck": "Compare wizard steps, auth branch, Test Connection, project picker and recent actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "remote-development-starting-page.html",
+      "officialTitle": "Connect to a remote server from IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-development-starting-page.html",
+      "markdownBodySha256": "691c72b4d8c08a79d8faffa2e4fa40aa59bb6bbdaff44c847bcf042129936f0f",
+      "markdownBodyBytes": 6304,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-097"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-entry",
+      "documented": {
+        "entry": "Welcome/File > Connect to Remote, then SSH or WSL tab.",
+        "interaction": "Choose recent/OpenSSH/IDE SSH config, Test Connection and project path; choose Light Mode open or wait for backend.",
+        "result": "Remote project opens and backend config finishes."
+      },
+      "nextSameInputCheck": "Compare Welcome/File entry, tabs, config dropdown, Test Connection and Light Mode branch.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "remote-development-troubleshooting.html",
+      "officialTitle": "Troubleshooting",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-development-troubleshooting.html",
+      "markdownBodySha256": "9f04fd86c4c0b927c989a9d31238851b7cb4383248176630c045b665af8a1c26",
+      "markdownBodyBytes": 8470,
+      "relatedRequirementIds": [
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-diagnostics",
+      "documented": {
+        "entry": "Open remote development troubleshooting after failed setup/session.",
+        "interaction": "Collect logs from UI or manually and inspect setup/work-project error branch.",
+        "result": "Diagnostic package or log path is available for issue analysis."
+      },
+      "nextSameInputCheck": "Compare error dialog and Collect Logs action with actual failure.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "remote.html",
+      "officialTitle": "Remote development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote.html",
+      "markdownBodySha256": "eb0ce427f0a77c9c69f9fe5a1153e835a24b388399a5157ae587aa7a526a5d68",
+      "markdownBodyBytes": 1741,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-097"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-overview",
+      "documented": {
+        "entry": "Open Remote Development help overview.",
+        "interaction": "Follow connection, alternate connection and session-management links.",
+        "result": "Overview identifies paths but no unique installed operation."
+      },
+      "nextSameInputCheck": "Use concrete SSH/WSL wizard topics for same-input check.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "security-model.html",
+      "officialTitle": "Security model",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/security-model.html",
+      "markdownBodySha256": "2507000a0dc3c6f459f05947e6ad29e4482ca263962323bfe4e967577c664bef",
+      "markdownBodyBytes": 17830,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-118"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-124-004",
+        "title": "Remote SSH agent and port forwarding controls"
+      },
+      "workGroup": "remote-security",
+      "documented": {
+        "entry": "Settings > Tools > SSH Forwarding or remote backend control center > Ports.",
+        "interaction": "Enable SSH agent forwarding; forward/remove/change remote ports and inspect browser-link/clipboard prompts.",
+        "result": "Remote session exposes configured forwarded ports and credentials according to settings."
+      },
+      "nextSameInputCheck": "Compare Settings page, Run port link, Ports tab and permission prompts.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ssl-certificates.html",
+      "officialTitle": "Trusted root certificates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ssl-certificates.html",
+      "markdownBodySha256": "5854ebef76a3f5a855cc0913d2fab306ed11a8a2dbcfe0d2115d096105300c34",
+      "markdownBodyBytes": 6457,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ide-trust",
+      "documented": {
+        "entry": "Open Trusted root certificates guidance or relevant certificate trust prompt.",
+        "interaction": "Install CA into system/IDE trust store and collect SSL diagnostics if certificate fails.",
+        "result": "IDE TLS connections trust configured root certificate."
+      },
+      "nextSameInputCheck": "Compare trust prompt, certificate settings/logs and connection retry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "start-dev-container-from-scratch.html",
+      "officialTitle": "Start Dev Container from scratch",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/start-dev-container-from-scratch.html",
+      "markdownBodySha256": "de0fcd2475c3b8fe39b0937abde3f881f0806fb56467ed8b29d402c3309cd42d",
+      "markdownBodyBytes": 1844,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-wizard",
+      "documented": {
+        "entry": "Project context menu > New > Dev Container Config.",
+        "interaction": "Create .devcontainer/devcontainer.json; gutter > Create Dev Container and Mount Sources.",
+        "result": "Container builds from local project and client opens."
+      },
+      "nextSameInputCheck": "Compare New menu, config template, gutter command and build view.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "start-dev-container-inside-ide.html",
+      "officialTitle": "Start Dev Container inside IDE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/start-dev-container-inside-ide.html",
+      "markdownBodySha256": "8da8288bd7e94c7419e938f8dfaf1f870975f216b738b514f5be0b5e7683c502",
+      "markdownBodyBytes": 5599,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-wizard",
+      "documented": {
+        "entry": "Open devcontainer.json in local IDE and click gutter Dev Containers icon.",
+        "interaction": "Choose Mount Sources or Clone Sources; for clone select IDE/repository/branch and Build Container and Continue.",
+        "result": "Project opens in new Dev Container client."
+      },
+      "nextSameInputCheck": "Compare both gutter branches, clone wizard, build progress and client handoff.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "troubleshooting-dev-containers.html",
+      "officialTitle": "Troubleshooting Dev Container issues",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/troubleshooting-dev-containers.html",
+      "markdownBodySha256": "3b366520533dd24ba61965b2886a107a86b65bf85347c2d50548c1c1e5ae97c8",
+      "markdownBodyBytes": 2077,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "devcontainer-diagnostics",
+      "documented": {
+        "entry": "Open Dev Container build/connection failure view.",
+        "interaction": "Follow empty-build-dialog, slow Windows SSH, Git clone/keys or freeze remedy branch.",
+        "result": "Environment can be retried after diagnostics; page supplies conditional fixes."
+      },
+      "nextSameInputCheck": "Compare actual failure message and retry path only when reproduced.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
