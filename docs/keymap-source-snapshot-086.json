@@ -2,10 +2,10 @@
   "asOf": "2026-12-05",
   "sourceStage": "current source candidate",
   "sourceRevision": "current-worktree",
-  "sourceVersion": "0.242.0",
+  "sourceVersion": "0.270.0",
   "sourceSha256": {
-    "keyboard": "ef5d6b82285076a12940da9a41b0f100ba14409cc3cd873a2811037d04e28d67",
-    "manifest": "ebbc0f0cb42916a92ffc8aa8eed60e4fa83d40399bbf63d60c89867977ebf05e"
+    "keyboard": "5f33f4e44ff7d6534ff4ac647be3a8203014a9c2be05da2b46640c07fd3ab65c",
+    "manifest": "e452f8851181187fccf460398bc11b77c4a982b245d75770f69a73f6b48d590a"
   },
   "unit": "selected product + action + Windows input; not the full installed default keymap",
   "sourceFiles": [
@@ -41,7 +41,7 @@
         "retained-extension-binding-declared": 2
       }
     },
-    "commandDriftRows": 15,
+    "commandDriftRows": 18,
     "states": {
       "desktop-binding-declared": 318,
       "desktop-digit-family-declared": 4,
@@ -161,7 +161,7 @@
           "when": "editorTextFocus && editorHasCodeActionsProvider"
         }
       ],
-      "sameKeyRoutes": 1,
+      "sameKeyRoutes": 2,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },
@@ -2127,18 +2127,19 @@
       "action": "현재 심벌 문서 표시",
       "ledgerCommand": "editor.action.showHover",
       "expectedCurrentCommands": [
-        "editor.action.showHover"
+        "rocketbrain.editor.quickDocumentation"
       ],
+      "commandDrift": true,
       "state": "desktop-binding-declared",
       "matchedRoutes": [
         {
           "source": "desktop",
           "key": "ctrl+q",
-          "command": "editor.action.showHover",
-          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && !codeActionMenuVisible"
+          "command": "rocketbrain.editor.quickDocumentation",
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && rocketbrain.workspaceMode == intellij && resourceScheme == file && (editorLangId == java || editorLangId == kotlin) && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0"
         }
       ],
-      "sameKeyRoutes": 3,
+      "sameKeyRoutes": 4,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },
@@ -2984,15 +2985,16 @@
       "action": "파일 여러 개에서 검색",
       "ledgerCommand": "workbench.action.findInFiles",
       "expectedCurrentCommands": [
-        "workbench.action.findInFiles"
+        "rocketbrain.desktop.findInFilesDialog"
       ],
+      "commandDrift": true,
       "state": "desktop-binding-declared",
       "matchedRoutes": [
         {
           "source": "desktop",
           "key": "ctrl+shift+f",
-          "command": "workbench.action.findInFiles",
-          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)"
+          "command": "rocketbrain.desktop.findInFilesDialog",
+          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == intellij"
         }
       ],
       "sameKeyRoutes": 1,
@@ -3006,15 +3008,16 @@
       "action": "파일 여러 개에서 바꾸기",
       "ledgerCommand": "workbench.action.replaceInFiles",
       "expectedCurrentCommands": [
-        "workbench.action.replaceInFiles"
+        "rocketbrain.desktop.replaceInFilesDialog"
       ],
+      "commandDrift": true,
       "state": "desktop-binding-declared",
       "matchedRoutes": [
         {
           "source": "desktop",
           "key": "ctrl+shift+r",
-          "command": "workbench.action.replaceInFiles",
-          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)"
+          "command": "rocketbrain.desktop.replaceInFilesDialog",
+          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == intellij"
         }
       ],
       "sameKeyRoutes": 1,
@@ -6667,10 +6670,10 @@
           "source": "desktop",
           "key": "ctrl+q",
           "command": "editor.action.showHover",
-          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && !codeActionMenuVisible"
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && !suggestWidgetVisible && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)"
         }
       ],
-      "sameKeyRoutes": 1,
+      "sameKeyRoutes": 3,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },
@@ -7501,7 +7504,7 @@
           "source": "desktop",
           "key": "ctrl+shift+f",
           "command": "workbench.action.findInFiles",
-          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)"
+          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == datagrip"
         }
       ],
       "sameKeyRoutes": 1,
@@ -7523,7 +7526,7 @@
           "source": "desktop",
           "key": "ctrl+shift+r",
           "command": "workbench.action.replaceInFiles",
-          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus)"
+          "when": "!inQuickOpen && !terminalFocus && (!inputFocus || editorTextFocus) && rocketbrain.workspaceMode == datagrip"
         }
       ],
       "sameKeyRoutes": 1,

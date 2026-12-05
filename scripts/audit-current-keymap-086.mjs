@@ -33,10 +33,11 @@ if (new Set(rows.map(row => `${row.product}:${row.id}`)).size !== rows.length) {
 }
 const output = path.join(root, baseline ? 'docs/keymap-source-snapshot-083.json' : 'docs/keymap-source-snapshot-086.json');
 
-// The old ledger names an action. These nine rows still name an obsolete
-// command after the Desktop command route changed. Keep the old text intact.
+// The historical ledger names an action. These rows now reach it through a
+// Desktop command with its own UI. Keep the old ledger command for provenance.
 const commandDrift = Object.freeze({
   I003: ['rocketbrain.desktop.focusProjectToolWindow'],
+  I100: ['rocketbrain.editor.quickDocumentation'],
   I009: ['rocketbrain.desktop.settingsDialog'],
   D008: ['rocketbrain.desktop.settingsDialog'],
   I015: ['rocketbrain.desktop.vcsOperationsPopup'],
@@ -46,6 +47,8 @@ const commandDrift = Object.freeze({
   I152: ['rocketbrain.desktop.pickRunConfiguration'],
   I171: ['workbench.view.extension.rocketbrain-java-run'],
   I126: ['workbench.view.extension.rocketbrain-find-panel'],
+  I133: ['rocketbrain.desktop.findInFilesDialog'],
+  I134: ['rocketbrain.desktop.replaceInFilesDialog'],
   I138: ['rocketbrain.desktop.searchEverywhereDialog'],
   I172: ['workbench.view.extension.rocketbrain-java-debug'],
   I183: ['rocketbrain.vcs.commit.show'],
@@ -181,7 +184,7 @@ const summary = {
   nativePairedOutcomeVerified: 0
 };
 if (summary.denominator !== 400 || summary.products.idea !== 206 || summary.products.datagrip !== 194 ||
-    summary.commandDriftRows !== 15 || resultRows.some(row =>
+    summary.commandDriftRows !== 18 || resultRows.some(row =>
       row.state === 'partial-command-route' || row.state === 'source-route-unlocated' ||
       row.state === 'mouse-patch-unlocated' || row.state === 'gesture-gate-unlocated')) {
   throw Error('Current keymap routes need review: ' + JSON.stringify({summary, rows: resultRows.filter(row =>
