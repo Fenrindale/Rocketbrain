@@ -5,7 +5,7 @@ const path = require('node:path');
 
 // Only emit bounded navigation phases. Java output can also contain project
 // paths, server URLs, or diagnostic text that must stay out of test results.
-const phaseLine = /\bdefinition ([a-z-]+); count (\d+); engine ([a-z-]+); mode ([a-z-]+)\s*$/;
+const phaseLine = /\bdefinition ([a-z-]+);(?: reason ([a-z-]+);)? count (\d+); engine ([a-z-]+); mode ([a-z-]+)\s*$/;
 
 function collectDefinitionPhases(logRoot) {
   const result = { logFiles: 0, events: [] };
@@ -21,7 +21,8 @@ function collectDefinitionPhases(logRoot) {
         for (const line of fs.readFileSync(full, 'utf8').split(/\r?\n/)) {
           const match = phaseLine.exec(line);
           if (match && result.events.length < 100) {
-            result.events.push({ phase: match[1], count: Number(match[2]), engine: match[3], mode: match[4] });
+            result.events.push({ phase: match[1], ...(match[2] && { reason: match[2] }),
+              count: Number(match[3]), engine: match[4], mode: match[5] });
           }
         }
       }

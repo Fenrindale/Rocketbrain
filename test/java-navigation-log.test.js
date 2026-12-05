@@ -15,12 +15,15 @@ test('Java navigation evidence retains only definition phases', () => {
     fs.writeFileSync(path.join(folder, 'Rocketbrain Java.log'),
       '2026 [info] opening private-project-name\n' +
       '2026 [info] definition request; count 1; engine starting; mode java\n' +
+      '2026 [info] definition unavailable; reason workspace-untrusted; count 1; engine stopped; mode datagrip\n' +
       '2026 [info] URL https://private.example/token=abc\n' +
       '2026 [info] definition jdt-result; count 1; engine running; mode java\n');
     assert.deepEqual(collectDefinitionPhases(root), {
       logFiles: 1,
       events: [
         { phase: 'request', count: 1, engine: 'starting', mode: 'java' },
+        { phase: 'unavailable', reason: 'workspace-untrusted', count: 1,
+          engine: 'stopped', mode: 'datagrip' },
         { phase: 'jdt-result', count: 1, engine: 'running', mode: 'java' }
       ]
     });
