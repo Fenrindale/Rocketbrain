@@ -9,7 +9,7 @@
 | DataGrip SQL Documentation | SQL 편집기 Ctrl+Q 두 번, 하단 Documentation 도구창, 기록·고정·F4·커서 자동 갱신을 연결했다. [범위](datagrip-sql-documentation-source-104.md) | DB 탐색기 객체·결과 셀 진입, 원본의 첫 팝업·정확한 위치와 설치본 입력 비교. |
 | DataGrip SQL Inlay Hints | 확인된 MySQL/MariaDB 전체 카탈로그와 SQL mode가 있는 쿼리 콘솔의 `INSERT ... VALUES` 열 이름만 표시하고 `Editor > Inlay Hints`에서 끄거나 켠다. | 다른 SQL 문맥의 힌트와 원본·설치본 같은 입력 비교. 일반 `.sql` 파일에는 활성 DB 오매핑을 피하기 위해 표시하지 않는다. |
 | Java Ctrl+클릭 | [소스·등록 설치본 조사](java-ctrl-click-source-forensics-104.md)에서 등록 0.59.0의 Java 전용 Ctrl+클릭 패치 부재와 0.103.0 격리본의 패치 존재를 확인했다. 현재 소스의 정의 제공자 시험은 통과했다. | 사용자가 경험한 모든 Java 파일 클릭 실패의 실제 창·원인과 설치본 동작은 아직 확정하지 못했다. |
-| 요구사항 조사 | IntelliJ 공식 가져오기·신뢰 주제 7개의 본문 흐름을 [기존 26개 가져오기 작업](idea-import-official-body-review-104.md)에 연결했다. [DataGrip UI Reference 25개 후보의 소스 판정](datagrip-ui-reference-source-delta-104.md)은 전용 경로 일부 9·부분 9·전용 경로 미발견 7이다. | 이 수치는 원본 화면 관찰이나 동등성 완료율이 아니다. 남은 공식 주제 본문과 원본 화면은 계속 조사한다. |
+| 요구사항 조사 | IntelliJ 공식 가져오기·신뢰 주제 7개의 본문 흐름을 [기존 26개 가져오기 작업](idea-import-official-body-review-104.md)에 연결하고, 별도 22개 본문을 검토했다. 중복 4개를 제거한 [고유 본문 검토는 308/1,275](idea-official-body-review-overlay-104.md)다. [DataGrip UI Reference 25개 후보의 소스 판정](datagrip-ui-reference-source-delta-104.md)은 전용 경로 일부 9·부분 9·전용 경로 미발견 7이다. | 이 수치는 원본 화면 관찰이나 동등성 완료율이 아니다. 남은 공식 주제 본문과 원본 화면은 계속 조사한다. |
 
 빌드와 이번 변경을 합친 집중 시험 **358/358**, 공개 파일 감사가 통과했다. 전체 오프라인 시험은 진행 중이며 결과가 나올 때까지 통과로 기재하지 않는다. VSIX·Windows 설치 후보, 격리 설치와 공개 CI도 이 소스 시점에는 아직 수행하지 않았다.
 
