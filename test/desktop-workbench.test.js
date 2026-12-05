@@ -9381,6 +9381,114 @@ test('New Project uses the Home and File routes and creates a reviewed Java proj
     row.item.command?.id === 'rocketbrain.desktop.newProjectDialog'));
 });
 
+test('File New Projects Setup saves and removes a local project template with Cancel preserving storage', async () => {
+  const calls = [], templates = [];
+  const sourcePath = 'C:\\Projects\\Source';
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    workspaceFolders: [{uri: {scheme: 'file', path: '/C:/Projects/Source', fsPath: sourcePath}, name: 'Source'}],
+    externalCommands: {
+      'rocketbrain.java.projectTemplates.save': input => {
+        calls.push(['save', input]); templates.push({id: 'template-1', name: input.name, description: input.description});
+        return {status: 'saved'};
+      },
+      'rocketbrain.java.projectTemplates.list': () => templates,
+      'rocketbrain.java.projectTemplates.delete': id => {
+        calls.push(['delete', id]); templates.splice(templates.findIndex(item => item.id === id), 1);
+        return {status: 'deleted'};
+      },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = label => descendants(workbench.root).find(element => element.attributes.get('aria-label') === label);
+  const field = (container, label) => descendants(container).find(element => element.attributes.get('aria-label') === label);
+  const button = (container, label) => descendants(container).find(element => element.tag === 'button' && element.textContent === label);
+  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainFileNewProjectsSetupMenu' &&
+    row.item.command?.id === 'rocketbrain.desktop.saveProjectTemplateDialog'));
+  assert.ok(workbench.menus.some(row => row.id?.id === 'RocketbrainFileNewProjectsSetupMenu' &&
+    row.item.command?.id === 'rocketbrain.desktop.manageProjectTemplatesDialog'));
+  await workbench.commands.executeCommand('rocketbrain.desktop.saveProjectTemplateDialog');
+  let save = dialog('Save Project as Template');
+  field(save, 'Template name').value = 'Starter'; field(save, 'Template description').value = 'Java setup';
+  button(save, 'Cancel').click();
+  assert.deepEqual(calls, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.saveProjectTemplateDialog');
+  save = dialog('Save Project as Template');
+  field(save, 'Template name').value = 'Starter'; field(save, 'Template description').value = 'Java setup';
+  button(save, 'Save').click(); await flush(); await flush();
+  assert.equal(dialog('Save Project as Template'), undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])),
+    ['save', {sourceRoot: sourcePath, name: 'Starter', description: 'Java setup'}]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.manageProjectTemplatesDialog');
+  await flush(); await flush();
+  const manage = dialog('Manage Project Templates');
+  assert.ok(button(manage, 'Starter'));
+  button(manage, 'Remove').click(); await flush(); await flush();
+  assert.deepEqual(calls[1], ['delete', 'template-1']);
+  assert.ok(descendants(manage).some(element => element.textContent === 'No saved project templates.'));
+  button(manage, 'Close').click();
+  assert.equal(dialog('Manage Project Templates'), undefined);
+});
+
+test('Save Project as Template Cancel aborts an in-progress save', async () => {
+  const calls = [];
+  let finishSave;
+  const pendingSave = new Promise(resolve => {finishSave = resolve;});
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    workspaceFolders: [{uri: {scheme: 'file', fsPath: 'C:\\Projects\\Source', path: '/C:/Projects/Source'}, name: 'Source'}],
+    externalCommands: {
+      'rocketbrain.java.projectTemplates.save': () => {calls.push('save'); return pendingSave;},
+      'rocketbrain.java.projectTemplates.cancelSave': () => {
+        calls.push('cancel'); finishSave({status: 'cancelled'}); return {status: 'cancel-requested'};
+      },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'Save Project as Template');
+  const button = (container, label) => descendants(container).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.saveProjectTemplateDialog');
+  const save = dialog();
+  button(save, 'Save').click(); await flush();
+  assert.deepEqual(calls, ['save']);
+  button(save, 'Cancel').click(); await flush(); await flush();
+  assert.deepEqual(calls, ['save', 'cancel']);
+  assert.equal(dialog(), undefined);
+});
+
+test('New Project lists saved Templates and reviews a selected template before creating and opening it', async () => {
+  const calls = [], target = 'C:\\Projects\\StarterApp';
+  const workbench = createWorkbench('intellij', false, 0, [], {
+    externalCommands: {
+      'rocketbrain.java.projectTemplates.list': () => [{id: 'template-1', name: 'Starter', description: 'Java setup'}],
+      'rocketbrain.java.newProject.defaults': () => ({parent: 'C:\\Projects', jdkHome: 'C:\\JDK'}),
+      'rocketbrain.java.newProject.review': input => {calls.push(['review', input]); return {status: 'ready', reviewId: 'template-review'};},
+      'rocketbrain.java.newProject.create': input => {calls.push(['create', input]); return {status: 'created', location: target};},
+      'rocketbrain.java.newProject.status': () => ({phase: 'writing', file: 'pom.xml'}),
+      'rocketbrain.java.newProject.open': input => {calls.push(['open', input]); return {status: 'opening'};},
+    },
+    trustService: {
+      async setUrisTrust() {},
+      async getUriTrustInfo(uri) {return {uri, trusted: true};},
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newProjectDialog');
+  await flush(); await flush();
+  const dialog = descendants(workbench.root).find(element => element.attributes.get('aria-label') === 'New Project');
+  const button = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  assert.ok(descendants(dialog).some(element => element.textContent === 'Templates'));
+  button('Starter').click();
+  const name = descendants(dialog).find(element => element.attributes.get('aria-label') === 'Name');
+  name.value = 'StarterApp'; name.listeners.get('input')();
+  assert.equal(descendants(dialog).some(element => element.attributes.get('aria-label') === 'JDK'), false);
+  button('Create').click(); await flush(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['review', {kind: 'template', templateId: 'template-1',
+    name: 'StarterApp', location: target}]);
+  assert.equal(calls[1][1].reviewId, 'template-review');
+  button('Trust Project').click(); await flush(); await flush();
+  assert.equal(calls.at(-1)[0], 'open');
+  assert.equal(calls.at(-1)[1].path, target);
+});
+
 test('New Project cancellation stops creation and does not open or trust a project', async () => {
   let finishCreation;
   const gate = new Promise(resolve => { finishCreation = resolve; });

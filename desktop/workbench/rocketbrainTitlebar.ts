@@ -1337,6 +1337,10 @@ MenuRegistry.appendMenuItems([
 		submenu: fileNewProjectsSetupMenu, title: 'New Projects Setup' } },
 	{ id: fileNewProjectsSetupMenu, item: { group: 'settings', order: 0,
 		command: { id: 'rocketbrain.desktop.settingsForNewProjects', title: 'Settings for New Projects…' } } },
+	{ id: fileNewProjectsSetupMenu, item: { group: 'templates', order: 0,
+		command: { id: 'rocketbrain.desktop.saveProjectTemplateDialog', title: 'Save Project as Template…' } } },
+	{ id: fileNewProjectsSetupMenu, item: { group: 'templates', order: 1,
+		command: { id: 'rocketbrain.desktop.manageProjectTemplatesDialog', title: 'Manage Project Templates…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '6_settings', order: 1,
 		submenu: fileManageIdeSettingsMenu, title: 'Manage IDE Settings' } },
 	{ id: fileManageIdeSettingsMenu, item: { group: 'import', order: 0,
@@ -2361,6 +2365,10 @@ class RocketbrainWorkbench {
 				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveProjectTemplateDialog', () =>
+			this.openSaveProjectTemplateDialog()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.manageProjectTemplatesDialog', () =>
+			this.openManageProjectTemplatesDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectStructureDialog', () => this.openProjectStructure()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runConfigurationsDialog', (_, options?: { selectedId?: string }) =>
 			this.openRunConfigurations(options)));
@@ -5689,6 +5697,147 @@ class RocketbrainWorkbench {
 		});
 	}
 
+	private openSaveProjectTemplateDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const folders = this.workspace.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file');
+		if (!folders.length) { this.notifications.warn('Open a local project before saving a project template.'); return; }
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-project-template-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Save Project as Template');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Save Project as Template';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close'); header.append(title, closeButton);
+		const content = this.element('div', 'rb-clone-content');
+		const row = (label: string, control: HTMLElement) => {
+			const wrapper = this.element('label', 'rb-new-project-row');
+			const caption = this.element('span', 'rb-new-project-label'); caption.textContent = label;
+			wrapper.append(caption, control); content.append(wrapper);
+		};
+		const source = this.element('select', 'rb-clone-select'); source.setAttribute('aria-label', 'Save project');
+		for (const folder of folders) {
+			const option = this.element('option', ''); option.value = folder.uri.fsPath;
+			option.textContent = folder.name || folder.uri.path.split('/').at(-1) || folder.uri.fsPath;
+			source.append(option);
+		}
+		source.value = folders[0].uri.fsPath;
+		if (folders.length > 1) row('Save:', source);
+		const name = this.element('input', 'rb-clone-input'); name.type = 'text';
+		name.value = folders[0].name || folders[0].uri.path.split('/').at(-1) || '';
+		name.setAttribute('aria-label', 'Template name'); row('Name:', name);
+		const description = this.element('textarea', 'rb-clone-input rb-project-template-description');
+		description.setAttribute('aria-label', 'Template description'); row('Description:', description);
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const save = this.element('button', 'rb-clone-button rb-clone-primary'); save.type = 'button'; save.textContent = 'Save';
+		const cancel = this.element('button', 'rb-clone-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		actions.append(save, cancel); footer.append(status, actions);
+		dialog.append(header, content, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let closed = false, busy = false;
+		const close = () => { if (closed || busy) return; closed = true; backdrop.remove();
+			if (this.closeDialog === requestClose) this.closeDialog = undefined; previous?.focus?.(); };
+		const requestClose = () => {
+			if (!busy) { close(); return; }
+			status.textContent = 'Cancelling project template save…';
+			void this.commands.executeCommand('rocketbrain.java.projectTemplates.cancelSave');
+		};
+		this.closeDialog = requestClose;
+		const update = () => { save.disabled = busy || !name.value.trim(); source.disabled = busy;
+			name.disabled = busy; description.disabled = busy; };
+		name.addEventListener('input', update);
+		save.addEventListener('click', () => { void (async () => {
+			if (busy || !name.value.trim()) return;
+			busy = true; status.textContent = 'Saving project template…'; update();
+			try {
+				const result = await this.commands.executeCommand<{ status: string; message?: string }>(
+					'rocketbrain.java.projectTemplates.save', { sourceRoot: source.value,
+						name: name.value, description: description.value });
+				if (closed) return;
+				busy = false;
+				if (result?.status === 'saved' || result?.status === 'cancelled') close();
+				else { status.textContent = result?.message || 'The project template could not be saved.'; update(); }
+			} catch (error) { busy = false; status.textContent = String(error); update(); }
+		})() });
+		cancel.addEventListener('click', requestClose); closeButton.addEventListener('click', requestClose);
+		dialog.addEventListener('keydown', event => { if (event.key === 'Escape') {
+			event.preventDefault(); event.stopPropagation(); requestClose(); } });
+		update(); name.focus();
+	}
+
+	private openManageProjectTemplatesDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-project-template-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Manage Project Templates');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Manage Project Templates';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close'); header.append(title, closeButton);
+		const content = this.element('div', 'rb-clone-content rb-project-template-list');
+		const footer = this.element('div', 'rb-clone-footer');
+		const status = this.element('div', 'rb-clone-status'); status.setAttribute('role', 'status');
+		const actions = this.element('div', 'rb-clone-actions');
+		const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
+		const closeButtonFooter = this.element('button', 'rb-clone-button rb-clone-primary');
+		closeButtonFooter.type = 'button'; closeButtonFooter.textContent = 'Close';
+		actions.append(remove, closeButtonFooter); footer.append(status, actions);
+		dialog.append(header, content, footer); backdrop.append(dialog); this.root.append(backdrop);
+		type Template = { id: string; name: string; description?: string };
+		let templates: Template[] = [], selectedId = '', busy = false, closed = false;
+		const close = () => { if (closed || busy) return; closed = true; backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined; previous?.focus?.(); };
+		this.closeDialog = close;
+		const render = () => {
+			content.replaceChildren(); remove.disabled = busy || !selectedId;
+			if (!templates.length) {
+				const empty = this.element('p', 'rb-clone-question'); empty.textContent = 'No saved project templates.';
+				content.append(empty); return;
+			}
+			for (const template of templates) {
+				const item = this.element('button', 'rb-clone-tab'); item.type = 'button';
+				item.textContent = template.name; item.setAttribute('aria-selected', String(selectedId === template.id));
+				item.classList.toggle('rb-clone-tab-selected', selectedId === template.id);
+				item.addEventListener('click', () => { selectedId = template.id; render(); });
+				content.append(item);
+				if (template.description) { const description = this.element('small', 'rb-settings-note');
+					description.textContent = template.description; content.append(description); }
+			}
+		};
+		const load = async () => {
+			status.textContent = 'Loading project templates…';
+			try {
+				const result = await this.commands.executeCommand<Template[]>('rocketbrain.java.projectTemplates.list');
+				if (closed) return;
+				templates = Array.isArray(result) ? result : [];
+				if (!templates.some(item => item.id === selectedId)) selectedId = templates[0]?.id || '';
+				status.textContent = ''; render();
+			} catch (error) { if (!closed) status.textContent = String(error); }
+		};
+		remove.addEventListener('click', () => { void (async () => {
+			if (busy || !selectedId) return;
+			busy = true; remove.disabled = true; status.textContent = 'Removing project template…';
+			try {
+				const result = await this.commands.executeCommand<{ status: string; message?: string }>(
+					'rocketbrain.java.projectTemplates.delete', selectedId);
+				if (closed) return;
+				busy = false;
+				if (result?.status === 'deleted') { selectedId = ''; await load(); }
+				else { status.textContent = result?.message || 'The project template could not be removed.'; render(); }
+			} catch (error) { busy = false; status.textContent = String(error); render(); }
+		})() });
+		closeButtonFooter.addEventListener('click', close); closeButton.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => { if (event.key === 'Escape') {
+			event.preventDefault(); event.stopPropagation(); close(); } });
+		void load();
+	}
+
 	private openNewProject(): void {
 		if (this.closeDialog || this.disposed) return;
 		if (this.currentMode() === 'database') {
@@ -5719,7 +5868,8 @@ class RocketbrainWorkbench {
 		footer.append(status, actions); dialog.append(header, body, footer);
 		backdrop.append(dialog); this.root.append(backdrop);
 		const state = {
-			kind: 'java' as 'java' | 'kotlin' | 'empty',
+			kind: 'java' as 'java' | 'kotlin' | 'empty' | 'template',
+			templateId: '',
 			stage: 'form' as 'form' | 'creating' | 'trust' | 'windowChoice' | 'opening',
 			name: 'untitled', parent: '', location: '', locationEdited: false,
 			buildSystem: 'intellij' as 'intellij' | 'maven' | 'gradle',
@@ -5730,6 +5880,7 @@ class RocketbrainWorkbench {
 			createdPath: '', pendingTrust: 'trust' as 'trust' | 'safeMode',
 			busy: false, error: '', info: ''
 		};
+		let templates: { id: string; name: string; description?: string }[] = [];
 		const editedDefaults = new Set<string>();
 		let closed = false;
 		let pollTimer: number | undefined;
@@ -5760,7 +5911,8 @@ class RocketbrainWorkbench {
 		const updateCreateButton = () => {
 			const button = actions.querySelector<HTMLButtonElement>('.rb-clone-primary');
 			if (button && state.stage === 'form') button.disabled = state.busy || !state.name.trim() ||
-				!state.location.trim() || state.kind !== 'empty' && !state.jdkHome.trim();
+				!state.location.trim() || (state.kind === 'template' ? !state.templateId :
+					state.kind !== 'empty' && !state.jdkHome.trim());
 		};
 		const makeButton = (label: string, action: () => void, primary = false) => {
 			const button = this.element('button', 'rb-clone-button' + (primary ? ' rb-clone-primary' : ''));
@@ -5789,7 +5941,9 @@ class RocketbrainWorkbench {
 			const caption = this.element('span', ''); caption.textContent = label;
 			row.append(box, caption); return row;
 		};
-		const request = () => state.kind === 'empty'
+		const request = () => state.kind === 'template'
+			? { kind: 'template', templateId: state.templateId, name: state.name.trim(), location: state.location.trim() }
+			: state.kind === 'empty'
 			? { kind: 'empty', name: state.name.trim(), location: state.location.trim(),
 				createGitRepository: state.createGitRepository }
 			: { kind: 'language', language: state.kind, name: state.name.trim(), location: state.location.trim(),
@@ -5814,7 +5968,8 @@ class RocketbrainWorkbench {
 			if (result.status === 'failed') { state.error = result.message || 'Cancellation failed.'; setStatus(); }
 		};
 		const create = async () => {
-			if (state.busy || !state.name.trim() || !state.location.trim() || state.kind !== 'empty' && !state.jdkHome.trim()) return;
+			if (state.busy || !state.name.trim() || !state.location.trim() ||
+				(state.kind === 'template' ? !state.templateId : state.kind !== 'empty' && !state.jdkHome.trim())) return;
 			state.busy = true; state.error = ''; state.info = 'Reviewing project settings…';
 			content.inert = true; updateCreateButton(); setStatus();
 			const current = request();
@@ -5919,6 +6074,18 @@ class RocketbrainWorkbench {
 				const spring = this.element('button', 'rb-clone-tab'); spring.type = 'button'; spring.textContent = 'Spring Boot';
 				spring.addEventListener('click', () => { finish(); void this.commands.executeCommand('rocketbrain.spring.createProject'); });
 				categories.append(spring);
+				if (templates.length) {
+					const heading = this.element('div', 'rb-new-project-generator'); heading.textContent = 'Templates';
+					categories.append(heading);
+					for (const template of templates) {
+						const item = this.element('button', 'rb-clone-tab'); item.type = 'button'; item.textContent = template.name;
+						item.setAttribute('aria-selected', String(state.kind === 'template' && state.templateId === template.id));
+						item.classList.toggle('rb-clone-tab-selected', state.kind === 'template' && state.templateId === template.id);
+						item.addEventListener('click', () => { state.kind = 'template'; state.templateId = template.id;
+							state.name = template.name; updateLocation(); state.error = ''; render(); });
+						categories.append(item);
+					}
+				}
 				const name = makeInput('Name', state.name, value => {
 					state.name = value;
 					if (!state.artifactEdited) state.artifactId = value.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -5938,9 +6105,9 @@ class RocketbrainWorkbench {
 					}).catch(error => { state.error = String(error); setStatus(); }); });
 				pickLocation.setAttribute('aria-label', 'Choose project location');
 				locationControl.append(location, pickLocation); content.append(makeRow('Location:', locationControl));
-				content.append(makeCheck('Create Git repository', state.createGitRepository,
+				if (state.kind !== 'template') content.append(makeCheck('Create Git repository', state.createGitRepository,
 					checked => { state.createGitRepository = checked; editedDefaults.add('createGitRepository'); }));
-				if (state.kind !== 'empty') {
+				if (state.kind !== 'empty' && state.kind !== 'template') {
 					content.append(makeRow('Build system:', makeSelect('Build system', state.buildSystem,
 						[{ value: 'intellij', label: 'IntelliJ' }, { value: 'maven', label: 'Maven' },
 							{ value: 'gradle', label: 'Gradle' }], value => {
@@ -6007,6 +6174,12 @@ class RocketbrainWorkbench {
 			updateLocation();
 			if (state.stage === 'form') render();
 		}).catch(() => { /* The user can choose a location and JDK manually. */ });
+		void this.commands.executeCommand<{ id: string; name: string; description?: string }[]>(
+			'rocketbrain.java.projectTemplates.list').then(result => {
+				if (closed || !Array.isArray(result)) return;
+				templates = result.filter(item => typeof item?.id === 'string' && typeof item.name === 'string');
+				if (state.stage === 'form') render();
+			}).catch(() => { /* The project wizard still offers its built-in generators. */ });
 		win?.requestAnimationFrame(() => categories.querySelector<HTMLElement>('.rb-clone-tab')?.focus());
 	}
 
