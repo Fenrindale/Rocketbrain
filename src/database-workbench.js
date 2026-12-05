@@ -1904,7 +1904,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   let disposePromise;
   function disposeDatabase(){if(disposePromise)return disposePromise;state.disposed=true;state.epoch++;schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear();const databases=new Set([state.db,...state.candidates,...[...profileSessions.values()].map(item=>item.db)]);state.candidates.clear();bindings.clear();profileSessions.clear();profileBindings.clear();disposePromise=(async()=>{const settled=await Promise.allSettled([sqlDrafts.dispose(),...[...databases].map(closeDatabaseResources)]);await activityLog.dispose();const failure=settled.find(item=>item.status==='rejected');if(failure)throw failure.reason;})();return disposePromise;}
   if (desktop) {
-    const view = vscode.window.createTreeView('rocketbrain.databases', { treeDataProvider: schemaTree });
+    const view = vscode.window.createTreeView('rocketbrain.databases',
+      { treeDataProvider: schemaTree, canSelectMany: true });
     databaseTreeView = view;
     function selectedTable() {
       const item = view.activeItem;
@@ -2134,6 +2135,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     selectedDatabaseExplorerItem() {
       return databaseTreeView?.visible ? databaseTreeView.activeItem : undefined;
+    },
+    selectedDatabaseExplorerItems() {
+      if (!databaseTreeView?.visible) return [];
+      return databaseTreeView.selection?.length ? [...databaseTreeView.selection] :
+        databaseTreeView.activeItem ? [databaseTreeView.activeItem] : [];
     },
     onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
     async revealDatabaseTreeItem(item) {

@@ -73,14 +73,54 @@ function generatePojoSource(table) {
   return { fileName: `${className}.java`, className, source: lines.join('\n') };
 }
 
-async function writePojoSource(directory, pojo, assertCurrent = () => {}) {
-  if (typeof directory !== 'string' || !path.isAbsolute(directory) ||
-      !pojo || typeof pojo.className !== 'string' ||
+function validatePojoSource(pojo) {
+  if (!pojo || typeof pojo.className !== 'string' ||
       !/^[$_\p{L}][$_\p{L}\p{N}]*$/u.test(pojo.className) ||
       pojo.fileName !== `${pojo.className}.java` ||
       typeof pojo.source !== 'string' || !pojo.source.startsWith(`public class ${pojo.className} {`)) {
     throw Error('Choose a local output folder for a reviewed Java class.');
   }
+}
+
+const outputName = name => name.normalize('NFKC').toLowerCase();
+function validatePojoBatch(pojos) {
+  if (!Array.isArray(pojos) || !pojos.length || pojos.length > 32) {
+    throw Error('Select between 1 and 32 current tables or views.');
+  }
+  const names = new Set();
+  for (const pojo of pojos) {
+    validatePojoSource(pojo);
+    const name = outputName(pojo.fileName);
+    if (names.has(name)) {
+      throw Error(`Selected tables or views would generate the same Java file ${pojo.fileName}.`);
+    }
+    names.add(name);
+  }
+  return pojos;
+}
+
+async function preflightPojoSources(directory, pojos, assertCurrent = () => {}) {
+  validatePojoBatch(pojos);
+  if (typeof directory !== 'string' || !path.isAbsolute(directory)) {
+    throw Error('Choose a local output folder for reviewed Java classes.');
+  }
+  const targetDirectory = await fs.realpath(directory);
+  if (!(await fs.stat(targetDirectory)).isDirectory()) throw Error('Choose an existing output folder.');
+  assertCurrent();
+  const existing = new Set((await fs.readdir(targetDirectory)).map(outputName));
+  for (const pojo of pojos) {
+    if (existing.has(outputName(pojo.fileName))) {
+      throw Error(`The output file ${pojo.fileName} already exists. Choose another folder.`);
+    }
+  }
+  return targetDirectory;
+}
+
+async function writePojoSource(directory, pojo, assertCurrent = () => {}) {
+  if (typeof directory !== 'string' || !path.isAbsolute(directory)) {
+    throw Error('Choose a local output folder for a reviewed Java class.');
+  }
+  validatePojoSource(pojo);
   const targetDirectory = await fs.realpath(directory);
   if (!(await fs.stat(targetDirectory)).isDirectory()) throw Error('Choose an existing output folder.');
   const destination = path.join(targetDirectory, pojo.fileName);
@@ -91,14 +131,43 @@ async function writePojoSource(directory, pojo, assertCurrent = () => {}) {
     if (error?.code === 'EEXIST') throw Error(`The output file ${pojo.fileName} already exists. Choose another folder.`);
     throw error;
   }
-  try { await handle.writeFile(pojo.source, 'utf8'); }
-  catch (error) {
+  try {
+    assertCurrent();
+    await handle.writeFile(pojo.source, 'utf8');
     await handle.close();
-    await fs.unlink(destination).catch(() => {});
+  }
+  catch (error) {
+    await handle.close().catch(() => {});
+    try { await fs.unlink(destination); }
+    catch {
+      const failure = Error(`The output file ${pojo.fileName} may contain a partial write. Inspect it before retrying.`);
+      failure.code = 'ROCKETBRAIN_POJO_PARTIAL_OUTPUT';
+      failure.cause = error;
+      throw failure;
+    }
     throw error;
   }
-  await handle.close();
   return destination;
 }
 
-module.exports = { generatePojoSource, javaType, writePojoSource };
+async function writePojoSources(directory, pojos, assertCurrent = () => {}) {
+  const targetDirectory = await preflightPojoSources(directory, pojos, assertCurrent);
+  const files = [];
+  for (const [index, pojo] of pojos.entries()) {
+    try {
+      assertCurrent();
+      files.push(await writePojoSource(targetDirectory, pojo, assertCurrent));
+    } catch (error) {
+      const failedFileMayExist = error?.code === 'ROCKETBRAIN_POJO_PARTIAL_OUTPUT';
+      if (!files.length && !failedFileMayExist) throw error;
+      return { state: 'partial', files, failedFile: pojo.fileName,
+        remainingFileNames: pojos.slice(index).map(item => item.fileName),
+        failedFileMayExist,
+        message: error?.message || String(error) };
+    }
+  }
+  return { state: 'created', files };
+}
+
+module.exports = { generatePojoSource, javaType, writePojoSource, validatePojoBatch,
+  preflightPojoSources, writePojoSources };

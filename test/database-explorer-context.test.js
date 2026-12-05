@@ -137,6 +137,89 @@ test('Explorer Tools > Scripted Extensions creates one reviewed POJO and preserv
   }
 });
 
+test('Explorer scripted-extension context command generates two selected table/view classes with one review', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-explorer-pojo-batch-'));
+  const f = fixture({ desktop: true });
+  f.state.schema.push({ name: 'orders_view', kind: 'view',
+    columns: [{ name: 'total', type: 'DECIMAL(10,2)' }], indexes: [] });
+  const viewGroup = f.tree.getChildren(f.schema).find(item => item.objectKind === 'view');
+  const viewNode = f.tree.getChildren(viewGroup)[0];
+  let directoryChoices = 0, confirmations = 0;
+  const previews = [];
+  f.vscode.Uri = { file: file => ({ scheme: 'file', fsPath: file }) };
+  f.vscode.window.showOpenDialog = async () => {
+    directoryChoices++;
+    return [{ scheme: 'file', authority: '', fsPath: directory }];
+  };
+  f.vscode.window.showInformationMessage = async (message, options) => {
+    confirmations++;
+    assert.equal(options.modal, true);
+    assert.match(message, /Create 2 Java files/u);
+    assert.match(message, /Orders\.java/u);
+    assert.match(message, /OrdersView\.java/u);
+    return 'Create';
+  };
+  f.vscode.window.showTextDocument = async (document, options) => {
+    if (options.preview) previews.push(document);
+  };
+  f.vscode.workspace.openTextDocument = async value => value.scheme === 'file'
+    ? { path: value.fsPath, content: await fs.readFile(value.fsPath, 'utf8') }
+    : value;
+  const context = { subscriptions: [] };
+  const registration = registerDatabaseExplorerActions(context, f.vscode, {
+    database: f.database, dbConnections: f.dbConnections
+  });
+  try {
+    const run = f.registered.get(commands.generatePojos);
+    assert.equal(typeof run, 'function');
+    const result = await run(f.tableNode, [f.tableNode, viewNode]);
+    assert.equal(result.state, 'created');
+    assert.equal(directoryChoices, 1);
+    assert.equal(confirmations, 1);
+    assert.equal(previews.length, 1);
+    assert.equal(previews[0].language, 'plaintext');
+    assert.match(previews[0].content, /Orders\.java[\s\S]*OrdersView\.java/u);
+    assert.deepEqual(result.files.map(file => path.basename(file)), ['Orders.java', 'OrdersView.java']);
+    assert.deepEqual((await fs.readdir(directory)).sort(), ['Orders.java', 'OrdersView.java']);
+    assert.match(await fs.readFile(path.join(directory, 'OrdersView.java'), 'utf8'),
+      /private java\.math\.BigDecimal total;/u);
+  } finally {
+    registration.dispose();
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Explorer multi-selection rejects mixed nodes and changing metadata before any Java file', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-explorer-pojo-batch-'));
+  const f = fixture({ desktop: true });
+  f.state.schema.push({ name: 'orders_view', kind: 'view',
+    columns: [{ name: 'total', type: 'INT' }], indexes: [] });
+  const viewNode = f.tree.getChildren(f.tree.getChildren(f.schema)
+    .find(item => item.objectKind === 'view'))[0];
+  let choices = 0;
+  f.vscode.window.showOpenDialog = async () => {
+    choices++;
+    return [{ scheme: 'file', authority: '', fsPath: directory }];
+  };
+  f.vscode.workspace.openTextDocument = async value => value;
+  f.vscode.window.showTextDocument = async () => {};
+  f.vscode.window.showInformationMessage = async () => { f.state.epoch++; return 'Create'; };
+  try {
+    await assert.rejects(f.actions.generatePojos(f.tableNode, [f.tableNode, f.schema]),
+      /only current tables or views/u);
+    assert.equal(choices, 0);
+    await assert.rejects(f.actions.generatePojos(f.tableNode, [f.tableNode, viewNode]), /changed/u);
+    assert.equal(choices, 1);
+    assert.deepEqual(await fs.readdir(directory), []);
+  } finally {
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('Desktop Explorer shows schema count on the source and groups active tables, views and routines', async () => {
   const f = fixture({ desktop: true });
   f.state.schema.push({ name: 'orders_view', kind: 'view', columns: [{ name: 'id', type: 'INT' }], indexes: [] });

@@ -1,11 +1,13 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { generatePojoSource, javaType, writePojoSource } = require('../src/db/pojo-source');
+const { generatePojoSource, javaType, writePojoSource, validatePojoBatch,
+  preflightPojoSources, writePojoSources } = require('../src/db/pojo-source');
 
 test('observed table columns become one compilable POJO with fields and accessors', () => {
   const result = generatePojoSource({ name: 'actor_record', kind: 'table', columns: [
@@ -99,6 +101,77 @@ test('a stale catalog assertion fails before creating a Java file', async () => 
     const pojo = generatePojoSource({ name: 'orders', kind: 'table', columns: [{ name: 'id', type: 'INT' }] });
     await assert.rejects(writePojoSource(directory, pojo, () => { throw Error('Catalog changed'); }), /Catalog changed/u);
     assert.deepEqual(await fs.readdir(directory), []);
+  } finally {
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('multi-POJO preflight rejects generated and existing case-insensitive file collisions before writing', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-pojo-batch-'));
+  const pojo = name => generatePojoSource({ name, kind: 'table',
+    columns: [{ name: 'id', type: 'INT' }] });
+  try {
+    assert.throws(() => validatePojoBatch([pojo('orders'), pojo('Orders')]), /same Java file/u);
+    await fs.writeFile(path.join(directory, 'customers.JAVA'), 'existing');
+    await assert.rejects(preflightPojoSources(directory, [pojo('orders'), pojo('customers')]),
+      /Customers\.java already exists/u);
+    assert.deepEqual((await fs.readdir(directory)).sort(), ['customers.JAVA']);
+    await assert.rejects(writePojoSources(directory, Array.from({ length: 33 }, (_, index) =>
+      pojo('table_' + index))), /1 and 32/u);
+  } finally {
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('multi-POJO write reports retained files when the source changes after the first write', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-pojo-batch-'));
+  const first = generatePojoSource({ name: 'orders', kind: 'table',
+    columns: [{ name: 'id', type: 'INT' }] });
+  const second = generatePojoSource({ name: 'customers', kind: 'view',
+    columns: [{ name: 'name', type: 'VARCHAR(40)' }] });
+  try {
+    const result = await writePojoSources(directory, [first, second], () => {
+      const firstPath = path.join(directory, first.fileName);
+      if (fsSync.existsSync(firstPath) && fsSync.readFileSync(firstPath, 'utf8') === first.source) {
+        throw Error('Catalog changed');
+      }
+    });
+    assert.equal(result.state, 'partial');
+    assert.deepEqual(result.files, [path.join(await fs.realpath(directory), first.fileName)]);
+    assert.equal(result.failedFile, second.fileName);
+    assert.deepEqual(result.remainingFileNames, [second.fileName]);
+    assert.match(result.message, /Catalog changed/u);
+    assert.deepEqual(await fs.readdir(directory), [first.fileName]);
+    assert.equal(await fs.readFile(result.files[0], 'utf8'), first.source);
+  } finally {
+    const root = path.resolve(os.tmpdir()) + path.sep;
+    if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('multi-POJO write does not overwrite a file created after preflight and reports partial output', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-pojo-batch-'));
+  const first = generatePojoSource({ name: 'orders', kind: 'table',
+    columns: [{ name: 'id', type: 'INT' }] });
+  const second = generatePojoSource({ name: 'customers', kind: 'view',
+    columns: [{ name: 'id', type: 'INT' }] });
+  const secondPath = path.join(directory, second.fileName);
+  try {
+    const result = await writePojoSources(directory, [first, second], () => {
+      if (fsSync.existsSync(path.join(directory, first.fileName)) &&
+          !fsSync.existsSync(secondPath)) fsSync.writeFileSync(secondPath, 'other writer');
+    });
+    assert.equal(result.state, 'partial');
+    assert.deepEqual(result.files.map(file => path.basename(file)), [first.fileName]);
+    assert.equal(result.failedFile, second.fileName);
+    assert.equal(result.failedFileMayExist, false);
+    assert.match(result.message, /already exists/u);
+    assert.equal(await fs.readFile(secondPath, 'utf8'), 'other writer');
   } finally {
     const root = path.resolve(os.tmpdir()) + path.sep;
     if (!path.resolve(directory).startsWith(root)) throw Error('Unexpected POJO test directory.');

@@ -3,7 +3,8 @@
 const { qualifiedSqlName } = require('./object-reference');
 const { generatedDropSql, validateDropSql } = require('./confirm-drop');
 const { validateCreateSql } = require('./confirm-create');
-const { generatePojoSource, writePojoSource } = require('./pojo-source');
+const { generatePojoSource, writePojoSource, validatePojoBatch,
+  preflightPojoSources, writePojoSources } = require('./pojo-source');
 const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
 
 const commands = Object.freeze({
@@ -415,11 +416,32 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     requireKind(active(item), 'table');
     return execute('rocketbrain.db.sqlGenerator', item);
   }
-  async function generatePojos(item) {
-    const selected = item ?? database.selectedDatabaseExplorerItem?.();
-    const context = requireKind(active(selected, { object: true }), 'table');
-    if (!['table', 'view'].includes(context.table.kind)) throw Error('Select one current table or view.');
-    const pojo = generatePojoSource(context.table);
+  async function generatePojos(item, selectedItems) {
+    if (Array.isArray(selectedItems) && selectedItems.length && !selectedItems.includes(item)) {
+      throw Error('Choose the selected tables or views in Database Explorer.');
+    }
+    const items = Array.isArray(selectedItems) && selectedItems.length ? selectedItems : item ? [item] :
+      database.selectedDatabaseExplorerItems?.() || [database.selectedDatabaseExplorerItem?.()].filter(Boolean);
+    if (!items.length) throw Error('Select current tables or views in Database Explorer.');
+    if (items.length > 32) throw Error('Select between 1 and 32 current tables or views.');
+    if (items.some(selected => kindOf(selected) !== 'table')) {
+      throw Error('Select only current tables or views.');
+    }
+    const contexts = items.map(selected => requireKind(active(selected, { object: true }), 'table'));
+    const source = contexts[0];
+    for (const context of contexts) {
+      if (!['table', 'view'].includes(context.table.kind)) {
+        throw Error('Select only current tables or views.');
+      }
+      if (context.row?.id !== source.row?.id ||
+          context.catalog.connection !== source.catalog.connection ||
+          context.catalog.epoch !== source.catalog.epoch ||
+          context.catalog.database !== source.catalog.database) {
+        throw Error('Select tables and views from one current data source.');
+      }
+    }
+    const assertCurrent = () => contexts.forEach(context => context.assertSource());
+    const pojos = validatePojoBatch(contexts.map(context => generatePojoSource(context.table)));
     const chosen = await vscode.window.showOpenDialog({
       title: 'Choose Java output directory', canSelectFiles: false, canSelectFolders: true, canSelectMany: false
     });
@@ -427,17 +449,31 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     if (chosen.length !== 1 || chosen[0].scheme !== 'file' || chosen[0].authority || !chosen[0].fsPath) {
       throw Error('Choose one local Java output directory.');
     }
-    context.assertSource();
-    const preview = await vscode.workspace.openTextDocument({ language: 'java', content: pojo.source });
+    assertCurrent();
+    if (pojos.length > 1) await preflightPojoSources(chosen[0].fsPath, pojos, assertCurrent);
+    const preview = await vscode.workspace.openTextDocument(pojos.length === 1
+      ? { language: 'java', content: pojos[0].source }
+      : { language: 'plaintext', content: pojos.map(pojo =>
+        `// ${pojo.fileName}\n${pojo.source}`).join('\n') });
     await vscode.window.showTextDocument(preview, { preview: true });
     const decision = await vscode.window.showInformationMessage(
-      `Create ${pojo.fileName} in ${chosen[0].fsPath}?`, { modal: true }, 'Create');
+      pojos.length === 1 ? `Create ${pojos[0].fileName} in ${chosen[0].fsPath}?` :
+        `Create ${pojos.length} Java files in ${chosen[0].fsPath}?\n${pojos.map(pojo => pojo.fileName).join('\n')}`,
+      { modal: true }, 'Create');
     if (decision !== 'Create') return { state: 'cancelled' };
-    context.assertSource();
-    const destination = await writePojoSource(chosen[0].fsPath, pojo, context.assertSource);
-    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(destination)),
-      { preview: false });
-    return { state: 'created', file: destination };
+    assertCurrent();
+    if (pojos.length === 1) {
+      const destination = await writePojoSource(chosen[0].fsPath, pojos[0], assertCurrent);
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(destination)),
+        { preview: false });
+      return { state: 'created', file: destination };
+    }
+    const result = await writePojoSources(chosen[0].fsPath, pojos, assertCurrent);
+    if (result.files.length) await vscode.window.showTextDocument(
+      await vscode.workspace.openTextDocument(vscode.Uri.file(result.files[0])), { preview: false });
+    if (result.state === 'partial') await vscode.window.showWarningMessage(
+      `Created ${result.files.length} of ${pojos.length} Java files. ${result.failedFile}: ${result.message}`);
+    return result;
   }
   async function exportDdl(item) {
     requireKind(active(item, { object: kindOf(item) === 'table' }), 'schema', 'table');
@@ -477,8 +513,8 @@ function registerDatabaseExplorerActions(context, vscode, dependencies) {
   const actions = createDatabaseExplorerActions(vscode, dependencies);
   const subscriptions = [];
   for (const [key, command] of Object.entries(commands)) {
-    subscriptions.push(vscode.commands.registerCommand(command, async item => {
-      try { return await actions[key](item); }
+    subscriptions.push(vscode.commands.registerCommand(command, async (item, selectedItems) => {
+      try { return await actions[key](item, ...(key === 'generatePojos' ? [selectedItems] : [])); }
       catch (error) { await vscode.window.showErrorMessage('Database Explorer: ' + error.message); }
     }));
   }
