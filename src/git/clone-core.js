@@ -180,7 +180,12 @@ async function runGitClone(request, options = {}) {
     if (!parentStat.isDirectory()) return fail('invalid-destination', 'The destination parent is not a folder.');
     if (await exists(input.destination, io)) return fail('destination-exists', 'The destination already exists. Choose another folder.');
     staging = await io.mkdtemp(path.join(parent, prefix));
-    const args = [...(options.gitPrefixArgs || []), 'clone', '--progress',
+    // The staging folder is longer than the final destination. On Windows,
+    // otherwise valid repository paths can cross Git's legacy path limit
+    // during checkout before the staging folder is published.
+    const windowsGit = (options.gitPlatform || process.platform) === 'win32';
+    const args = [...(options.gitPrefixArgs || []), ...(windowsGit ? ['-c', 'core.longpaths=true'] : []),
+      'clone', '--progress',
       ...(input.recurseSubmodules ? ['--recurse-submodules'] : []),
       ...(input.shallow ? ['--depth', String(input.depth)] : []), '--', input.url, staging];
     const child = launch(options.gitPath || 'git', args, {

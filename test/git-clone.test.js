@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -97,6 +97,35 @@ test('shallow clone honors numeric depth', async () => {
     assert.equal(result.status, 'cloned');
     assert.equal(git(['rev-list', '--count', 'HEAD'], destination), '1');
     assert.equal(await fs.readFile(path.join(destination, '.git', 'shallow'), 'utf8') !== '', true);
+  } finally { await box.dispose(); }
+});
+
+test('Windows clone enables long paths for a checkout staged below the final destination', async () => {
+  const box = await sandbox();
+  try {
+    const remote = await makeRemote(box.root, 'longpaths');
+    const relative = path.join(...['a', 'b', 'c', 'd'].map(letter => letter.repeat(38)), 'Entry.java');
+    const sourceFile = path.join(remote.source, relative);
+    await fs.mkdir(path.dirname(sourceFile), { recursive: true });
+    await fs.writeFile(sourceFile, 'class Entry {}\n');
+    git(['add', '.'], remote.source);
+    git(['commit', '-qm', 'long checkout path'], remote.source);
+    git(['push', '-q', remote.remote, 'HEAD'], remote.source);
+
+    const destination = path.join(box.root, 'long-checkout');
+    if (process.platform === 'win32') {
+      assert.ok(path.join(box.root, '.long-checkout.rocketbrain-clone-XXXXXX', relative).length > 260);
+      assert.ok(sourceFile.length < 260);
+    }
+    const launches = [];
+    const result = await runGitClone({ provider: 'url', url: remote.url, destination }, {
+      gitPlatform: 'win32',
+      spawn: (...args) => { launches.push(args[1]); return spawn(...args); }
+    });
+    assert.equal(result.status, 'cloned');
+    assert.deepEqual(launches[0].slice(0, 2), ['-c', 'core.longpaths=true']);
+    assert.equal((await fs.readFile(path.join(destination, relative), 'utf8')).replace(/\r\n/g, '\n'),
+      'class Entry {}\n');
   } finally { await box.dispose(); }
 });
 
