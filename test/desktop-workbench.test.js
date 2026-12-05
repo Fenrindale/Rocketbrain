@@ -1359,6 +1359,57 @@ test('DataGrip Scopes Apply repaints an unchanged tab when its named scope chang
   assert.equal(activeTab.style.backgroundColor, '', 'deleted scope clears the active-tab background');
 });
 
+test('DataGrip File Colors can select the last of 32 saved scopes', async () => {
+  const { service, externalCommands } = realFileScopeService();
+  const scopes = Array.from({ length: 32 }, (_, index) => ({
+    id: `scope:s${index + 1}`, name: `Scope ${index + 1}`, pattern: 'file:*.sql'
+  }));
+  await service.save(scopes, 0);
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    profileStorage: new Map(), externalCommands
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  await flush(); await flush();
+  const scopeChoice = field('Scope to color');
+  assert.ok(scopeChoice.children.some(option => option.value === 'scope:s32'));
+  scopeChoice.value = 'scope:s32';
+  button('Add').click();
+  assert.ok(field('Color for Scope 32'));
+});
+
+test('DataGrip File Colors falls back to Files when a saved named scope is deleted', async () => {
+  const { service, externalCommands } = realFileScopeService();
+  await service.save([{ id: 'scope:sql', name: 'SQL files', pattern: 'file:*.sql' }], 0);
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    profileStorage: new Map(), workspaceFolders: [folder], activeEditor: { resource }, externalCommands
+  });
+  const document = workbench.root.ownerDocument;
+  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
+  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
+  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  await flush(); await flush();
+  button('Add').click();
+  field('Color for Files').value = '#cc5544'; field('Color for Files').listeners.get('change')();
+  field('Scope to color').value = 'scope:sql'; button('Add').click();
+  field('Color for SQL files').value = '#2255bb'; field('Color for SQL files').listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '#2255bb');
+  button('Manage Scopes…').click(); await flush(); await flush();
+  button('Remove Scope').click(); button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '#cc5544');
+});
+
 test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced lists its remaining limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);

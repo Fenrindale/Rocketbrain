@@ -8579,16 +8579,20 @@ class RocketbrainWorkbench {
 		const relativePath = this.attachedRelativeFile(resource);
 		if (!relativePath) return;
 		let revision: number | undefined;
+		let existingScopeIds: Set<string> | undefined;
 		if (state.associations.some(item => item.scopeId !== 'files')) {
 			try {
-				const snapshot = await this.commands.executeCommand<{ revision?: number }>('rocketbrain.db.fileScopesState');
-				if (typeof snapshot?.revision !== 'number' || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) return;
+				const snapshot = await this.commands.executeCommand<{ revision?: number; scopes?: { id?: string }[] }>('rocketbrain.db.fileScopesState');
+				if (typeof snapshot?.revision !== 'number' || !Number.isSafeInteger(snapshot.revision) ||
+					snapshot.revision < 0 || !Array.isArray(snapshot.scopes)) return;
 				revision = snapshot.revision;
+				existingScopeIds = new Set(snapshot.scopes.map(scope => scope.id).filter((id): id is string => typeof id === 'string'));
 			} catch { return; }
 		}
 		let color: string | undefined;
 		for (const item of state.associations) {
 			if (item.scopeId === 'files') { color = item.color; continue; }
+			if (!existingScopeIds?.has(item.scopeId)) continue;
 			let matches: boolean | undefined;
 			try { matches = await this.commands.executeCommand<boolean | undefined>('rocketbrain.db.fileScopeMatches',
 				{ scopeId: item.scopeId, relativePath, expectedRevision: revision }); }
@@ -13007,7 +13011,7 @@ class RocketbrainWorkbench {
 				fileColorScopes = [{ id: 'files', name: 'Files' },
 					...(Array.isArray(state?.scopes) ? state.scopes.filter(scope =>
 						typeof scope?.id === 'string' && /^scope:[A-Za-z0-9_-]{1,80}$/.test(scope.id) &&
-						typeof scope.name === 'string' && scope.name.length <= 80).slice(0, 24) : [])];
+						typeof scope.name === 'string' && scope.name.length <= 80).slice(0, 32) : [])];
 			} catch {
 				if (closed || request !== fileColorScopeRequest) return;
 				fileColorScopes = [{ id: 'files', name: 'Files' }];
