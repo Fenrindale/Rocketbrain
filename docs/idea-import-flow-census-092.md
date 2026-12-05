@@ -24,3 +24,7 @@
 Craft Anything CLI의 클린룸 캡처를 원본 IntelliJ IDEA 2026.3과 Rocketbrain 설치본에 각각 적용한다. 대상 실행 파일·PID·전경 창을 먼저 확인하고, 합성 프로젝트에서 `Home Open → 파일 또는 모델 선택 → 신뢰 → 창 선택 → 첫 동기화 → 재열기`를 실행한다. 각 분기는 원장의 일곱 관문을 별도 결과로 기록한다. Enterprise 사본에서는 원격 주소·토큰·회사 소스와 원시 로그를 공개 원장에 넣지 않고 `Clone → Open → 모델 동기화 → Java 선언 Ctrl+클릭`의 성공 또는 첫 실패 지점만 기록한다.
 
 원본에서 이미 직접 확인한 증거는 [Home Open의 파일 선택창](idea-import-home-open-direct-observation-20261203.md), [복수 모델 선택창의 초기 상태](idea-import-model-choice-observation-20261203.md), [신뢰창](idea-import-trust-dialog-observation-20261203.md)과 [Clone 일부](idea-functional-inventory-20261202.md)다. 이 증거들은 전체 여정의 성공을 의미하지 않는다.
+
+## 2026-12-05 소스 재점검
+
+[빌드 파일 수정 뒤 Reload 조사](idea-import-reload-after-build-edit-115.md)는 `IMP-010`, `IMP-011`, `IMP-022`, `IMP-024`를 현재 소스에 다시 대조했다. Maven·Gradle 도구창에서 빌드 파일 수정 뒤 Reload가 이전 파일 지문 때문에 막히던 흐름을 수정하고, 확인창에서 승인한 현재 지문을 JDT 재동기화에 전달한다. 원장의 26개 분기 소스 판정은 **구현 4·부분 구현 22**, 원본과 Rocketbrain 설치본의 동일 조건 완료는 **0**으로 유지한다.

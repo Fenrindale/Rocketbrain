@@ -3,6 +3,12 @@
   "asOf": "2026-12-05",
   "baseline": "aa0104aef741e7c2190f313561e5bc69ce1e99b6",
   "method": "Official IntelliJ IDEA 2026.3 Help, previously recorded Craft Anything CLI clean-room observations, and current Rocketbrain source. No JetBrains code/assets or new GUI input.",
+  "sourceRecheck": {
+    "asOf": "2026-12-05",
+    "baseCommit": "4954857fff4a2b1854faf076c92fb3a433bfb223",
+    "flows": ["IMP-010", "IMP-011", "IMP-022", "IMP-024"],
+    "installedSameInput": "not-observed"
+  },
   "coverage": {
     "flows": 26,
     "sourceImplemented": 4,
@@ -261,7 +267,7 @@
           "src/java/project-import.js",
           "src/java/build-tool-windows-vscode.js"
         ],
-        "finding": "JDT import and progress exist; Maven settings dialog and importer JDK selection differ"
+        "finding": "JDT import and progress, optional first-import Maven settings, and manual Reload Project after an edited POM are connected. A separate importer JDK and installed same-input behavior remain unresolved."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
@@ -286,7 +292,7 @@
           "src/java/project-import.js",
           "src/java/build-tool-windows-vscode.js"
         ],
-        "finding": "JDT sync and bounded module review exist; Gradle JVM and distribution UI are incomplete"
+        "finding": "JDT sync, bounded module review, first-import Gradle JVM/distribution/user-home settings, and manual Reload Project after an edited build file are connected. Automatic reload policy, project-scoped settings and installed same-input behavior remain unresolved."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
@@ -559,7 +565,7 @@
           "src/git/clone-vscode.js",
           "src/java/project-import-vscode.js"
         ],
-        "finding": "Source continuation and the configured New/Current/Ask window choice exist; uninterrupted Enterprise-to-Java installed journey remains unknown. DataGrip Clone can attach a verified clone to the current project."
+        "finding": "Source continuation, New/Current/Ask window choice, and checked module/source-root counts in the Clone review notice exist. DataGrip Clone can attach a verified clone to the current project. The uninterrupted Enterprise-to-Java installed journey remains unknown."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
@@ -605,9 +611,10 @@
         "status": "source-partial",
         "paths": [
           "src/java/project-import-vscode.js",
-          "src/java/workbench.js"
+          "src/java/workbench.js",
+          "src/java/build-tool-windows-vscode.js"
         ],
-        "finding": "Pending/indeterminate handling implemented; UI location and installed recovery not compared"
+        "finding": "Maven and Gradle tool-window Reload Project now reviews the current descriptor after an edit, confirms it, and pins its fingerprint through JDT resync; stale task actions stay blocked. Pending/indeterminate handling exists. Installed recovery and automatic reload are unpaired or incomplete."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"

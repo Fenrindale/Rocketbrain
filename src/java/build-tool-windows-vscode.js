@@ -58,15 +58,19 @@ function registerBuildToolWindows(vscode, workbench, output) {
       description:item.root,project:item})),{title:`${WINDOWS[tool].title} · Select project`});
     return selected?.project || null;
   }
-  function currentProject(tool,node) {
+  function currentProject(tool,node,{allowChangedBuildFiles=false}={}) {
     check();
     if (!node || node.tool !== tool || models[tool].nodes.get(node.id) !== node || node.kind !== 'project' ||
-        node.children.some(child => child.kind === 'stale')) throw M.fail('Refresh the observed build project before using this action.');
+        node.children.some(child => child.kind === 'stale' &&
+          (!allowChangedBuildFiles || child.detail !== 'Build files changed after Java project observation.'))) {
+      throw M.fail('Refresh the observed build project before using this action.');
+    }
     const project = snapshot().projects.find(item => item.id === node.projectId && item.tool === tool &&
       item.uri === node.projectUri && item.root === node.root && item.buildFingerprint === node.fingerprint);
     if (!project) throw M.fail('The imported build project changed. Refresh the tool window.');
     M.workspacePath(project.root,roots());
-    if (M.buildFingerprint(project.root) !== project.buildFingerprint || descriptor(project,roots()) !== node.descriptor) {
+    if (!allowChangedBuildFiles &&
+        (M.buildFingerprint(project.root) !== project.buildFingerprint || descriptor(project,roots()) !== node.descriptor)) {
       throw M.fail('Build files changed after observation. Refresh the Java project and review this action again.');
     }
     return project;
@@ -85,22 +89,27 @@ function registerBuildToolWindows(vscode, workbench, output) {
   async function reloadOne(tool,arg,confirmed=false) {
     const node = await chooseProject(tool,arg);
     if (!node) return null;
-    const project = currentProject(tool,node), file = node.descriptor;
+    const project = currentProject(tool,node,{allowChangedBuildFiles:true});
+    const file = descriptor(project,roots());
+    const fingerprint = M.buildFingerprint(project.root);
     const digest = M.hash(fs.readFileSync(file,'utf8'));
     const moduleFingerprint = M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint;
     if (!confirmed) {
       const choice = await vscode.window.showWarningMessage(
-        `Reload ${project.name} from ${path.basename(file)}? Build configuration may run during import.`,
+        `Reload ${project.name} from ${path.basename(file)}? ` +
+        (fingerprint !== project.buildFingerprint ? 'Build files changed since the Java model was observed. ' : '') +
+        'Build configuration may run during import.',
         {modal:true},'Reload Project');
       if (choice !== 'Reload Project') return null;
     }
-    currentProject(tool,node);
-    if (M.hash(fs.readFileSync(file,'utf8')) !== digest ||
+    currentProject(tool,node,{allowChangedBuildFiles:true});
+    if (M.buildFingerprint(project.root) !== fingerprint || descriptor(project,roots()) !== file ||
+        M.hash(fs.readFileSync(file,'utf8')) !== digest ||
         M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint !== moduleFingerprint) {
       throw M.fail('The reviewed build descriptor or module graph changed. Refresh and review it again.');
     }
     const result = await withProgress(`Reload ${project.name}`,cancellation=>workbench.resyncProject({projectUri:project.uri,allowProjectExecution:true,
-      configurationFile:file,expectedDescriptorDigest:digest,expectedFingerprint:project.buildFingerprint,
+      configurationFile:file,expectedDescriptorDigest:digest,expectedFingerprint:fingerprint,
       expectedModel:tool,...(moduleFingerprint && {expectedModuleFingerprint:moduleFingerprint}),cancellation}));
     refreshView();
     return result;
@@ -109,11 +118,26 @@ function registerBuildToolWindows(vscode, workbench, output) {
     check();
     const nodes = [...models[tool].roots];
     if (!nodes.length) return null;
-    for (const node of nodes) currentProject(tool,node);
+    const reviewed = nodes.map(node => {
+      const project = currentProject(tool,node,{allowChangedBuildFiles:true});
+      const file = descriptor(project,roots());
+      return {node,project,file,fingerprint:M.buildFingerprint(project.root),
+        digest:M.hash(fs.readFileSync(file,'utf8')),
+        moduleFingerprint:M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint};
+    });
     const choice = await vscode.window.showWarningMessage(
       `Reload all ${nodes.length} observed ${WINDOWS[tool].title} projects? Build configuration may run during import.`,
       {modal:true},'Reload All');
     if (choice !== 'Reload All') return null;
+    for (const item of reviewed) {
+      currentProject(tool,item.node,{allowChangedBuildFiles:true});
+      if (descriptor(item.project,roots()) !== item.file ||
+          M.buildFingerprint(item.project.root) !== item.fingerprint ||
+          M.hash(fs.readFileSync(item.file,'utf8')) !== item.digest ||
+          M.verifiedModuleGraph(item.project.root,tool,roots())?.fingerprint !== item.moduleFingerprint) {
+        throw M.fail('The reviewed build descriptor or module graph changed. Refresh and review it again.');
+      }
+    }
     const results = [];
     for (const node of nodes) {
       const current = models[tool].nodes.get(node.id);
