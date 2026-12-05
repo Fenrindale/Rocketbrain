@@ -1,0 +1,1076 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 625,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 665,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 610,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 11
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-115-001",
+      "title": "Full Screen, Distraction-free, Presentation, Zen and Compact view modes",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/ide-viewing-modes.html",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-002",
+      "title": "Per-event notification balloons and Notifications timeline",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/notifications.html",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-003",
+      "title": "Presentation Assistant action and shortcut popup",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-004",
+      "title": "Configurable editor and tool-window background image",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/setting-background-image.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-005",
+      "title": "Run Anything popup for configurations, commands, projects and HTTP requests",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/running-anything.html",
+      "relatedRequirementIds": [
+        "IDEA-003",
+        "IDEA-073",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-006",
+      "title": "Learn tool window with interactive IDE tutorials",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-007",
+      "title": "Record, edit, replay and bind editor macros",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html",
+      "relatedRequirementIds": [
+        "IDEA-005",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-008",
+      "title": "TODO pattern indexing, filters and tool-window navigation",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/using-todo.html",
+      "relatedRequirementIds": [
+        "IDEA-019",
+        "IDEA-038"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-009",
+      "title": "Standalone application update policy, notification and restart flow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/update.html",
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-010",
+      "title": "Project-scoped Repair IDE recovery workflow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html",
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-115-011",
+      "title": "IDE runtime VM options and platform property editing",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/tuning-the-ide.html",
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-113"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "guided-tour-around-the-user-interface.html",
+      "officialTitle": "User interface",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/guided-tour-around-the-user-interface.html",
+      "markdownBodySha256": "220f7fcdda7c617ab0de71bc08923bdf7282346a67496cc68474dbb52b5e0bf0",
+      "markdownBodyBytes": 14800,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-002",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ui-shell",
+      "documented": {
+        "entry": "Open a project; use View > Appearance for Navigation Bar, Toolbar or Status Bar, and View > Tool Windows for panels.",
+        "interaction": "Focus navigation with Alt+Home, open Project with Alt+1 or Terminal with Alt+F12, use Generate/Refactor/VCS popups and reorder status widgets or tool-window buttons.",
+        "result": "Header widgets, editor, bars, tool windows, context menus, popups and status bar occupy their documented positions and respond to context."
+      },
+      "nextSameInputCheck": "Compare default shell and View visibility results; exercise Alt+Home, Alt+1, Alt+F12, F12, Alt+Insert, Ctrl+Alt+Shift+T and Alt+backtick in their documented contexts.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "new-ui.html",
+      "officialTitle": "New UI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/new-ui.html",
+      "markdownBodySha256": "9953604a39e6d30a6ffe03c4552c50097c341037c14981d84b9ef124e0fc59d0",
+      "markdownBodyBytes": 9930,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ui-shell",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > Appearance or View > Appearance > Main Menu.",
+        "interaction": "Choose main-menu placement, add actions to the main toolbar, toggle tool-window names, move tool-window icons and change Navigation Bar or Compact Mode.",
+        "result": "The header, stripes, navigation bar and compact spacing reflect the selected layout options."
+      },
+      "nextSameInputCheck": "Compare menu-placement dropdown, toolbar context menu, tool-window names/splits, More button, Navigation Bar and Compact Mode.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ide-viewing-modes.html",
+      "officialTitle": "IDE viewing modes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ide-viewing-modes.html",
+      "markdownBodySha256": "f6955d4e46613844c21ab7ff10b34eb36aa9532b3ce1d893a956d25a27f966bb",
+      "markdownBodyBytes": 3749,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-001",
+        "title": "Full Screen, Distraction-free, Presentation, Zen and Compact view modes"
+      },
+      "workGroup": "ui-view-mode",
+      "documented": {
+        "entry": "Open View > Appearance, or View > Quick Switch Scheme (Ctrl+backtick) > View Mode.",
+        "interaction": "Enter or exit Full Screen, Distraction-free, Presentation, Zen or Compact mode; also find the action with Ctrl+Shift+A.",
+        "result": "The editor, toolbars, tabs and window frame change according to the chosen mode and restore on exit."
+      },
+      "nextSameInputCheck": "Compare View menu, quick-switch popup and Find Action entry for each mode, including restoration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ide-zoom-level.html",
+      "officialTitle": "IDE zoom level",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ide-zoom-level.html",
+      "markdownBodySha256": "e1a774ef4e3f7bbdc9661d5235e7cd08e49d839cd27a9b1cf33f04040193b0f3",
+      "markdownBodyBytes": 2835,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ui-view-mode",
+      "documented": {
+        "entry": "Open View > Appearance > Zoom IDE.",
+        "interaction": "Preview preset scale values in the popup, choose a level, zoom in/out or reset with mapped actions.",
+        "result": "All IDE controls and text scale together to the selected level."
+      },
+      "nextSameInputCheck": "Compare Zoom IDE popup preview, preset selection, zoom actions and reset behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "inline-dialogs.html",
+      "officialTitle": "Inline dialogs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inline-dialogs.html",
+      "markdownBodySha256": "8663b3f58324eff41a2c779418c92427961b2f243710ccf87846a1af8c4d1ad0",
+      "markdownBodyBytes": 4659,
+      "relatedRequirementIds": [
+        "IDEA-027",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor-ui",
+      "documented": {
+        "entry": "Place the caret on a supported symbol and choose Refactor > Inline from menu or context menu.",
+        "interaction": "Use the context-specific Inline Variable, Anonymous Class, Method, Super Class or Parameter dialog; choose occurrence scope and preview/apply.",
+        "result": "The selected declaration or usage is replaced according to the dialog choices."
+      },
+      "nextSameInputCheck": "Compare each supported symbol's Inline dialog fields, occurrence choice, Preview and resulting edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "notifications.html",
+      "officialTitle": "Notifications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/notifications.html",
+      "markdownBodySha256": "9d92446cd7754d041b227bb2a9e41a5fd24ef9d81276bc8309c1b61726bbb185",
+      "markdownBodyBytes": 7439,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-002",
+        "title": "Per-event notification balloons and Notifications timeline"
+      },
+      "workGroup": "ui-notification",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > Notifications or the Notifications tool window.",
+        "interaction": "Choose each event group's popup type, tool-window visibility, sound and location; inspect balloons and timeline.",
+        "result": "Events appear as configured balloons and/or entries in Notifications."
+      },
+      "nextSameInputCheck": "Compare event-group settings, Balloon/Sticky/No popup choices, corner location and timeline actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "presentation-assistant.html",
+      "officialTitle": "Presentation Assistant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/presentation-assistant.html",
+      "markdownBodySha256": "9db4834394131910e5a73a31fd62ba5d83deefc7f5a73e7510116e6e8dd90579",
+      "markdownBodyBytes": 2909,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-003",
+        "title": "Presentation Assistant action and shortcut popup"
+      },
+      "workGroup": "ui-presentation",
+      "documented": {
+        "entry": "Enable View > Appearance > Presentation Assistant.",
+        "interaction": "Invoke IDE actions and customize popup appearance under Settings > Appearance & Behavior > Presentation Assistant.",
+        "result": "An on-screen popup displays the invoked action name and shortcut."
+      },
+      "nextSameInputCheck": "Compare enable toggle, popup position/style and action/shortcut text after keyboard and menu actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "setting-background-image.html",
+      "officialTitle": "Background image",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/setting-background-image.html",
+      "markdownBodySha256": "d2dff00a4ce5849bfea1404100ac9977a630cf063fc3080bbbcfee4bb8150994",
+      "markdownBodyBytes": 2689,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-004",
+        "title": "Configurable editor and tool-window background image"
+      },
+      "workGroup": "ui-appearance",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > Appearance > Background Image or right-click an image and choose Set Background Image.",
+        "interaction": "Choose image, target area and display settings in the Background Image dialog.",
+        "result": "The chosen image appears behind editor or tool-window content as configured."
+      },
+      "nextSameInputCheck": "Compare settings button, image context action, dialog controls and editor/tool-window result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sticky-lines.html",
+      "officialTitle": "Sticky lines",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sticky-lines.html",
+      "markdownBodySha256": "56e4d41d27a73a64ce33ee003e3cff9bf14037e04627de21b643b4822bfdf88c",
+      "markdownBodyBytes": 3783,
+      "relatedRequirementIds": [
+        "IDEA-012",
+        "IDEA-019"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-view",
+      "documented": {
+        "entry": "Scroll within a long source file or open Settings > Editor > General > Sticky Lines.",
+        "interaction": "Click a sticky declaration line to navigate; configure maximum lines or disable by language using settings or sticky-line context menu.",
+        "result": "Enclosing symbols remain at the editor top while scrolling, subject to the selected settings."
+      },
+      "nextSameInputCheck": "Compare sticky-line click/context menu, maximum count and language-specific disablement.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "inlay-hints.html",
+      "officialTitle": "Inlay hints",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inlay-hints.html",
+      "markdownBodySha256": "4c2f03ec2c1eaf90db29a7218155d3f048d403e601a5f67df69c9c3ea9e67851",
+      "markdownBodyBytes": 4602,
+      "relatedRequirementIds": [
+        "IDEA-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-view",
+      "documented": {
+        "entry": "Open Settings > Editor > Inlay Hints or right-click an existing hint.",
+        "interaction": "Enable or disable hint groups and configure hint color and style.",
+        "result": "Parameter and other language-specific hints appear or disappear in the editor."
+      },
+      "nextSameInputCheck": "Compare hint context menu, category checkboxes, style controls and resulting code view.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "multicursor.html",
+      "officialTitle": "Multiple cursors and selection ranges",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/multicursor.html",
+      "markdownBodySha256": "d52a05d1374fb4ec021e239b2d7d9fc56e7a6ebc61163e9e5293115704d793d3",
+      "markdownBodyBytes": 14270,
+      "relatedRequirementIds": [
+        "IDEA-005",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-input",
+      "documented": {
+        "entry": "Use Alt+Shift+Click in an editor, select text and press Alt+J, or toggle Edit > Column Selection Mode (Alt+Shift+Insert).",
+        "interaction": "Add/remove carets, select next/all occurrences, create rectangular selections and type or paste across carets.",
+        "result": "The same edit applies to each caret; the Column status indicator reflects rectangular mode."
+      },
+      "nextSameInputCheck": "Compare Alt+Shift+Click, double Ctrl plus arrows, Alt+J, Ctrl+Alt+Shift+J, Alt+Shift+Insert and Esc across editor states.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-anything.html",
+      "officialTitle": "Run anything",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-anything.html",
+      "markdownBodySha256": "1ed64928c408da539ff4980b9e5e47c4bc55893a7a2a5041aabfbbbef5750d68",
+      "markdownBodyBytes": 5127,
+      "relatedRequirementIds": [
+        "IDEA-003",
+        "IDEA-073",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-005",
+        "title": "Run Anything popup for configurations, commands, projects and HTTP requests"
+      },
+      "workGroup": "run-popup",
+      "documented": {
+        "entry": "Press Ctrl twice or add Run Anything through the main-toolbar customization menu.",
+        "interaction": "Search run configurations, commands, recent projects or named HTTP requests; hold Shift for debug or environment selection, or Alt for current-file working directory.",
+        "result": "The chosen target runs or opens through the appropriate tool and popup context."
+      },
+      "nextSameInputCheck": "Compare double-Ctrl popup, suggestion list, Shift/Alt branches, context selector and toolbar action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "terminal-emulator.html",
+      "officialTitle": "Terminal",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/terminal-emulator.html",
+      "markdownBodySha256": "d27b55d0b6b01587a052fc7fad80ef87e480e6e99187a942209626ca2a34599e",
+      "markdownBodyBytes": 22040,
+      "relatedRequirementIds": [
+        "IDEA-101"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "terminal-ui",
+      "documented": {
+        "entry": "Open View > Tool Windows > Terminal or press Alt+F12.",
+        "interaction": "Create local, predefined or SSH sessions, switch tabs, run commands and configure shell/completion/layout settings.",
+        "result": "Command output appears in a managed terminal session with the selected working environment."
+      },
+      "nextSameInputCheck": "Compare Terminal button and Alt+F12, new-session selector, tab/layout menu, command completion and settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "examining-suspended-program.html",
+      "officialTitle": "Examine suspended program",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/examining-suspended-program.html",
+      "markdownBodySha256": "392bdf39a09592a3beb963c32542373dc034fe41aabf3d42d848dac3d02f6fbc",
+      "markdownBodyBytes": 34776,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "debugger-ui",
+      "documented": {
+        "entry": "Pause an app in Debug and open View > Tool Windows > Debug.",
+        "interaction": "Select thread/frame, inspect and change variables, browse collections, evaluate expressions, add watches and use inline values.",
+        "result": "Frames, Variables, Watches and editor values reflect the selected suspended execution point."
+      },
+      "nextSameInputCheck": "Compare Debug tool-window panes, frame selection, value renderer, Set Value, Evaluate Expression and inline result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "stepping-through-the-program.html",
+      "officialTitle": "Step through the program",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/stepping-through-the-program.html",
+      "markdownBodySha256": "303ba299d56015e611f15b5414b6d2e93f380fa834d2e684d87b0fa6acfebe9e",
+      "markdownBodyBytes": 18858,
+      "relatedRequirementIds": [
+        "IDEA-079",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "debugger-input",
+      "documented": {
+        "entry": "Suspend a program in Debug and use the Debug toolbar or Run > Debugging Actions.",
+        "interaction": "Step over/into/out, Smart Step Into (Shift+F7), Run to Cursor (Alt+F9), force actions, reset frame and configure Stepping behavior.",
+        "result": "The execution point moves according to the selected step and multi-call choices open the Smart Step popup."
+      },
+      "nextSameInputCheck": "Compare toolbar/menu/keys, multi-call Smart Step selection, Run to Cursor and debugger Stepping settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "logpoints.html",
+      "officialTitle": "Logpoints",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/logpoints.html",
+      "markdownBodySha256": "1d91e78176b64f38c001a30e23b26d5e4649938953cec28f57922341da51e7bd",
+      "markdownBodyBytes": 10516,
+      "relatedRequirementIds": [
+        "IDEA-076"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "debugger-input",
+      "documented": {
+        "entry": "Click the gutter between executable lines in a debug-capable source file.",
+        "interaction": "Enter a logging expression, use completion, adjust logging options and manage the logpoint.",
+        "result": "The expression or stack context is printed without suspending execution."
+      },
+      "nextSameInputCheck": "Compare gutter icon, expression popup, logging options, console output and navigation from the log.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "resolving-problems.html",
+      "officialTitle": "Get results and fix problems",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/resolving-problems.html",
+      "markdownBodySha256": "c749db030dc0c99995ab608c25b1f572471c1448d6a807c8ab4d82fe4aa3163d",
+      "markdownBodyBytes": 9699,
+      "relatedRequirementIds": [
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "inspection-ui",
+      "documented": {
+        "entry": "Open View > Tool Windows > Problems or Code > Code Cleanup.",
+        "interaction": "Inspect grouped problems, apply quick fixes, select cleanup scope and export results.",
+        "result": "Chosen fixes update source and the Problems list refreshes."
+      },
+      "nextSameInputCheck": "Compare Problems tabs, quick-fix action, cleanup scope dialog and exported result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "managing-plugins.html",
+      "officialTitle": "Plugins",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/managing-plugins.html",
+      "markdownBodySha256": "b4b69ac5d076069b435b3c6d1abdf4306dca0ddeb3efc034566feef3b6a06f2d",
+      "markdownBodyBytes": 23554,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "plugin-settings",
+      "documented": {
+        "entry": "Open Settings > Plugins.",
+        "interaction": "Search Marketplace, install/update/disable plugins, add custom repositories or install from disk/link.",
+        "result": "Plugin availability and required restart indicators reflect the selected operation."
+      },
+      "nextSameInputCheck": "Compare Marketplace/Installed tabs, detail/install/update controls, repository settings and restart prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "mcp-server.html",
+      "officialTitle": "MCP Server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/mcp-server.html",
+      "markdownBodySha256": "99e2f0d86976333c964fd8cdea5018e66b2d387dd1415cdb70c6e6a552b1cd17",
+      "markdownBodyBytes": 80579,
+      "relatedRequirementIds": [
+        "IDEA-117"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ide-mcp",
+      "documented": {
+        "entry": "Enable the MCP Server plugin and open Settings > AI > MCP Server.",
+        "interaction": "Connect external or project-level clients, configure action confirmations and exposed tool categories, including debugger tools.",
+        "result": "The IDE serves only enabled tools to connected clients under the chosen approval mode."
+      },
+      "nextSameInputCheck": "Compare client-setup buttons, Exposed Tools toggles, router exposure and confirmation prompts.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "feature-trainer.html",
+      "officialTitle": "Learn IDE features",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/feature-trainer.html",
+      "markdownBodySha256": "88f746aab4c0c11e30ee0f8bcba55db6112127e9fa6a89d3dfd1ca5693fc7218",
+      "markdownBodyBytes": 4280,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-006",
+        "title": "Learn tool window with interactive IDE tutorials"
+      },
+      "workGroup": "learning-ui",
+      "documented": {
+        "entry": "Open View > Tool Windows > Learn or Help > Learn IDE Features.",
+        "interaction": "Start a tutorial, follow interactive steps and configure Features Trainer settings or reset progress.",
+        "result": "The Learn tool window tracks the selected tutorial and progress."
+      },
+      "nextSameInputCheck": "Compare Learn tool-window button, tutorial list, start/step UI and progress reset.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generate-tostring-dialog.html",
+      "officialTitle": "Generate toString() dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-tostring-dialog.html",
+      "markdownBodySha256": "613ed66b7532940cb42512109b2510cf81195c60f088cb1b47e847fc0046f225",
+      "markdownBodyBytes": 1287,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-generation-ui",
+      "documented": {
+        "entry": "Open Code > Generate > toString() in a Java class.",
+        "interaction": "Choose a template and class members, optionally add @Override or open Settings, then confirm.",
+        "result": "A toString() method is inserted using the selected members and template."
+      },
+      "nextSameInputCheck": "Compare Generate popup, template/member tree, Override checkbox, Settings button and generated method.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generate-tostring-settings-dialog.html",
+      "officialTitle": "toString() Generation Settings dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-tostring-settings-dialog.html",
+      "markdownBodySha256": "005b4a00c2acb058707a7bbc2ece74fb768a07524ef5b893840d3507a9831b16",
+      "markdownBodyBytes": 11385,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-generation-ui",
+      "documented": {
+        "entry": "From Code > Generate > toString(), click Settings.",
+        "interaction": "Adjust member sorting, getter use, conflict policy and Velocity templates on Settings and Templates tabs.",
+        "result": "Future toString() generation follows the saved settings and custom template."
+      },
+      "nextSameInputCheck": "Compare Settings/Templates tabs, existing-method conflict prompt and regenerated output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "logs-tab.html",
+      "officialTitle": "Logs tab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/logs-tab.html",
+      "markdownBodySha256": "ffa80a77ef6248a522d547f9a179024c19c5d86a17af45742985796f4090d025",
+      "markdownBodyBytes": 1697,
+      "relatedRequirementIds": [
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-log-ui",
+      "documented": {
+        "entry": "Run or debug a configuration with logging enabled and open its Logs tab in Run/Debug.",
+        "interaction": "Switch configured log tabs, change Tab Name in the run configuration, and search by severity/content.",
+        "result": "Each configured log appears as a named tab with filter/search results."
+      },
+      "nextSameInputCheck": "Compare log tab creation, title, multi-log tab structure and toolbar search controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "maven-tab.html",
+      "officialTitle": "Maven tab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-tab.html",
+      "markdownBodySha256": "453981cb9a3e4c87bad69b22a04215fd274da527a40df340c3d22cc3859a8726",
+      "markdownBodyBytes": 1663,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "artifact-ui",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts > a Maven WAR artifact > Maven.",
+        "interaction": "Choose unpacking of nested archives and which library/artifact/facet/JPA contents appear in the layout tree.",
+        "result": "The WAR artifact layout reflects the chosen Maven-specific packaging options."
+      },
+      "nextSameInputCheck": "Compare Maven tab availability only for relevant WAR artifacts, unpack option, content toggles and reimport popup.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "output-layout-tab.html",
+      "officialTitle": "Output Layout tab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/output-layout-tab.html",
+      "markdownBodySha256": "c6ce890dd978799103c25bc7ac74a8f58853a5ff94108efa7189a213dce06ff0",
+      "markdownBodyBytes": 3682,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "artifact-ui",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts > an artifact > Output Layout.",
+        "interaction": "Add directories, archives or elements, reorder them, edit manifest fields and use layout context actions.",
+        "result": "The artifact tree defines the packaged file structure and element precedence."
+      },
+      "nextSameInputCheck": "Compare layout/available-elements panes, drag-drop, context menu, ordering and manifest controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "validation-tab.html",
+      "officialTitle": "Validation tab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/validation-tab.html",
+      "markdownBodySha256": "6178194196bc1c60ee8e8efb710f2ca5f0540b6939639ca7018370101cf158cd",
+      "markdownBodyBytes": 867,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "artifact-ui",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts > a server-deployable artifact > Validation.",
+        "interaction": "Add or remove application-server-specific validator classes.",
+        "result": "Configured validators perform real-time validation for supported deployable artifacts."
+      },
+      "nextSameInputCheck": "Compare tab presence for WAR/EAR versus JAR/Other and Add/Remove validator list.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "remote-host-tool-window.html",
+      "officialTitle": "Remote Host tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-host-tool-window.html",
+      "markdownBodySha256": "c2ab97e7bd984f3e6768afd3de91c1ac3ff508051239ec0c6399744a567a6a9a",
+      "markdownBodyBytes": 8070,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-ui",
+      "documented": {
+        "entry": "Open Tools > Deployment > Browse Remote Host; afterwards View > Tool Windows > Remote Host is available.",
+        "interaction": "Choose a server, inspect uploaded tree and metadata, use toolbar or context menu to refresh, compare or transfer.",
+        "result": "The Remote Host tree displays the selected server's files and related actions."
+      },
+      "nextSameInputCheck": "Compare first-open route, later View menu entry, server dropdown, options, toolbar and tree context menu.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "view-images-in-ide.html",
+      "officialTitle": "Images",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/view-images-in-ide.html",
+      "markdownBodySha256": "e5c9e3688c8b5fc4b16d132f7fac8e72d0f87f534d048cdc20c241c7a8e7b178",
+      "markdownBodyBytes": 4863,
+      "relatedRequirementIds": [
+        "IDEA-002",
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-media",
+      "documented": {
+        "entry": "Open a recognized image file from Project or navigate to an image resource reference.",
+        "interaction": "View image information and preview in the IDE or use the external-editor action; inspect supported file patterns in Settings > Editor > File Types.",
+        "result": "Supported images open in the image viewer or configured external editor."
+      },
+      "nextSameInputCheck": "Compare Project/editor entry, image preview controls, file-type patterns and external-editor route.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-macros-in-the-editor.html",
+      "officialTitle": "Macros",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-macros-in-the-editor.html",
+      "markdownBodySha256": "02d7aed4c361f6facff98833503d642c7d5c9114c91417498a95b13a0f05f30f",
+      "markdownBodyBytes": 6127,
+      "relatedRequirementIds": [
+        "IDEA-005",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-007",
+        "title": "Record, edit, replay and bind editor macros"
+      },
+      "workGroup": "editor-automation",
+      "documented": {
+        "entry": "Open Edit > Macros > Start Macro Recording.",
+        "interaction": "Record editor actions, stop and name the macro, play it back or edit/assign a shortcut.",
+        "result": "Recorded editor edits repeat in the active file when invoked."
+      },
+      "nextSameInputCheck": "Compare Start/Stop recording, name dialog, playback menu and shortcut binding; exclude non-recordable UI clicks.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "templates-dialog.html",
+      "officialTitle": "Templates dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/templates-dialog.html",
+      "markdownBodySha256": "1e8e075a6d4d2a19123f0476d43bba820d29fe5c34f4294c3c4ad72ce41414b8",
+      "markdownBodyBytes": 1091,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-generation-ui",
+      "documented": {
+        "entry": "Open the custom equals()/hashCode() code-generation Templates dialog.",
+        "interaction": "Select, duplicate, create or delete a Velocity template and inspect Equals/HashCode code samples.",
+        "result": "The selected template controls later generated equals() and hashCode() bodies."
+      },
+      "nextSameInputCheck": "Compare template list, add/copy/delete icons and sample panes; distinguish from Live Templates settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "template-variables.html",
+      "officialTitle": "Live template variables",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/template-variables.html",
+      "markdownBodySha256": "2c143a654cb06b28fcc9399ae4be2c7411c76150a9baa824186b3435043a22da",
+      "markdownBodyBytes": 20584,
+      "relatedRequirementIds": [
+        "IDEA-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-template",
+      "documented": {
+        "entry": "Open Settings > Editor > Live Templates and select a template.",
+        "interaction": "Define $VAR$ placeholders, expressions/defaults and functions, then expand the template in an editor.",
+        "result": "Variables become editable fields or computed values during expansion."
+      },
+      "nextSameInputCheck": "Compare variable table/expression/default fields, tab order and expansion result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-todo.html",
+      "officialTitle": "TODO comments",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-todo.html",
+      "markdownBodySha256": "88f49cadb0995ccdabc612f9eb0ae20c7113f901b46ea7f1ff83117e5a2a403c",
+      "markdownBodyBytes": 5623,
+      "relatedRequirementIds": [
+        "IDEA-019",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-008",
+        "title": "TODO pattern indexing, filters and tool-window navigation"
+      },
+      "workGroup": "project-todo",
+      "documented": {
+        "entry": "Write TODO/FIXME in code comments; open View > Tool Windows > TODO or Settings > Editor > TODO.",
+        "interaction": "Add patterns and filters, inspect grouped TODO items and navigate to source.",
+        "result": "Matching comments are highlighted and listed in the TODO tool window."
+      },
+      "nextSameInputCheck": "Compare default/custom patterns, TODO window grouping/filter and item-to-source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sdk.html",
+      "officialTitle": "SDKs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sdk.html",
+      "markdownBodySha256": "a6b8a2dd3e40580a51b9a8491c5ce7f671ee6f14882af0d0c1b2617dac92d935",
+      "markdownBodyBytes": 10973,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-sdk",
+      "documented": {
+        "entry": "Open File > Project Structure > Platform Settings > SDKs or Project/Modules SDK selectors.",
+        "interaction": "Add a JDK, choose its home or version-manager source, then assign it globally, per project or per module.",
+        "result": "The selected JDK is available to compilation and editor language features."
+      },
+      "nextSameInputCheck": "Compare Add SDK dialog, download/path options, project inheritance and module override.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "program-arguments-and-environment-variables.html",
+      "officialTitle": "Program arguments, VM options, environment variables",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/program-arguments-and-environment-variables.html",
+      "markdownBodySha256": "a0737d2495e5ff86d72921f7cbc9fa72e3a8669bfc8a36974a3125051f6c2f2e",
+      "markdownBodyBytes": 5920,
+      "relatedRequirementIds": [
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config-ui",
+      "documented": {
+        "entry": "Open the run widget > Edit Configurations and select a Java run configuration.",
+        "interaction": "Set program arguments, VM options, environment variables or environment script; use macros for dynamic values.",
+        "result": "The launched process receives the configured arguments, JVM options and environment."
+      },
+      "nextSameInputCheck": "Compare run widget route, Modify options/field placement, environment editor and actual process input.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "setting-log-options.html",
+      "officialTitle": "Logs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/setting-log-options.html",
+      "markdownBodySha256": "b4b4f86a0c475762b32d88ae40036efbcd7c468b821ca471cbdc6d2722c88c93",
+      "markdownBodyBytes": 4130,
+      "relatedRequirementIds": [
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config-ui",
+      "documented": {
+        "entry": "Open a supported Run/Debug Configuration and its Logs section or Modify options > Specify logs.",
+        "interaction": "Add a log path or rolling-log pattern, set tab name and console-output/buffer options.",
+        "result": "Selected local logs stream in separate Run/Debug tabs during execution."
+      },
+      "nextSameInputCheck": "Compare Logs option by configuration type, Add row/path pattern, tab name and visible output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "language-and-region.html",
+      "officialTitle": "Language and region",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/language-and-region.html",
+      "markdownBodySha256": "1f21c94984220aa6a7a43b0e4acc41dd213c4ee3d0b7ca53ec4902f4d4f7e4e7",
+      "markdownBodyBytes": 3557,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ui-localization",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > System Settings > Language and Region.",
+        "interaction": "Enable a bundled language pack and select IDE language or regional formatting choices.",
+        "result": "IDE labels and region-sensitive formats follow the chosen settings after any required restart."
+      },
+      "nextSameInputCheck": "Compare language-pack plugin, language/region selectors, restart prompt and localized menus.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "update.html",
+      "officialTitle": "Update IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/update.html",
+      "markdownBodySha256": "05cd5135a4c49fff395f1a0ef987058bd185c4ece11a40b995d020b9e0280525",
+      "markdownBodyBytes": 7156,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-009",
+        "title": "Standalone application update policy, notification and restart flow"
+      },
+      "workGroup": "ide-update",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > System Settings > Updates and use Check for Updates; Toolbox-managed installations use Toolbox settings.",
+        "interaction": "Configure automatic checks or update policy, accept an available patch and restart; open What's New for a major release.",
+        "result": "The installed app moves to the selected version or reports no update available."
+      },
+      "nextSameInputCheck": "Compare standalone update policy/check, notification, patch/restart and Toolbox-managed branch separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started.html",
+      "officialTitle": "Getting started",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started.html",
+      "markdownBodySha256": "2d7eaab61ccdd9dd2df8a15cc0d52d7dc014d4f87eff4cb51b9152f766bc2b96",
+      "markdownBodyBytes": 2637,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-042"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "onboarding-index",
+      "documented": {
+        "entry": "Read the Getting started documentation index.",
+        "interaction": "Follow linked install, first Java application, plugin, project setup or migration topics.",
+        "result": "The index maps onboarding workflows but does not document a single in-app action."
+      },
+      "nextSameInputCheck": "Review linked first-run and project-opening procedures, then compare actual welcome/setup flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "repair-ide.html",
+      "officialTitle": "Repair IDE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/repair-ide.html",
+      "markdownBodySha256": "69333cfd298b22041e69704a54a9ab92e9735648b13b351eb9f2b04271a85ba6",
+      "markdownBodyBytes": 4595,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-010",
+        "title": "Project-scoped Repair IDE recovery workflow"
+      },
+      "workGroup": "ide-recovery",
+      "documented": {
+        "entry": "Open File > Cache Recovery > Repair IDE for a project with unresolved symbols or navigation problems.",
+        "interaction": "Run the first refresh and continue through rescan/recovery steps only if the issue persists.",
+        "result": "Project indexes and cached code insight are refreshed step by step."
+      },
+      "nextSameInputCheck": "Compare Repair IDE entry, each recovery-step button, progress and post-step navigation result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tuning-the-ide.html",
+      "officialTitle": "Advanced configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tuning-the-ide.html",
+      "markdownBodySha256": "989ed9ea1f4f7940cc3dd2b85eb348fae262d8cb73fecac0c250acf02d329806",
+      "markdownBodyBytes": 10014,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-115-011",
+        "title": "IDE runtime VM options and platform property editing"
+      },
+      "workGroup": "ide-advanced",
+      "documented": {
+        "entry": "Open Help > Edit Custom VM Options or Help > Edit Custom Properties.",
+        "interaction": "Edit IDE JVM or platform properties and restart as required for the change.",
+        "result": "The IDE runtime uses the custom option/property values."
+      },
+      "nextSameInputCheck": "Compare Help menu entries, generated config file editor and restart/application result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
