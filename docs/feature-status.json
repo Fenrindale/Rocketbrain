@@ -17,6 +17,7 @@
     "offlineTestsBeforeFindHttpCockroachFixes": { "total": 3784, "passed": 3467, "skipped": 317, "failed": 0 },
     "postFindHttpIntegratedFocusedTests": { "total": 307, "passed": 307, "failed": 0 },
     "postEnterprisePublishFocusedTests": { "total": 333, "passed": 333, "failed": 0 },
+    "ownedEnterpriseGradleJdtTests": { "total": 1, "passed": 1, "failed": 0, "modelCompletenessVerified": false },
     "postCockroachConcurrencyFocusedTests": { "total": 6, "passed": 5, "skipped": 1, "failed": 0 },
     "ownedCockroachLiveTests": { "total": 3, "passed": 3, "failed": 0 },
     "ownedCockroachCommandBridgeTests": { "total": 1, "passed": 1, "failed": 0 },
