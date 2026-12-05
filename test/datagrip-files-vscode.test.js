@@ -248,7 +248,8 @@ test('DataGrip Copy does not claim an external directory was opened in the proje
     const [root] = await ui.api.provider.getChildren();
     const [reports] = await ui.api.provider.getChildren(root);
     const copied = await ui.api.copyItem(reports);
-    assert.equal(copied.fsPath, path.join(external, 'reports-external'));
+    assert.equal(await fs.realpath(copied.fsPath),
+      await fs.realpath(path.join(external, 'reports-external')));
     assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 12;');
     assert.equal(ui.calls.revealed.length, 0, 'external target is absent from Files');
     assert.equal(ui.calls.shown.length, 0, 'no directory editor is implemented');

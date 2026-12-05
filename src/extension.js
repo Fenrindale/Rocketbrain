@@ -57,7 +57,13 @@ async function activate(context) {
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
-  context.subscriptions.push(require('./java/javadoc-vscode').registerJavadocActions(vscode, { java }));
+  try {
+    context.subscriptions.push(require('./java/javadoc-vscode').registerJavadocActions(vscode, { java }));
+  } catch (error) {
+    const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
+    context.subscriptions.push(startupOutput);
+    startupOutput.appendLine(`Java Javadoc actions could not start: ${error?.stack || error}`);
+  }
   if (desktop) context.subscriptions.push(require('./java/cache-recovery-vscode')
     .registerCacheRecovery(context, vscode, { java, getMode: () => workspaceMode }));
   if (databaseError) {

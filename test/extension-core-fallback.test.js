@@ -19,6 +19,7 @@ test('extension keeps Java activation and mode available after database initiali
     ['vscode', vscode],
     ['./navigation', {}],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
+    ['./java/javadoc-vscode', { registerJavadocActions: () => ({ dispose() {} }) }],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: false }) }],
@@ -63,6 +64,9 @@ test('a later optional registration failure does not deactivate Java navigation'
     ['vscode', vscode],
     ['./navigation', {}],
     ['./java', { registerJavaFeatures: () => { events.push('java'); return java; } }],
+    ['./java/javadoc-vscode', { registerJavadocActions: () => {
+      throw Error('Javadoc registration failed');
+    } }],
     ['./core-workbenches', { registerCoreWorkbenches }],
     ['./desktop-extension-profile', { createDesktopExtensionProfile: () =>
       ({ vscode, allows: () => false, desktop: false }) }],
@@ -88,7 +92,9 @@ test('a later optional registration failure does not deactivate Java navigation'
   const api = await module.exports.activate(context);
   assert.equal(api.java, java);
   assert.equal(api.database, database);
-  assert.deepEqual(events.slice(0, 5), ['java', 'workspace-mode', 'mode:intellij', 'database', 'optional-tool']);
+  assert.deepEqual(events.filter(event => ['java', 'workspace-mode', 'mode:intellij', 'database', 'optional-tool'].includes(event)),
+    ['java', 'workspace-mode', 'mode:intellij', 'database', 'optional-tool']);
+  assert.ok(events.some(event => event.includes('Javadoc registration failed')));
   assert.ok(events.some(event => event.includes('DuckDB registration failed')));
   assert.ok(events.some(event => event.includes('Java navigation remains available')));
   assert.ok(context.subscriptions.includes(java));
