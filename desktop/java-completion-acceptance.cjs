@@ -1,12 +1,14 @@
 'use strict';
 
 // The pinned Code OSS suggestion widget routes Enter and Tab through the same
-// command. Pass Tab to Rocketbrain's guarded completion command only when its
-// own item is focused; every other provider retains Code OSS acceptance.
+// insertion mode. Only completion items marked by the JDT middleware use
+// IntelliJ's Enter/Tab insert/replace split. Other providers retain their
+// insertion behavior. Expanded candidates retain their guarded command path.
 const sourcePath = 'src/vs/editor/contrib/suggest/browser/suggestController.ts';
 const sourceSha256 = 'd2f84cdf99096869d13b0d73454061c132f9ba5a0fe46602826ffeca98a56720';
 const tabCommand = 'rocketbrain.java.acceptSuggestionByTab';
 const candidateCommand = 'rocketbrain.java.acceptExpandedCompletion';
+const { jdtCommand } = require('../src/java/jdt-completion-acceptance');
 
 function replaceOne(text, before, after) {
   const first = text.indexOf(before);
@@ -23,7 +25,7 @@ function patchJavaCompletionAcceptance(source, compiled = false) {
       `a.push(this._commandService.executeCommand(r.completion.command.id,...r.completion.command.arguments?[...r.completion.command.arguments]:[],...e&16&&r.completion.command.id==="${candidateCommand}"?["tab"]:[]).catch`);
     source = replaceOne(source,
       'acceptSelectedSuggestion(o,e){let t=this.widget.value.getFocusedItem(),i=0;o&&(i|=4),e&&(i|=8),this._insertSuggestion(t,i)}',
-      'acceptSelectedSuggestion(o,e,n=!1){let t=this.widget.value.getFocusedItem(),i=0;o&&(i|=4),e&&(i|=8),n&&(i|=16),this._insertSuggestion(t,i)}');
+      `acceptSelectedSuggestion(o,e,n=!1){let t=this.widget.value.getFocusedItem(),i=0;o&&(i|=4),(e||this.editor.hasModel()&&this.editor.getModel().getLanguageId()==="java"&&t?.completion.command?.$ident?.startsWith("${jdtCommand} /")&&this.editor.getOption(136).insertMode===(n?"insert":"replace"))&&(i|=8),n&&(i|=16),this._insertSuggestion(t,i)}`);
     source = replaceOne(source,
       'id:"acceptSelectedSuggestion",precondition:D.and(jr.Visible,jr.HasFocusedSuggestion),handler(s){s.acceptSelectedSuggestion(!0,!1)},kbOpts:[{primary:2,kbExpr:D.and(jr.Visible,Ee.textInputFocus),weight:YP},{primary:3,kbExpr:D.and(jr.Visible,Ee.textInputFocus,jr.AcceptSuggestionsOnEnter,jr.MakesTextEdit),weight:YP}]',
       `id:"${tabCommand}",precondition:D.and(jr.Visible,jr.HasFocusedSuggestion),handler(s){s.acceptSelectedSuggestion(!0,!1,!0)},kbOpts:{primary:2,kbExpr:D.and(jr.Visible,Ee.textInputFocus),weight:YP}}));zo(new uR({id:"acceptSelectedSuggestion",precondition:D.and(jr.Visible,jr.HasFocusedSuggestion),handler(s){s.acceptSelectedSuggestion(!0,!1)},kbOpts:{primary:3,kbExpr:D.and(jr.Visible,Ee.textInputFocus,jr.AcceptSuggestionsOnEnter,jr.MakesTextEdit),weight:YP}`);
@@ -40,7 +42,7 @@ function patchJavaCompletionAcceptance(source, compiled = false) {
     'acceptSelectedSuggestion(keepAlternativeSuggestions: boolean, alternativeOverwriteConfig: boolean, rocketbrainTab = false): void {');
   source = replaceOne(source,
     '\t\tif (alternativeOverwriteConfig) {\n\t\t\tflags |= InsertFlags.AlternativeOverwriteConfig;\n\t\t}\n\t\tthis._insertSuggestion(item, flags);',
-    '\t\tif (alternativeOverwriteConfig) {\n\t\t\tflags |= InsertFlags.AlternativeOverwriteConfig;\n\t\t}\n\t\tif (rocketbrainTab) {\n\t\t\tflags |= InsertFlags.RocketbrainTab;\n\t\t}\n\t\tthis._insertSuggestion(item, flags);');
+    `\t\tif (alternativeOverwriteConfig || (this.editor.hasModel() && this.editor.getModel().getLanguageId() === 'java' && item?.completion.command?.$ident?.startsWith('${jdtCommand} /') && this.editor.getOption(EditorOption.suggest).insertMode === (rocketbrainTab ? 'insert' : 'replace'))) {\n\t\t\tflags |= InsertFlags.AlternativeOverwriteConfig;\n\t\t}\n\t\tif (rocketbrainTab) {\n\t\t\tflags |= InsertFlags.RocketbrainTab;\n\t\t}\n\t\tthis._insertSuggestion(item, flags);`);
   source = replaceOne(source,
     "registerEditorCommand(new SuggestCommand({\n\tid: 'acceptSelectedSuggestion',",
     `registerEditorCommand(new SuggestCommand({\n\tid: '${tabCommand}',\n\tprecondition: ContextKeyExpr.and(SuggestContext.Visible, SuggestContext.HasFocusedSuggestion),\n\thandler(x) {\n\t\tx.acceptSelectedSuggestion(true, false, true);\n\t},\n\tkbOpts: {\n\t\tprimary: KeyCode.Tab,\n\t\tkbExpr: ContextKeyExpr.and(SuggestContext.Visible, EditorContextKeys.textInputFocus),\n\t\tweight,\n\t}\n}));\n\nregisterEditorCommand(new SuggestCommand({\n\tid: 'acceptSelectedSuggestion',`);
@@ -53,4 +55,4 @@ function patchJavaCompletionAcceptance(source, compiled = false) {
   return source;
 }
 
-module.exports = { sourcePath, sourceSha256, patchJavaCompletionAcceptance, tabCommand, candidateCommand };
+module.exports = { sourcePath, sourceSha256, patchJavaCompletionAcceptance, tabCommand, candidateCommand, jdtCommand };

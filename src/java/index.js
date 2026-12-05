@@ -23,6 +23,8 @@ const { compactJavaDefinitionHover } = require('./definition-hover');
 const { definitionFeedback, clearsDefinitionFeedback } = require('./definition-feedback');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
+const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
+  runOriginalCompletionCommand } = require('./jdt-completion-acceptance');
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
   removeGradleSourceShadow } = require('./gradle-source-fallback');
 const { createGradleSourceFallbackClient } = require('./gradle-source-fallback-client');
@@ -316,6 +318,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         initializationOptions: { bundles: launch.bundles, workspaceFolders: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.toString()), settings, extendedClientCapabilities: { progressReportProvider: true, classFileContentsSupport: true, overrideMethodsPromptSupport: false, hashCodeEqualsPromptSupport: false, advancedOrganizeImportsSupport: false,advancedExtractRefactoringSupport:false } },
         synchronize: { fileEvents: fileWatcher },
         middleware: {
+          async provideCompletionItem(document, position, context, token, provide) {
+            const result = await provide(document, position, context, token);
+            if (!desktop || token.isCancellationRequested || client !== next || document.isClosed) return result;
+            return markJdtCompletions(vscode, document, position, result);
+          },
+          resolveCompletionItem(item, token, resolve) {
+            return desktop ? resolveJdtCompletion(vscode, item, token, resolve) : resolve(item, token);
+          },
           async provideHover(document, position, token, provide) {
             const version = document.version;
             const hover = await provide(document, position, token);
@@ -916,6 +926,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   }
   const reportSetupError = error => vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`);
   const installOrOpenSetup = () => desktop ? setup.open() : installEngine().catch(reportSetupError);
+  if (desktop) subscriptions.push(vscode.commands.registerCommand(jdtCommand,
+    original => runOriginalCompletionCommand(vscode, original)));
   subscriptions.push(
     vscode.commands.registerCommand('rocketbrain.java.installEngine', installOrOpenSetup),
     vscode.commands.registerCommand('rocketbrain.java.setup', () => desktop ? setup.open() : vscode.commands.executeCommand('rocketbrain.javaSupport')),
