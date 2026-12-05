@@ -62,7 +62,7 @@ async function resolveJavaSourceTarget({ sourceUri, folders, request, dirty = ()
   const observed = await request('java.project.getAll', [], cancellation);
   check();
   if (!Array.isArray(observed) || observed.length > M.LIMITS.projects) {
-    throw M.fail('Inspect a workspace containing at most 30 observed Java projects.');
+    throw M.fail(`Inspect a workspace containing at most ${M.LIMITS.projects} observed Java projects.`);
   }
   const candidates = [];
   for (const value of observed) {

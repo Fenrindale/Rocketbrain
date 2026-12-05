@@ -97,6 +97,34 @@ test('17 declarations with 15 physical modules remain a bounded partial JDT impo
   assert.equal(engine.mutations, 1);
 });
 
+test('31 reviewed Gradle modules reach distinct Java source files after one import', async t => {
+  const present = Array.from({ length: 31 }, (_, index) => 'm' + String(index + 1).padStart(2, '0'));
+  const fixture = project(t, { present, absent: ['unavailable'] });
+  const engine = javaEngine(fixture, { observed: f =>
+    [...f.modules.map(item => item.uri), f.modules[0].uri] });
+  const api = registerJavaWorkbench(engine.state.context, engine.state.vscode,
+    engine.state.java, engine.state.output, { runner: engine.state.runner });
+  t.after(() => api.dispose());
+  const result = await api.resyncProject(fixture.approval);
+  assert.equal(result.projects.length, present.length);
+  assert.equal(new Set(result.projects.map(item => item.id)).size, present.length);
+  assert.equal(result.projects.every(item => item.sourceRoots.length === 1), true);
+  assert.equal(engine.mutations, 1);
+  const nodes = [...api.getTreeChildren()];
+  let lastFile;
+  for (let cursor = 0; cursor < nodes.length; cursor++) {
+    const node = nodes[cursor];
+    if (node.kind === 'file' && node.path.endsWith(path.join('m31', 'src', 'main', 'java', 'm31.java'))) {
+      lastFile = node;
+      break;
+    }
+    nodes.push(...api.getTreeChildren(node.id));
+  }
+  assert.ok(lastFile, 'The final imported module must expose its Java editor file.');
+  const document = await engine.state.commands.get('rocketbrain.java.workbench.openSource')(lastFile.id);
+  assert.match(document.getText(), /class m31/u);
+});
+
 test('one pre-existing child still submits the reviewed root descriptor for import', async t => {
   const fixture = project(t), engine = javaEngine(fixture, {
     initialObserved: f => [f.modules[0].uri],
@@ -143,7 +171,8 @@ test('partial Gradle import retains the JDT project cap and cancellation boundar
   const api = registerJavaWorkbench(engine.state.context, engine.state.vscode,
     engine.state.java, engine.state.output, { runner: engine.state.runner });
   t.after(() => api.dispose());
-  await assert.rejects(api.resyncProject(fixture.approval), /at most 30 imported/);
+  await assert.rejects(api.resyncProject(fixture.approval),
+    new RegExp(`at most ${M.LIMITS.projects} imported`));
   assert.equal(engine.mutations, 1);
   const abort = new AbortController();
   abort.abort();

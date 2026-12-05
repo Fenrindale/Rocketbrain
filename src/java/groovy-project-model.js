@@ -25,7 +25,7 @@ async function listGroovyProjects(request, roots, check) {
   const observed = await request('java.project.getAll', []);
   check();
   if (!Array.isArray(observed) || observed.length > LIMITS.projects) {
-    throw fail('Review projects in a workspace with at most 30 imported Java components.');
+    throw fail(`Review projects in a workspace with at most ${LIMITS.projects} imported Java components.`);
   }
   const result = [];
   for (const value of observed) {

@@ -1194,6 +1194,16 @@ test('open handoff uses Java Open for trusted and Safe Mode projects and plain f
         noNewJdtComponent: true
       });
       assert.ok(!JSON.stringify(incompleteRoots).includes('private-test-token'));
+      response = { ...response, expectedJavaRoots: 32, observedJavaRoots: 31,
+        reviewedModules: 31, observedModules: 31 };
+      assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }), {
+        status: 'review-required', path: root, reason: 'source-roots-unobserved',
+        expectedJavaRoots: 32, observedJavaRoots: 31, unobservedJavaRoots: 1,
+        reviewedModules: 31, observedModules: 31, unobservedReviewedModules: 0,
+        noNewJdtComponent: true
+      });
+      response = { ...response, expectedJavaRoots: 16, observedJavaRoots: 15,
+        reviewedModules: 15, observedModules: 15 };
       response = { ...response, unobservedJavaRoots: 2 };
       assert.deepEqual(await app.execute('rocketbrain.openClonedProject', { path: root }),
         { status: 'review-required', path: root, noNewJdtComponent: true });

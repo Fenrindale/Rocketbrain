@@ -590,7 +590,7 @@
           "src/java/project-import-vscode.js",
           "src/java/project-import.js"
         ],
-        "finding": "Nested scan limits and JDT observed components exist; production-size parity absent"
+      "finding": "Nested scan and JDT component review exist. The shared Java project ceiling accepts 31 and bounds imports at 64; source-tested 31-module Maven and Gradle imports expose the last module's Java file, and the workspace index accepts 64 models. Source browsing still stops at 8,192 files or 32 MiB, static Maven reactor review is bounded to 63 members plus its root, and production-size installed parity is absent."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"

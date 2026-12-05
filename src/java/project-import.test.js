@@ -2651,3 +2651,79 @@ test('JDT resync updates observed multi-module components and rejects a stale ch
     assert.equal(s.requests.filter(item => item.name === 'java.project.changeImportedProjects').length, 1);
   }
 });
+
+test('31 Maven reactor members remain a reviewed import and expose the last Java source', async t => {
+  const f = workbenchFixture.fixture(t, { tool: 'maven' });
+  const s = workbenchFixture.fakeVscode(f);
+  const parentGav = '<groupId>fixture</groupId><artifactId>reactor</artifactId><version>1</version>';
+  const names = Array.from({ length: 31 }, (_, index) => 'm' + String(index + 1).padStart(2, '0'));
+  const children = names.map(name => path.join(f.root, name));
+  fs.writeFileSync(path.join(f.root, 'pom.xml'),
+    `<project>${parentGav}<packaging>pom</packaging><modules>${names.map(name =>
+      `<module>${name}</module>`).join('')}</modules></project>`);
+  for (const [index, child] of children.entries()) {
+    const source = path.join(child, 'src', 'main', 'java');
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(child, 'pom.xml'),
+      `<project><parent>${parentGav}</parent><artifactId>${names[index]}</artifactId></project>`);
+    fs.writeFileSync(path.join(source, `Member${index}.java`), `class Member${index} {}`);
+  }
+  const review = reviewProjectSelection(f.root), descriptor = review.available[0];
+  assert.equal(descriptor.moduleGraph?.members.length, 31);
+  const childUris = children.map(child => pathToFileURL(child).href);
+  const original = s.java.requestWorkspaceCommand;
+  s.java.requestWorkspaceCommand = async (name, args, token) => {
+    if (name === 'java.project.getAll') return childUris;
+    if (name === 'java.project.getSettings') {
+      const child = fileURLToPath(args[0]);
+      assert.ok(children.includes(child));
+      return { 'org.eclipse.jdt.ls.core.sourcePaths': [path.join(child, 'src', 'main', 'java')],
+        'org.eclipse.jdt.ls.core.natureIds': ['org.eclipse.m2e.core.maven2Nature'],
+        'org.eclipse.jdt.ls.core.vm.location': f.javaHome,
+        'org.eclipse.jdt.ls.core.outputPath': path.join(child, 'target', 'classes') };
+    }
+    if (name === 'java.project.getClasspaths') return { classpaths: [], modulepaths: [] };
+    return original(name, args, token);
+  };
+  const api = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+  t.after(() => api.dispose());
+  const result = await api.resyncProject({ projectUri: f.uri, configurationFile: descriptor.path,
+    expectedDescriptorDigest: descriptor.digest, expectedFingerprint: review.fingerprint,
+    expectedModuleFingerprint: descriptor.moduleGraph.fingerprint,
+    expectedModel: 'maven', allowProjectExecution: true });
+  assert.equal(result.projects.filter(project => children.includes(project.root)).length, 31);
+  assert.equal(result.projects.find(project => project.root === f.root)?.buildOnly, true);
+  assert.equal(new Set(result.projects.map(project => project.id)).size, 32);
+  const nodes = [...api.getTreeChildren()];
+  let lastFile;
+  for (let cursor = 0; cursor < nodes.length; cursor++) {
+    const node = nodes[cursor];
+    if (node.kind === 'file' && node.path.endsWith(path.join('m31', 'src', 'main', 'java', 'Member30.java'))) {
+      lastFile = node;
+      break;
+    }
+    nodes.push(...api.getTreeChildren(node.id));
+  }
+  assert.ok(lastFile);
+  const document = await s.commands.get('rocketbrain.java.workbench.openSource')(lastFile.id);
+  assert.match(document.getText(), /class Member30/u);
+});
+
+test('Maven reactor review accepts 64 total projects and refuses a 65th', t => {
+  const f = workbenchFixture.fixture(t, { tool: 'maven' });
+  const parentGav = '<groupId>fixture</groupId><artifactId>reactor</artifactId><version>1</version>';
+  const names = Array.from({ length: 64 }, (_, index) => 'm' + String(index + 1).padStart(2, '0'));
+  const writeRoot = count => fs.writeFileSync(path.join(f.root, 'pom.xml'),
+    `<project>${parentGav}<packaging>pom</packaging><modules>${names.slice(0, count).map(name =>
+      `<module>${name}</module>`).join('')}</modules></project>`);
+  for (const name of names) {
+    const child = path.join(f.root, name);
+    fs.mkdirSync(child);
+    fs.writeFileSync(path.join(child, 'pom.xml'),
+      `<project><parent>${parentGav}</parent><artifactId>${name}</artifactId></project>`);
+  }
+  writeRoot(63);
+  assert.equal(reviewProjectSelection(f.root).available[0].moduleGraph?.members.length, 63);
+  writeRoot(64);
+  assert.equal(reviewProjectSelection(f.root).available[0].moduleGraph, undefined);
+});

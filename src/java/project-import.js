@@ -24,7 +24,7 @@ const nestedBuildFiles = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts',
   'settings.gradle', 'settings.gradle.kts', 'build.xml', 'build.sbt', '.project']);
 const nestedModelNames = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
 const NESTED_BUILD_LIMITS = Object.freeze({ depth: 8, entries: 20000, candidates: 512 });
-const ECLIPSE_WORKSPACE_LIMITS = Object.freeze({ children: 256, projects: LIMITS.projects, entries: 256 });
+const ECLIPSE_WORKSPACE_LIMITS = Object.freeze({ children: 256, projects: 30, entries: 256 });
 
 function eclipseXml(file, expectedRoot) {
   const contents = fs.readFileSync(file, 'utf8');

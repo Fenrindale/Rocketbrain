@@ -290,14 +290,14 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
     if(member===root||!M.inside(root,member))throw M.fail('A reviewed Gradle module left the project root.');
     return member;
    });
-   if(partialMembers?.length>M.LIMITS.projects)throw M.fail('Inspect at most 30 reviewed Gradle modules.');
+   if(partialMembers?.length>M.LIMITS.projects)throw M.fail(`Inspect at most ${M.LIMITS.projects} reviewed Gradle modules.`);
    const members=graph?.members;
    const requiredMembers=members?.filter(member=>expectedModel!=='maven'||
      !M.mavenBuildOnlyPackaging(member));
    const args=packaging||members?.length||partialMembers?.length?M.includeNonJavaProjects:[];
   const observed=async requireMembers=>{
    const entries=await request('java.project.getAll',args,options.cancellation,operation);
-   if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail('Inspect at most 30 imported Java and Maven build projects.');
+   if(!Array.isArray(entries)||entries.length>M.LIMITS.projects)throw M.fail(`Inspect at most ${M.LIMITS.projects} imported Java and Maven build projects.`);
    const physical=M.observedProjectRoots(entries,workspace);
     const available=partialMembers?.filter(member=>physical.has(member))||[];
     const complete=requiredMembers?.length&&requiredMembers.every(member=>physical.has(member));

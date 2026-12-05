@@ -63,7 +63,7 @@ function reviewedFixture(t, { fail = false } = {}) {
       return { generation, workspaceData, session: ++session, runtimeIdentity: 'engine', applied: 'initialize' };
     }
   });
-  return { ...ownedProject, service, main, sentinel, legacy, sourceRoots, actions: () => [starts, stops],
+  return { ...ownedProject, service, projects, main, sentinel, legacy, sourceRoots, actions: () => [starts, stops],
     dirty: value => { dirty = value; }, settings: value => { settings = value; }, epoch: () => session++ };
 }
 
@@ -81,6 +81,36 @@ test('a fresh workspace index promotes only its verified generation and retains 
   assert.ok(receipt.priorRetained);
   assert.equal(readGeneration({ ...f.scope, key: 'other-workspace' }, f.memento), null);
   await assert.rejects(f.service.apply(plan.id, { approved: true }), /approve/u);
+});
+
+test('workspace index review accepts 31 distinct imported Gradle and Maven components', async t => {
+  const f = reviewedFixture(t);
+  for (let index = 1; index <= 30; index++) {
+    const root = path.join(f.workspace, 'module' + index);
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, 'Module.java'), `class Module${index} {}`);
+    f.projects.push({ root, tool: index % 2 ? 'gradle' : 'maven', jdk: 'jdk25', compliance: '25',
+      sourceRoots: [{ path: root, scope: 'main', generated: false }], libraries: [] });
+  }
+  const plan = await f.service.review();
+  assert.equal(plan.projects.length, 31);
+  assert.equal(new Set(plan.projects.map(item => item.root)).size, 31);
+  assert.deepEqual(f.actions(), [0, 0]);
+  for (let index = 31; index <= 63; index++) {
+    const root = path.join(f.workspace, 'module' + index);
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, 'Module.java'), `class Module${index} {}`);
+    f.projects.push({ root, tool: 'gradle', jdk: 'jdk25', compliance: '25',
+      sourceRoots: [{ path: root, scope: 'main', generated: false }], libraries: [] });
+  }
+  assert.equal((await f.service.review()).projects.length, 64);
+  const overflow = path.join(f.workspace, 'module64');
+  fs.mkdirSync(overflow);
+  fs.writeFileSync(path.join(overflow, 'Module.java'), 'class Module64 {}');
+  f.projects.push({ root: overflow, tool: 'gradle', jdk: 'jdk25', compliance: '25',
+    sourceRoots: [{ path: overflow, scope: 'main', generated: false }], libraries: [] });
+  await assert.rejects(f.service.review(), /between 1 and 64 Java projects/u);
+  assert.deepEqual(f.actions(), [0, 0]);
 });
 
 test('workspace index review refuses dirty, configured JDK, disk input, active engine and cancellation drift pre-swap', async t => {
