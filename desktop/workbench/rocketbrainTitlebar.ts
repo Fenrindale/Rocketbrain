@@ -3469,15 +3469,15 @@ class RocketbrainWorkbench {
 						'Connection settings are available for this provider.' : separateCommand(provider) ?
 						'This provider opens a separate setup. Test, Apply, and Cancel are not shared with this dialog.' :
 						provider.referenceTier === 'basic' ? state.customJdbcRouteAvailable ?
-						'This Basic Support provider has no named Rocketbrain connection. A generic JDBC source can use a local JAR, driver Class, and JDBC URL for read-only queries.' :
-						'This Basic Support provider has no named Rocketbrain connection. The generic JDBC source route is unavailable in this workspace.' :
+						'This provider has no bundled JDBC setup. Create Data Source opens user driver settings for a local JAR and Class. Apply the driver, then enter its JDBC URL for a read-only connection.' :
+						'This provider has no bundled JDBC setup. User driver setup is unavailable in this workspace.' :
 						'This provider has no central dialog connection adapter yet.' :
 						'Select a driver to inspect its connection availability.';
 					content.append(description);
-					if (provider?.dialogAdapter) content.append(makeButton('Add Data Source', () => { void command('add', { provider: provider.name }); }));
+					if (provider?.dialogAdapter) content.append(makeButton('Create Data Source', () => { void command('add', { provider: provider.name }); }));
 					else if (provider && separateCommand(provider)) content.append(makeButton('Open ' + provider.name + ' setup',
 						() => { void openSeparateSetup(provider); }, false, state.restricted || busy));
-					else if (provider?.referenceTier === 'basic') content.append(makeButton('Create Custom JDBC Driver',
+					else if (provider?.referenceTier === 'basic') content.append(makeButton('Create Data Source',
 						() => { void command('driverAdd'); }, false,
 						state.restricted || busy || !state.customJdbcRouteAvailable));
 				}

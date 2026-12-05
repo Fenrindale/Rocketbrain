@@ -10891,10 +10891,10 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
   button('Drivers').click(); await flush();
   assert.equal(labeled('Add driver').length, 1);
   button('Amazon Athena').click(); await flush();
-  assert.equal(button('Create Custom JDBC Driver').disabled, true,
+  assert.equal(button('Create Data Source').disabled, true,
     'a Basic row must not offer a source path when the custom source adapter is absent');
   assert.equal(descendants(dialog()).some(child =>
-    String(child.textContent || '').includes('generic JDBC source route is unavailable')), true);
+    String(child.textContent || '').includes('User driver setup is unavailable')), true);
   dialog().listeners.get('keydown')({ key: 'Insert', altKey: true, ctrlKey: false, shiftKey: false,
     preventDefault() {}, stopPropagation() {} });
   await flush();
@@ -10978,12 +10978,14 @@ test('Basic Support driver row leads to a generic JDBC draft without claiming na
     button('Amazon Athena').click(); await flush();
     assert.equal(session.snapshot().driverId, 'DG-VENDOR-30');
     assert.equal(session.snapshot().customJdbcRouteAvailable, true);
-    assert.equal(button('Create Custom JDBC Driver').disabled, false);
-    assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('generic JDBC source')), true);
+    assert.equal(button('Create Data Source').disabled, false);
+    const settings = descendants(dialog()).find(child => child.className === 'rb-datasources-content');
+    assert.equal(descendants(settings).includes(button('Create Data Source')), true);
+    assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('local JAR and Class')), true);
   };
 
   await openBasic();
-  button('Create Custom JDBC Driver').click(); await flush();
+  button('Create Data Source').click(); await flush();
   assert.equal(session.snapshot().selectedDriver.created, true);
   assert.equal(session.snapshot().selectedDriver.profile.name, 'New JDBC Driver');
   assert.equal(session.snapshot().dataSources.length, 0);
@@ -10994,7 +10996,7 @@ test('Basic Support driver row leads to a generic JDBC draft without claiming na
   assert.equal(drivers.size, 0);
 
   await openBasic();
-  button('Create Custom JDBC Driver').click(); await flush();
+  button('Create Data Source').click(); await flush();
   const name = input('Name'); name.value = 'Approved fixture'; name.listeners.get('input')();
   button('Apply').click(); await flush(); await flush();
   assert.equal(session.snapshot().lastApply.failed, true);
