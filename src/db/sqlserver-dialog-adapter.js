@@ -15,12 +15,16 @@ const validHost = value => typeof value === 'string' && value.length <= 253 &&
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/iu.test(value);
 const validDatabase = value => typeof value === 'string' && value.length <= 128 &&
   (value === '' || /^[a-z_][a-z0-9_$-]*$/iu.test(value));
+const validInstance = value => value === undefined || value === '' ||
+  typeof value === 'string' && /^[a-z0-9_-]{1,128}$/iu.test(value);
 const validJar = value => typeof value === 'string' && path.isAbsolute(value) &&
   /\.jar$/iu.test(value) && value.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value) &&
   !/^[\\/]{2}/u.test(value) && (process.platform !== 'win32' || /^[a-z]:[\\/]/iu.test(value));
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const validRoute = profile => validHost(profile?.host) && Number.isInteger(Number(profile.port)) &&
-  Number(profile.port) >= 1 && Number(profile.port) <= 65535 && validDatabase(profile.database);
+  Number(profile.port) >= 1 && Number(profile.port) <= 65535 && validDatabase(profile.database) &&
+  validInstance(profile.instance);
+const conflictingNamedPort = profile => Boolean(profile?.instance) && Number(profile.port) !== 1433;
 const remoteSources = new Set(['OPENROWSET', 'OPENQUERY', 'OPENDATASOURCE']);
 function validateSqlServerSelect(sql) {
   const reviewed = validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
@@ -35,6 +39,8 @@ function validateSqlServerSelect(sql) {
 }
 
 function normalize(profile) {
+  if (conflictingNamedPort(profile))
+    throw fail('Clear Instance to connect by port, or leave Port at its default 1433 for named-instance discovery.');
   if (!validId(profile?.id) || !validName(profile.name) || profile.connectionType !== 'default' ||
       !validRoute(profile) || typeof profile.user !== 'string' ||
       !profile.user.trim() || profile.user.length > 128 || /[\x00-\x1f\x7f]/u.test(profile.user) ||
@@ -43,14 +49,18 @@ function normalize(profile) {
   }
   return {
     id: profile.id, name: profile.name.trim(), host: profile.host.toLowerCase(),
-    port: Number(profile.port), database: profile.database, user: profile.user.trim(),
+    port: Number(profile.port), instance: profile.instance || '', database: profile.database,
+    user: profile.user.trim(),
     jar: path.normalize(profile.jar), connectionType: 'default'
   };
 }
 
 function sqlServerJdbcUrl(profile) {
   if (!validRoute(profile)) throw fail('Enter a valid SQL Server host, port and database.');
-  return 'jdbc:sqlserver://' + profile.host.toLowerCase() + ':' + Number(profile.port) +
+  if (conflictingNamedPort(profile))
+    throw fail('Clear Instance to connect by port, or leave Port at its default 1433 for named-instance discovery.');
+  return 'jdbc:sqlserver://' + profile.host.toLowerCase() +
+    (profile.instance ? '\\' + profile.instance : ':' + Number(profile.port)) +
     (profile.database ? ';databaseName=' + profile.database : '') +
     ';encrypt=true;trustServerCertificate=false';
 }

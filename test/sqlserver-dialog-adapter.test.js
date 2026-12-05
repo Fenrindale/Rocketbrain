@@ -75,6 +75,40 @@ test('SQL Server central draft Test, Apply, reopen, edit and Cancel keep passwor
   assert.equal(f.approvals(), 1);
 });
 
+test('SQL Server named instance is carried from the central draft through Test, Apply and reopen', async () => {
+  const f = fixture();
+  const dialog = createDataSourceDialogSession(f.manager, { engine: 'Microsoft SQL Server',
+    sqlServerAdapter: f.adapter });
+  const named = { ...f.profile, instance: 'SQLEXPRESS' };
+  let view = await dialog.dispatch({ action: 'edit', values: named });
+  const expected = 'jdbc:sqlserver://db.example.org\\SQLEXPRESS;databaseName=app;encrypt=true;trustServerCertificate=false';
+  assert.equal(view.selected.profile.jdbcUrl, expected);
+  view = await dialog.dispatch({ action: 'test', password: 'temporary' });
+  assert.equal(view.selected.test.ok, true);
+  assert.equal(f.calls[0].credential.url, expected);
+  view = await dialog.dispatch({ action: 'apply' });
+  assert.equal(view.problem, null);
+  const saved = f.adapter.list()[0];
+  assert.equal(saved.profile.instance, 'SQLEXPRESS');
+  assert.equal(JSON.stringify(f.values.get(storageKey)).includes('temporary'), false);
+  const reopened = createDataSourceDialogSession(f.manager, { selectedId: saved.id,
+    sqlServerAdapter: f.adapter });
+  assert.equal(reopened.snapshot().selected.profile.jdbcUrl, expected);
+  assert.throws(() => sqlServerJdbcUrl({ ...saved.profile, port: 1544 }),
+    /Clear Instance to connect by port/);
+  assert.equal(sqlServerJdbcUrl({ ...saved.profile, instance: '', port: 1544 }),
+    'jdbc:sqlserver://db.example.org:1544;databaseName=app;encrypt=true;trustServerCertificate=false');
+  await reopened.dispatch({ action: 'edit', values: { port: 1544 } });
+  const conflicting = await reopened.dispatch({ action: 'test', password: 'temporary' });
+  assert.equal(conflicting.selected.test.ok, false);
+  assert.match(conflicting.selected.problems[0].message, /Clear Instance to connect by port/);
+  assert.equal(f.calls.length, 1);
+  await reopened.dispatch({ action: 'edit', values: { instance: 'SQLEXPRESS;password=leak' } });
+  const invalid = await reopened.dispatch({ action: 'test', password: 'temporary' });
+  assert.equal(invalid.selected.test.ok, false);
+  assert.equal(f.calls.length, 1);
+});
+
 test('SQL Server rejects URL injection, unsupported modes, stale edits and workspace distrust', async () => {
   const f = fixture();
   const session = createDataSourceDialogSession(f.manager, { engine: 'Microsoft SQL Server',

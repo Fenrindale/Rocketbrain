@@ -9615,6 +9615,7 @@ test('SQL Server Default dialog places host, authentication, database and local 
   const sqlServer = { list: () => [...stored.values()].map(row => structuredClone(row)), normalize: value => value,
     async test({ profile, password }) {
       assert.equal(profile.host, 'db.example.org');
+      assert.equal(profile.instance, 'SQLEXPRESS');
       assert.equal(password, 'one-time');
       return { database: profile.database, serverVersion: '16.0' };
     },
@@ -9646,6 +9647,7 @@ test('SQL Server Default dialog places host, authentication, database and local 
   assert.equal(input('Driver').value, 'Microsoft SQL Server');
   assert.equal(input('Host').value, 'localhost');
   assert.equal(input('Port').value, '1433');
+  assert.equal(input('Instance').value, '');
   assert.equal(input('Authentication').value, 'user-password');
   assert.equal(input('Save').value, 'never');
   assert.equal(input('URL').readOnly, true);
@@ -9654,7 +9656,8 @@ test('SQL Server Default dialog places host, authentication, database and local 
   button('Choose local JAR...').click(); await flush(); await flush();
   assert.equal(session.snapshot().selected.profile.jar, 'C:\\drivers\\mssql-jdbc.jar');
   button('General').click(); await flush();
-  for (const [label, value] of [['Host', 'db.example.org'], ['User', 'reader'], ['Database', 'app'],
+  for (const [label, value] of [['Host', 'db.example.org'], ['Instance', 'SQLEXPRESS'],
+    ['User', 'reader'], ['Database', 'app'],
     ['Password', 'one-time']]) {
     input(label).value = value; input(label).listeners.get('input')();
   }

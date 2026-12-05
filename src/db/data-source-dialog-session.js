@@ -20,7 +20,7 @@ const postgresEditable=new Set(['name','host','port','user','database','schema',
  'connectionType','jdbcUrl']);
 const sqliteEditable=new Set(['name','file','connectionType']);
 const duckDbEditable=new Set(['name','client','file','connectionType']);
-const sqlServerEditable=new Set(['name','host','port','database','user','jar','connectionType']);
+const sqlServerEditable=new Set(['name','host','port','instance','database','user','jar','connectionType']);
 const oracleEditable=new Set(['name','host','port','user','sid','service','jar','connectionType']);
 const h2Editable=new Set(['name','host','port','database','file','user','jar','connectionType','jdbcUrl']);
 const hsqldbEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
@@ -41,7 +41,7 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
  :provider.dialogAdapter==='duckdb'?{id,name:'New DuckDB Data Source',client:'',file:'',connectionType:'default'}
  :provider.dialogAdapter==='sqlserver'
   ?{id,name:'New Microsoft SQL Server Data Source',host:'localhost',port:1433,
-    database:'',user:'',jar:'',connectionType:'default'}
+    instance:'',database:'',user:'',jar:'',connectionType:'default'}
  :provider.dialogAdapter==='oracle'?{id,name:'New Oracle Data Source',host:'127.0.0.1',port:1521,
    user:'',sid:'ORCL',connectionType:'sid',jar:''}
  :provider.dialogAdapter==='h2'?{id,name:'New H2 Data Source',host:'127.0.0.1',port:9092,

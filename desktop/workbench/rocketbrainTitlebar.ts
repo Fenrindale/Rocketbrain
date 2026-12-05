@@ -3462,7 +3462,7 @@ class RocketbrainWorkbench {
 							const defaultMode = makeButton('default', () => {});
 							defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
 							const urlMode = makeButton('URL only', () => {}, false, true);
-							urlMode.title = 'URL only and named instances are not available for this SQL Server connection.';
+							urlMode.title = 'URL only is not available for this SQL Server connection.';
 							choices.append(defaultMode, urlMode);
 						} else {
 							for (const choice of [{ value: 'sid', label: 'SID' }, { value: 'service', label: 'Service name' },
@@ -3479,6 +3479,7 @@ class RocketbrainWorkbench {
 						}
 						connectionRow.append(connectionLabel, choices); general.append(connectionRow);
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						if (sqlServer) row(profileField('Instance', 'instance'));
 						if (oracle) row(profileField(connectionType === 'sid' ? 'SID' : 'Service', connectionType));
 						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
 							[{ value: 'user-password', label: 'User & Password' }]);
@@ -3497,7 +3498,7 @@ class RocketbrainWorkbench {
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = sqlServer ?
-							'Default TCP connection with Microsoft JDBC driver. TLS certificate verification is required. URL only, named instances and other authentication modes are unavailable.' :
+							'Default TCP connection with Microsoft JDBC driver. A named instance uses instance discovery with Port left at 1433; clear Instance to connect by port. TLS certificate verification is required. URL only and other authentication modes are unavailable.' :
 							'Oracle Thin with SID or Service name and User & Password is available. TNS, Long, URL only, OCI, SYSDBA, SYSOPER, Kerberos, No auth, and SSL are unavailable.';
 						general.append(note); fields.append(general);
 					} else if (h2) {
