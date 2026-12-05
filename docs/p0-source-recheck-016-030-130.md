@@ -69,3 +69,7 @@ These are recommendations for a later controlled update; this document does not 
 ## Source-level test run in this worktree
 
 `node --test` source checks for Git Log/Commit, test results, diagrams, stream import, clone, provider dialog and Spring Services were run. This separate worktree has no local `node_modules`, so first combined invocations reported missing `saxes`/`yauzl` for a few test files; rerunning those with `NODE_PATH=D:\Workspace\Rocketbrain-source-081\node_modules` passed **38/38** (`test/java-run-tools.test.js`, `test/data-source-dialog-session.test.js`, `test/fresh-clone-java-import-local.test.js`). The other combined runs passed 21/22, 13/14 and 59/60 respectively, with their sole failures being those missing-module setup errors. The full `test/desktop-workbench.test.js` run with the shared dependency path passed **336/336**. Those passing assertions are source/fixture checks only. No GUI or private credential was read for this recheck.
+
+## 0.130 원장 반영
+
+최초 재감사 시점에는 이 15개 화면의 화면별 소스 관문 판정이 없었다. 이후 [105개 소스 관문 판정](p0-source-gates-016-030-130.json)과 [관문별 근거](p0-source-gates-016-030-130.md)를 정식 원장에 병합했다. 원본·설치본 동일 입력 수락은 0/105다.

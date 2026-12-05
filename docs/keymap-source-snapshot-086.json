@@ -2,10 +2,10 @@
   "asOf": "2026-12-06",
   "sourceStage": "current source candidate",
   "sourceRevision": "current-worktree",
-  "sourceVersion": "0.280.0",
+  "sourceVersion": "0.281.0",
   "sourceSha256": {
-    "keyboard": "54044070ae21e66e698395e97eb2fb620e256b57366f9b7a6432187f1dca99e9",
-    "manifest": "6dea4e7e553edef4dcdd839754d4257d1b38dc480f228e36418f2db7843a5e1e"
+    "keyboard": "e4e929372bf3950b9ed2c206481322ccfe8ecdc42ef553f5b6111c2ef11b03a8",
+    "manifest": "85958418fa66e0ae4ace2e91a6bafd3e3fdb8ca2e44c5b2510419693e69a0072"
   },
   "unit": "selected product + action + Windows input; not the full installed default keymap",
   "sourceFiles": [
@@ -17,7 +17,7 @@
     "package.json"
   ],
   "method": "Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; supplement 44 native rows with pinned Code OSS 1.143.1 source registration evidence.",
-  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove only conditional default registration and no Rocketbrain same-key injection; other host/extension precedence remains unverified. The old ledger linked/windowsVerified flags are historical only.",
+  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove conditional default registration; four editor-only Rocketbrain overrides have a higher declared weight in their product mode. Other host/extension/user precedence and installed input remain unverified. The old ledger linked/windowsVerified flags are historical only.",
   "summary": {
     "denominator": 400,
     "products": {
@@ -26,35 +26,32 @@
     },
     "productStates": {
       "idea": {
-        "desktop-binding-declared": 165,
+        "desktop-binding-declared": 167,
         "desktop-digit-family-declared": 2,
         "desktop-gesture-gated-binding-declared": 2,
         "mouse-patch-present-input-unverified": 4,
         "native-command-retained-key-unverified": 9,
         "pinned-native-default-declared": 20,
-        "pinned-native-registration-key-mismatch": 2,
         "retained-extension-binding-declared": 2
       },
       "datagrip": {
-        "desktop-binding-declared": 153,
+        "desktop-binding-declared": 155,
         "desktop-digit-family-declared": 2,
         "desktop-gesture-gated-binding-declared": 2,
         "mouse-patch-present-input-unverified": 4,
         "native-command-retained-key-unverified": 9,
         "pinned-native-default-declared": 20,
-        "pinned-native-registration-key-mismatch": 2,
         "retained-extension-binding-declared": 2
       }
     },
     "commandDriftRows": 20,
     "states": {
-      "desktop-binding-declared": 318,
+      "desktop-binding-declared": 322,
       "desktop-digit-family-declared": 4,
       "desktop-gesture-gated-binding-declared": 4,
       "mouse-patch-present-input-unverified": 8,
       "native-command-retained-key-unverified": 18,
       "pinned-native-default-declared": 40,
-      "pinned-native-registration-key-mismatch": 4,
       "retained-extension-binding-declared": 4
     },
     "currentInstalledInputAndOutcomeVerified": 0,
@@ -999,12 +996,19 @@
       "expectedCurrentCommands": [
         "cursorWordStartLeft"
       ],
-      "state": "pinned-native-registration-key-mismatch",
+      "state": "desktop-binding-declared",
+      "nativeRegistrationMismatchOverridden": true,
       "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:128",
-      "matchedRoutes": [],
-      "missingCommands": [
-        "cursorWordStartLeft"
+      "matchedRoutes": [
+        {
+          "source": "desktop",
+          "key": "ctrl+left",
+          "command": "cursorWordStartLeft",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && isWindows && !accessibilityModeEnabled && rocketbrain.workspaceMode == intellij"
+        }
       ],
+      "sameKeyRoutes": 1,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },
@@ -1356,12 +1360,19 @@
       "expectedCurrentCommands": [
         "cursorWordStartLeftSelect"
       ],
-      "state": "pinned-native-registration-key-mismatch",
+      "state": "desktop-binding-declared",
+      "nativeRegistrationMismatchOverridden": true,
       "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:167",
-      "matchedRoutes": [],
-      "missingCommands": [
-        "cursorWordStartLeftSelect"
+      "matchedRoutes": [
+        {
+          "source": "desktop",
+          "key": "ctrl+shift+left",
+          "command": "cursorWordStartLeftSelect",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && isWindows && !accessibilityModeEnabled && rocketbrain.workspaceMode == intellij"
+        }
       ],
+      "sameKeyRoutes": 1,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },
@@ -5575,12 +5586,19 @@
       "expectedCurrentCommands": [
         "cursorWordRight"
       ],
-      "state": "pinned-native-registration-key-mismatch",
+      "state": "desktop-binding-declared",
+      "nativeRegistrationMismatchOverridden": true,
       "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:226",
-      "matchedRoutes": [],
-      "missingCommands": [
-        "cursorWordRight"
+      "matchedRoutes": [
+        {
+          "source": "desktop",
+          "key": "ctrl+right",
+          "command": "cursorWordRight",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && isWindows && !accessibilityModeEnabled && rocketbrain.workspaceMode == datagrip"
+        }
       ],
+      "sameKeyRoutes": 1,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },
@@ -5932,12 +5950,19 @@
       "expectedCurrentCommands": [
         "cursorWordRightSelect"
       ],
-      "state": "pinned-native-registration-key-mismatch",
+      "state": "desktop-binding-declared",
+      "nativeRegistrationMismatchOverridden": true,
       "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:265",
-      "matchedRoutes": [],
-      "missingCommands": [
-        "cursorWordRightSelect"
+      "matchedRoutes": [
+        {
+          "source": "desktop",
+          "key": "ctrl+shift+right",
+          "command": "cursorWordRightSelect",
+          "weight1": 101,
+          "when": "editorTextFocus && !listFocus && webviewId != rocketbrain.results && !inQuickOpen && !inQuickInput && !renameInputVisible && isWindows && !accessibilityModeEnabled && rocketbrain.workspaceMode == datagrip"
+        }
       ],
+      "sameKeyRoutes": 1,
       "currentInstalledInputAndOutcome": "not-replayed",
       "nativePairedOutcome": "not-observed"
     },

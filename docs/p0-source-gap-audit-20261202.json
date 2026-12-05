@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-04",
+  "asOf": "2026-12-06",
   "scope": "Static Rocketbrain source inspection only. These statuses do not assert behavior in an installed build.",
   "referenceContract": "docs/requirements-coverage-ledger-20261202-p0ScreenContracts-0001.json",
   "statusMeaning": {
@@ -24,19 +24,50 @@
           "behavior": "Registers Project view controls and binds Java source roots"
         },
         "surface": {
-          "path": "src/project-window-vscode.js",
-          "symbol": "registerProjectWindow",
-          "behavior": "Provides Project/Packages/Project Files/Open Files, options and node-specific actions"
+          "path": "src/project-tree.js",
+          "symbol": "getChildren",
+          "behavior": "Projects four modes, options, Members and imported-library projections with node-specific actions through registerProjectWindow."
         },
         "result": {
-          "path": "src/project-tree.js",
-          "symbol": "setViewMode",
-          "behavior": "Updates the selected tree projection and persists its options"
+          "path": "src/java/library-source-vscode.js",
+          "symbol": "openProjectClass",
+          "behavior": "Opens a guarded selected JAR class; project-tree setViewMode persists view state. Module creation remains absent."
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Space opens a bounded floating Workbench popup beside the selected Project row without an editor-group tab. Group Tabs now switches the source-tested header between a view selector and four separate view tabs, with view-cycle keys when off; the original off-state layout and installed input remain unpaired. Custom Scope, Members/Library Contents, Module creation and complete node menus remain unavailable.",
-      "nextTask": "Compare Group Tabs on/off, four view modes, Space popup placement and header/node actions in the installed original and Rocketbrain, then implement the remaining Project options."
+      "largestGap": "Project/Packages/Project Files/Open Files, Group Tabs, Space preview and bounded header options have source paths. Members creates navigable Java class/field/method nodes; imported External Libraries lists physical JARs; Library Contents expands approved JAR/class-directory entries in Packages. Module creation, full node-specific New/context actions, original off-state geometry and installed clicks remain unpaired or absent.",
+      "nextTask": "Pair Group Tabs on/off, Members, Library Contents, External Libraries class open, Space preview and node New/context actions in IDEA and installed Rocketbrain; implement observed Module creation and remaining node paths.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Project view and view-cycle routes exist: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:638."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "New is scoped to a selected source root and stale nodes are guarded, but Module creation is not supplied: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:566,596."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Four projections, Group Tabs, Members, Library Contents and Space preview exist; full node menus and original off-state layout remain open: src/project-tree.js#getChildren; test/project-window.test.js:338,385,464; test/desktop-workbench.test.js:5620."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "New cancellation avoids mutation and preview closes on selection/tool-window changes: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:509,528,596."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Stale clicks and invalid option values are rejected in source tests: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:255,623."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Class/package navigation and library class open have source paths; required Module creation has no matching result: src/project-tree.js#getChildren; src/java/library-source-vscode.js#openProjectClass; test/project-window.test.js:566; test/java-library-project-open.test.js."
+        },
+        "restart": {
+          "status": "bounded",
+          "finding": "View options and saved scopes restore in source tests, without installed restart acceptance: src/project-tree.js#setViewMode; test/project-window.test.js:142,180,638."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-002",
@@ -49,7 +80,7 @@
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "openRunConfigurations",
-          "behavior": "Opens a central run configuration dialog"
+          "behavior": "Opens the central Run Configurations dialog and renders a Java main glyph-margin Run/Debug popup for registered source targets."
         },
         "surface": {
           "path": "src/java/run-configuration-dialog-vscode.js",
@@ -63,8 +94,39 @@
         }
       },
       "sourceStatus": "present-bounded",
-      "largestGap": "Application/Spring Boot and bounded JUnit/TestNG/Maven/Gradle templates now save and launch from the central dialog and top picker. Test and main CodeLens is above source lines rather than a native gutter icon; many per-family fields and installed input remain unverified.",
-      "nextTask": "Add missing configuration fields and a native editor gutter action, then compare save/run/debug in both installed products."
+      "largestGap": "Application/Spring Boot and bounded JUnit/TestNG/Maven/Gradle templates save and launch from the central dialog and top picker. A Java main declaration now has an editor glyph-margin Run/Debug menu; test and other configuration glyph/field coverage, exact original placement and installed input remain unpaired.",
+      "nextTask": "Pair original and installed Java main/test gutter actions, top picker, Run/Debug Configuration fields, Save, Run and Debug; fill only observed missing template and glyph branches.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Run widget/dialog and registered Java main gutter Run/Debug popup exist: desktop/workbench/rocketbrainTitlebar.ts#openRunConfigurations; src/java/context-launch-vscode.js; test/desktop-workbench.test.js:459."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Main and test targets are validated, but template-specific enablement is bounded: src/java/run-configuration-dialog-vscode.js#registerRunConfigurationDialog; test/java-run-config-dialog.test.js:168,229; test/java-run-config-templates.test.js:77."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Central tree/template dialog has Application, Spring Boot, JUnit, TestNG, Maven and Gradle routes; many per-family fields remain incomplete: src/java/run-configuration-dialog-vscode.js#registerRunConfigurationDialog; test/java-run-config-dialog.test.js:73,150; test/java-run-config-templates.test.js:46,90."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Configuration drafts remain private until Apply and Cancel restores staged removal: src/java/run-configuration-dialog-vscode.js; test/java-run-config-dialog.test.js:20,198."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Stale edits, partial Apply and unsafe duplicate or unsupported template operations report errors: src/java/run-configuration-dialog-vscode.js; test/java-run-config-dialog.test.js:102,117,229."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Saved selection launches bounded main/test/build targets through owned runners: src/java/workbench.js#launchConfiguration; test/java-run-config-dialog.test.js:88; test/java-run-config-templates.test.js:46,90,134."
+        },
+        "restart": {
+          "status": "bounded",
+          "finding": "Saved JUnit/TestNG configurations reopen in source tests; exact installed selection restoration is unpaired: src/java/run-configuration-dialog-vscode.js; test/java-run-config-templates.test.js:46."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-003",
@@ -92,7 +154,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "Absolute-path file opening and pre-limit file/symbol filters are source-wired, but external library file indexing, full text scope, Git filters, exact Find-result transfer and installed popup behavior remain narrower or untested.",
-      "nextTask": "Complete result scope and exact Find transfer, then compare Search Everywhere and Find in the installed products."
+      "nextTask": "Complete result scope and exact Find transfer, then compare Search Everywhere and Find in the installed products.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Header/Navigate/direct class-action routes converge on one central popup: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/desktop-workbench.test.js:3130; test/search-everywhere-popup.test.js:421."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Database kind and project scope filters exist, but full IDEA Git/result domain enablement is not shown: src/navigation.js#collectPopupResults; test/search-everywhere-popup.test.js:89,323."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Tabs, scope, type filters, preview and Find transfer are source-wired; Git result and complete original popup flow are incomplete: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/desktop-workbench.test.js:3130,3325."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Escape closes and cancels the popup session; superseded searches cannot revive results: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/desktop-workbench.test.js:3359; test/search-everywhere-popup.test.js:385."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Old revisions are rejected and explicit paths/settings retain destinations: src/navigation.js#collectPopupResults; test/search-everywhere-popup.test.js:267,385,403."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Current files, symbols, settings, text and bounded database objects open; full Git action/result outcomes are not proved: src/navigation.js#collectPopupResults; test/search-everywhere-popup.test.js:70,89,250,403."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Recent-file starting state is source-tested, but persisted tab/scope/filter restoration after app restart is not proved: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/search-everywhere-popup.test.js:70."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-004",
@@ -110,17 +203,48 @@
         "surface": {
           "path": "src/results.js",
           "symbol": "database-output-tabs",
-          "behavior": "Defines Output, Result, Query Plan and client controls"
+          "behavior": "Defines Output, Result, Query Plan and client controls; desktop placeQueryResults selects Editor, Services or Database Output location."
         },
         "result": {
-          "path": "src/db/database-output.js",
-          "symbol": "createDatabaseOutput",
-          "behavior": "Retains bounded execution output entries"
+          "path": "src/results.js",
+          "symbol": "onResultsLocationChanged",
+          "behavior": "Moves current result ownership when the configured result location changes and retains bounded Output entries."
         }
       },
       "sourceStatus": "present-bounded",
-      "largestGap": "Selected SQL and table clients now route from Services into grouped Output with session-qualified SQL IDs; logs/plans are memory bounded, duplicate source names can visually merge, and full DataGrip output settings and installed behavior remain unverified.",
-      "nextTask": "Model remaining output location/settings choices and full editor-session rebinding UI, then compare client switching in both installed products."
+      "largestGap": "Output/Result/Query Plan and client-qualified rows have source paths. Settings stages Editor, Services and Database Output result locations and moves the live results view; Editor can stack per-statement result grids. Complete client rebinding, duplicate-name presentation, all original output policies and installed switching remain unpaired.",
+      "nextTask": "Pair SQL execution, Alt+8, Editor/Services/Database Output placement, client switching, close/reopen, transaction state and plan selection in DataGrip and installed Rocketbrain; implement the observed missing policy and rebinding branches.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Database Output tool window and Alt+8 route are source-wired: desktop/workbench/rocketbrainTitlebar.ts#toolWindow('Database Output'); test/results.test.js:35,908."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Current result/client identity gates actions and result placement: src/results.js#onResultsLocationChanged; test/results.test.js:180,634."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Output/Result/Query Plan and Editor/Services/Database Output placement exist; full original output policy and client rebinding remain unpaired: src/ui/results.js#renderQueryPlan; desktop/workbench/rocketbrainTitlebar.ts#placeQueryResults; test/desktop-workbench.test.js:2738; test/results.test.js:908."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Query cancellation is scoped to the selected running result; drafts block unsafe location changes: src/results.js; test/results.test.js:180,634."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Error state clears the current grid and disables result actions; interrupted writes retain unknown outcome: src/ui/results.js; test/results.test.js:1149,1194."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Client-qualified query rows, captured SQL and plan render in bounded Output/Editor results: src/results.js; src/ui/results.js; test/results.test.js:283,894,908."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "An editable result draft recovers on view close; full client/output restoration after app restart is not proved: src/results.js; test/results.test.js:35,102."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-005",
@@ -138,7 +262,7 @@
         "surface": {
           "path": "src/db/services-vscode.js",
           "symbol": "registerDatabaseServices",
-          "behavior": "Distinguishes real dedicated, editor, admin default, introspection and table clients"
+          "behavior": "Shows owned client hierarchy and guarded actions using session-control policy and Data Sources/Output visibility settings."
         },
         "result": {
           "path": "src/database-workbench.js",
@@ -147,8 +271,39 @@
         }
       },
       "sourceStatus": "present-bounded",
-      "largestGap": "DataGrip client distribution modes and internal-session visibility option remain absent; SQL/table client Output selection now routes to the result pane, but installed tree/menu parity is unverified and internal default is not a shared SQL client.",
-      "nextTask": "Add session distribution and client switching controls, then compare Services hierarchy and actions in the installed products."
+      "largestGap": "Central Data Sources stages Single shared, Two sessions (shared and introspection), or Dedicated session control for supported MySQL/MariaDB profiles; Output and Results settings can show internal sessions. Services distinguishes default/admin, introspection, editor, dedicated and table clients and guards per-session actions. Exact reference hierarchy, live transition/error/restart behavior, other providers and installed selection are unpaired.",
+      "nextTask": "Pair each session-control setting and reconnect transition, internal-session visibility, selected client jump, disconnect, commit and rollback across original DataGrip and installed Rocketbrain; implement only observed missing hierarchy/actions.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Services window is registered and reached from the DataGrip window route: src/db/services-vscode.js#registerDatabaseServices; desktop/workbench/rocketbrainTitlebar.ts#rocketbrain.dbServices; test/db-services.test.js:12."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Selected session actions check live identity and hide transaction controls for unbound clients: src/db/services-vscode.js; test/db-services.test.js:46,167,215."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Admin/introspection/editor/table clients and internal visibility exist; full original session hierarchy and other-provider rules remain incomplete: src/db/services-model.js#servicesSnapshot; src/db/session-control.js; test/db-services.test.js:54,83; test/data-source-dialog-session.test.js:61."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Session-control changes in Data Sources stage until connected-session Apply review: desktop/workbench/rocketbrainTitlebar.ts#openDataSourcesAndDrivers; test/data-source-dialog-session.test.js:83,453."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Stale connection/source identities and uncertain or reconnect-required sessions are explicit: src/db/services-vscode.js; test/db-services.test.js:37,167,192,274."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Selected client opens matching Output/table result, and dedicated session close is scoped: src/db/services-vscode.js; test/db-services.test.js:192,215,231."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Visibility option reacts to Settings changes and source session policy saves, but live session recreation after restart is not source-proven: src/db/services-vscode.js; test/db-services.test.js:258; test/data-source-dialog-session.test.js:61,83."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-006",
@@ -176,7 +331,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "Only supported Rocketbrain/Code OSS settings and compatible VSIX extensions are managed. The current build has no configured gallery, and installed dialog interaction and restart are untested.",
-      "nextTask": "Compare category, Plugins and Apply/Cancel/restart behavior in the installed products and extend missing settings groups."
+      "nextTask": "Compare category, Plugins and Apply/Cancel/restart behavior in the installed products and extend missing settings groups.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "File/header/Windows shortcut/native Settings command reach one staged dialog: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:755."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Plugin actions are limited to compatible extensions and VSIX/repository routes; full IDEA plugin catalog eligibility is not source-proven: desktop/workbench/rocketbrainTitlebar.ts#pluginDrafts; test/desktop-workbench.test.js:3389."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Settings tree/search and Plugins stage exist, but complete Marketplace/install/local/restart flow parity is incomplete: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:755,3389."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Settings and plugin changes stage through Apply/Cancel rather than direct mutation: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:2559,3389."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Failed persistence retains the Settings draft and current header; stale Git test results are ignored: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:2076,7933."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Staged settings take effect and compatible VSIX/repository plugin actions route, while full catalog install result remains open: desktop/workbench/rocketbrainTitlebar.ts#pluginDrafts; test/desktop-workbench.test.js:755,3389."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Several settings persist and plugin UI exposes restart state; installed restart activation of every plugin action is unpaired: desktop/workbench/rocketbrainTitlebar.ts#pluginDrafts; test/desktop-workbench.test.js:3389,10336."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-007",
@@ -204,7 +390,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "The original IntelliJ popup has no captured observation, its exact position/focus/drag behavior is unverified, and installed navigation/persistent Find parity is untested.",
-      "nextTask": "Observe the original IntelliJ popup with Craft Anything CLI, compare the installed key and mouse flow, and complete persistent Find tree gaps."
+      "nextTask": "Observe the original IntelliJ popup with Craft Anything CLI, compare the installed key and mouse flow, and complete persistent Find tree gaps.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Quick Usages route is registered from usage search and desktop popup bridge: src/java/usage-vscode.js#createUsageSearch; src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:66,168."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Scope/provider filtering and current-report checks exist; all original context-sensitive symbol actions are not proved: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:110,125."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Paged popup, filters and Find transfer exist; full persistent Find tree Preview/Pin/Rerun equivalence is incomplete: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:66,110,168."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Escape and shell hide cancel pending search and prevent late popup resurrection: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:144,221,241."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Source failure closes rather than showing stale rows; rejected Workbench update closes blank popup: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:159,266."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Selected current usage navigates to its exact target and verified report transfers to Find: src/java/usage-vscode.js#reveal; test/java-usage-popup.test.js:66,110."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Popup/report lifecycle is session-scoped; saved Pin/Rerun state after application restart has no source acceptance in usage-popup tests: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:91,110."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-008",
@@ -232,7 +449,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "Per-usage code edit exclusion is intentionally unavailable because required code and resource edits form one safety-checked plan; installed dialog and undo parity remain untested.",
-      "nextTask": "Compare Rename, Change Signature and Safe Delete in the installed products, then extend the planner to support safe granular optional code groups where evidence permits."
+      "nextTask": "Compare Rename, Change Signature and Safe Delete in the installed products, then extend the planner to support safe granular optional code groups where evidence permits.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Rename, Change Signature and Safe Delete route to the refactoring review view: src/java/refactoring.js#registerJavaRefactoring; src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:42."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Guarded plan targets exist, but a full language/context applicability matrix is not source-proven: src/java/refactoring.js#registerJavaRefactoring; test/java-refactor-preview-view.test.js:42."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Grouped preview and optional comment selection exist; required code edit groups cannot be individually excluded: src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:42."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Cancel consumes the pending plan and settles review without edits: src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:77."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Optional selections validate before apply and stale plans are guarded: src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:42."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Reviewed changes apply and undo in source tests, but per-usage exclusion and full Spring reference contract are incomplete: src/java/refactor-preview-view.js#apply; src/java/refactoring.js; test/java-refactor-preview-view.test.js:42."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Applied workspace edits persist as files; preview selection and undo across app restart are not source-tested: src/java/refactor-preview-view.js#apply; test/java-refactor-preview-view.test.js:42."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-009",
@@ -260,7 +508,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "Automatic default creation, cross-source Move, drag-and-drop flow, title templates and installed Files layout remain incomplete; live MySQL/MariaDB checks cover backend binding only.",
-      "nextTask": "Compare F4, new console and lifecycle actions in the installed Files and Database Explorer views; complete missing file variants."
+      "nextTask": "Compare F4, new console and lifecycle actions in the installed Files and Database Explorer views; complete missing file variants.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Explorer F4/default console and Files actions route through managed console files: src/db/datagrip-files-vscode.js#registerDataGripFiles; test/datagrip-files-vscode.test.js:233."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Selected source/session identity and pending transactions gate console moves and renames: src/db/datagrip-files-vscode.js#registerDataGripFiles; test/datagrip-files-vscode.test.js:215,249."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Files tree, rename, duplicate, same-source move and delete exist; cross-source drag/move flow remains unavailable: src/db/managed-console-files.js#createManagedConsoleFiles; test/datagrip-files-vscode.test.js:120,182; test/managed-console-files.test.js:14."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Console relocation checks live transaction state before file/editor mutation: src/db/datagrip-files-vscode.js#registerDataGripFiles; test/datagrip-files-vscode.test.js:249."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Traversal, source changes, non-SQL names, linked paths and stale profiles are rejected: src/db/managed-console-files.js#createManagedConsoleFiles; test/managed-console-files.test.js:37; test/datagrip-files-vscode.test.js:215."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Stored SQL opens with its exact source and same-source actions preserve bindings: src/database-workbench.js#managedConsoleSession; test/datagrip-files-vscode.test.js:154,182,233."
+        },
+        "restart": {
+          "status": "bounded",
+          "finding": "Per-source console files persist and reopen with original source in a source restart harness: src/db/managed-console-files.js#createManagedConsoleFiles; test/datagrip-files-vscode.test.js:154."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-010",
@@ -278,17 +557,48 @@
         "surface": {
           "path": "src/results.js",
           "symbol": "edit-tools",
-          "behavior": "Defines Preview, Submit, Revert Selected, Auto/Manual, Commit and Roll Back toolbar"
+          "behavior": "Defines Preview, Submit, Revert Selected, Auto/Manual, Commit/Roll Back and bounded rectangular same-type cell actions."
         },
         "result": {
           "path": "src/ui/results.js",
           "symbol": "submit-commit",
-          "behavior": "Routes direct Submit or Submit and Commit and refreshes transaction state"
+          "behavior": "Routes direct Submit or Submit and Commit, applies reviewed same-type multi-cell SQL expressions and refreshes transaction state."
         }
       },
       "sourceStatus": "present-bounded",
-      "largestGap": "The toolbar and keys are source-wired; MySQL and MariaDB backend checks confirmed external reads after Auto, Manual, Commit and Roll Back. Exact installed button placement, multi-cell selection, isolation controls and same-flow original-product comparison remain unverified.",
-      "nextTask": "Compare the installed grid toolbar, cell selection, Preview and commit states with DataGrip, then extend missing selection and transaction controls."
+      "largestGap": "Result toolbar and keys are source-wired; MySQL/MariaDB backend checks confirmed Auto, Manual, Commit and Roll Back. Shift selection can form a rectangular range and same-type cells can receive a reviewed SQL expression; console isolation level can be selected. Exact installed placement, wider multi-cell edit rules, full isolation UI and original same-flow comparison remain unpaired.",
+      "nextTask": "Pair original and installed grid toolbar, rectangular selection, expression preview, isolation level, commit and rollback states; implement only observed missing selection and transaction controls.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Table browse and grid toolbar/cell menu routes exist: src/database-workbench.js#openTableData; src/ui/results.js; test/results.test.js:988; test/table-direct-cell-ui.test.js:98."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Writable refresh, captured row identity and pending transaction mode gate mutation: src/ui/results.js; test/table-direct-cell-ui.test.js:253,331; test/results.test.js:1185."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Direct cell edit, rectangular selection, same-type multi-cell SQL expression, value editor and MySQL/MariaDB isolation picker exist; wider multi-cell/provider UI remains open: src/ui/results.js#selectGridRange,#stageSqlExpressionCells; src/database-workbench.js; test/table-direct-cell-ui.test.js:155,278; test/mysql.test.js:307."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Enter stages, Cancel/Escape restores cell focus and Revert Selected keeps edits outside range: src/ui/results.js; test/table-direct-cell-ui.test.js:98,155; test/results.test.js:1473."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Stale row/value and unknown interrupted write outcomes are explicit, not blind retry: src/results.js; test/table-direct-cell-ui.test.js:253,331; test/results.test.js:1194."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Submit/Commit/Roll Back and grid edits have source paths; MySQL/MariaDB external-read checks are recorded separately in backend tests: src/ui/results.js; test/table-direct-cell-ui.test.js:98,278; test/mysql.test.js:307."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Closing an editable result can recover its draft, but installed restart and full transaction recovery are unpaired: src/results.js; test/results.test.js:35,102."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-011",
@@ -306,17 +616,48 @@
         "surface": {
           "path": "src/java/second-basic-completion.js",
           "symbol": "registerSecondBasicCompletion",
-          "behavior": "Shows bounded indexed source candidates for second and third completion presses in separate Quick Picks"
+          "behavior": "Desktop completion provider contributes bounded indexed Java candidates to the editor suggestion widget; Quick Pick is a fallback."
         },
         "result": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "rocketbrain.desktop.previewIntention",
-          "behavior": "Uses native action widget preview only when the focused action already contains an edit; guarded completion replaces the current prefix"
+          "path": "src/java/code-information-vscode.js",
+          "symbol": "registerCodeInformation",
+          "behavior": "Ctrl+Q documentation tool window and bounded repeated completion edit; desktop installIntentionPreview supplies edit-action preview."
         }
       },
-      "sourceStatus": "partial",
-      "largestGap": "The inherited Code OSS completion and action widgets differ from IntelliJ's popup flow; second and third completion use separate Quick Picks, project-wide library candidates and automatic imports are absent, and Quick Documentation tool window and automatic intention preview are missing. Installed behavior is unverified.",
-      "nextTask": "Build a unified completion popup with the reference repeat modes and import edits, then add dedicated documentation and intention preview flows and compare them in both installed products."
+      "sourceStatus": "present-bounded",
+      "largestGap": "Desktop repeated Ctrl+Space retriggers the editor suggestion widget and injects bounded indexed Java candidates; separate Quick Picks remain a fallback outside Desktop. Ctrl+Q can move documentation into a dedicated tool window, and Alt+Enter shows a persistent side preview for edit actions. Exact IDEA popup geometry, broader library candidates, import edits for expanded completions, all action previews and installed results remain unpaired.",
+      "nextTask": "Pair first/second/third Ctrl+Space, selection acceptance, documentation repeat, Alt+Enter action focus/preview/cancel and resulting Java edits in IDEA and installed Rocketbrain; fill the observed candidate/import/preview gaps.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Ctrl+Space cycle, Ctrl+Q and Alt+Enter routes are registered: src/java/second-basic-completion.js#registerBasicCompletionCycle; src/java/code-information-vscode.js#registerCodeInformation; test/java-second-basic-completion.test.js:171; test/code-information-popup.test.js:38; test/desktop-workbench.test.js:515."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Indexed Java candidates require exact source/visibility and caret context; complete library and action availability is unproven: src/java/second-basic-completion.js#registerSecondBasicCompletion; test/java-second-basic-completion.test.js:44,58,103."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Repeated completion extends the native suggestion widget, Ctrl+Q docks documentation and Alt+Enter has side preview; full IDEA candidate/import/preview breadth remains open: src/java/second-basic-completion.js#registerSecondBasicCompletion; desktop/workbench/rocketbrainTitlebar.ts#installIntentionPreview; test/java-second-basic-completion.test.js:205; test/desktop-workbench.test.js:515."
+        },
+        "inputCancel": {
+          "status": "host",
+          "finding": "Suggestion-list dismissal is inherited from the Code OSS editor widget; Rocketbrain only retriggers that widget and guards the visible Java caret: src/java/second-basic-completion.js#registerBasicCompletionCycle; test/java-second-basic-completion.test.js:171,205."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Stale caret/documentation response cannot dock old content; inaccessible or ambiguous completions are filtered: src/java/code-information-vscode.js#registerCodeInformation; src/java/second-basic-completion.js; test/code-information-popup.test.js:74; test/java-second-basic-completion.test.js:58."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Bounded indexed completion inserts reviewed edits, documentation opens and Alt+Enter preview does not apply action; broader import and fix outcomes remain unproved: src/java/second-basic-completion.js#registerSecondBasicCompletion; desktop/workbench/rocketbrainTitlebar.ts#installIntentionPreview; test/java-second-basic-completion.test.js:302; test/desktop-workbench.test.js:515."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Completion and intention popups are session-scoped; no source test establishes same popup/candidate restoration after restart: src/java/second-basic-completion.js#registerBasicCompletionCycle; test/java-second-basic-completion.test.js:171,205."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-012",
@@ -344,7 +685,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "Inherited plugin goals, resolved Gradle dependency graph, link/unlink controls and complete build settings remain unavailable. Right rail and View menu placement are source-only; installed clicks are pending.",
-      "nextTask": "Compare Maven and Gradle trees, right rail and View menu in the installed app, then extend dependency navigation and build-tool settings."
+      "nextTask": "Compare Maven and Gradle trees, right rail and View menu in the installed app, then extend dependency navigation and build-tool settings.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Separate Maven and Gradle tool views are registered from Java workbench: src/java/index.js#registerBuildToolWindows; src/java/build-tool-windows-vscode.js#registerBuildToolWindows; test/java-build-tool-windows.test.js:82,225."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Selected project/model fingerprints guard reload/task actions; full linked-project and inherited-goal availability is incomplete: src/java/build-tool-windows-vscode.js#currentProject; test/java-build-tool-windows.test.js:100,122,191."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Lifecycle/profiles/tasks/dependencies and reload actions exist, while full Gradle graph and link/unlink controls are missing: src/java/build-tool-window-model.js#buildWindowModel; test/java-build-tool-windows.test.js:82,209."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Canceled reload/discovery performs no project execution; edited descriptors require explicit review: src/java/build-tool-windows-vscode.js#withProgress,#reloadOne; test/java-build-tool-windows.test.js:122,145."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Changed build files block stale task actions and second-project changes stop Reload All: src/java/build-tool-windows-vscode.js#currentProject; test/java-build-tool-windows.test.js:122,191."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Reviewed Maven/Gradle task runs and dependency report routes work, but full imported graph/results remain incomplete: src/java/build-tool-windows-vscode.js#runTask,#dependencies; test/java-build-tool-windows.test.js:100,209,239."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Views rebuild from current project snapshot, but saved expansion/link selection across app restart has no source acceptance: src/java/build-tool-windows-vscode.js#refreshView; test/java-build-tool-windows.test.js:225."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-013",
@@ -362,17 +734,48 @@
         "surface": {
           "path": "src/java/debug-tool-view.js",
           "symbol": "render",
-          "behavior": "Shows DAP-backed session, frames, variables, watches, console and threads panes"
+          "behavior": "Shows DAP-backed Frames, Variables, Watches, Console and Threads with a Memory placeholder that does not claim heap counts."
         },
         "result": {
           "path": "src/java/debug-tool-vscode.js",
           "symbol": "registerJavaDebugTool",
-          "behavior": "Tracks paused generation and routes stepping, explicit watch evaluation and source navigation"
+          "behavior": "Tracks paused generation, automatically evaluates saved watches on stop/frame selection, and routes stepping/evaluation/source navigation; native inline values remain missing."
         }
       },
-      "sourceStatus": "partial",
-      "largestGap": "Memory heap statistics, native inline values and active-stack synchronization are unavailable; automatic watch evaluation and full pane/layout controls are missing. Installed debugger input is unverified.",
-      "nextTask": "Test a live Java debug session in the installed panel, then add supported memory/inline contracts and pane customization."
+      "sourceStatus": "present-bounded",
+      "largestGap": "Saved watches are re-evaluated automatically on breakpoint/step stop and selected-frame changes and persist through workspace state; manual Pause does not evaluate them. Memory heap statistics, native inline values, complete active-stack synchronization and full debugger pane/layout controls remain unavailable or unpaired. Installed debugger input is unverified.",
+      "nextTask": "Pair live Java debug pause, frame change, watch evaluation, step controls, inline values and Memory view in the original and installed app; implement the observed missing panes and synchronization.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Java debug container and DAP-backed Debug view register; the main gutter Run/Debug popup is separate: desktop/workbench/rocketbrainTitlebar.ts#javaDebugContainer; src/java/debug-tool-vscode.js#registerJavaDebugTool; test/java-debug-tool.test.js:81; test/desktop-workbench.test.js:459."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Stepping requires the active paused session, and manual Pause prevents watch evaluation: src/java/debug-tool-vscode.js#handle; test/java-debug-tool.test.js:162,225."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Frames, variables, saved watches, console and threads render; Memory explicitly has no heap counts and native inline values are absent: src/java/debug-tool-view.js#render; src/java/debug-tool-vscode.js#refreshWatches; test/java-debug-tool.test.js:81,115,244."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Resume/frame change invalidates pending variables and watches; stale debug messages are rejected: src/java/debug-tool-vscode.js#loadVariables,#handle; test/java-debug-tool.test.js:101,201,225."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "DAP watch failure is visible, late frame reply cannot replace current values and output is bounded: src/java/debug-tool-vscode.js#evaluateWatch; test/java-debug-tool.test.js:71,178,201."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Stopped event loads real thread/frame/locals and automatically reevaluates watches; required inline and Memory results remain incomplete: src/java/debug-tool-vscode.js#refreshWatches,#loadVariables; test/java-debug-tool.test.js:81,115."
+        },
+        "restart": {
+          "status": "bounded",
+          "finding": "Watch expressions persist through debugger restart in workspace state; no installed app-restart equivalence is claimed: src/java/debug-tool-vscode.js#saveWatches; test/java-debug-tool.test.js:115."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-014",
@@ -399,8 +802,39 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row and a separate inline schema action; source-row selection no longer opens the picker. View Options > All Namespaces, gray uninspected schemas, explicit Refresh/Ctrl+F5 selection, and Schemas tab Apply/OK staging are source-wired. The count text itself is not the inline hit target, and the popup placement and input remain unpaired. Other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
-      "nextTask": "After Windows unlock, compare the N of M text and inline icon, All Namespaces, gray-node Refresh, Schemas tab Apply/Cancel and node actions in the installed original and Rocketbrain; connect the remaining object dialogs."
+      "largestGap": "Explorer has source-wired node New/Modify/SQL/navigation groups, direct Column/Index/PK/FK choices that seed an unreviewed table draft, schema counts, All Namespaces and explicit refresh. Separately, Data Sources and Drivers opens its own staged window. Of 51 provider families, 12 have limited central adapters, 21 Basic entries route to user-supplied generic JDBC, MongoDB has a separate bounded route, and 17 Complete families lack a dedicated entry. Object-specific editors/action families, full provider contracts, count-click geometry and installed actions remain unpaired.",
+      "nextTask": "Pair source/schema/table/column selections, Alt+Insert and context actions, source-count hit target, Schemas Apply/Cancel and central Data Sources window with DataGrip and installed Rocketbrain. Track each provider Test/Apply/Explorer/SQL result separately.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Explorer source/schema/table/column actions and Alt+Insert New resolve selected nodes: src/db/database-explorer-actions-vscode.js#registerDatabaseExplorerActions; test/database-explorer-context.test.js:717,823."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Read-only, stale/offline, switched and unsupported nodes disable or reject writes: src/db/database-explorer-actions-vscode.js#registerDatabaseExplorerActions; test/database-explorer-context.test.js:806,852,958,981."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Node menus, counts, All Namespaces and seeded Column/Index/PK/FK designer exist; full object-specific dialogs and provider contracts remain incomplete: src/db/database-explorer-tree.js#SchemaTree; src/db/database-explorer-actions-vscode.js; test/database-explorer-context.test.js:223,339,744; test/database-explorer-new-object.test.js:12."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "New designer and DDL preview require review, while Cancel leaves objects unchanged: src/db/schema-designer-vscode.js#registerTableDesigner; test/database-explorer-context.test.js:487,744; test/database-explorer-new-object.test.js:36."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Stale source/object, mismatched SQL and trust loss block apply rather than selecting fallback objects: src/db/database-explorer-actions-vscode.js; test/database-explorer-context.test.js:806,958,992."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Reviewed MySQL source/schema create and table draft apply have source tests; all object kinds and provider results are not complete: src/db/database-explorer-actions-vscode.js; test/database-explorer-context.test.js:764; test/database-explorer-new-object.test.js:36."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Saved source selection and catalog refresh have source routes, but every newly created object appearing after installed restart is unpaired: src/db/database-explorer-tree.js#SchemaTree; test/database-explorer-context.test.js:651,912."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-015",
@@ -422,13 +856,44 @@
         },
         "result": {
           "path": "src/db/explain-plan-graphics.js",
-          "symbol": "flameSegments",
-          "behavior": "Renders only reported optimizer costs from the retained source-bound plan"
+          "symbol": "planDiagramHtml",
+          "behavior": "Builds an escaped bounded SVG plan diagram with parent edges; flameSegments renders reported server costs only."
         }
       },
       "sourceStatus": "present-bounded",
       "largestGap": "Raw menu customization, full diagram controls and cost coverage beyond reported MySQL/MariaDB metrics remain unavailable; editor-toolbar placement and installed clicks are unverified.",
-      "nextTask": "Compare the SQL editor dropdown and each Query Plan view in original DataGrip and the installed app, then add the missing diagram controls."
+      "nextTask": "Compare the SQL editor dropdown and each Query Plan view in original DataGrip and the installed app, then add the missing diagram controls.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "SQL Explain menu routes to Query Plan in Database Output: package.json#rocketbrain.sql.explainMenu; src/ui/results.js#renderQueryPlan; test/results.test.js:908."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Plan follows captured query/client identity; broader provider and cost-metric availability is not established: src/results.js#openQueryPlanDiagram; src/db/explain-plan-graphics.js#costMetric; test/explain-plan-graphics.test.js:7."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Tree/raw/cost flame and escaped parent-edge SVG diagram render, but pan/zoom/layout and full original plan controls are absent: src/ui/results.js#renderQueryPlan; src/db/explain-plan-graphics.js#flameSegments,#planDiagramHtml; test/explain-plan-graphics.test.js:7,27,39."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "The diagram editor has a dispose cleanup route, but the full original close/cancel input sequence has no source test: src/results.js#openQueryPlanDiagram; test/explain-plan-graphics.test.js:27."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Operator labels are escaped and missing server cost is not fabricated: src/db/explain-plan-graphics.js#planDiagramHtml,#costMetric; test/explain-plan-graphics.test.js:7,27."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Captured plan produces literal server text, bounded cost segments and linked diagram SVG: src/ui/results.js#renderQueryPlan; src/results.js#openQueryPlanDiagram; test/results.test.js:908; test/explain-plan-graphics.test.js:27,39."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Captured plan is result-session data; reopening same plan after app restart has no source acceptance: src/results.js#openQueryPlanDiagram; test/results.test.js:908."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-016",
@@ -456,7 +921,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "Graph lanes, full filters, partial hunk and changelist commit, push review and commit-check options remain absent; installed panel and key input are unverified.",
-      "nextTask": "Compare installed Git Log/Commit controls and add partial commit, branch/filter and push review flows."
+      "nextTask": "Compare installed Git Log/Commit controls and add partial commit, branch/filter and push review flows.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Rail, View/Git menu, `Alt+9`, `Alt+0`, and `Ctrl+K` route to separate Log/Commit views; installed placement is unpaired."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Trusted local workspace repository detection and empty state exist; detached HEAD, remote/auth state, and multi-repository parity are incomplete."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Branches, commits, changed files, details, staged/unstaged lists and message exist; graph lanes, changelists, full filters and checks do not."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Branch choice, diff, stage/unstage and reviewed commit act on selected Git state; date/author filters and Push review/cancel are missing."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Repository/index/HEAD recheck and Git commit failure surface exist; no corresponding Push/auth recovery flow."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Local staged-index commit and Log refresh have source tests; remote tracking after Push is not implemented in this view."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Commit display options persist in `workspaceState`; full filter, selection, panel mode and last-message policy are not established."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-017",
@@ -484,7 +980,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "Selected-test Debug, expected/actual diff, running-test tracking and ten-run in-memory history are source-wired. Per-test console attribution is limited to runner events, coverage has no matching result-pane presentation, automatic rerun and complete Test Runner Settings are absent; installed layout is unverified.",
-      "nextTask": "Compare a real JUnit/TestNG run and failure in the installed app, then add result-pane coverage and remaining runner settings."
+      "nextTask": "Compare a real JUnit/TestNG run and failure in the installed app, then add result-pane coverage and remaining runner settings.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "partial",
+          "finding": "JUnit/TestNG run results reveal a dedicated view and discovered tests support Run/Debug; the complete gutter, Project folder, Structure and widget entry matrix is unpaired."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Exact run/test IDs distinguish running, failed and stale sessions; every pre-discovery, ignored, stopped and stale-build branch is not covered."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Split tree/console, filters, sort, Test History and assertion diff exist; coverage result presentation and complete Test Runner Settings are absent."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Selection, `F4`, diff, selected Debug and rerun are routed; automatic rerun, all scroll preferences and close/Stop parity remain."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Runner events and assertion expected/actual are bound to a run; build/discovery/process failure presentation is not fully paired."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Bounded result tree retains exact run/test identity, status, output and rerun target; no installed match is inferred."
+        },
+        "restart": {
+          "status": "absent",
+          "finding": "The result store keeps up to ten sessions in an in-memory array; no result-session/filter restoration route was found."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-018",
@@ -512,7 +1039,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "Explorer and drag entry points plus a unified DataGrip-style import/export dialog and scope options are incomplete.",
-      "nextTask": "Connect Explorer and drag import entry to the mapping workflow and add export scope/extractor dialog."
+      "nextTask": "Connect Explorer and drag import entry to the mapping workflow and add export scope/extractor dialog.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "partial",
+          "finding": "Result-grid CSV/TSV/XLSX and large-file import/export buttons exist; Explorer and drag entry plus table-copy parity are incomplete."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "CSV/TSV/XLSX and supported table/grid states are handled; query source, new table and read-only/provider matrix is narrower."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Mapping and preview are shown; no unified DataGrip import/export dialog with extractor and scope controls."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "File/sheet/formula/blank choices and explicit Commit are reviewed; full encoding, conversion, transpose and export-control cancellation are absent."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Streaming review/commit/rollback stages have classified failures; all mapping, duplicate, destination and connection-loss outcomes are not paired."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Supported imports reach reviewed DB writes and supported export creates selected output; cross-provider and full extractor fidelity remain unpaired."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "DB writes and exported files survive externally; no DataGrip-like last extractor/mapping/destination/history restoration was established."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-019",
@@ -540,7 +1098,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "The table editor is a bounded webview; object-specific navigation, tab structure and result refresh are not fully aligned with DataGrip.",
-      "nextTask": "Align table editor tabs and node entry paths, then verify refreshed schema and errors after Apply."
+      "nextTask": "Align table editor tabs and node entry paths, then verify refreshed schema and errors after Apply.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "New/Modify Table and related object seed commands open the table designer from supported Explorer context."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Trust, existing table, review revision and supported MySQL/MariaDB DDL paths are guarded; other providers and permissions remain narrower."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Form covers columns, keys, indexes, FKs and SQL review; DataGrip object tree, tabs, Grants and DBMS-specific pages are incomplete."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Draft validation, read-only exact SQL preview, modal Apply and cancellation exist; free SQL preview editing/regeneration is absent."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Validation, stale draft, dependency approval, preflight refusal and guarded recovery states are shown for supported DDL."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Reviewed DDL can apply; full Explorer and open data-tab refresh after Apply is not established."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Applied DDL persists on the server; an unapplied draft, editor placement and last selected DBMS settings are not restored here."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-020",
@@ -558,7 +1147,7 @@
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "renderKeymapPage",
-          "behavior": "Shows Database Query Execution settings and the Windows Keymap editor with bounded JetBrains keymap import preview"
+          "behavior": "Windows-profile Keymap action tree with active binding search, keyboard tree navigation, individual shortcut draft edits, conflict review and bounded five-action custom-keymap import preview."
         },
         "result": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
@@ -567,8 +1156,39 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Database settings cover only selected categories, and the Keymap remains a fixed Windows scheme with five mapped import actions; full JetBrains scheme and installed interaction are unverified.",
-      "nextTask": "Observe the original Database settings tree and full Keymap scheme flow, then expand categories and shortcut coverage with installed conflict checks."
+      "largestGap": "Database settings cover selected categories. Keymap reads active bindings, searches and edits individual custom shortcuts with conflict review and Apply/Cancel. A local profile or settings ZIP can add explicitly selected shortcuts for five mapped actions. Named JetBrains scheme creation, duplication, switching and deletion, inherited mappings, mouse gestures, complete action coverage and installed interaction remain unverified.",
+      "nextTask": "Pair original and installed Settings tree, named scheme operations, action search, add/change/reset, conflict choice, custom-keymap import, Apply/Cancel and restart; expand only branches established by paired observations.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "File, toolbar and `Ctrl+Alt+S` open one Settings tree; grid Data View settings has a bounded route."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Java/Database mode and active bindings are read, but global/project scope, every focused editor context and named scheme conditions are incomplete."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Database pages, search and editable Windows-profile keybindings exist; named scheme lifecycle, mouse gesture editor and full action tree are missing."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Individual key add/change/remove/reset, conflict review and Apply/Cancel work; inherited schemes, arbitrary two-stroke/mouse import and full conflict choices do not."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Duplicate shortcut and changed/unsafe five-action import source are rejected; OS interception and all settings-write failures are not paired."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Supported grid settings and custom keybindings alter their target behavior; full SQL dialect, all DataGrip settings and scheme-wide action behavior are absent."
+        },
+        "restart": {
+          "status": "bounded",
+          "finding": "Applied user settings and Code OSS custom keybindings persist; named JetBrains scheme switching/restoration is unavailable."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-021",
@@ -586,17 +1206,48 @@
         "surface": {
           "path": "src/java/run-tools.js",
           "symbol": "registerJavaRunTools",
-          "behavior": "Services webview lists configurations and run sessions"
+          "behavior": "Services shows managed sessions and unique PID-linked Spring observations through run-tools-view.js."
         },
         "result": {
-          "path": "src/spring/runtime-vscode.js",
-          "symbol": "registerRuntimeSpring",
-          "behavior": "Can observe Actuator state separately"
+          "path": "src/java/run-tools.js",
+          "symbol": "linkRuntime",
+          "behavior": "Matches a managed Spring debug-session PID to a unique local Actuator listener before attaching bounded observations."
         }
       },
-      "sourceStatus": "partial",
-      "largestGap": "Spring Beans, Health, Mappings and Environment are not joined under each launched Spring service/PID.",
-      "nextTask": "Join Java run-session identity to Spring runtime observations and render child nodes in Services."
+      "sourceStatus": "present-bounded",
+      "largestGap": "A managed local Windows Spring Boot session can display unique PID-matched Actuator Beans, Health, Mappings and Environment observations in Services. Other OSes, containers/proxies, ambiguous or multiple Actuator targets, source navigation and original Services layout are not covered; installed behavior is unpaired.",
+      "nextTask": "Pair one real launched Spring service Run/Debug PID, Actuator children, navigation, Stop/Rerun and stale-session behavior in IDEA and installed Rocketbrain; extend container/multiple-target handling with verified identity rules.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "partial",
+          "finding": "Managed Run/Debug sessions and Services tool window exist; every Spring gutter, shortcut and Add Service entry is not paired."
+        },
+        "enablement": {
+          "status": "bounded",
+          "finding": "Only an owned live Spring session with a unique matching local Windows Actuator listener PID gets runtime children; unrelated/ambiguous PID stays unlinked."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Sessions show Beans, Health, Mappings and Environment controls, but IDEA's service tree/docking and source actions remain incomplete."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Run/Stop/Rerun, Connect/Refresh and Health are wired for an owned session; grouping, detached service window and Bean/Mapping navigation are not."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Missing/ambiguous PID or unavailable Actuator leaves the session unlinked; full JDK/build/401/404/port error presentation is unpaired."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Matching adapter PID and local listener PID attach bounded Actuator observations to that same running session. Code navigation is still missing."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Run configurations can be saved; prior runtime PID, ended sessions and Actuator attachment are not restored as the original service state."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-022",
@@ -624,7 +1275,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "Automatic conflict prompting, IntelliJ-specific merge controls and guarded abort/index outcomes are absent; installed behavior is untested.",
-      "nextTask": "Complete the conflict and abort workflow, then compare its editor and Git index result in installed products."
+      "nextTask": "Complete the conflict and abort workflow, then compare its editor and Git index result in installed products.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "partial",
+          "finding": "Git/SCM Resolve Conflicts opens a current merge-file list; automatic post-merge prompt and Abort entry are missing."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "The live Git SCM merge group selects unresolved files; text/binary, rebase/cherry-pick and dirty-state branches are not modeled like IDEA."
+        },
+        "surface": {
+          "status": "host",
+          "finding": "Rocketbrain lists conflicts, then pinned Code OSS owns the generic three-way Merge Editor; IDEA-specific list and pane controls are absent."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "List Cancel closes without index writes; selected Manual opens host editor. Yours/Theirs, sequential finish and guarded Abort are missing."
+        },
+        "error": {
+          "status": "host",
+          "finding": "Generic Git/Merge Editor reports its own save/merge state; Rocketbrain lacks a complete conflict-specific recovery surface."
+        },
+        "success": {
+          "status": "host",
+          "finding": "Host Merge Editor can apply a selected file and Git can stage it; no IDEA-style Accept and Finish or integrated Log outcome."
+        },
+        "restart": {
+          "status": "host",
+          "finding": "Git index and merge state persist through Git/Code OSS; Rocketbrain has no matching conflict-list/editor restoration policy."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-023",
@@ -642,7 +1324,7 @@
         "surface": {
           "path": "src/java/project-structure-vscode.js",
           "symbol": "publicProject",
-          "behavior": "Exposes project, source roots and libraries; facets/artifacts unsupported"
+          "behavior": "Displays Project and Modules tabs, observed SDK/language/source roots, JDT classpath/modulepath Dependencies details, libraries and limited source-derived facet metadata; Artifacts remain unsupported."
         },
         "result": {
           "path": "src/java/project-structure-vscode.js",
@@ -651,8 +1333,39 @@
         }
       },
       "sourceStatus": "present-bounded",
-      "largestGap": "SDK, language level and libraries are observed only; facets and artifacts are placeholders; Maven/Gradle source roots are read-only.",
-      "nextTask": "Add guarded project SDK, module, library, facet and artifact edits with persisted model refresh."
+      "largestGap": "Modules > Dependencies displays observed JDT classpath/modulepath entries and details; a limited Spring facet can be inferred from generated source metadata. SDK, language level, libraries and build-managed roots are observed/read-only. Ordinary Java source-root edits are bounded; dependency scope/order/export, SDK/library/facet/artifact editing and persisted build-model synchronization are absent.",
+      "nextTask": "Pair Project/Modules/Dependencies/Libraries/Facets/Artifacts controls in the original and installed app, then add reviewed editable operations and model refresh for supported build-tool cases.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "File/menu and `Ctrl+Alt+Shift+S` open a central Project Structure dialog."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Observed JDT projects appear; only ordinary non-build-managed Java source roots are editable. SDK/build-model cases are read-only."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Project/Modules/Libraries/limited Spring facet and JDT-ordered Dependencies are visible; Artifacts and complete facet/dependency editors are absent."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Reviewed ordinary Sources Root add/remove and dialog Cancel work; SDK, scope/order/export, library, facet and Artifact edits cannot be attempted."
+        },
+        "error": {
+          "status": "bounded",
+          "finding": "Trust, stale model, build-managed root, nested module and JDT rejection produce bounded errors before source-root mutation."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "JDT source path change is refreshed and confirmed for an eligible general Java project; other requested model changes are unavailable."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Source-root edits are submitted to JDT, but this audit has no paired restart proof for the whole SDK/module/library/facet/artifact state."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-024",
@@ -680,7 +1393,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "The WHERE bar accepts bounded structured conditions, not arbitrary SQL expressions; original popup geometry, collation and installed input remain unverified.",
-      "nextTask": "Compare the installed DataGrip WHERE/ORDER bar, history and local/server selection with this source path; extend expression and collation handling without bypassing guarded grid edits."
+      "nextTask": "Compare the installed DataGrip WHERE/ORDER bar, history and local/server selection with this source path; extend expression and collation handling without bypassing guarded grid edits.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "partial",
+          "finding": "Table browse exposes WHERE/ORDER bar, cell Filter by and local controls; every `Ctrl+F`/header/Alt-sort entry is not equivalent."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Table browse and local/server modes are distinguished; arbitrary query result, paging, transaction and pending-edit combinations are narrower."
+        },
+        "surface": {
+          "status": "bounded",
+          "finding": "WHERE, ORDER BY, history, sort-via-server and local filter controls render in the grid surface."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Structured condition Apply, cell filter and clear/local controls exist; arbitrary SQL, all header gestures and exact default-view restoration are incomplete."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Invalid bounded condition or browse failure can show a grid error; previous-row/filter retention across all server and connection errors is unpaired."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Supported server browse records SQL in Database Output and updates matching result rows; local mode remains a separate client filter."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Data Editor preferences can persist, but per-table WHERE/ORDER history is held in the Webview and restart restoration is not established."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-025",
@@ -708,7 +1452,38 @@
       },
       "sourceStatus": "present-bounded",
       "largestGap": "Explorer Diagrams submenu, Show Diagram/Show Diagram Popup, both shortcuts, selected-table scope, temporary preview and explicit saved-layout reopen are source-wired. The preview uses an editor tab rather than DataGrip's floating popup; multi-selection, cross-schema graph, layout tools and installed input remain unverified.",
-      "nextTask": "Compare editor and popup layout and re-entry in both installed products, then implement multi-selection and cross-schema scope."
+      "nextTask": "Compare editor and popup layout and re-entry in both installed products, then implement multi-selection and cross-schema scope.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "partial",
+          "finding": "Explorer Diagrams, selected table Show Diagram, saved layout reopen and two shortcuts exist; multi-selection and file re-entry are incomplete."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Selected table, composite FK and bounded large-schema neighborhood are handled; multi-schema/provider and incomplete metadata cases are narrower."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Nodes, FK edges, toolbar and export exist; the “popup” is a read-only editor Webview rather than floating, and analysis/layout menus are incomplete."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Move/zoom, saved placement, read-only transient preview and Escape close are wired; drag-in, graph search/analysis and full Undo are absent."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Oversized graph and stale/malformed PNG actions are bounded; metadata disappearance and all export failure restoration are unpaired."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Selected scope, PK/FK and PNG export have source tests; UML/other formats, clipboard and cross-schema parity are absent."
+        },
+        "restart": {
+          "status": "bounded",
+          "finding": "Explicit saved layout and logical profile scope use `workspaceState` and reopen by matching scope; broader display/color/UML policy is missing."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-026",
@@ -727,11 +1502,47 @@
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "openProjectMenu",
           "behavior": "Places project entry actions in the main window"
+        },
+        "result": {
+          "path": "src/java/project-import-vscode.js",
+          "symbol": "resumePendingImport",
+          "behavior": "Compares JDT-observed source roots with statically reviewed roots and keeps review/pending continuation for missing roots; source-only observation is not full Gradle import."
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are explicitly selected and JDT resolves one cross-module declaration. The private Enterprise Gradle fixture still yields zero roots and members in the root model review; separate source-only JDT found a same-module declaration without completing Gradle import. Clone continuation now preserves that source-indexed state and holds incomplete JDT source-root results for review. The original wizard sequence and installed error, cancellation and navigation outcomes remain unpaired.",
-      "nextTask": "Complete nested Gradle model review for the private fixture without publishing its code, then compare the original and Rocketbrain installed wizard, source index limitation, JDT import, Ctrl-click, cancellation and restart."
+      "largestGap": "The authorized large Gradle checkout has 17 declared members, 15 present/reviewed module directories and 16 Java roots. A separate source-only real JDT run observed all 16 roots and one same-root method declaration; full Gradle model import and installed Ctrl+click are not established. Clone continuation checks reviewed Java roots and remains pending if any are unobserved. The original wizard sequence, cancellation/error paths and installed navigation are unpaired.",
+      "nextTask": "Pair original and installed Open/Existing Sources/Gradle selection, trust, import progress, cancellation/restart, module tree and Ctrl+click on the same Enterprise checkout. Resolve absent declarations and full Gradle model behavior without treating source-only JDT indexing as completed import.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Home/File Open and Existing Sources route to a reviewed Java project selection and window choice."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Maven/Gradle/Eclipse/sources candidates and trust are reviewed, but complete mixed-model, SDK and Enterprise Gradle cases remain incomplete."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Model review, source roots and import status exist; original wizard's root/library/module/SDK step order and focus are not reproduced."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "Selected model, trust and window choice are reviewed; all Back/cancel, `.idea` overwrite, SDK-add and same-path cases are not paired."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Changed review fingerprint, missing source roots and JDT uncertainty remain pending with warnings; full Gradle/SDK/read-only recovery remains open."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Authorized checkout static review found 17 declared members, 15 present/reviewed and 16 roots; separate JDT saw 16/16 and one same-root declaration. Full Gradle import and installed Ctrl+click are not proven."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Pending reviewed model and window handoff can resume after trust; exact model/tree/SDK/recent-project restoration in the installed app remains unpaired."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-027",
@@ -759,7 +1570,38 @@
       },
       "sourceStatus": "partial",
       "largestGap": "Template families, JDK download, framework options and exact dialog branch behavior are narrower than the original; installed paired creation is unverified.",
-      "nextTask": "Compare Empty, Java Maven/Gradle and framework template branches in both installed applications and complete the missing options."
+      "nextTask": "Compare Empty, Java Maven/Gradle and framework template branches in both installed applications and complete the missing options.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Home, File and Project menu open the same Java New Project dialog."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Java/Kotlin/Empty, build system, JDK, sample and Git choices exist; Spring/template families and in-wizard JDK download are narrower."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Central wizard covers language, name, location, build, JDK and Create/Cancel; original template, DSL/download and branch layout are incomplete."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Candidate is reviewed before writing, and dialog cancellation leaves no generated target; window/trust choice follows creation."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Existing target, invalid JDK/path and creation failures are guarded; download/template service/build initialization branches are absent."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Supported templates create files and can enter trust/import; framework generation and build/run readiness for every choice are unproven."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Generated files remain on disk and recent-project handoff exists; wizard defaults, SDK/window policy and installed reopen behavior are unpaired."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-028",
@@ -782,12 +1624,43 @@
         "result": {
           "path": "src/java/project-import-vscode.js",
           "symbol": "safeMode",
-          "behavior": "Skips Java import while opening a safe-mode project"
+          "behavior": "Safe Mode opens a constrained project and records a pending Java model; later trust rechecks the review fingerprint and resumes eligible import. Original trust/upgrade/restart remains unpaired."
         }
       },
       "sourceStatus": "partial",
       "largestGap": "The complete trust-all-folder, safe-mode capability restrictions and later trust upgrade have not been matched across all five import flows and restarts.",
-      "nextTask": "Run the same project trust and safe-mode choices in original IntelliJ and the current isolated Desktop, including a restart."
+      "nextTask": "Run the same project trust and safe-mode choices in original IntelliJ and the current isolated Desktop, including a restart.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Untrusted Open/Import/Clone paths can open a dedicated Trust/Safe Mode/Don't Open decision."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Effective workspace trust and pending Java import are checked; all parent-folder trust, DB/VCS/build capability combinations are not paired."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Three decisions and Safe Mode route exist; trust-all-parent, Defender warning and later banner placement are not fully matched."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Don't Open/cancel prevents opening; Safe Mode skips Java sync but records reviewed model for later trust upgrade."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Changed selected model or failed/cancelled open keeps import pending/rolls back its record; all blocked VCS/DB/build notices are absent."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Trust can resume reviewed Java sync and Safe Mode remains constrained; all plugin/dependency initialization effects are not paired."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Host trust and pending import state have source persistence paths; exact parent trust/Safe Mode decisions and installed restart are unpaired."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-029",
@@ -805,17 +1678,48 @@
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "renderGithubAccountsPage",
-          "behavior": "Renders three GitHub sign-in branches, an account list, default and removal; Clone selects exact saved account IDs"
+          "behavior": "Shows saved accounts, repository selection and separate direct HTTPS/SSH URL input for Enterprise; Settings offers SSH preference for account-listed GitHub repositories."
         },
         "result": {
           "path": "src/git/clone-vscode.js",
           "symbol": "openClonedProject",
-          "behavior": "Uses the selected credential for listing and clone, then routes a cloned folder into a Java project open request"
+          "behavior": "Routes selected account or direct Git credentials to clone, handles Windows long paths, and offers reviewed Java Open/Trust/model handoff; source-only navigation does not prove completed Gradle import."
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Settings > Version Control > GitHub and same-server multi-account Clone have bounded source tests. Clone now preserves a source-indexed result across the same-window response and pending import continuation, and the UI labels it as source navigation rather than a completed Gradle model. Original account and direct URL branches, Enterprise remote clone, cancellation, error recovery and large-project model synchronization have not been paired under the same input.",
-      "nextTask": "After Windows unlock, observe original GitHub account and direct URL branches with Craft Anything CLI, then compare installed account selection, clone, trust, source-only versus model-import result and Ctrl+click against the same Enterprise fixture without publishing credentials."
+      "largestGap": "The central Enterprise tab has account-backed repository selection and direct HTTPS/SSH URL input. Account-list SSH preference and Git credential/SSH clone paths are source-wired; one authenticated backend shallow checkout and separate source-shadow JDT check succeeded. Original and installed account, clone, trust, complete Gradle model, failure recovery and Java Ctrl+click paths have not been paired under the same input.",
+      "nextTask": "With the unlocked desktop, pair original IDEA and installed Rocketbrain Home/File/Git clone entries, account and direct URL branches, HTTPS/SSH selection, cancellation/error, Trust/Safe Mode, model progress and Ctrl+click on the same Enterprise fixture; record each stage separately.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Home/File/Git/VCS entries and Settings > Version Control > GitHub lead to central clone/account surfaces."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Account token, direct HTTPS/Git credentials, direct SSH/key, account-listed SSH preference and destination checks exist; missing Git, auth expiry, TLS and submodule matrix is incomplete."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Central URL/account/repository/target/shallow controls exist; original login/generate/token, post-clone trust/model order and all popup states are unpaired."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Account and direct drafts are separate; cancelled sign-in/clone, target collision and decline-to-open have bounded cleanup paths."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Classified safe auth/clone errors, cancellation and Windows long-path checkout recovery exist; Enterprise TLS/model failure recovery is not fully paired."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "One real authenticated shallow backend clone succeeded; source-shadow JDT navigation is separate. Installed Clone→Trust→full Gradle model→Ctrl+click success is unproved."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Saved account IDs/secret storage and project defaults survive source-level restart; same-input recent URL, Git mapping, trust and complete model restoration are unpaired."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-030",
@@ -833,7 +1737,7 @@
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "rb-datasources-rail",
-          "behavior": "Renders the left rail, source list, Problems and settings tabs"
+          "behavior": "Renders 12 bounded central adapters, 21 Basic-family generic JDBC entry choices, a separate MongoDB route, and explicit unavailable outcomes for remaining catalog families."
         },
         "result": {
           "path": "src/db/data-source-dialog-session.js",
@@ -842,8 +1746,39 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. MySQL/MariaDB/PostgreSQL have four source-tested password periods; the remaining central families retain Never only. Stored user JDBC drivers now stage approved JAR version selection and rollback, while base driver downloads, Advanced settings, provider-specific connection branches and installed Test/Apply/restart behavior remain unpaired.",
-      "nextTask": "Compare user JDBC driver version selection, Test/Apply/Cancel and restart with installed DataGrip and Rocketbrain, then expand each provider only against its own connection contract."
+      "largestGap": "The 51-family catalog has bounded central adapters for 12 families, MongoDB in a separate flow, generic user-supplied JDBC entry for 21 other Basic families, and no central route for 17 remaining Complete families. Generic JDBC entry does not establish provider-specific connection. Driver acquisition, advanced provider settings, authentication/transport variants, Test/Apply/Cancel/restart parity and all 357 paired provider gates remain open.",
+      "nextTask": "Pair DataGrip and installed Rocketbrain provider-by-provider New Data Source, driver, Test, Apply, Cancel, error and restart flows. Implement missing provider contracts and distinguish named adapters from user-supplied generic JDBC.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "Home, Explorer, File and keyboard routes open the central Data Sources dialog for supported profiles and provider menu."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Twelve bounded central adapters and 21 Basic generic JDBC entries are conditional on adapters/trust; MongoDB is separate and 17 Complete families lack central entry."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Sources/Drivers rail, Problems and selected General/settings tabs exist; vendor-specific Advanced, JAR/version/native-library layout is incomplete."
+        },
+        "inputCancel": {
+          "status": "bounded",
+          "finding": "Supported drafts distinguish Test, Apply, OK, Cancel and deferred source/driver edits; all provider auth/SSH/TLS/JAR/rollback branches are not covered."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Invalid URL, stale profile, trust loss, failed Test/Apply and some driver-version review report bounded problems; all 51 provider-specific errors remain open."
+        },
+        "success": {
+          "status": "partial",
+          "finding": "Supported profiles can save and open a bounded connection/explorer/console route; generic JDBC entry requires user-supplied JAR/Class/URL and is not named-provider success."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "Applied connection metadata, driver versions and selected settings have source persistence; full global/project separation, credential policy and installed restart are unpaired."
+        }
+      },
+      "pairedInstalled": "not-observed"
     },
     {
       "id": "P0-SCREEN-031",
@@ -884,11 +1819,11 @@
         },
         "surface": {
           "status": "partial",
-        "finding": "First-run JetBrains choice previews limited global indentation and VS Code editor values can be selected individually. The separate manual ZIP route lists component presence without reading unsupported content; only default code-style indentation is selectable. Other settings are not imported."
+          "finding": "First-run JetBrains choice previews limited global indentation and VS Code editor values can be selected individually. The separate manual ZIP route lists component presence without reading unsupported content; only default code-style indentation is selectable. Other settings are not imported."
         },
         "inputCancel": {
           "status": "bounded",
-        "finding": "Back, Escape, Skip Import and Continue without Import discard pending first-run previews. The manual ZIP picker and component dialog discard late previews on Cancel or Escape without changing first-run completion."
+          "finding": "Back, Escape, Skip Import and Continue without Import discard pending first-run previews. The manual ZIP picker and component dialog discard late previews on Cancel or Escape without changing first-run completion."
         },
         "error": {
           "status": "partial",
@@ -896,7 +1831,7 @@
         },
         "success": {
           "status": "partial",
-        "finding": "Skip reveals Home, selected VS Code editor values can apply individually, and limited profile, ZIP, EditorConfig or manual ZIP code-style values can apply; full JetBrains settings cannot."
+          "finding": "Skip reveals Home, selected VS Code editor values can apply individually, and limited profile, ZIP, EditorConfig or manual ZIP code-style values can apply; full JetBrains settings cannot."
         },
         "restart": {
           "status": "bounded",
@@ -987,7 +1922,7 @@
         "surface": {
           "path": "src/db/datagrip-projects-vscode.js",
           "symbol": "choosePlacement",
-          "behavior": "Uses Quick Picks for Attach, New Window and This Window."
+          "behavior": "choosePlacement applies saved Ask/New Window/Current Window policy for subsequent projects; Ask/Attach use a Quick Pick, while New Project uses an OS folder picker and separate name input."
         },
         "result": {
           "path": "src/db/datagrip-projects-vscode.js",
@@ -1022,7 +1957,7 @@
         },
         "restart": {
           "status": "partial",
-          "finding": "Recent paths, last database mode and default attached folders persist in source tests; opened-project grouping and reopen policy remain unmodeled."
+          "finding": "Recent paths, last database mode, default attached folders and saved project-window policy persist in source tests. Project groups and reopen-on-start remain absent; installed restart is unpaired."
         }
       },
       "hostEvidence": [],
@@ -1096,9 +2031,9 @@
         "surface": "Run Anything input, suggestions and context selection",
         "result": "Chosen run/debug task, command or project opens the corresponding output"
       },
-      "sourceStatus": "partial",
-      "largestGap": "Run Anything is a Code OSS Quick Pick with a bounded target set, without the reference popup placement, arbitrary command/history and context controls.",
-      "nextTask": "Compare original double-Ctrl popup, selection and history; expand the target model and surface.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "A central owned Run Anything popup offers run configurations, build tasks, recent projects, IDE actions, typed terminal commands and a working-directory chooser. Exact original geometry, command grammar, history persistence and installed results remain unpaired.",
+      "nextTask": "Pair double-Ctrl, text entry, suggestion completion, context change, terminal command, debug modifier, Escape, history and resulting task/editor in IDEA and installed Rocketbrain; implement observed missing history/grammar/placement branches.",
       "priority": 3,
       "currentSource": {
         "entry": {
@@ -1107,14 +2042,14 @@
           "behavior": "Binds double Ctrl in a trusted Java workspace."
         },
         "surface": {
-          "path": "src/java/run-anything.js",
-          "symbol": "createQuickPick",
-          "behavior": "Lists Java configurations and Maven/Gradle tasks in a Quick Pick."
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openRunAnythingDialog",
+          "behavior": "Central dialog shows suggestions, context selector, action and recent-project branches."
         },
         "result": {
           "path": "src/java/run-anything.js",
-          "symbol": "runTask",
-          "behavior": "Runs a chosen configuration or discovered build task."
+          "symbol": "executeDesktop",
+          "behavior": "Dispatches chosen run configuration, build task or command from the owned popup with bounded validation."
         }
       },
       "sourceGateAudit": {
@@ -1123,28 +2058,28 @@
           "finding": "Double Ctrl invokes the Java Run Anything command in a workspace."
         },
         "enablement": {
-          "status": "partial",
-          "finding": "Trusted Java workspace is required, and only known run configurations/build tasks are listed."
+          "status": "bounded",
+          "finding": "Trusted Java workspace offers reviewed run/build targets; central action and recent-project branches have scoped availability."
         },
         "surface": {
-          "status": "partial",
-          "finding": "Quick Pick is used rather than the reference Run Anything popup and context selector."
+          "status": "bounded",
+          "finding": "Owned central Run Anything popup has suggestions and a working-directory context selector; exact reference geometry remains unpaired."
         },
         "inputCancel": {
           "status": "bounded",
           "finding": "Escape/hide closes the picker without starting a task."
         },
         "error": {
-          "status": "partial",
-          "finding": "A disappeared build task throws an error; broader command-resolution errors are not modeled."
+          "status": "bounded",
+          "finding": "The bounded target resolver and terminal command route surface unsupported or failed actions without a silent run."
         },
         "success": {
           "status": "bounded",
-          "finding": "Selected Java run/debug configuration or Maven/Gradle task dispatches."
+          "finding": "Selected Java run/debug, Maven/Gradle task, IDE action, recent project or typed terminal command dispatches within its supported branch."
         },
         "restart": {
-          "status": "absent",
-          "finding": "The picker has no saved recent-command or project-context history."
+          "status": "partial",
+          "finding": "Recent projects survive through the project model; arbitrary command-history persistence and installed restart are unpaired."
         }
       },
       "hostEvidence": [],
@@ -1157,50 +2092,55 @@
         "surface": "Find/Replace in Files scope, filters, preview and Find tool window",
         "result": "Selected Java-project files and results match search or replacement"
       },
-      "sourceStatus": "partial",
-      "largestGap": "The inherited Code OSS Search panel is not the reference Find/Replace in Files dialog and preview layout; Java-specific scope and replacement gates are unpaired.",
-      "nextTask": "Observe the original dialog and implement its scope/filter/preview surface before installed file replacement comparison.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "IDEA mode has an owned Find/Replace in Files modal with bounded local text preview, masks, regex and cancellation, then transfers final Find or Replace to Code OSS Search. Original module scope, preview selection, replacement review, geometry and installed file changes remain unpaired.",
+      "nextTask": "Pair original and installed IDEA dialog across workspace/module/scope, masks, invalid regex, preview selection, replacement review, Cancel and file results; add observed missing scope/result behavior.",
       "priority": 2,
       "currentSource": {
         "entry": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "workbench.action.findInFiles",
-          "behavior": "Edit > Find routes to Code OSS workspace search."
+          "path": "desktop/keyboard-defaults.cjs",
+          "symbol": "rocketbrain.desktop.findInFilesDialog",
+          "behavior": "Ctrl+Shift+F/R and Edit > Find/Replace open the IDEA-mode owned dialog."
         },
         "surface": {
-          "path": "desktop/keyboard-defaults.cjs",
-          "symbol": "workbench.action.replaceInFiles",
-          "behavior": "Ctrl+Shift+F/R dispatches inherited search commands."
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "behavior": "Owned modal offers bounded local preview, file masks, regex and explicit Cancel/Escape."
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "behavior": "Opens a selected match and transfers final Find/Replace query and options to the host Search view for review."
         }
       },
       "sourceGateAudit": {
         "entry": {
           "status": "bounded",
-          "finding": "Edit > Find and Ctrl+Shift+F/R route to Code OSS search commands."
+          "finding": "IDEA-mode Edit > Find/Replace and Ctrl+Shift+F/R open the owned dialog."
         },
         "enablement": {
-          "status": "host",
-          "finding": "Selection and workspace scope are controlled by the inherited search contribution."
+          "status": "bounded",
+          "finding": "Owned dialog requires a local workspace and validates masks, regex and preview scope."
         },
         "surface": {
-          "status": "host",
-          "finding": "The host opens a Search panel, not a Rocketbrain Find/Replace in Files dialog."
+          "status": "bounded",
+          "finding": "Modal has search and replace fields, masks, regex, bounded preview and visible no-workspace state; exact IDEA placement remains unpaired."
         },
         "inputCancel": {
-          "status": "host",
-          "finding": "The host owns Escape and replace confirmation; Rocketbrain has no matching preview transaction."
+          "status": "bounded",
+          "finding": "Escape/Cancel cancels pending preview without replacing files."
         },
         "error": {
-          "status": "host",
-          "finding": "Invalid regex and read-only file errors are host behavior, not a verified IDEA dialog result."
+          "status": "bounded",
+          "finding": "Invalid regex, mask and preview failures appear inside the dialog."
         },
         "success": {
-          "status": "host",
-          "finding": "Host search/replace can change files; Java multi-module scope and preview result are unpaired."
+          "status": "partial",
+          "finding": "A preview row opens its file; final Find/Replace transfers to host Search for review, so reference replacement result is unpaired."
         },
         "restart": {
-          "status": "host",
-          "finding": "Host search state may restore; IDEA dialog history/options have no Rocketbrain contract."
+          "status": "partial",
+          "finding": "Dialog-specific history and original restart behavior remain unpaired."
         }
       },
       "hostEvidence": [
@@ -1215,50 +2155,55 @@
         "surface": "SQL-file Find/Replace scope, filters, preview and Find tool window",
         "result": "Selected SQL files change correctly while grid search remains separate"
       },
-      "sourceStatus": "partial",
-      "largestGap": "The SQL-file Find/Replace dialog and Files/attached-folder scope are not reproduced; inherited Search panel and grid search remain separate paths.",
-      "nextTask": "Compare SQL file, attached folder and grid focus, then implement DataGrip dialog scope/preview behavior.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "DataGrip mode now opens an owned Find/Replace in Files dialog for attached local files, with an SQL mask hint, at most 100 preview lines and a reviewable Replace handoff. Database object/row search is separate; exact original scopes, geometry, replacement flow and installed input remain unpaired.",
+      "nextTask": "Pair DataGrip Edit > Find, Ctrl+Shift+F/R, SQL file, attached folder and grid focus in original and installed apps; compare preview, replace review, Cancel and resulting files.",
       "priority": 2,
       "currentSource": {
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "workbench.action.replaceInFiles",
-          "behavior": "Edit > Find routes SQL files to Code OSS search."
+          "symbol": "openFindFilesDialog",
+          "behavior": "DataGrip Edit > Find/Replace and Ctrl+Shift+F/R open the owned dialog."
         },
         "surface": {
-          "path": "desktop/keyboard-defaults.cjs",
-          "symbol": "workbench.action.findInFiles",
-          "behavior": "Ctrl+Shift+F/R dispatches inherited search commands."
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "behavior": "Attached local file scope has optional SQL mask, bounded preview and visible no-folder state."
+        },
+        "result": {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "openFindFilesDialog",
+          "behavior": "Selected preview match opens its file; Find/Replace transfers to reviewable host Search without editing on dialog open."
         }
       },
       "sourceGateAudit": {
         "entry": {
           "status": "bounded",
-          "finding": "Edit > Find and Ctrl+Shift+F/R exist in database mode."
+          "finding": "DataGrip Edit > Find/Replace and Ctrl+Shift+F/R now open the owned file-search dialog."
         },
         "enablement": {
-          "status": "partial",
-          "finding": "Host workspace scope exists, but DataGrip Files/attached folder and grid focus conditions are not mapped to dialog choices."
+          "status": "bounded",
+          "finding": "Attached local file folders enable bounded text preview; no local folder disables the action visibly. Grid/row search remains a separate route."
         },
         "surface": {
-          "status": "host",
-          "finding": "The host Search panel is used; no DataGrip SQL-file Find/Replace dialog exists."
+          "status": "bounded",
+          "finding": "Owned SQL-hinted file-search modal shows at most 100 matching lines; exact DataGrip geometry and scopes remain unpaired."
         },
         "inputCancel": {
-          "status": "host",
-          "finding": "Host cancel and replace apply, while DataGrip preview/undo sequence is not modeled."
+          "status": "bounded",
+          "finding": "Escape/Cancel closes the dialog without editing; Replace transfers to a reviewable Search view."
         },
         "error": {
-          "status": "host",
-          "finding": "Host search errors are inherited; grid and SQL-file errors have no shared DataGrip result surface."
+          "status": "bounded",
+          "finding": "Invalid masks/regex or preview errors are shown in the owned dialog."
         },
         "success": {
-          "status": "host",
-          "finding": "Host can replace files; DataGrip SQL-file scope versus grid search is not paired."
+          "status": "partial",
+          "finding": "Preview row opens a local file at its match; final Find/Replace uses host Search review, and installed file results remain unpaired."
         },
         "restart": {
-          "status": "host",
-          "finding": "Host search history may persist; DataGrip dialog options are not tracked."
+          "status": "partial",
+          "finding": "Original DataGrip dialog history/options and installed restart have not been paired."
         }
       },
       "hostEvidence": [
@@ -1273,9 +2218,9 @@
         "surface": "Create Test library, destination, fixture and method selection",
         "result": "Selected test class and methods appear in the test root"
       },
-      "sourceStatus": "partial",
-      "largestGap": "A bounded JUnit 5 Create Test source route now exists, but library Fix, superclass/inherited methods, Gradle/TestNG, native dialog parity and paired installed verification remain absent.",
-      "nextTask": "Observe both installed entry points, then add the omitted library, superclass, inherited-method and build-model branches without widening generated-file claims.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "Bounded Create Test supports imported Maven/Gradle modules with direct JUnit 5 or TestNG dependencies, selectable library, selected public methods, fixtures, preview and no-overwrite creation. Library Fix/acquisition, superclass and inherited/overloaded method selection, original placement and paired installed result remain absent.",
+      "nextTask": "Pair Ctrl+Shift+T and class Quick Fix for JUnit 5/TestNG Maven and Gradle; implement observed library Fix and inherited/overloaded handling, then verify generated tests in the installed app.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -1286,7 +2231,7 @@
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "createTestDialog",
-          "behavior": "A modal displays the fixed JUnit 5 choice, destination, fixtures, selected methods and file preview."
+          "behavior": "Owned modal selects an observed JUnit 5 or TestNG dependency, destination, fixtures and methods, and previews the generated file."
         },
         "result": {
           "path": "src/java/create-test.js",
@@ -1301,11 +2246,11 @@
         },
         "enablement": {
           "status": "bounded",
-          "finding": "Saved imported Maven class, matching main/test roots and a direct JUnit 5 test dependency are required."
+          "finding": "Saved imported Maven or Gradle class with matching roots and a direct JUnit 5 or TestNG test dependency is required."
         },
         "surface": {
-          "status": "partial",
-          "finding": "A desktop modal previews class, package, fixtures and selected methods. Library is fixed to installed JUnit 5; Fix, superclass and inherited methods are absent."
+          "status": "bounded",
+          "finding": "Owned modal selects library, destination, fixtures and public methods with a read-only file preview; reference geometry remains unpaired."
         },
         "inputCancel": {
           "status": "bounded",
@@ -1313,11 +2258,11 @@
         },
         "error": {
           "status": "bounded",
-          "finding": "Missing dependency/root and stale source are rejected; atomic no-overwrite file creation reports duplicate destinations. Library acquisition is outside scope."
+          "finding": "Missing/changed build and unsupported methods fail closed; library acquisition is outside scope."
         },
         "success": {
           "status": "bounded",
-          "finding": "Selected public methods generate a JUnit 5 test class in the imported Maven test root; no POM changes are made."
+          "finding": "Selected test file is created in the imported test root without replacing an existing destination."
         },
         "restart": {
           "status": "partial",
@@ -1404,9 +2349,9 @@
         "surface": "Repair sequence, status, skip and restart controls",
         "result": "Chosen recovery step changes indexes or project state as shown"
       },
-      "sourceStatus": "partial",
-      "largestGap": "A bounded Java project recovery path exists, but file-specific repair, shared-index removal, all-project cache purge and the reference full Invalidate Caches action are unavailable. Native notification placement and installed behavior are unpaired.",
-      "nextTask": "Observe the original IDEA recovery sequence with Craft CLI, then implement the missing safe cache scopes and compare installed step, cancellation and restart results.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "Repair IDE has bounded refresh/index/re-sync steps; enabled Invalidate and Restart reviews and clears only the current Java project main Rocketbrain index. File-only repair, shared/all-project scopes, optional cache checkboxes, exact original notifications and installed restart remain absent.",
+      "nextTask": "Pair original Repair IDE and Invalidate Caches with installed app through each step, Cancel, Just Restart, current-project invalidation and reopen; add safe observed missing scopes.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -1421,8 +2366,8 @@
         },
         "result": {
           "path": "src/java/cache-recovery-vscode.js",
-          "symbol": "java.workspaceIndex.apply",
-          "behavior": "The reviewed current-workspace Java index can be rebuilt without deleting its previous generation."
+          "symbol": "registerCacheRecovery",
+          "behavior": "Just Restart reloads unchanged; guarded Invalidate and Restart stages current-project main Java index invalidation before reload."
         }
       },
       "sourceGateAudit": {
@@ -1447,12 +2392,12 @@
           "finding": "Step failures display a message with Retry or Close; index review rejects stale input through the existing index service."
         },
         "success": {
-          "status": "partial",
-          "finding": "Project view refresh, reviewed Java index generation and selected Maven/Gradle/Eclipse re-sync run; shared/all-project index steps do not."
+          "status": "bounded",
+          "finding": "Project refresh, reviewed index generation, selected Maven/Gradle/Eclipse re-sync and guarded current-project main index invalidation have source paths."
         },
         "restart": {
           "status": "partial",
-          "finding": "Just Restart reloads without cache changes. Rebuild Java Index and Restart changes only the current workspace index; full Invalidate and Restart is disabled."
+          "finding": "Just Restart reloads without invalidation; Invalidate and Restart schedules guarded current-project main index invalidation. Installed restart remains unpaired."
         }
       },
       "hostEvidence": [],
@@ -1526,9 +2471,9 @@
         "surface": "Available version, channel, download, defer and restart controls",
         "result": "Only approved Rocketbrain test release applies and persists"
       },
-      "sourceStatus": "partial",
-      "largestGap": "Release check/download exists, but Settings > Updates, full dialog/channel/defer controls and reference restart-flow placement are missing.",
-      "nextTask": "Observe original update screens without applying vendor updates; add Rocketbrain Settings/channel/defer UI and verify owned test release.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "Desktop Settings exposes Updates with automatic-check and stable/development/installed-channel choices; updater offers Download Update, View Release and Remind Me Tomorrow. The offer is a Code OSS notification rather than the reference dialog; What's New and installed update/restart placement are unpaired.",
+      "nextTask": "Pair Settings > Updates, channel changes, automatic checks, Remind Me Tomorrow, download confirmation and restart using an owned test release; implement observed missing dialog/What's New flow.",
       "priority": 2,
       "currentSource": {
         "entry": {
@@ -1537,9 +2482,9 @@
           "behavior": "Top button and Help menu run a desktop update check."
         },
         "surface": {
-          "path": "src/desktop-updater-vscode.js",
-          "symbol": "showInformationMessage(details",
-          "behavior": "Uses notification buttons for available release and download."
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "settingsPages",
+          "behavior": "Settings > Updates stages automatic checks and channel; updater notification offers Download/View/Remind Me Tomorrow."
         },
         "result": {
           "path": "src/desktop-updater-vscode.js",
@@ -1553,16 +2498,16 @@
           "finding": "A top Check for Updates button and Help entry invoke the updater."
         },
         "enablement": {
-          "status": "partial",
-          "finding": "Installed desktop and release channel are checked internally, but no Settings > Updates controls are exposed."
+          "status": "bounded",
+          "finding": "Desktop-only Updates settings stage automatic checks and channel with Apply; release offer follows channel policy."
         },
         "surface": {
           "status": "partial",
-          "finding": "A Code OSS information notification replaces the reference update dialog and controls."
+          "finding": "Settings > Updates exists, while offer remains a notification instead of a reference-style dialog."
         },
         "inputCancel": {
           "status": "bounded",
-          "finding": "Dismiss or View Release leaves the installer unapplied."
+          "finding": "Dismissal does not install; Remind Me Tomorrow postpones discovery; View Release opens without applying."
         },
         "error": {
           "status": "bounded",
@@ -1574,7 +2519,7 @@
         },
         "restart": {
           "status": "partial",
-          "finding": "The installer may restart/reopen, but defer/channel/What-is-New state is not shown in the expected flow."
+          "finding": "Verified installer launches after explicit confirmation; installed restart and What's New flow remain unpaired."
         }
       },
       "hostEvidence": [],
@@ -1648,9 +2593,9 @@
         "surface": "Project search, groups, current/new window and reopen settings",
         "result": "Selected project opens in the intended window and persists as configured"
       },
-      "sourceStatus": "partial",
-      "largestGap": "Home search and recent opening exist; project groups, missing-path repair, Window project switcher and reference Ask/New/Current controls are not exposed by Rocketbrain.",
-      "nextTask": "Observe original Home, File/Window menus and project window policies; implement grouped recent/window switching.",
+      "sourceStatus": "present-bounded",
+      "largestGap": "Home search/recent opening, moved local project explicit locator and Ask/New Window/Current Window settings for later Java projects have source paths. Named recent groups, Window switcher, reopen-on-start, exact dialog placement and installed results remain absent.",
+      "nextTask": "Pair Home, moved/missing recent path, File/Window menus, policy settings, already-open projects and restart in IDEA and installed Rocketbrain; implement recent groups, Window switcher and reopen policy.",
       "priority": 3,
       "currentSource": {
         "entry": {
@@ -1660,35 +2605,35 @@
         },
         "surface": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "openProjectMenu",
-          "behavior": "Project widget offers Recent Projects via host picker."
+          "symbol": "renderHomeRecents",
+          "behavior": "Home filters local recents, repairs missing paths explicitly and exposes saved project-window policy in Settings."
         },
         "result": {
           "path": "src/java/project-import-vscode.js",
-          "symbol": "openProject(argument)",
-          "behavior": "Opens a selected Java project folder and model."
+          "symbol": "projectWindowChoice",
+          "behavior": "Opens or imports a selected local project using saved Ask/New Window/Current Window choice; only successful relocation replaces a recent row."
         }
       },
       "sourceGateAudit": {
         "entry": {
-          "status": "partial",
-          "finding": "Home recent list and Project widget are present; File/Window project switcher entries are incomplete."
+          "status": "bounded",
+          "finding": "Home recent click and Settings project-window policy exist; Window switcher and grouping remain absent."
         },
         "enablement": {
-          "status": "partial",
-          "finding": "A recently opened item is selectable, but group, missing-path and already-open conditions are not modeled."
+          "status": "bounded",
+          "finding": "Missing local recent paths ask for an explicit replacement; successful project open/import governs history changes."
         },
         "surface": {
           "status": "partial",
-          "finding": "Home filter exists; recent groups and active-window chooser are missing."
+          "finding": "Home filter, locator and policy exist; recent groups, Window switcher and exact reference geometry are missing."
         },
         "inputCancel": {
-          "status": "partial",
-          "finding": "Host recent picker can cancel; no group move/current-new Ask transaction exists."
+          "status": "bounded",
+          "finding": "Cancel or unfinished import leaves recent history unchanged."
         },
         "error": {
-          "status": "partial",
-          "finding": "Project import can report errors, but Home missing-path recovery is absent."
+          "status": "bounded",
+          "finding": "Missing path and failed import retain the old recent row for another explicit repair attempt."
         },
         "success": {
           "status": "bounded",
@@ -1696,7 +2641,7 @@
         },
         "restart": {
           "status": "partial",
-          "finding": "Host recent list persists; Rocketbrain grouping and reference reopen-on-start controls are not matched."
+          "finding": "Window policy persists; grouping, reopen-on-start and installed restart are absent or unpaired."
         }
       },
       "hostEvidence": [],
@@ -1770,8 +2715,8 @@
           "behavior": "Forwards a fresh definition request to the ready Java provider after startup and source checks."
         }
       },
-      "largestGap": "The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. Candidate source retries automatic Java admission after incomplete engine setup and isolates inherited credential variables in its navigation probe. A cache-only JDT index returned a synthetic cross-module and private Enterprise same-module definition; Windows path aliases now route through canonical physical Java URIs. Actual Enterprise cross-module navigation and installed Ctrl+click remain unverified. Multiple targets, library sources, popup placement and restart are unpaired.",
-      "nextTask": "After Windows unlock, compare the same Java calls in original IntelliJ, the registered installation and a fresh isolated candidate; record the modifier, provider result, popup, destination and Back action.",
+      "largestGap": "Current source includes a patched Java Ctrl+click gesture, readiness forwarding and bounded JDT library-source handling. The registered 0.59.0 all-file failure is historical evidence, not proof of current candidate behavior. The user's installed failure, Enterprise cross-module destination, multiple-target chooser, popup placement and Back/restart sequence remain unpaired.",
+      "nextTask": "After the user announces Windows unlock completion, pair the same owned Java calls in IDEA and current isolated Rocketbrain, recording exact executable/PID/HWND, modifier, provider result, target/chooser, Back and restart. Diagnose the all-file failure from those records before claiming navigation works.",
       "sourceGateAudit": {
         "entry": {
           "status": "bounded",
@@ -1795,11 +2740,11 @@
         },
         "success": {
           "status": "bounded",
-          "finding": "Managed JDT returned an exact Java method and JDK source in a headless test; candidate source forwards a fresh definition request."
+          "finding": "Managed JDT headless test returned an exact method and JDK source; candidate source forwards a fresh request. No current installed Ctrl+click result has been recorded."
         },
         "restart": {
           "status": "partial",
-          "finding": "The compiled patch survives candidate packaging, but the reported user profile and same-project restart behavior are unverified."
+          "finding": "Compiled patch survives candidate packaging; reported user profile and same-project installed restart remain unverified."
         }
       },
       "hostEvidence": [],
@@ -1820,5 +2765,13 @@
     "host": "The pinned Code OSS host owns a generic behavior; JetBrains screen parity is unverified."
   },
   "productScopeCorrection": "P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.",
-  "latestSourceAmendment": "0.65: P0-SCREEN-034 includes default DataGrip Clone then Attach then Git Add, with detach and stale-read guards; installed behavior remains unpaired."
+  "latestSourceAmendment": "0.130 source recheck of all 46 selected screens; paired original and installed acceptance remains zero.",
+  "sourceRecheckEvidence": [
+    "docs/p0-source-recheck-001-015-130.md",
+    "docs/p0-source-recheck-016-030-130.md",
+    "docs/p0-source-recheck-031-046-130.md",
+    "docs/p0-source-gates-001-015-130.json",
+    "docs/p0-source-gates-016-030-130.json",
+    "docs/p0-source-gates-016-030-130.md"
+  ]
 }

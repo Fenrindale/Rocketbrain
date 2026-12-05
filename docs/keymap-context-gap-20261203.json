@@ -57,7 +57,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 254,
+        "line": 261,
         "marker": "['ctrl+alt+c', 'rocketbrain.java.extractConstant', javaExtraction]"
       },
       "boundedContext": "Focused writable Java file with a selection in a trusted IntelliJ workspace; original dialog and installed outcome remain unverified.",
@@ -66,7 +66,7 @@
           "key": "ctrl+alt+c",
           "command": "rocketbrain.java.extractConstant",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 254
+          "line": 261
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -85,7 +85,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 265,
+        "line": 272,
         "marker": "['ctrl+h', 'rocketbrain.java.typeHierarchy', javaHierarchy]"
       },
       "boundedContext": "Focused trusted Java file in IntelliJ mode; Project tree selection and Hierarchy tool-window parity remain unverified.",
@@ -94,7 +94,7 @@
           "key": "ctrl+h",
           "command": "rocketbrain.java.typeHierarchy",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 265
+          "line": 272
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -128,7 +128,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 266,
+        "line": 273,
         "marker": "['ctrl+alt+h', 'rocketbrain.java.callHierarchy', javaHierarchy]"
       },
       "boundedContext": "Focused trusted Java file in IntelliJ mode; field and Project tree selection and Hierarchy tool-window parity remain unverified.",
@@ -137,7 +137,7 @@
           "key": "ctrl+alt+h",
           "command": "rocketbrain.java.callHierarchy",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 266
+          "line": 273
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -156,7 +156,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 351,
+        "line": 358,
         "marker": "['ctrl+shift+f10', 'rocketbrain.java.runTestAtContext', javaContextLaunch]"
       },
       "boundedContext": "Focused Java file test context only; Structure and Project tree selection are not routed by this key.",
@@ -165,13 +165,13 @@
           "key": "ctrl+shift+f10",
           "command": "rocketbrain.connections.selectSourceConsole",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 344
+          "line": 351
         },
         {
           "key": "ctrl+shift+f10",
           "command": "rocketbrain.java.runTestAtContext",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 351
+          "line": 358
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -253,7 +253,7 @@
           "key": "ctrl+enter",
           "command": "rocketbrain.runQuery",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 323
+          "line": 330
         },
         {
           "key": "ctrl+enter",
@@ -302,7 +302,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 334,
+        "line": 341,
         "marker": "['ctrl+alt+shift+g', 'rocketbrain.db.explorer.copyDdl'"
       },
       "boundedContext": "MySQL-family Database Explorer with a selected saved source or live table; other object kinds remain unverified.",
@@ -311,7 +311,7 @@
           "key": "ctrl+alt+shift+g",
           "command": "rocketbrain.db.explorer.copyDdl",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 334
+          "line": 341
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -330,7 +330,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 335,
+        "line": 342,
         "marker": "['ctrl+alt+shift+b', 'rocketbrain.db.explorer.ddlToConsole', liveTable"
       },
       "boundedContext": "MySQL-family Database Explorer with a selected live table only; the observed source-node input had no visible effect.",
@@ -339,7 +339,7 @@
           "key": "ctrl+alt+shift+b",
           "command": "rocketbrain.db.explorer.ddlToConsole",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 335
+          "line": 342
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -427,7 +427,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 337,
+        "line": 344,
         "marker": "['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh'"
       },
       "boundedContext": "MySQL-family Database Explorer with a selected data source; installed behavior is not inferred from the source key.",
@@ -436,7 +436,7 @@
           "key": "ctrl+shift+f5",
           "command": "rocketbrain.db.explorer.forceRefresh",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 337
+          "line": 344
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -463,7 +463,7 @@
           "key": "alt+delete",
           "command": "rocketbrain.java.safeDelete",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 278
+          "line": 285
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -495,7 +495,7 @@
           "key": "ctrl+y",
           "command": "editor.action.deleteLines",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 140
+          "line": 143
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -527,13 +527,13 @@
           "key": "ctrl+alt+up",
           "command": "search.action.focusPreviousSearchResult",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 310
+          "line": 317
         },
         {
           "key": "ctrl+alt+up",
           "command": "goToPreviousReference",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 312
+          "line": 319
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -565,13 +565,13 @@
           "key": "ctrl+alt+down",
           "command": "search.action.focusNextSearchResult",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 309
+          "line": 316
         },
         {
           "key": "ctrl+alt+down",
           "command": "goToNextReference",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 311
+          "line": 318
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -598,19 +598,19 @@
           "key": "ctrl+shift+c",
           "command": "rocketbrain.desktop.copyActiveFilePath",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 176
+          "line": 183
         },
         {
           "key": "ctrl+shift+c",
           "command": "rocketbrain.desktop.copySelectedFilePath",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 177
+          "line": 184
         },
         {
           "key": "ctrl+shift+c",
           "command": "rocketbrain.project.copyPath",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 178
+          "line": 185
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -642,7 +642,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 345,
+        "line": 352,
         "marker": "['ctrl+d', 'rocketbrain.connections.duplicateSelectedSource', savedSource]"
       },
       "boundedContext": "One saved data source selected in Database Explorer or Connections; clone review remains a separate action.",
@@ -651,25 +651,25 @@
           "key": "ctrl+d",
           "command": "editor.action.duplicateSelection",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 139
+          "line": 142
         },
         {
           "key": "ctrl+d",
           "command": "rocketbrain.connections.duplicateSelectedSource",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 345
+          "line": 352
         },
         {
           "key": "ctrl+d",
           "command": "rocketbrain.desktop.showSelectedChange",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 404
+          "line": 411
         },
         {
           "key": "ctrl+d",
           "command": "compareSelected",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 405
+          "line": 412
         },
         {
           "key": "ctrl+d",
@@ -710,25 +710,25 @@
           "key": "ctrl+d",
           "command": "editor.action.duplicateSelection",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 139
+          "line": 142
         },
         {
           "key": "ctrl+d",
           "command": "rocketbrain.connections.duplicateSelectedSource",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 345
+          "line": 352
         },
         {
           "key": "ctrl+d",
           "command": "rocketbrain.desktop.showSelectedChange",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 404
+          "line": 411
         },
         {
           "key": "ctrl+d",
           "command": "compareSelected",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 405
+          "line": 412
         },
         {
           "key": "ctrl+d",
@@ -761,25 +761,25 @@
           "key": "f6",
           "command": "rocketbrain.java.moveSelected",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 260
+          "line": 267
         },
         {
           "key": "f6",
           "command": "rocketbrain.project.moveSelected",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 261
+          "line": 268
         },
         {
           "key": "f6",
           "command": "rocketbrain.sql.moveFile",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 262
+          "line": 269
         },
         {
           "key": "f6",
           "command": "rocketbrain.desktop.moveSelectedFile",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 263
+          "line": 270
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -806,7 +806,7 @@
           "key": "alt+shift+up",
           "command": "editor.action.moveLinesUpAction",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 145
+          "line": 148
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -833,7 +833,7 @@
           "key": "alt+shift+down",
           "command": "editor.action.moveLinesDownAction",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 146
+          "line": 149
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -860,7 +860,7 @@
           "key": "ctrl+c",
           "command": "rocketbrain.editor.copyWithHistory",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 174
+          "line": 181
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -915,31 +915,31 @@
           "key": "f4",
           "command": "rocketbrain.java.findUsages.jump",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 280
+          "line": 287
         },
         {
           "key": "f4",
           "command": "rocketbrain.connections.openFocusedDatabaseObject",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 326
+          "line": 333
         },
         {
           "key": "f4",
           "command": "rocketbrain.connections.openSelectedConsole",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 327
+          "line": 334
         },
         {
           "key": "f4",
           "command": "rocketbrain.sql.openTableData",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 328
+          "line": 335
         },
         {
           "key": "f4",
           "command": "rocketbrain.sql.documentationSource",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 329
+          "line": 336
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -961,31 +961,31 @@
           "key": "f4",
           "command": "rocketbrain.java.findUsages.jump",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 280
+          "line": 287
         },
         {
           "key": "f4",
           "command": "rocketbrain.connections.openFocusedDatabaseObject",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 326
+          "line": 333
         },
         {
           "key": "f4",
           "command": "rocketbrain.connections.openSelectedConsole",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 327
+          "line": 334
         },
         {
           "key": "f4",
           "command": "rocketbrain.sql.openTableData",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 328
+          "line": 335
         },
         {
           "key": "f4",
           "command": "rocketbrain.sql.documentationSource",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 329
+          "line": 336
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -1007,31 +1007,31 @@
           "key": "f4",
           "command": "rocketbrain.java.findUsages.jump",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 280
+          "line": 287
         },
         {
           "key": "f4",
           "command": "rocketbrain.connections.openFocusedDatabaseObject",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 326
+          "line": 333
         },
         {
           "key": "f4",
           "command": "rocketbrain.connections.openSelectedConsole",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 327
+          "line": 334
         },
         {
           "key": "f4",
           "command": "rocketbrain.sql.openTableData",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 328
+          "line": 335
         },
         {
           "key": "f4",
           "command": "rocketbrain.sql.documentationSource",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 329
+          "line": 336
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -1053,7 +1053,7 @@
           "key": "alt+home",
           "command": "rocketbrain.desktop.focusNavigationBar",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 125
+          "line": 128
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -1072,7 +1072,7 @@
       "targetContextOwnedRoute": "located-in-source-bounded-context",
       "route": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 314,
+        "line": 321,
         "marker": "['ctrl+`', 'rocketbrain.desktop.quickSwitchScheme'"
       },
       "sameKeyOwnedBindings": [
@@ -1080,7 +1080,7 @@
           "key": "ctrl+`",
           "command": "rocketbrain.desktop.quickSwitchScheme",
           "file": "desktop/keyboard-defaults.cjs",
-          "line": 314
+          "line": 321
         }
       ],
       "originalInstalledResult": "not-observed",
@@ -1224,7 +1224,7 @@
       "sourceState": "original-document-context-conflict-unresolved",
       "rocketbrainGlobalRoute": {
         "file": "desktop/keyboard-defaults.cjs",
-        "line": 325,
+        "line": 332,
         "marker": "['ctrl+alt+shift+f', 'rocketbrain.db.searchRows'"
       },
       "secondOfficialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/data-editor-and-viewer.html?keymap=primary_default_for_windows",

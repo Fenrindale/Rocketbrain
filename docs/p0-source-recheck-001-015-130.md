@@ -93,3 +93,7 @@ Tests ran in the isolated observation worktree using already installed dependenc
 - Follow-up after correcting 002/010/013: selected Java main gutter glyph, selected-cell SQL expression/range and paused-frame automatic watch tests: **3 passed, 0 failed** (`node --test --test-name-pattern` against `test/desktop-workbench.test.js`, `test/table-direct-cell-ui.test.js`, `test/java-debug-tool.test.js`).
 
 These are source and harness checks. The paired acceptance column remains zero throughout.
+
+## 0.130 원장 반영
+
+위의 “원장에 `sourceGateAudit`가 없다”는 문장은 최초 재감사 시점의 상태다. 이후 [105개 소스 관문 판정](p0-source-gates-001-015-130.json)을 정식 원장에 병합했다. 디버거 013은 자동 watch 경로가 확인되어 제한된 소스 경로로 판정했으며, 메모리 통계와 인라인 값의 공백은 그대로 명시했다. 원본·설치본 동일 입력 수락은 15개 화면 모두 0이다.
