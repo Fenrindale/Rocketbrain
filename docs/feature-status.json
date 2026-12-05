@@ -1,8 +1,36 @@
 {
-  "version": "0.254.0",
+  "version": "0.255.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01040SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-focused-tests-passed-installed-input-unverified",
+    "desktopVersion": "0.104.0",
+    "extensionVersion": "0.255.0",
+    "ideaRecentProjects": "selected remote authority opens exactly; relocated local folder uses Locate Recent Project and cancel preserves history; installed inputs unpaired",
+    "datagripTodo": "Editor TODO pattern and filter dialogs with staged Apply/Cancel, bottom TODO tool window and bounded scanning; original and installed inputs unpaired",
+    "datagripSqlDocumentation": "SQL Ctrl+Q hover then Documentation tool window, history, pins and F4 source; Explorer objects and grid cells remain absent",
+    "datagripSqlInlayHints": "INSERT VALUES column names in connected MySQL/MariaDB query consoles with observed complete metadata; other hints absent",
+    "ideaOfficialImportBodyTopicsReviewedThisRound": 7,
+    "datagripCandidateSourceAssessmentAfter": { "presentBounded": 9, "partial": 9, "noDedicatedRouteFoundInScopedInspection": 7 },
+    "javaCtrlClick": "registered 0.59 lacks Java-specific gesture patch; 0.103 isolated install includes it; user-wide failure cause and installed operation unresolved",
+    "postIntegrationFocusedTests": { "total": 358, "passed": 358, "failed": 0 },
+    "wholeOfflineSuiteThisRound": "running; no passing result claimed",
+    "isolatedPackage": "not yet built for this source candidate",
+    "publicCi": "not yet run for this source candidate",
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01040-source-status-20261205.md",
+      "docs/datagrip-ui-reference-source-delta-104.json",
+      "docs/datagrip-todo-source-104.md",
+      "docs/datagrip-sql-documentation-source-104.md",
+      "docs/java-ctrl-click-source-forensics-104.md",
+      "docs/idea-import-official-body-review-104.json"
+    ]
+  },
   "desktop01030SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",

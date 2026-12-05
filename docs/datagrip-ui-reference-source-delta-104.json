@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseAssessment": "docs/datagrip-ui-reference-source-audit-104.json",
+  "baseCommit": "afe2f5d9",
+  "sourceCommit": "ea95c88a",
+  "scope": "Source registration update for six of the 25 DataGrip UI Reference candidates. This is not an original or installed screen verdict.",
+  "changes": [
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "test/desktop-workbench.test.js"],
+      "bound": "TODO filter Add/Edit/Remove child dialog with staged Cancel and parent Apply/Cancel; original field order and installed result unpaired."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "src/db/todo-model.js", "test/desktop-workbench.test.js"],
+      "bound": "TODO pattern child editor validates a restricted expression grammar; style and color controls remain absent."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW",
+      "before": "partial",
+      "after": "present-bounded",
+      "evidence": ["src/db/sql-documentation-vscode.js", "desktop/keyboard-defaults.cjs", "test/sql-documentation.test.js"],
+      "bound": "SQL editor Ctrl+Q twice, View and rail entry, history, pins and source navigation; Database Explorer objects and grid cells are not connected."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-INLAY_HINTS",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["src/db/sql-inlay-hints-vscode.js", "src/db/sql-inlay-hints.js", "test/sql-inlay-hints.test.js"],
+      "bound": "Settings toggle and INSERT VALUES column names in MySQL/MariaDB query consoles with observed complete metadata; other hint families remain absent."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-SETTINGS_TODO",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["desktop/workbench/rocketbrainTitlebar.ts", "test/desktop-workbench.test.js"],
+      "bound": "Editor > TODO pattern, filter and multiline settings with staged Apply/Cancel; original and installed screen comparison remains open."
+    },
+    {
+      "id": "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW",
+      "before": "no-route-found",
+      "after": "present-bounded",
+      "evidence": ["src/db/todo-vscode.js", "package.json", "test/datagrip-todo-vscode.test.js"],
+      "bound": "View and rail entry with bounded project/current-file/scope scan and F4; named file scopes, changelist and complete preview remain absent."
+    }
+  ],
+  "assessmentCountsAfter": {
+    "present-bounded": 9,
+    "partial": 9,
+    "no-route-found": 7,
+    "host-inherited": 0,
+    "unknown": 0
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "canonicalP0ScreenGateIncrease": 0
+}
