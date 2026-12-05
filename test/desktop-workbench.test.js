@@ -12648,3 +12648,50 @@ test('recent changes delivers a tracked working-tree pick as its own immutable c
   workbench.picker.accept();
   assert.deepEqual(workbench.events.at(-1), ['command', 'rocketbrain.desktop.compareRecentWorkingTreeChange', 'captured-working-tree-choice']);
 });
+
+test('central Firebird General form and CockroachDB TLS fields render in their intended tabs', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const adapter = { list: () => [], normalize: profile => structuredClone(profile),
+    async test() {}, async save() {}, async remove() {} };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine,
+        firebirdAdapter: adapter, cockroachAdapter: adapter });
+      return { sessionId: 'provider-form-test', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'Firebird' });
+  await flush();
+  assert.equal(session.snapshot().selected.engine, 'firebird');
+  assert.equal(button('General').classList.contains('rb-datasources-selected'), true);
+  assert.equal(input('Driver').value, 'Firebird (Basic)');
+  assert.equal(input('Host').value, '127.0.0.1');
+  assert.equal(input('Port').value, '3050');
+  assert.equal(input('Database').value, '');
+  assert.equal(input('User').value, 'SYSDBA');
+  assert.ok(input('Password'));
+  assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('least-privilege database account')));
+  button('SSH/SSL').click(); await flush();
+  assert.equal(input('Host'), undefined);
+  assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('Firebird SSH and TLS settings are unavailable')));
+  button('Cancel').click(); await flush();
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'CockroachDB' });
+  await flush();
+  assert.equal(session.snapshot().selected.engine, 'cockroach');
+  button('SSH/SSL').click(); await flush();
+  const tls = input('TLS');
+  assert.ok(tls, 'CockroachDB TLS selector must be reachable');
+  assert.equal(tls.value, 'loopback');
+  tls.value = 'verify-full'; tls.listeners.get('change')(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.tlsMode, 'verify-full');
+  assert.ok(input('Root CA file'), 'verified TLS must reveal its root CA field');
+  button('Cancel').click(); await flush();
+});

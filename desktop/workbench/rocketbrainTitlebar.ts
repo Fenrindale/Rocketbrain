@@ -3894,6 +3894,47 @@ class RocketbrainWorkbench {
 							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote, In-memory, and URL only are unavailable.' :
 							'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
 						general.append(note); fields.append(general);
+					} else if (firebird) {
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driver = makeField('Driver', 'Firebird (Basic)', () => {}, 'text',
+							[{ value: 'Firebird (Basic)', label: 'Firebird (Basic)' }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) driverSelect.disabled = true;
+						row(driver);
+						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const connectionLabel = this.element('span', 'rb-datasources-field-label');
+						connectionLabel.textContent = 'Connection type';
+						const choices = this.element('div', 'rb-datasources-connection-choices');
+						const defaultMode = makeButton('default', () => {});
+						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
+						const urlMode = makeButton('URL only', () => {}, false, true);
+						urlMode.title = 'URL only and native or embedded Firebird connections are unavailable in this route.';
+						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices);
+						general.append(connectionRow);
+						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						row(profileField('Database', 'database'));
+						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
+							[{ value: 'user-password', label: 'User & Password' }]);
+						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
+						if (authSelect) authSelect.disabled = true;
+						row(authentication);
+						row(profileField('User', 'user'));
+						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
+						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
+						if (saveSelect) saveSelect.disabled = true;
+						row(profileField('Password', 'password', 'password'), save);
+						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
+						const urlInput = url.children[1] as HTMLInputElement | undefined;
+						if (urlInput) urlInput.readOnly = true;
+						row(url);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
+						general.append(note); fields.append(general);
 					} else if (cockroach) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
@@ -4126,47 +4167,6 @@ class RocketbrainWorkbench {
 								firebird ? 'Firebird SSH and TLS settings are unavailable in this connection route.' :
 								'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
-						} else if (firebird) {
-							const general = this.element('div', 'rb-datasources-general');
-							const row = (first: HTMLElement, second?: HTMLElement) => {
-								const line = this.element('div', 'rb-datasources-general-row');
-								line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
-								general.append(line); return line;
-							};
-							const driver = makeField('Driver', 'Firebird (Basic)', () => {}, 'text',
-								[{ value: 'Firebird (Basic)', label: 'Firebird (Basic)' }]);
-							const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
-							if (driverSelect) driverSelect.disabled = true;
-							row(driver);
-							const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
-							const connectionLabel = this.element('span', 'rb-datasources-field-label');
-							connectionLabel.textContent = 'Connection type';
-							const choices = this.element('div', 'rb-datasources-connection-choices');
-							const defaultMode = makeButton('default', () => {});
-							defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
-							const urlMode = makeButton('URL only', () => {}, false, true);
-							urlMode.title = 'URL only and native or embedded Firebird connections are unavailable in this route.';
-							choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices);
-							general.append(connectionRow);
-							row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
-							row(profileField('Database', 'database'));
-							const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
-								[{ value: 'user-password', label: 'User & Password' }]);
-							const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
-							if (authSelect) authSelect.disabled = true;
-							row(authentication);
-							row(profileField('User', 'user'));
-							const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
-							const saveSelect = save.children[1] as HTMLSelectElement | undefined;
-							if (saveSelect) saveSelect.disabled = true;
-							row(profileField('Password', 'password', 'password'), save);
-							const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
-							const urlInput = url.children[1] as HTMLInputElement | undefined;
-							if (urlInput) urlInput.readOnly = true;
-							row(url);
-							const note = this.element('p', 'rb-datasources-note');
-							note.textContent = 'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
-							general.append(note); fields.append(general);
 						} else if (cockroach) {
 							fields.append(makeField('TLS', String(profile.tlsMode || 'loopback'), value => {
 								pendingPatch.tlsMode = value; void flush();
