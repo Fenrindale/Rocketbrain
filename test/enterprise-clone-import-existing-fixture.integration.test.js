@@ -105,7 +105,8 @@ test('existing Enterprise checkout retains Clone-to-Java continuation until revi
     assert.ok(observedMember, 'At least one reviewed module needs Java sources.');
     const project = member => ({ root: member.root, uri: pathToFileURL(member.root).href,
       natures: ['org.eclipse.buildship.core.gradleprojectnature'], buildOnly: false,
-      sourceRoots: member.sourceRoots.filter(source => !source.unavailable) });
+      sourceRoots: member.sourceRoots.filter(source => !source.unavailable).map(source => ({ ...source,
+        path: path.join(root, ...source.relative.split('/')) })) });
     let observed = [project(observedMember)], imports = 0;
     const secondImporter = registerProjectImport(secondVscode, {
       java: { getState: () => ({ state: 'running', javaHome: 'fixture JDK' }) },
@@ -125,15 +126,31 @@ test('existing Enterprise checkout retains Clone-to-Java continuation until revi
     assert.equal(imports, 1);
     assert.equal(pending.size, 1, 'A partial JDT observation remains pending.');
     observed = members.map(project);
+    const omitted = observed[0].sourceRoots.find(source => source.relative.endsWith('/java'));
+    assert.ok(omitted, 'One reviewed Java root must be available for a partial JDT observation.');
+    observed[0] = { ...observed[0], sourceRoots: observed[0].sourceRoots.filter(source =>
+      source.path !== omitted.path) };
+    const rootsPartial = await secondImporter.resumePendingImport({ manual: true });
+    assert.equal(rootsPartial.status, 'review-required');
+    assert.equal(rootsPartial.reason, 'source-roots-unobserved');
+    assert.equal(rootsPartial.reviewedModules, members.length);
+    assert.equal(rootsPartial.observedModules, members.length);
+    assert.equal(rootsPartial.expectedJavaRoots, 16);
+    assert.equal(rootsPartial.observedJavaRoots, 15);
+    assert.equal(rootsPartial.unobservedJavaRoots, 1);
+    assert.equal(pending.size, 1, 'A missing Java root must keep Clone continuation pending.');
+    observed = members.map(project);
     const continued = await secondImporter.resumePendingImport({ manual: true });
     assert.equal(continued.status, 'observed-after-timeout');
     assert.equal(continued.completeness, 'partial');
     assert.equal(continued.reviewedModules, members.length);
     assert.equal(continued.observedModules, members.length);
+    assert.equal(continued.sourceRoots, 31, 'JDT now reports all reviewed Java and resource roots.');
     assert.equal(imports, 1, 'Observation must not rerun Gradle configuration.');
     assert.equal(pending.size, 0);
     assert.equal(checkoutStatus(root), before, 'The owned checkout must stay unchanged.');
     console.log(JSON.stringify({ checkoutReused: true, reviewedModules: members.length,
-      partialObservationStayedPending: true, completedObservationClearedPending: true,
+      partialObservationStayedPending: true, missingJavaRootStayedPending: true,
+      completedObservationClearedPending: true,
       modelConfigurationRequests: imports, checkoutUnchanged: true }));
   });

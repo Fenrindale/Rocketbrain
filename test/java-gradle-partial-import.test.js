@@ -220,6 +220,35 @@ test('import UI shows partial observation and passes exact module review fingerp
   assert.ok(moduleRows.some(item => item.label === 'absent' && /directory missing/u.test(item.description)));
 });
 
+test('all reviewed Gradle modules still need each reviewed Java root before import is reported', async t => {
+  const fixture = project(t), warnings = [];
+  const observed = fixture.modules.map((module, index) => ({ root: module.root, uri: module.uri,
+    natures: ['org.eclipse.buildship.core.gradleprojectnature'], buildOnly: false,
+    sourceRoots: index === 0 ? [{ path: module.source, scope: 'main' }] : [] }));
+  const vscode = { workspace: { isTrusted: true }, ProgressLocation: { Notification: 1 },
+    window: { async showWarningMessage(message) {
+      warnings.push(message); return message === 'Review Java project import' ? 'Continue' : undefined;
+    }, async showInformationMessage() {},
+    async withProgress(_options, callback) {
+      return callback(undefined, { isCancellationRequested: false });
+    } }, commands: { registerCommand() { return { dispose() {} }; } } };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'running', javaHome: fixture.javaHome }) },
+    workspaceRoots: () => [fixture.root], configuredJdks: () => [], autoResume: false,
+    async resyncProject() { return { projects: observed }; }
+  });
+  t.after(() => importer.dispose());
+  const result = await importer.importProject({ uri: { fsPath: fixture.root } });
+  assert.equal(result.status, 'review-required');
+  assert.equal(result.reason, 'source-roots-unobserved');
+  assert.equal(result.reviewedModules, 2);
+  assert.equal(result.observedModules, 2);
+  assert.equal(result.expectedJavaRoots, 3);
+  assert.equal(result.observedJavaRoots, 1);
+  assert.equal(result.unobservedJavaRoots, 2);
+  assert.ok(warnings.some(message => /not reported 2 of 3 reviewed Java source roots/u.test(message)));
+});
+
 test('pre-existing child alone leaves an indeterminate review state and does not replay import', async t => {
   const fixture = project(t), saved = new Map(), commands = new Map(), warnings = [];
   let imports = 0;

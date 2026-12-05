@@ -52,20 +52,38 @@ function requiredReviewedMembers(model) {
     model.model !== 'maven' || !mavenBuildOnlyPackaging(member));
 }
 
-function reviewedJavaSourceCount(review, model) {
-  if (model?.model !== 'gradle' && model?.model !== 'maven') return 0;
+function reviewedJavaSourcePaths(review, model) {
+  if (model?.model !== 'gradle' && model?.model !== 'maven') return [];
   const sources = model.model === 'maven' && mavenBuildOnlyPackaging(review.root)
-    ? [] : [...review.sourceRoots];
+    ? [] : review.sourceRoots.map(source => ({ source, base: review.root }));
   if (model.model === 'gradle') {
-    sources.push(...(model.moduleReview?.members || []).flatMap(member => member.sourceRoots));
+    sources.push(...(model.moduleReview?.members || []).flatMap(member =>
+      member.sourceRoots.map(source => ({ source, base: review.root }))));
   } else {
     for (const member of model.moduleGraph?.members || []) {
       if (!same(member, review.root) && !mavenBuildOnlyPackaging(member)) {
-        sources.push(...reviewProjectSelection(member).sourceRoots);
+        sources.push(...reviewProjectSelection(member).sourceRoots.map(source => ({ source, base: member })));
       }
     }
   }
-  return sources.filter(source => /(?:^|\/)java$/.test(source.relative)).length;
+  const paths = [];
+  for (const { source, base } of sources.filter(item => /(?:^|\/)java$/.test(item.source.relative))) {
+    const absolute = path.resolve(base, ...source.relative.split('/'));
+    if (!paths.some(existing => same(existing, absolute))) paths.push(absolute);
+  }
+  return paths;
+}
+
+function reviewedJavaSourceCount(review, model) {
+  return reviewedJavaSourcePaths(review, model).length;
+}
+
+function missingReviewedJavaRoots(review, model, projects) {
+  const observed = projects.flatMap(project => project.sourceRoots || [])
+    .filter(source => !source.unavailable && typeof source.path === 'string' && path.isAbsolute(source.path))
+    .map(source => source.path);
+  return reviewedJavaSourcePaths(review, model)
+    .filter(expected => !observed.some(actual => same(expected, actual)));
 }
 
 function declaredModelRoot(project, roots) {
@@ -260,11 +278,18 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           }
           const sourceRoots = observed.flatMap(project => project.sourceRoots.filter(source => !source.unavailable)).length;
           const expectedJavaRoots = reviewedJavaSourceCount(reviewed, selectedModel);
-          if (expectedJavaRoots && !sourceRoots) {
-            void window.showWarningMessage(`JDT reports a ${selectedModel.model === 'maven' ? 'Maven' : 'Gradle'} component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed. Check Java output and project status before retrying.`)
+          const unobservedJavaRoots = missingReviewedJavaRoots(reviewed, selectedModel, observed).length;
+          if (unobservedJavaRoots) {
+            const detail = unobservedJavaRoots === expectedJavaRoots
+              ? `JDT reports a ${selectedModel.model === 'maven' ? 'Maven' : 'Gradle'} component but none of ${expectedJavaRoots} reviewed Java source roots yet.`
+              : `JDT has not reported ${unobservedJavaRoots} of ${expectedJavaRoots} reviewed Java source roots.`;
+            void window.showWarningMessage(`${detail} Java navigation is not confirmed across those roots. Check Java output and project status before retrying.`)
               .catch(error => output?.appendLine('Project import status notice: ' + error.message));
             return { status: 'review-required', root: record.root,
-              reason: 'source-roots-unobserved', expectedJavaRoots };
+              reason: 'source-roots-unobserved', expectedJavaRoots,
+              observedJavaRoots: expectedJavaRoots - unobservedJavaRoots, unobservedJavaRoots,
+              ...(partialReview && { completeness: 'partial',
+                ...partialGradleCounts(selectedModel.moduleReview, observed) }) };
           }
           await clearPending(record.root);
           const counts = partialReview
@@ -1090,16 +1115,22 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       result.importObservation.newlyObservedRoots.length === 0);
     const actualRoots = components.flatMap(item => item.sourceRoots.filter(root => !root.unavailable));
     const expectedJavaRoots = reviewedJavaSourceCount(review, selectedModel);
-    if (expectedJavaRoots && !actualRoots.length) {
+    const unobservedJavaRoots = missingReviewedJavaRoots(review, selectedModel, components).length;
+    if (unobservedJavaRoots && (!actualRoots.length || !partialReview ||
+        !partialGradleCounts(selectedModel.moduleReview, components).unobservedReviewedModules)) {
       if (!pending && !onBeforeConfiguration && pendingState) {
         await persistPending(indeterminateRecord(existingObservation
           ? result.importObservation.preexistingRoots : undefined), 'indeterminate', 'review-required');
       }
       const counts = partialReview ? partialGradleCounts(selectedModel.moduleReview, components) : null;
-      void window.showWarningMessage(`${review.name}: JDT reports a ${selectedModel.model === 'maven' ? 'Maven' : 'Gradle'} component but none of ${expectedJavaRoots} reviewed Java source roots yet. Java navigation is not confirmed.${existingObservation ? ' The root import was requested, but JDT has shown no new component.' : ''} Check Java output and project status before retrying.`)
+      const detail = unobservedJavaRoots === expectedJavaRoots
+        ? `JDT reports a ${selectedModel.model === 'maven' ? 'Maven' : 'Gradle'} component but none of ${expectedJavaRoots} reviewed Java source roots yet.`
+        : `JDT has not reported ${unobservedJavaRoots} of ${expectedJavaRoots} reviewed Java source roots.`;
+      void window.showWarningMessage(`${review.name}: ${detail} Java navigation is not confirmed across those roots.${existingObservation ? ' The root import was requested, but JDT has shown no new component.' : ''} Check Java output and project status before retrying.`)
         .catch(error => output?.appendLine('Project import review: ' + error.message));
       return { status: existingObservation ? 'existing-observation' : 'review-required',
         root: review.root, tool: selectedModel.model, reason: 'source-roots-unobserved', expectedJavaRoots,
+        observedJavaRoots: expectedJavaRoots - unobservedJavaRoots, unobservedJavaRoots,
         ...(existingObservation && { priorObservedRoots: result.importObservation.preexistingRoots }),
         ...(partialReview && { completeness: 'partial', ...counts }) };
     }

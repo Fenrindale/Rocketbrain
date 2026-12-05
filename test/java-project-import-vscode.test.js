@@ -319,7 +319,8 @@ test('incomplete Gradle review keeps an observed subset pending until every exis
   } };
   const project = member => ({ root: member.root, uri: pathToFileURL(member.root).href,
     natures: ['org.eclipse.buildship.core.gradleprojectnature'],
-    sourceRoots: [{ path: member.sourceRoots[0].path, scope: 'main', unavailable: false }] });
+    sourceRoots: [{ path: path.join(root, ...member.sourceRoots[0].relative.split('/')),
+      scope: 'main', unavailable: false }] });
   let allObserved = false, resyncs = 0;
   const vscode = { Uri: { file: fsPath => ({ fsPath }) }, workspace: { isTrusted: true },
     ProgressLocation: { Notification: 1 },
