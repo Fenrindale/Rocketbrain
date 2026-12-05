@@ -23,6 +23,13 @@
     "postIntegrationFocusedTests": { "total": 388, "passed": 388, "failed": 0 },
     "postFileColorsFixFocusedTests": { "total": 5, "passed": 5, "failed": 0 },
     "wholeOfflineSuiteThisRound": { "total": 3838, "passed": 3521, "skipped": 317, "failed": 0, "startedBeforeFinalFileColorsFix": true },
+    "publicCi": {
+      "sourceCommit": "0b91e1987de0b3e1ba2db58079bfb79ed8c03973",
+      "checksPassed": 10,
+      "checksTotal": 10,
+      "windowsOfflineTests": { "total": 3809, "passed": 3463, "skipped": 346, "failed": 0 },
+      "windowsRun": "https://github.com/Fenrindale/Rocketbrain/actions/runs/47483941843"
+    },
     "isolatedPackage": {
       "vsixSha256": "23359f1c6938840e4584b281f79d227a315e3fec071abbd944b7b00ba5ba9df2",
       "installerSha256": "4d34658e0b29daf2b08527f3bcadf1a52dc7b052093f2fbaf33e8a5c631a0448",
