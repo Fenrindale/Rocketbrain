@@ -1163,17 +1163,17 @@ async function exerciseDatabase(page, config) {
     await frame.locator('#grid tr.result-row-selected').filter({ hasText: 'original' }).waitFor();
     step('Result grid → Shift+Space', 'Selected the row containing the focused value');
     await page.keyboard.press('Control+F12');
-    const chooser = frame.locator('#result-column-picker[open]');
-    await chooser.getByText('value_text', { exact: true }).waitFor();
+    const chooser = frame.getByRole('dialog', { name: 'Manage Columns' });
+    await chooser.getByRole('option', { name: 'value_text' }).waitFor();
     if (contextKeys) {
       await page.keyboard.press('Control+Enter');
       await page.keyboard.press('Control+Alt+Shift+Enter');
       assert.equal(await chooser.isVisible(), true);
       await page.keyboard.press('Enter');
       await chooser.waitFor({ state: 'hidden', timeout: 10000 });
-      step('Grid column picker → Enter only', 'Modified Enter left the picker open, while plain Enter accepted the selected column');
+      step('Manage Columns → Enter only', 'Modified Enter left the popup open, while plain Enter selected the column');
     } else await page.keyboard.press('Escape');
-    step('Result grid → Ctrl+F12', 'Opened the column list for the current result');
+    step('Result grid → Ctrl+F12', 'Opened Manage Columns for the current result');
     await cell.focus();
     await page.keyboard.press('Control+f');
     await frame.locator('#result-find-input').fill('second');

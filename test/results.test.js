@@ -897,6 +897,7 @@ test('actual result Webview renders database values as text and routes history/c
     const before = await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left);
     await page.locator('#grid').evaluate(grid => { grid.scrollLeft = 200; });
     assert.equal(await page.locator('th.result-pinned').evaluate(cell => cell.getBoundingClientRect().left), before);
+    await page.locator('#result-column-cancel').click();
 
     await page.locator('#export-format').selectOption('json');
     await page.locator('#export').click();
@@ -920,8 +921,66 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(writes.at(-1).uri, '/virtual/query-results.sql');
     assert.ok(writes.at(-1).text.includes('INSERT INTO `example`.`output` (`a`, `b`, `c`, `d`) VALUES'));
     await page.locator('#export-format').selectOption('csv');
-    await page.locator('#result-column-reset').click();
     await page.locator('#result-columns').click();
+    await page.locator('#result-column-reset').click();
+    await page.locator('#result-column-restore-order').click();
+    await page.locator('#result-column-show-matching').click();
+    await page.getByRole('checkbox', { name: 'Pin column 4 formula' }).uncheck();
+    await page.locator('#result-column-cancel').click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  await t.test('Manage Columns searches, changes matching visibility, moves with Alt+Up, and header menu sizes columns', async () => {
+    const grid = page.locator('#grid');
+    await page.getByRole('button', { name: 'Manage Columns' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Manage Columns' });
+    await page.locator('#result-column-search').fill('details');
+    assert.equal(await dialog.getByRole('option').count(), 1);
+    await dialog.getByRole('button', { name: 'Hide Matching' }).click();
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'nullable', 'formula']);
+    assert.equal(await page.locator('#result-columns').evaluate(element => element.classList.contains('has-hidden-columns')), true);
+    await dialog.getByRole('button', { name: 'Show Matching' }).click();
+    const detail = dialog.getByRole('option', { name: 'details' });
+    await detail.click({ button: 'right' });
+    await dialog.getByRole('menuitem', { name: 'Copy Column Name' }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyColumnInfo'));
+    assert.equal(clipboard, 'details');
+    await detail.focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'details', 'nullable', 'formula']);
+    await dialog.getByRole('button', { name: 'Restore Original Column Order' }).click();
+    await dialog.getByRole('button', { name: 'Hide Matching' }).click();
+    await detail.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await dialog.isVisible(), false);
+    assert.deepEqual(await grid.locator('thead th').allTextContents(), ['#', heading, 'nullable', 'details', 'formula']);
+
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Column header actions' });
+    await menu.getByRole('menuitem', { name: 'Pin Column', exact: true }).click();
+    assert.equal(await grid.locator('th.result-pinned').count(), 1);
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Unpin All Columns' }).click();
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Fit Columns to Window' }).click();
+    assert.ok(Number.parseInt(await grid.locator('thead th').nth(2).evaluate(element => element.style.width)) >= 96);
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Reset Columns Width' }).click();
+    assert.equal(await grid.locator('thead th').nth(2).evaluate(element => element.style.width), '');
+    await grid.locator('thead th').nth(2).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Manage Columns' }).click();
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
+    await page.locator('#result-columns').focus();
+    await page.keyboard.press('Control+F12');
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.locator('#result-columns').click();
+    await dialog.getByRole('checkbox', { name: `Pin column 1 ${heading}` }).check();
+    assert.equal(await dialog.getByRole('checkbox', { name: 'Pin column 2 nullable' }).isDisabled(), true);
+    await dialog.getByRole('checkbox', { name: `Pin column 1 ${heading}` }).uncheck();
+    await dialog.getByRole('button', { name: 'Close Manage Columns' }).click();
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
@@ -1058,6 +1117,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.locator('#result-columns').click();
     await page.getByRole('checkbox', { name: 'Show column 2 label' }).uncheck();
     await page.getByRole('checkbox', { name: 'Pin column 3 note' }).check();
+    await page.locator('#result-column-cancel').click();
     await cell.first().focus();
     await page.keyboard.press('Home');
     assert.equal(await focused.textContent(), 'Other');
@@ -1163,8 +1223,9 @@ test('actual result Webview renders database values as text and routes history/c
       sourceLabel: 'Grid shortcuts', value: 'Apple' });
 
     await edited('one', 'label').press('Control+F12');
-    assert.equal(await page.locator('#result-column-picker').isVisible(), true);
-    await page.locator('#result-column-choice').selectOption('2');
+    assert.equal(await page.getByRole('dialog', { name: 'Manage Columns' }).isVisible(), true);
+    await page.locator('#result-column-search').fill('note');
+    await page.getByRole('option', { name: 'note' }).focus();
     await keyboard.press('Control+Enter');
     assert.equal(await page.locator('#result-column-picker').isVisible(), true);
     await keyboard.press('Enter');
@@ -1406,6 +1467,7 @@ test('actual result Webview renders database values as text and routes history/c
     await width.press('Tab');
     await page.waitForFunction(() => window.__completed.some(message =>
       message.type === 'saveLayout' && message.columns.some(column => column.name === 'label' && column.width === 245)));
+    await page.locator('#result-column-cancel').click();
     await lastPost;
     host.editState(id, { readOnly: true });
     await lastPost;
