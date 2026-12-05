@@ -1,8 +1,38 @@
 {
-  "version": "0.252.0",
+  "version": "0.253.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01020SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-with-owned-fixtures-installed-input-unverified",
+    "desktopVersion": "0.102.0",
+    "extensionVersion": "0.253.0",
+    "ideaRunAnything": "bounded working-directory selector, current-file Alt context for terminal commands, named workspace HTTP request selection and environment choice; popup and key input unpaired",
+    "ideaFindReplace": "Java Find/Replace in Files dialog with bounded preview, search settings and native Search View handoff; seven same-input gates remain open",
+    "datagripEditorTabs": "Window and tab context entry to Editor Tabs settings; Top and None source routes only; original and installed input unpaired",
+    "enterpriseImport": "existing authorized checkout Clone-to-Java handoff tested without server call; one Gradle root and 15 statically reviewed modules; JDT responses mocked; reported user failure unresolved",
+    "cockroachDb": "central read-only route with owned numeric-loopback CockroachDB 25.4.4 fixture; TLS source approval and concurrent saved-session ownership tested locally; no secure server handshake or installed GUI input",
+    "javaCtrlClick": "registered 0.59 user-wide failure unresolved; current profile and source paths audited read-only",
+    "offlineTestsBeforeFindHttpCockroachFixes": { "total": 3784, "passed": 3467, "skipped": 317, "failed": 0 },
+    "postFindHttpIntegratedFocusedTests": { "total": 307, "passed": 307, "failed": 0 },
+    "postCockroachConcurrencyFocusedTests": { "total": 6, "passed": 5, "skipped": 1, "failed": 0 },
+    "ownedCockroachLiveTests": { "total": 3, "passed": 3, "failed": 0 },
+    "ownedCockroachCommandBridgeTests": { "total": 1, "passed": 1, "failed": 0 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01020-source-status-20261205.md",
+      "docs/idea-run-anything-source-102.md",
+      "docs/idea-run-anything-named-http-source-102.md",
+      "docs/idea-find-replace-files-source-102.md",
+      "docs/datagrip-appearance-tabs-control-requirements-20261205.md",
+      "docs/enterprise-existing-checkout-handoff-102-source.md",
+      "docs/datagrip-cockroach-102.md",
+      "docs/java-ctrl-click-user-profile-102-audit.md"
+    ]
+  },
   "desktop01010SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-offline-and-owned-derby-tested-isolated-package-verified-installed-input-unverified",
@@ -1142,7 +1172,7 @@
     "evidence": "docs/idea-external-model-import-source-055.md"
   },
   "requirementsCensusCurrent": {
-    "date": "2026-12-04",
+    "date": "2026-12-05",
     "ledger": "docs/requirements-coverage-ledger-20261202.json",
     "baselineFeatureTopics": 216,
     "distinctAdditionalWorkflowGroups": 184,
@@ -1157,12 +1187,13 @@
     "currentPairedInstalledScreenGates": 0,
     "providerConnectionContracts": 51,
     "providerConnectionGates": 357,
-    "providerFamiliesWithCentralBoundedRoute": 10,
+    "providerFamiliesWithCentralBoundedRoute": 11,
     "providerFamiliesWithSeparateBoundedRoute": 1,
-    "providerFamiliesWithoutSpecificRoute": 40,
+    "providerFamiliesWithoutSpecificRoute": 39,
     "currentPairedInstalledProviderConnectionGates": 0,
     "evidence": "docs/workflow-screen-traceability-050.json",
-    "providerEvidence": "docs/datagrip-provider-source-matrix-101.json"
+    "providerEvidence": "docs/datagrip-provider-source-matrix-101.json",
+    "latestProviderEvidence": "docs/datagrip-cockroach-102.md"
   },
   "sourceAudit049": {
     "date": "2026-12-03",
@@ -2079,6 +2110,7 @@
       "delivery": "owned-client-and-jdt",
       "scope": "JDT의 선언·타입·구현·가장 가까운 상위 메서드를 소스에서 연다. 여러 대상은 이름·위치로 선택하고 JDK 소스를 정확한 범위로 표시한다. Kotlin은 컴파일러가 확인한 타입별 확장 함수 선언을 연다. Java Projects에서 엔진 설치와 시작 상태를 확인한다. Java·Kotlin 소스 우클릭 Navigate에서 정의와 관련 탐색을 연다. Desktop 0.28.1 격리 설치본에서 17모듈 Gradle 8.4 프로젝트의 시작 중 첫 Ctrl+클릭 한 번으로 준비 뒤 선언을 열고, 준비 후 링크·팝업·Ctrl+클릭·Ctrl+B·뒤로 가기·JDK 정의 열기를 확인했다. Database 모드의 Spring Maven 프로젝트에서도 Java Ctrl+호버·클릭으로 선언을 열었다. Gradle 가져오기 JVM은 래퍼 호환성에 따라 별도로 고른다.",
       "remaining": ["등록 0.59 설치본에서 사용자가 보고한 모든 Ctrl+클릭 실패를 같은 프로필·프로젝트로 재현하고 원인을 수정한다. 최신 후보와 원본 IntelliJ의 같은 입력·대상·팝업을 비교한다. 오버로드·다중 후보·다른 언어의 전체 흐름도 확인한다."],
+      "desktop01020ReadOnlyAudit": { "evidence": "docs/java-ctrl-click-user-profile-102-audit.md", "reportedUserFailureResolved": false, "sameInputPairedOriginalAndInstalled": false },
       "verification": {
         "state": "desktop-0.41.0-installed-bounded-navigation",
         "testedScope": "0.28.1의 17모듈 Gradle·Spring Maven 제한 검증을 보존한다. Desktop 0.41.0 최종3 격리 설치본에서는 비공개 Enterprise 5,015개 Java 파일의 실제 메서드 토큰 세 곳을 눌러 같은 모듈·같은 파일·외부 정의 이동과 Ctrl+Alt+Left 복귀 3/3을 확인했다. JDT 정의 후보 169건 중 141건의 응답은 전체 정확도 측정이 아니다. Java Projects는 초기 0/0에서 두 번의 메타데이터 시간 초과와 자동 재시도 뒤 16개 프로젝트·44개 소스 루트가 됐다. 전체 사용자 프로젝트 호출·다중 후보·원본 IntelliJ 동일 조건 팝업 동등성은 미검증이다.",
@@ -3950,6 +3982,7 @@
         "evidence": "docs/ui-reachability-audit.md",
         "state": "declared-placement"
       },
+      "desktop01020RunAnythingSource": { "scope": "bounded working directory and named HTTP request routes", "evidence": "docs/idea-run-anything-source-102.md", "installedInputVerified": false, "originalProductParityVerified": false },
       "desktopPreview": {
         "version": "0.5.0-preview.1",
         "scope": "Ctrl을 두 번 눌러 Run Anything을 연다. 저장된 Java 실행 구성을 실행·디버깅하고 Maven 목표와 확인한 Gradle 작업을 찾는다.",
@@ -5530,7 +5563,7 @@
     },
     {
       "id": "DG-003",
-      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL, SQLite, SQL Server, Oracle, DuckDB, H2 and HSQLDB have differing limited source paths. HSQLDB local file and loopback server routes are read-only; 41 provider families lack a specific route. These paths lack paired installed parity evidence." },
+      "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL, SQLite, SQL Server, Oracle, DuckDB, H2, HSQLDB, Derby and CockroachDB have differing limited central paths. CockroachDB uses a bounded read-only persistent JDBC session; 39 provider families lack a specific route. These paths lack paired installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
       "feature": "다중 SQL·NoSQL DBMS 드라이버",
@@ -5538,8 +5571,9 @@
       "status": "partial",
       "label": "부분 구현",
       "delivery": "rocketbrain",
-      "scope": "MySQL·MariaDB의 주요 경로와 PostgreSQL·SQLite·SQL Server·Oracle·DuckDB·H2·HSQLDB의 제한된 중앙 경로, MongoDB의 별도 경로를 제공한다. 공급자마다 편집·인증·결과 범위가 다르다.",
-      "remaining": ["51개 공식 계열 중 41개는 공급자별 연결 경로가 없다. 기존 10개 경로도 원본과 설치본의 동일 입력 수락을 끝내지 않았다."],
+      "scope": "MySQL·MariaDB의 주요 경로와 PostgreSQL·SQLite·SQL Server·Oracle·DuckDB·H2·HSQLDB·Derby·CockroachDB의 제한된 중앙 경로, MongoDB의 별도 경로를 제공한다. 공급자마다 편집·인증·결과 범위가 다르다.",
+      "remaining": ["51개 공식 계열 중 39개는 공급자별 연결 경로가 없다. 중앙 경로 11개도 원본과 설치본의 동일 입력 수락을 끝내지 않았다. CockroachDB의 TLS 실서버, URL only·pgpass·다중 스키마·쓰기·그리드는 미검증 또는 미지원이다."],
+      "desktop01020Source": { "evidence": "docs/datagrip-cockroach-102.md", "centralProviderFamilies": 11, "separateProviderFamilies": 1, "withoutProviderSpecificRoute": 39, "installedInputVerified": false, "originalProductParityVerified": false },
       "verification": {
         "state": "v0.106-installed-coverage",
         "scopeProvenance": {
