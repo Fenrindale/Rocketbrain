@@ -84,6 +84,7 @@ class ProjectTree {
     this.sourceRoots = sourceRoots;
     this.importedProjects = importedProjects;
     this.activateCommand = 'vscode.open';
+    this.libraryOpenCommand = 'rocketbrain.project.openLibraryEntry';
     this.libraryIndex = new Map();
     this.memberState = new Map();
     this.memberGeneration = 0;
@@ -210,6 +211,7 @@ class ProjectTree {
     row.nodeKind = 'library';
     row.contextValue = 'rocketbrain.project.library';
     row.resourceUri = Uri.file(library.path);
+    row.viewMode = this.viewMode;
     row.description = library.kind === 'modulepath' ? 'Module path' : 'Class path';
     row.tooltip = library.path;
     row.parent = parent;
@@ -230,14 +232,20 @@ class ProjectTree {
           this.vscode.TreeItemCollapsibleState.Collapsed : this.vscode.TreeItemCollapsibleState.None);
         row.id = `rocketbrain.project.library:${uri.toString()}`;
         row.nodeKind = kind & this.vscode.FileType.Directory ? 'libraryDirectory' : 'libraryEntry';
+        if (row.nodeKind === 'libraryEntry') row.contextValue = 'rocketbrain.project.libraryEntry';
         row.resourceUri = uri;
         row.libraryPath = libraryPath;
+        row.viewMode = this.viewMode;
+        if (row.nodeKind === 'libraryEntry' && /\.(?:java|class)$/i.test(name)) {
+          row.command = { command: this.libraryOpenCommand, title: 'Open Library Class', arguments: [row] };
+        }
         row.parent = parent;
         return row;
       });
     }
     if (!stat.isFile() || !/\.(?:jar|zip)$/i.test(libraryPath)) return [];
-    const stamp = `${stat.size}:${stat.mtimeMs}`;
+    const exact = await fs.stat(libraryPath, { bigint: true });
+    const stamp = [exact.dev, exact.ino, exact.size, exact.mtimeNs, exact.ctimeNs].join('/');
     let cache = this.libraryIndex.get(libraryPath);
     if (!cache || cache.stamp !== stamp) {
       cache = { stamp, tree: archiveTree(await archiveEntries(libraryPath)) };
@@ -255,6 +263,7 @@ class ProjectTree {
       const row = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.Collapsed);
       row.id = `rocketbrain.project.library:${libraryPath}!/${parts.join('/')}/`;
       row.nodeKind = 'libraryDirectory'; row.libraryPath = libraryPath; row.archiveParts = parts;
+      row.viewMode = this.viewMode;
       row.parent = parent; row.tooltip = `${libraryPath}!/${parts.join('/')}/`;
       rows.push(row);
     }
@@ -263,6 +272,11 @@ class ProjectTree {
       const row = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
       row.id = `rocketbrain.project.library:${libraryPath}!/${parts.join('/')}`;
       row.nodeKind = 'libraryEntry'; row.libraryPath = libraryPath;
+      row.contextValue = 'rocketbrain.project.libraryEntry';
+      row.archiveParts = parts; row.libraryIdentity = stamp; row.viewMode = this.viewMode;
+      if (/\.jar$/i.test(libraryPath) && /\.class$/i.test(name)) {
+        row.command = { command: this.libraryOpenCommand, title: 'Open Library Class', arguments: [row] };
+      }
       row.parent = parent; row.tooltip = `${libraryPath}!/${parts.join('/')}`;
       rows.push(row);
     }

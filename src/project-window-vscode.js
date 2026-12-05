@@ -25,6 +25,7 @@ const COMMANDS = Object.freeze({
   open: 'rocketbrain.project.openSelected',
   openRight: 'rocketbrain.project.openInRightSplit',
   activate: 'rocketbrain.project.activateFile',
+  openLibraryEntry: 'rocketbrain.project.openLibraryEntry',
   revealUri: 'rocketbrain.project.revealUri',
   context: 'rocketbrain.project.contextMenu'
 });
@@ -154,7 +155,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.directorySelected',
       Boolean(current && item.contextValue === 'rocketbrain.project.directory'));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.project.fileSelected',
-      Boolean(current && item.contextValue === 'rocketbrain.project.file'));
+      Boolean(current && ['rocketbrain.project.file', 'rocketbrain.project.libraryEntry'].includes(item.contextValue)));
   };
 
   async function chooseView() {
@@ -275,7 +276,9 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     return newInDirectory(vscode, selected.resourceUri, isCurrent, () => project.refresh(), { kind: picked.kind });
   }
   async function open(item, options = {}) {
-    const selected = requireCurrent(current(item));
+    const candidate = current(item);
+    if (candidate?.nodeKind === 'libraryEntry') return openLibraryEntry(candidate, options);
+    const selected = requireCurrent(candidate);
     if (selected.contextValue === 'rocketbrain.project.directory') {
       await projectView.reveal(selected, { select: true, focus: !options.preserveFocus, expand: true });
       return selected;
@@ -288,6 +291,48 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     return vscode.window.showTextDocument(document, {
       preview: options.preview === true, preserveFocus: options.preserveFocus === true,
       ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
+    });
+  }
+  async function openLibraryEntry(item, options = {}) {
+    if (disposed || !projectView.visible || item?.nodeKind !== 'libraryEntry' ||
+        item.viewMode !== project.viewMode || !['project', 'packages'].includes(project.viewMode) ||
+        typeof item.libraryPath !== 'string' || !path.isAbsolute(item.libraryPath) ||
+        !project.externalLibraries().some(library => path.relative(library.path, item.libraryPath) === '')) {
+      throw Error('The selected library class is no longer in this Project view.');
+    }
+    if (Array.isArray(item.archiveParts)) {
+      if (!/\.jar$/i.test(item.libraryPath) || typeof item.libraryIdentity !== 'string' ||
+          item.libraryIdentity.length > 256 || item.archiveParts.length < 1 || item.archiveParts.length > 64 ||
+          item.archiveParts.some(part => typeof part !== 'string' || !part || part === '.' || part === '..' ||
+            part.includes('/') || part.includes('\\') || part.includes('\0')) ||
+          !/\.class$/i.test(item.archiveParts.at(-1))) {
+        throw Error('Select a Java class from an imported JAR.');
+      }
+      return vscode.commands.executeCommand('rocketbrain.java.openProjectLibraryClass', {
+        libraryPath: item.libraryPath, classPath: item.archiveParts.join('/'),
+        expectedIdentity: item.libraryIdentity,
+        ...(options.right ? { right: true } : {})
+      });
+    }
+    if (!localUri(item.resourceUri) || !inside(item.libraryPath, item.resourceUri.fsPath) ||
+        path.relative(item.libraryPath, item.resourceUri.fsPath) === '') {
+      throw Error('Select a class file under an imported class directory.');
+    }
+    const selected = item.resourceUri.fsPath;
+    const source = /\.class$/i.test(selected) ? selected.slice(0, -6) + '.java' : selected;
+    if (!/\.java$/i.test(source)) throw Error('Only Java source and class entries can open from a library.');
+    const root = await fs.realpath(item.libraryPath), file = await fs.realpath(source);
+    const stat = await fs.lstat(source);
+    if (!inside(root, file) || !stat.isFile() || stat.isSymbolicLink()) {
+      throw Error('The library source is no longer a plain file in the imported class directory.');
+    }
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    if (disposed || item.viewMode !== project.viewMode || document.isClosed ||
+        !project.externalLibraries().some(library => path.relative(library.path, item.libraryPath) === '')) {
+      throw Error('The library source changed before opening.');
+    }
+    return vscode.window.showTextDocument(document, {
+      preview: false, ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
     });
   }
   async function activate(uri) {
@@ -406,6 +451,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.open, open);
   command(COMMANDS.openRight, item => open(item, { right: true }));
   command(COMMANDS.activate, activate);
+  command(COMMANDS.openLibraryEntry, openLibraryEntry);
   command(COMMANDS.revealUri, revealUri);
   command(COMMANDS.context, contextMenu);
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));

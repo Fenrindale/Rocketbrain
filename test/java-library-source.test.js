@@ -59,6 +59,10 @@ test('pinned JDT decompiles actual binary instructions and switches to and from 
       const found=await lsp.request('textDocument/definition',{textDocument:{uri},position:positionOf(fixture.source,'convert(8)',2)},25000);
       return found?.map(item=>item.uri||item.targetUri).find(item=>item?.startsWith('jdt:'));
     },60000);
+    const symbols=await lsp.request('workspace/symbol',{query:'Meter'},25000);
+    assert.ok(symbols?.some(item=>item.name==='Meter' &&
+      item.location?.uri?.startsWith('jdt://contents/meter.jar/')),
+    'JDT workspace symbol search must return a real class URI for the Project library entry');
     const classContent=()=>lsp.request('java/classFileContents',{uri:target});
     const resolve=()=>command('java.project.resolveSourceAttachment',{classFileUri:target});
     const initial=await resolve();
@@ -75,16 +79,21 @@ test('pinned JDT decompiles actual binary instructions and switches to and from 
     assert.equal(selected.entry,fixture.entry);
     assert.equal(selected.text,fixture.original);
     await assert.rejects(inspectSourceArchive(fixture.binary,libraryClass(target).entries),/lacks the Java source entry/);
-    const updates=[],languages=[],parse=value=>({scheme:'jdt',authority:'contents',path:new URL(value).pathname,toString:()=>value});
+    const updates=[],languages=[],classOpened=[],parse=value=>({scheme:'jdt',authority:'contents',path:new URL(value).pathname,toString:()=>value});
     const stub={dispose(){}};
     const opened={uri:parse(target),languageId:'plaintext',isClosed:false};
     let onOpen;
     const service=registerLibrarySources({
       EventEmitter:class{fire(uri){updates.push(uri.toString());}dispose(){}},
-      Uri:{parse},commands:{registerCommand:()=>stub},
+      Uri:{parse},commands:{registerCommand:()=>stub,async executeCommand(name){
+        assert.equal(name,'vscode.executeWorkspaceSymbolProvider');
+        return symbols.map(symbol=>({...symbol,location:{...symbol.location,uri:parse(symbol.location.uri)}}));
+      }},
       languages:{async setTextDocumentLanguage(document,language){languages.push(language);document.languageId=language;return document;}},
       workspace:{isTrusted:true,textDocuments:[opened],registerTextDocumentContentProvider:()=>stub,
-        onDidOpenTextDocument:callback=>{onOpen=callback;return stub;}}
+        onDidOpenTextDocument:callback=>{onOpen=callback;return stub;},
+        async openTextDocument(uri){classOpened.push(uri.toString());return {uri,isClosed:false};}},
+      window:{async showTextDocument(document){return document;}}
     },{java:{executeWorkspaceCommand:command},readContent:classContent});
     try {
       await Promise.resolve();
@@ -97,6 +106,9 @@ test('pinned JDT decompiles actual binary instructions and switches to and from 
       await Promise.resolve();
       assert.equal(later.languageId,'java');
       assert.deepEqual(languages,['java','java']);
+      await service.openProjectClass({libraryPath:fixture.binary,classPath:'library/fixture/Meter.class',
+        expectedIdentity:(await require('../src/java/library-source').archiveFile(fixture.binary)).identity});
+      assert.deepEqual(classOpened,[target]);
       const inspected=await service.inspect(target);
       const reviewed=await service.reviewSource(inspected,fixture.sources);
       const added=await service.setAttachment(inspected,reviewed);

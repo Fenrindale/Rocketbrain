@@ -4,6 +4,8 @@ const path=require('node:path');
 const {libraryClass,archiveFile,inspectSourceArchive,attachment,contentMode,normalized,sameFile}=require('./library-source');
 
 const COMMAND='rocketbrain.java.manageLibrarySources';
+const PROJECT_COMMAND='rocketbrain.java.openProjectLibraryClass';
+const CLASS_PATH=/^(?:[$\p{ID_Start}][$\p{ID_Continue}]*\/)*[$\p{ID_Start}][$\p{ID_Continue}]*\.class$/u;
 const jdtJavaDocument=document=>{
   const uri=document?.uri;
   return !document.isClosed&&document.languageId!=='java'&&uri?.scheme==='jdt'&&
@@ -124,11 +126,69 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
     void vscode.window.showInformationMessage(result.mode==='source'?'Java library source is available.':'Java bytecode is shown as decompiled source.');
     return result;
   }
+  async function openProjectClass(request) {
+    trusted();
+    if (!request || typeof request.libraryPath !== 'string' ||
+        typeof request.classPath !== 'string' || !CLASS_PATH.test(request.classPath) ||
+        typeof request.expectedIdentity !== 'string' || request.expectedIdentity.length > 256) {
+      throw Error('Select a current Java class from an imported JAR.');
+    }
+    const before=await archiveFile(request.libraryPath);
+    if (before.identity !== request.expectedIdentity) {
+      throw Error('The imported JAR changed. Refresh External Libraries and choose the class again.');
+    }
+    await java.start?.();
+    const expected=request.classPath.slice(0,-'.class'.length)+'.java';
+    const simple=path.posix.basename(request.classPath,'.class');
+    const symbols=await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider',simple);
+    if (!Array.isArray(symbols) || symbols.length > 2000) {
+      throw Error('The Java class search returned an unsupported result.');
+    }
+    const candidates=new Map();
+    for (const symbol of symbols) {
+      if (symbol?.name !== simple) continue;
+      const uri=symbol.location?.uri;
+      if (uri?.scheme !== 'jdt' || uri.authority !== 'contents') continue;
+      let target;
+      try { target=libraryClass(uri.toString()); }
+      catch { continue; }
+      if (target.entries[0] !== expected || path.basename(request.libraryPath) !== target.jar) continue;
+      let record;
+      try { record=await resolve(target); }
+      catch { continue; }
+      if (!sameFile(record.binary,request.libraryPath)) continue;
+      candidates.set(target.uri,uri);
+    }
+    if (candidates.size !== 1) {
+      throw Error(candidates.size ? 'The selected library class has multiple JDT locations.' :
+        'JDT did not resolve this class from the selected JAR. Refresh the Java project model.');
+    }
+    const uri=candidates.values().next().value;
+    const text=await readContent(uri);
+    if (typeof text !== 'string' || !text.trim()) {
+      throw Error('JDT did not provide source or decompiled text for this library class.');
+    }
+    if ((await archiveFile(request.libraryPath)).identity !== before.identity) {
+      throw Error('The imported JAR changed while the class was opening. Refresh External Libraries.');
+    }
+    const document=await vscode.workspace.openTextDocument(uri);
+    if (document.isClosed || document.uri.toString() !== uri.toString()) {
+      throw Error('JDT did not open the selected library class.');
+    }
+    return vscode.window.showTextDocument(document,{preview:false,
+      ...(request.right && vscode.ViewColumn?.Beside ? {viewColumn:vscode.ViewColumn.Beside} : {})});
+  }
   const subscription=vscode.commands.registerCommand(COMMAND,()=>manage().catch(error=>{
     output.appendLine(`Java library source: ${error.message}`);
     void vscode.window.showErrorMessage(error.message);
   }));
-  return {inspect,reviewSource,setAttachment,dispose(){subscription.dispose();opened.dispose();provider.dispose();changed.dispose();}};
+  const projectSubscription=vscode.commands.registerCommand(PROJECT_COMMAND,request=>openProjectClass(request).catch(error=>{
+    output?.appendLine?.(`Java library source: ${error.message}`);
+    void vscode.window.showErrorMessage(error.message);
+    return null;
+  }));
+  return {inspect,reviewSource,setAttachment,openProjectClass,
+    dispose(){projectSubscription.dispose();subscription.dispose();opened.dispose();provider.dispose();changed.dispose();}};
 }
 
 module.exports={registerLibrarySources};

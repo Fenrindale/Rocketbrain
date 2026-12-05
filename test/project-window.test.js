@@ -400,8 +400,15 @@ test('Library Contents reveals imported JAR packages only in Packages view', asy
   const org = (await h.project.getChildren(archive)).find(row => row.label === 'org');
   const example = (await h.project.getChildren(org)).find(row => row.label === 'example');
   assert.deepEqual((await h.project.getChildren(example)).map(row => row.label), ['README.txt', 'Service.class']);
-  assert.equal((await h.project.getChildren(example))[1].command, undefined,
-    'binary library entries are navigable in the tree but are not opened as text files');
+  const classEntry = (await h.project.getChildren(example))[1];
+  assert.equal(classEntry.command.command, COMMANDS.openLibraryEntry);
+  assert.equal(classEntry.command.arguments[0], classEntry);
+  assert.equal(typeof classEntry.libraryIdentity, 'string');
+  const routed = [];
+  h.commands.set('rocketbrain.java.openProjectLibraryClass', request => { routed.push(request); return request; });
+  await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
+  assert.deepEqual(routed, [{ libraryPath: jar, classPath: 'org/example/Service.class',
+    expectedIdentity: classEntry.libraryIdentity }]);
   h.project.setOption('modules', true);
   assert.ok((await h.project.getChildren()).some(row => row.label === 'Libraries'),
     'module grouping must not hide an enabled Library Contents node');
@@ -432,6 +439,16 @@ test('Library Contents expands imported class directories and refreshes changed 
   const org = (await h.project.getChildren(directory)).find(row => row.label === 'org');
   const example = (await h.project.getChildren(org)).find(row => row.label === 'example');
   assert.deepEqual((await h.project.getChildren(example)).map(row => row.label), ['Service.class']);
+  const classEntry = (await h.project.getChildren(example))[0];
+  assert.equal(classEntry.command.command, COMMANDS.openLibraryEntry);
+  await fs.writeFile(path.join(classes, 'org', 'example', 'Service.java'), 'package org.example; class Service {}');
+  await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
+  assert.equal(h.opened.at(-1).document.uri.fsPath,
+    path.join(classes, 'org', 'example', 'Service.java'));
+  await fs.rm(path.join(classes, 'org', 'example', 'Service.java'));
+  await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
+  assert.match(h.errors.at(-1), /ENOENT|source/i);
+  assert.equal(h.opened.length, 1, 'a class file without source is not opened as binary text');
   const archive = roots.find(row => row.label === 'sample.jar');
   assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['first']);
   await writeStoredJar(jar, ['second/Two.class', 'second/Three.class']);
