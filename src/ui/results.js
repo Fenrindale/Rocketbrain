@@ -464,7 +464,8 @@
       item = saved && saved.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
         Array.isArray(saved.updates) && Array.isArray(saved.deletes) && Array.isArray(saved.inserts)
         ? { ...saved, updates: new Map(saved.updates), deletes: new Set(saved.deletes), inserts: saved.inserts.slice() }
-        : { modelId: key, lastApplied: record.lastAppliedReviewId, updates: new Map(), deletes: new Set(), inserts: [], next: 0, revision: 0 };
+        : { modelId: key, lastApplied: record.lastAppliedReviewId, updates: new Map(), deletes: new Set(), inserts: [], next: 0,
+          revision: Number.isInteger(record.draftRevision) ? record.draftRevision : 0 };
       drafts.set(record.id, item);
     } else if (saved && saved.modelId === key && saved.lastApplied === item.lastApplied &&
         saved.revision > item.revision && !item.pendingRequestId &&
@@ -3466,6 +3467,7 @@
     openEditor.hidden = centralTable || detachedResult;
     openEditor.disabled = !active || active.state !== 'done' || !active.result?.columns?.length ||
       active.editBusy || active.hasDraft || active.review || active.draftRecoveryPending ||
+      Boolean(active.result?.edit && count(draft(active))) ||
       Boolean(editingCell || draft(active).pendingRequestId);
     const pin = $('pin-result'), statement = $('script-result-selection'), captured = active?.result?.scriptStatements;
     pin.disabled = $('rename-result').disabled = $('close-result').disabled;
@@ -4184,7 +4186,12 @@
     saveColumnLayout(record, layout);
   });
   $('close-result').onclick = () => send('closeResult');
-  $('open-result-editor').onclick = () => send('openResultInEditor');
+  $('open-result-editor').onclick = () => {
+    const record = current();
+    if (!record) return;
+    const item = draft(record);
+    send('openResultInEditor', { draftCount: count(item), draftRevision: item.revision });
+  };
   $('cancel-result-query').onclick = cancelRunningResult;
   function cancelShortcut(event) {
     const record = current();

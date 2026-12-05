@@ -65,8 +65,17 @@ test('Database Output opens one live query result in an editor tab and recovers 
   const id = host.begin('SELECT id FROM people', 'MySQL console');
   host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1,
     edit: { modelId: 'people-1', table: 'people', columns: [{ name: 'id' }] } });
-  await output.receive({ type: 'openResultInEditor', id });
-  const detached = panels[1];
+  const inline = makePanel();
+  inline.inlineResultId = id;
+  inline.inlineVisible = inline.inlineReady = true;
+  host.inlineViews.set(id, inline);
+  host.inlineView = host.view = inline;
+  host.viewReady = true;
+  host.bindWebviewMessages(inline);
+  await inline.receive({ type: 'openResultInEditor', id, draftCount: 1, draftRevision: 1 });
+  assert.equal(panels.length, 2, 'an inline local edit cannot leave its webview before the draft message arrives');
+  await inline.receive({ type: 'openResultInEditor', id, draftCount: 0, draftRevision: 0 });
+  const detached = panels[2];
   assert.equal(host.queryPanels.get(id).panel, detached);
   assert.deepEqual(output.messages.findLast(message => message.type === 'results').visibleResultIds, []);
   await detached.receive({ type: 'ready' });
@@ -87,6 +96,85 @@ test('Database Output opens one live query result in an editor tab and recovers 
     draftRevision: 2, localDraft: lastDraft });
   assert.deepEqual(host.history.find(item => item.id === id).localDraft, lastDraft,
     'a final draft message from the closing editor is retained for recovery');
+  host.releaseAllRetiredQueryPanels(id);
+});
+
+test('Closing an editable result tab accepts its first delayed draft and releases retired listeners', async () => {
+  const uri = value => ({ path: value, toString: () => value });
+  const panels = [];
+  let disposedListeners = 0;
+  const makePanel = () => {
+    const panel = { visible: true, webview: {
+      cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+      onDidReceiveMessage(listener) { panel.receive = listener; return { dispose() { disposedListeners++; } }; },
+      postMessage() { return true; }
+    }, onDidDispose(listener) { panel.onClose = listener; },
+    dispose() { panel.onClose?.(); } };
+    panels.push(panel);
+    return panel;
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    ViewColumn: { Active: 1 },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    commands: { executeCommand: async () => {} },
+    window: { createWebviewPanel: makePanel, showErrorMessage(message) { throw Error(message); } }
+  };
+  let host;
+  host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [] }, {
+    editAction(id, message) {
+      if (message.type === 'draftChanged') host.editState(id,
+        { hasDraft: message.count > 0, draftRevision: message.draftRevision });
+    }
+  });
+  const output = makePanel();
+  host.resolveWebviewView(output);
+  await output.receive({ type: 'ready' });
+  const id = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1,
+    edit: { modelId: 'people-1', table: 'people', canEdit: true, columns: [{ name: 'id' }] } });
+  host.editState(id, { readOnly: false });
+  await output.receive({ type: 'openResultInEditor', id, draftCount: 0, draftRevision: 0 });
+  const detached = panels[1];
+  await detached.receive({ type: 'ready' });
+  detached.dispose();
+  const record = host.history.find(item => item.id === id);
+  assert.equal(record.draftRecoveryPending, true, 'closing waits for a queued final draft message');
+  assert.equal(host.retiredQueryPanels.get(id).has(detached), true);
+  const draft = { modelId: 'people-1', revision: 1, updates: [['row-1', { id: 2 }]], deletes: [], inserts: [] };
+  await detached.receive({ type: 'draftChanged', id, modelId: 'people-1', count: 1,
+    draftRevision: 1, localDraft: draft });
+  assert.deepEqual(record.localDraft, draft);
+  assert.equal(record.hasDraft, true);
+  host.expireRetiredQueryPanel(id, detached);
+  assert.equal(host.retiredQueryPanels.has(id), false);
+  assert.equal(disposedListeners, 1, 'the disposed result listener is released');
+  assert.equal(record.draftRecoveryPending, true, 'the recovered edit still requires explicit resume or discard');
+
+  const second = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(second, { columns: ['id'], rows: [[2]], rowCount: 1,
+    edit: { modelId: 'people-2', table: 'people', canEdit: true, columns: [{ name: 'id' }] } });
+  host.editState(second, { readOnly: false });
+  await output.receive({ type: 'openResultInEditor', id: second, draftCount: 0, draftRevision: 0 });
+  const clean = panels[2];
+  await clean.receive({ type: 'ready' });
+  clean.dispose();
+  const cleanRecord = host.history.find(item => item.id === second);
+  assert.equal(cleanRecord.draftRecoveryPending, true);
+  host.expireRetiredQueryPanel(second, clean);
+  assert.equal(cleanRecord.draftRecoveryPending, undefined, 'a clean tab becomes usable when the grace window ends');
+  assert.equal(host.retiredQueryPanels.has(second), false);
+  assert.equal(disposedListeners, 2);
+
+  const third = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(third, { columns: ['id'], rows: [[3]], rowCount: 1 });
+  await output.receive({ type: 'openResultInEditor', id: third, draftCount: 0, draftRevision: 0 });
+  const closed = panels[3];
+  await closed.receive({ type: 'ready' });
+  await closed.receive({ type: 'closeResult', id: third });
+  assert.equal(host.hasResult(third), false);
+  assert.equal(host.queryPanels.has(third), false);
+  assert.equal(disposedListeners, 3, 'closing the result also releases its panel listener');
 });
 
 test('Editor result bridge retains a separate grid per SQL result and blocks location changes with drafts', async () => {

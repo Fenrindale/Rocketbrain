@@ -534,7 +534,12 @@ class ResultsView {
             !(isTable && msg.type === 'reloadTable' && record.state === 'error'))) return;
       if (!isDetached && this.queryPanels.has(record.id)) return;
       if (msg.type === 'openResultInEditor') {
-        if (!isDetached && liveSurface()) this.openQueryPanel(record.id);
+        if (!isDetached && liveSurface() && Number.isInteger(msg.draftCount) && msg.draftCount === 0 &&
+            Number.isInteger(msg.draftRevision) && msg.draftRevision >= (record.draftRevision || 0) &&
+            !record.hasDraft && !record.draftRecoveryPending) {
+          record.draftRevision = msg.draftRevision;
+          this.openQueryPanel(record.id);
+        }
         return;
       }
       if (tableDraftState) {
@@ -594,9 +599,13 @@ class ResultsView {
           const closed = !this.history.includes(record);
           if (closed) {
             this.disposeInlineView(record.id);
-            this.retiredQueryPanels.delete(record.id);
+            this.releaseAllRetiredQueryPanels(record.id);
             const detached = this.queryPanels.get(record.id);
-            if (detached) { this.queryPanels.delete(record.id); detached.panel.dispose?.(); }
+            if (detached) {
+              this.queryPanels.delete(record.id);
+              detached.panel.dispose?.();
+              this.releaseQueryPanelSubscription(detached.panel);
+            }
           }
           if (wasActiveInline && closed) {
             const uri = this.vscode.window?.activeTextEditor?.document?.uri?.toString?.();
@@ -689,7 +698,7 @@ class ResultsView {
         if (msg.type === 'draftChanged') {
           if (msg.modelId !== record.result?.edit?.modelId ||
               !Number.isInteger(msg.count) || msg.count < 0 || msg.count > 500 ||
-              !Number.isInteger(msg.draftRevision) || msg.draftRevision < 0) return;
+              !Number.isInteger(msg.draftRevision) || msg.draftRevision < (record.draftRevision || 0)) return;
           if (msg.count === 0) { record.localDraft = undefined; record.localDraftUnavailable = undefined; }
           else if (msg.localDraft && msg.localDraft.modelId === record.result?.edit?.modelId &&
               msg.localDraft.revision === msg.draftRevision && Array.isArray(msg.localDraft.updates) &&
@@ -814,6 +823,35 @@ class ResultsView {
     });
     this.context.subscriptions.push(messageSubscription);
     if (view.inlineResultId) view.inlineMessageSubscription = messageSubscription;
+    if (isDetached) view.queryMessageSubscription = messageSubscription;
+  }
+  releaseQueryPanelSubscription(panel) {
+    const subscription = panel.queryMessageSubscription;
+    if (!subscription) return;
+    subscription.dispose?.();
+    const index = this.context.subscriptions.indexOf(subscription);
+    if (index >= 0) this.context.subscriptions.splice(index, 1);
+    panel.queryMessageSubscription = undefined;
+  }
+  releaseRetiredQueryPanel(id, panel) {
+    const retired = this.retiredQueryPanels.get(id);
+    if (!retired?.delete(panel)) return;
+    if (!retired.size) this.retiredQueryPanels.delete(id);
+    clearTimeout(panel.queryRetireTimer);
+    panel.queryRetireTimer = undefined;
+    this.releaseQueryPanelSubscription(panel);
+  }
+  releaseAllRetiredQueryPanels(id) {
+    for (const panel of [...(this.retiredQueryPanels.get(id) || [])]) this.releaseRetiredQueryPanel(id, panel);
+  }
+  expireRetiredQueryPanel(id, panel) {
+    if (!this.retiredQueryPanels.get(id)?.has(panel)) return;
+    this.releaseRetiredQueryPanel(id, panel);
+    const record = this.history.find(item => item.id === id && !item.closing);
+    if (record && !this.retiredQueryPanels.has(id) && !record.hasDraft && record.draftRecoveryPending) {
+      record.draftRecoveryPending = undefined;
+      this.send();
+    }
   }
   tableRecord(key) {
     return this.history.find(record => record.surface === 'table' && record.tableKey === key && !record.closing);
@@ -837,7 +875,7 @@ class ResultsView {
     panel.detachedResultId = id;
     const entry = { panel, id, ready: false };
     this.queryPanels.set(id, entry);
-    this.retiredQueryPanels.delete(id);
+    this.releaseAllRetiredQueryPanels(id);
     this.buildWebview(panel, 'query-tab');
     this.bindWebviewMessages(panel);
     panel.onDidDispose?.(() => {
@@ -847,7 +885,11 @@ class ResultsView {
       if (!retired) { retired = new Set(); this.retiredQueryPanels.set(id, retired); }
       retired.add(panel);
       const current = this.history.find(item => item.id === id && !item.closing);
-      if (current?.hasDraft) current.draftRecoveryPending = true;
+      if (current?.hasDraft || current?.result?.edit?.canEdit && !current.readOnly) {
+        current.draftRecoveryPending = true;
+      }
+      panel.queryRetireTimer = setTimeout(() => this.expireRetiredQueryPanel(id, panel), 2000);
+      panel.queryRetireTimer.unref?.();
       this.send();
     });
     this.disposeInlineView(id);
@@ -1301,7 +1343,7 @@ class ResultsView {
         !record.tabPinned && !record.closing && !this.queryPanels.has(record.id) && !this.protectedResult(record));
       if (reusable) {
         this.history.splice(this.history.indexOf(reusable), 1);
-        this.retiredQueryPanels.delete(reusable.id);
+        this.releaseAllRetiredQueryPanels(reusable.id);
         this.disposeInlineView(reusable.id);
         this.resultClosed?.(reusable.id);
       }
@@ -1315,7 +1357,7 @@ class ResultsView {
         !record.closing && !record.tabPinned && !this.queryPanels.has(record.id) && !this.protectedResult(record));
       if (removable < 0) throw new Error('All eight result tabs are pinned or contain active work. Unpin or close a result before opening another.');
       const [removed] = this.history.splice(removable, 1);
-      this.retiredQueryPanels.delete(removed.id);
+      this.releaseAllRetiredQueryPanels(removed.id);
       this.disposeInlineView(removed.id);
       this.resultClosed?.(removed.id);
     }
