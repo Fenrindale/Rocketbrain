@@ -9,6 +9,32 @@ const { pathToFileURL } = require('node:url');
 const { ProjectTree } = require('../src/project-tree');
 const { COMMANDS, registerProjectWindow, newActions } = require('../src/project-window-vscode');
 
+async function writeStoredJar(file, names) {
+  const locals = [], central = [];
+  let offset = 0;
+  for (const name of names) {
+    const bytes = Buffer.from(name);
+    const local = Buffer.alloc(30), record = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x800, 6);
+    local.writeUInt16LE(bytes.length, 26);
+    record.writeUInt32LE(0x02014b50);
+    record.writeUInt16LE(20, 4);
+    record.writeUInt16LE(20, 6);
+    record.writeUInt16LE(0x800, 8);
+    record.writeUInt16LE(bytes.length, 28);
+    record.writeUInt32LE(offset, 42);
+    locals.push(local, bytes); central.push(record, bytes);
+    offset += local.length + bytes.length;
+  }
+  const index = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(names.length, 8); end.writeUInt16LE(names.length, 10);
+  end.writeUInt32LE(index.length, 12); end.writeUInt32LE(offset, 16);
+  await fs.writeFile(file, Buffer.concat([...locals, index, end]));
+}
+
 const uri = fsPath => ({ scheme: 'file', fsPath, path: fsPath.replaceAll('\\', '/'),
   toString: () => pathToFileURL(fsPath).href });
 
@@ -201,7 +227,7 @@ test('Project header option groups use existing choices and persist only a compl
   assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
 
   h.selection.push(items => {
-    assert.deepEqual(items.map(item => item.name), ['excludedFiles', 'fileDetails', 'foldersOnTop']);
+    assert.deepEqual(items.map(item => item.name), ['members', 'excludedFiles', 'fileDetails', 'foldersOnTop']);
     return items.find(item => item.name === 'fileDetails');
   });
   await h.commands.get(COMMANDS.options)('appearance');
@@ -235,7 +261,7 @@ test('Project option submenu commands expose live scoped values and reject stale
   assert.deepEqual(initial.groups.behavior.map(row => row.label),
     ['Enable Preview Tab', 'Open Files with Single Click', 'Always Select Opened File']);
   assert.deepEqual(initial.groups.appearance.map(row => row.id),
-    ['excludedFiles', 'fileDetails']);
+    ['members', 'excludedFiles', 'fileDetails']);
   assert.deepEqual(initial.groups.sortBy.map(row => row.checked), [true, false, false, false, true]);
   const quickPicksBefore = h.quickPicks.length;
   const preview = await apply({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project',
@@ -255,10 +281,13 @@ test('Project option submenu commands expose live scoped values and reject stale
   assert.match(h.errors.at(-1), /Project view changed/);
   const packages = await state();
   assert.deepEqual(packages.groups.appearance.map(row => row.id),
-    ['modules', 'compactMiddlePackages', 'flattenPackages', 'fileDetails']);
+    ['modules', 'members', 'libraryContents', 'flattenPackages', 'compactMiddlePackages', 'fileDetails']);
   const flattened = await apply({ group: 'appearance', id: 'flattenPackages', expectedViewMode: 'packages',
     expectedChecked: false });
   assert.equal(flattened.groups.appearance.find(row => row.id === 'flattenPackages').checked, true);
+  assert.deepEqual(flattened.groups.appearance.map(row => row.id),
+    ['modules', 'members', 'libraryContents', 'flattenPackages', 'abbreviateQualifiedNames',
+      'compactMiddlePackages', 'fileDetails']);
   const sorted = await apply({ group: 'sortBy', id: 'type', expectedViewMode: 'packages',
     expectedChecked: false });
   assert.deepEqual(sorted.groups.sortBy.map(row => row.checked), [false, true, false, false, true]);
@@ -273,6 +302,140 @@ test('Project option submenu commands expose live scoped values and reject stale
     expectedChecked: false }), null);
   assert.equal(h.project.options.fileDetails, false, 'a failed save restores the prior tree option');
   assert.match(h.errors.at(-1), /could not be saved/);
+});
+
+test('Appearance abbreviates flattened package names with collision fallback and restores full names', async t => {
+  const h = await host(t);
+  const source = path.join(h.root, 'src', 'main', 'java');
+  await fs.mkdir(path.join(source, 'core', 'example'), { recursive: true });
+  await fs.writeFile(path.join(source, 'core', 'example', 'Other.java'), 'class Other {}');
+  h.project.setViewMode('packages');
+  h.project.setOption('flattenPackages', true);
+  const [root] = await h.project.getChildren();
+  const names = async () => (await h.project.getChildren(root)).map(row => row.label);
+  assert.ok((await names()).includes('com.example'));
+  const before = await h.commands.get(COMMANDS.optionState)();
+  assert.ok(before.groups.appearance.some(row => row.id === 'abbreviateQualifiedNames' && !row.checked));
+  await h.commands.get(COMMANDS.applyOption)({ group: 'appearance', id: 'abbreviateQualifiedNames',
+    expectedViewMode: 'packages', expectedChecked: false });
+  assert.deepEqual((await names()).filter(name => name.endsWith('.example')),
+    ['com.example', 'core.example'], 'identical abbreviated labels retain their distinct qualified names');
+  assert.equal(h.project.options.abbreviateQualifiedNames, true);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.abbreviateQualifiedNames, true);
+  const [qualified] = (await h.project.getChildren(root)).filter(row => row.label === 'com.example');
+  assert.equal((await h.project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  assert.equal(qualified.tooltip, 'com.example');
+  await fs.mkdir(path.join(source, 'org', 'alpha'), { recursive: true });
+  const abbreviated = await names();
+  assert.ok(abbreviated.includes('o.alpha'));
+  h.project.setOption('abbreviateQualifiedNames', false);
+  assert.ok((await names()).includes('org.alpha'));
+  h.project.setOption('flattenPackages', false);
+  assert.equal((await h.commands.get(COMMANDS.optionState)()).groups.appearance
+    .some(row => row.id === 'abbreviateQualifiedNames'), false);
+});
+
+test('Members turns Java files with type symbols into navigable class, field and method nodes', async t => {
+  const h = await host(t);
+  const original = h.vscode.commands.executeCommand;
+  const range = line => ({ start: { line, character: 2 }, end: { line, character: 9 } });
+  const field = { name: 'name', detail: 'String', kind: 7, selectionRange: range(2), children: [] };
+  const method = { name: 'run()', detail: 'void', kind: 5, selectionRange: range(4), children: [] };
+  const type = { name: 'Service', detail: '', kind: 4, selectionRange: range(0), children: [field, method] };
+  h.vscode.commands.executeCommand = async (id, ...args) => id === 'vscode.executeDocumentSymbolProvider'
+    ? [{ name: 'com.example', kind: 3, selectionRange: range(0), children: [type] }]
+    : original(id, ...args);
+  const state = await h.commands.get(COMMANDS.optionState)();
+  assert.ok(state.groups.appearance.some(row => row.id === 'members' && !row.checked));
+  await h.commands.get(COMMANDS.applyOption)({ group: 'appearance', id: 'members',
+    expectedViewMode: 'project', expectedChecked: false });
+  assert.equal((await h.project.findFile(uri(h.file))).collapsibleState, h.vscode.TreeItemCollapsibleState.None,
+    'a file remains a leaf while symbols are loading');
+  await new Promise(resolve => setImmediate(resolve));
+  const source = await h.project.findFile(uri(h.file));
+  assert.equal(source.nodeKind, 'memberFile');
+  const [classRow] = await h.project.getChildren(source);
+  assert.equal(classRow.label, 'Service');
+  const [fieldRow, methodRow] = await h.project.getChildren(classRow);
+  assert.deepEqual([fieldRow.label, methodRow.label], ['name', 'run()']);
+  assert.equal(methodRow.command.arguments[0].fsPath, h.file);
+  assert.deepEqual(methodRow.command.arguments[1], { selection: range(4) });
+  assert.equal(methodRow.contextValue, 'rocketbrain.project.member');
+  h.project.setOption('members', false);
+  assert.equal((await h.project.findFile(uri(h.file))).collapsibleState, h.vscode.TreeItemCollapsibleState.None);
+});
+
+test('Members ignores delayed symbols after the option is turned off', async t => {
+  const h = await host(t);
+  let resolveSymbols;
+  const original = h.vscode.commands.executeCommand;
+  h.vscode.commands.executeCommand = (id, ...args) => id === 'vscode.executeDocumentSymbolProvider'
+    ? new Promise(resolve => { resolveSymbols = resolve; }) : original(id, ...args);
+  h.project.setOption('members', true);
+  await h.project.findFile(uri(h.file));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof resolveSymbols, 'function');
+  h.project.setOption('members', false);
+  resolveSymbols([{ name: 'Service', kind: 4,
+    selectionRange: { start: { line: 0, character: 0 }, end: { line: 0, character: 7 } }, children: [] }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await h.project.findFile(uri(h.file))).nodeKind, undefined);
+});
+
+test('Library Contents reveals imported JAR packages only in Packages view', async t => {
+  const h = await host(t);
+  const jar = path.join(h.root, 'example.jar');
+  await writeStoredJar(jar, ['org/example/Service.class', 'org/example/README.txt', 'META-INF/MANIFEST.MF']);
+  h.project.setImportedProjects(() => [{ libraries: [{ path: jar, kind: 'classpath' }] }]);
+  h.project.setViewMode('packages');
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Libraries'), false);
+  const state = await h.commands.get(COMMANDS.optionState)();
+  assert.ok(state.groups.appearance.some(row => row.id === 'libraryContents' && !row.checked));
+  await h.commands.get(COMMANDS.applyOption)({ group: 'appearance', id: 'libraryContents',
+    expectedViewMode: 'packages', expectedChecked: false });
+  const libraries = (await h.project.getChildren()).find(row => row.label === 'Libraries');
+  const [archive] = await h.project.getChildren(libraries);
+  assert.equal(archive.label, 'example.jar');
+  assert.equal(archive.collapsibleState, h.vscode.TreeItemCollapsibleState.Collapsed);
+  const org = (await h.project.getChildren(archive)).find(row => row.label === 'org');
+  const example = (await h.project.getChildren(org)).find(row => row.label === 'example');
+  assert.deepEqual((await h.project.getChildren(example)).map(row => row.label), ['README.txt', 'Service.class']);
+  assert.equal((await h.project.getChildren(example))[1].command, undefined,
+    'binary library entries are navigable in the tree but are not opened as text files');
+  h.project.setOption('modules', true);
+  assert.ok((await h.project.getChildren()).some(row => row.label === 'Libraries'),
+    'module grouping must not hide an enabled Library Contents node');
+  h.project.setViewMode('projectFiles');
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Libraries'), false);
+  h.project.setViewMode('project');
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'External Libraries'), true);
+  h.project.setViewMode('packages');
+  h.project.setOption('libraryContents', false);
+  assert.equal((await h.project.getChildren()).some(row => row.label === 'Libraries'), false);
+});
+
+test('Library Contents expands imported class directories and refreshes changed JAR entries', async t => {
+  const h = await host(t);
+  const classes = path.join(h.root, 'classes');
+  await fs.mkdir(path.join(classes, 'org', 'example'), { recursive: true });
+  await fs.writeFile(path.join(classes, 'org', 'example', 'Service.class'), '');
+  const jar = path.join(h.root, 'sample.jar');
+  await writeStoredJar(jar, ['first/One.class']);
+  h.project.setImportedProjects(() => [{ libraries: [
+    { path: classes, kind: 'classpath' }, { path: jar, kind: 'classpath' }
+  ] }]);
+  h.project.setViewMode('packages');
+  h.project.setOption('libraryContents', true);
+  const libraries = (await h.project.getChildren()).find(row => row.label === 'Libraries');
+  const roots = await h.project.getChildren(libraries);
+  const directory = roots.find(row => row.label === 'classes');
+  const org = (await h.project.getChildren(directory)).find(row => row.label === 'org');
+  const example = (await h.project.getChildren(org)).find(row => row.label === 'example');
+  assert.deepEqual((await h.project.getChildren(example)).map(row => row.label), ['Service.class']);
+  const archive = roots.find(row => row.label === 'sample.jar');
+  assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['first']);
+  await writeStoredJar(jar, ['second/Two.class', 'second/Three.class']);
+  assert.deepEqual((await h.project.getChildren(archive)).map(row => row.label), ['second']);
 });
 
 test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {

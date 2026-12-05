@@ -1,6 +1,8 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const yauzl = require('yauzl');
 const { normalizeScopes, scopeVisible } = require('./project-scopes');
 
 const HIDDEN = new Set(['.git', 'node_modules', 'dist', 'target', '.vscode-test']);
@@ -8,7 +10,8 @@ const EXCLUDED = new Set(['dist', 'target']);
 const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'openFiles']);
 const DEFAULT_OPTIONS = Object.freeze({
   modules: false, excludedFiles: false, compactMiddlePackages: true,
-  flattenPackages: false, fileDetails: false, foldersOnTop: true,
+  members: false, flattenPackages: false, abbreviateQualifiedNames: false, libraryContents: false,
+  fileDetails: false, foldersOnTop: true,
   sortBy: 'name', previewTab: false, openSingleClick: false,
   alwaysSelectOpenedFile: false
 });
@@ -24,6 +27,51 @@ const systemExplorer = 'revealFileInOS';
 const samePath = (left, right) => path.relative(left, right) === '';
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
+const abbreviatedPackage = qualified => {
+  const parts = qualified.split('.');
+  return parts.slice(0, -1).map(part => part[0]).concat(parts.at(-1)).join('.');
+};
+
+// Package and class names are read from archive metadata only. Never extract or execute a library entry.
+function archiveEntries(file) {
+  return new Promise((resolve, reject) => yauzl.open(file, { lazyEntries: true, strictFileNames: true }, (error, zip) => {
+    if (error) return reject(error);
+    const names = [], seen = new Set();
+    let settled = false;
+    const fail = reason => {
+      if (settled) return;
+      settled = true;
+      zip.close();
+      reject(reason);
+    };
+    zip.on('error', fail);
+    zip.on('entry', entry => {
+      const name = entry.fileName.replace(/\/$/, '');
+      const parts = name.split('/');
+      if (names.length >= 50000 || name.length > 2048 || parts.length > 64 ||
+          parts.some(part => !part || part === '.' || part === '..' || part.includes('\\') || part.includes('\0'))) {
+        return fail(Error('The library archive has an unsupported entry path or size.'));
+      }
+      if (!seen.has(name)) { seen.add(name); names.push({ parts, directory: entry.fileName.endsWith('/') }); }
+      zip.readEntry();
+    });
+    zip.on('end', () => { if (!settled) { settled = true; resolve(names); } });
+    zip.readEntry();
+  }));
+}
+
+function archiveTree(entries) {
+  const root = { directories: new Map(), files: new Set() };
+  for (const entry of entries) {
+    let node = root;
+    for (const segment of entry.directory ? entry.parts : entry.parts.slice(0, -1)) {
+      if (!node.directories.has(segment)) node.directories.set(segment, { directories: new Map(), files: new Set() });
+      node = node.directories.get(segment);
+    }
+    if (!entry.directory) node.files.add(entry.parts.at(-1));
+  }
+  return root;
+}
 
 class ProjectTree {
   constructor(vscode, { sourceRoots = () => [], importedProjects = () => [] } = {}) {
@@ -36,6 +84,26 @@ class ProjectTree {
     this.sourceRoots = sourceRoots;
     this.importedProjects = importedProjects;
     this.activateCommand = 'vscode.open';
+    this.libraryIndex = new Map();
+    this.memberState = new Map();
+    this.memberGeneration = 0;
+    this.memberQueue = [];
+    this.activeMemberTasks = 0;
+    this.memberRefreshTimers = new Map();
+    this.memberReadyTimer = undefined;
+    this.memberChanges = this.vscode.workspace.onDidChangeTextDocument?.(event => {
+      const uri = event.document?.uri;
+      if (!localUri(uri)) return;
+      const key = uri.toString();
+      if (!this.memberState.delete(key) && !this.memberRefreshTimers.has(key)) return;
+      clearTimeout(this.memberRefreshTimers.get(key));
+      const timer = setTimeout(() => {
+        this.memberRefreshTimers.delete(key);
+        if (!this.disposed) this.events.fire();
+      }, 250);
+      this.memberRefreshTimers.set(key, timer);
+    });
+    this.disposed = false;
   }
 
   getTreeItem(item) { return item; }
@@ -129,6 +197,140 @@ class ProjectTree {
     }
     return libraries.sort((a, b) => path.basename(a.path).localeCompare(path.basename(b.path)));
   }
+  async libraryNode(library, parent) {
+    const { TreeItem, TreeItemCollapsibleState, Uri } = this.vscode;
+    let expandable = false;
+    try {
+      const stat = await fs.stat(library.path);
+      expandable = stat.isDirectory() || stat.isFile() && /\.(?:jar|zip)$/i.test(library.path);
+    } catch { /* Imported metadata can be stale while the Java model refreshes. */ }
+    const row = new TreeItem(path.basename(library.path), expandable ?
+      TreeItemCollapsibleState.Collapsed : TreeItemCollapsibleState.None);
+    row.id = `rocketbrain.project.library:${path.normalize(library.path)}`;
+    row.nodeKind = 'library';
+    row.contextValue = 'rocketbrain.project.library';
+    row.resourceUri = Uri.file(library.path);
+    row.description = library.kind === 'modulepath' ? 'Module path' : 'Class path';
+    row.tooltip = library.path;
+    row.parent = parent;
+    return row;
+  }
+  async libraryChildren(parent) {
+    const libraryPath = parent.libraryPath || parent.resourceUri.fsPath;
+    const stat = await fs.stat(libraryPath);
+    if (stat.isDirectory()) {
+      const directory = parent.resourceUri;
+      const entries = await this.vscode.workspace.fs.readDirectory(directory);
+      entries.sort(([leftName, leftKind], [rightName, rightKind]) =>
+        Number(Boolean(rightKind & this.vscode.FileType.Directory)) -
+          Number(Boolean(leftKind & this.vscode.FileType.Directory)) || leftName.localeCompare(rightName));
+      return entries.map(([name, kind]) => {
+        const uri = this.vscode.Uri.joinPath(directory, name);
+        const row = new this.vscode.TreeItem(name, kind & this.vscode.FileType.Directory ?
+          this.vscode.TreeItemCollapsibleState.Collapsed : this.vscode.TreeItemCollapsibleState.None);
+        row.id = `rocketbrain.project.library:${uri.toString()}`;
+        row.nodeKind = kind & this.vscode.FileType.Directory ? 'libraryDirectory' : 'libraryEntry';
+        row.resourceUri = uri;
+        row.libraryPath = libraryPath;
+        row.parent = parent;
+        return row;
+      });
+    }
+    if (!stat.isFile() || !/\.(?:jar|zip)$/i.test(libraryPath)) return [];
+    const stamp = `${stat.size}:${stat.mtimeMs}`;
+    let cache = this.libraryIndex.get(libraryPath);
+    if (!cache || cache.stamp !== stamp) {
+      cache = { stamp, tree: archiveTree(await archiveEntries(libraryPath)) };
+      if (this.libraryIndex.size >= 8 && !this.libraryIndex.has(libraryPath)) {
+        this.libraryIndex.delete(this.libraryIndex.keys().next().value);
+      }
+      this.libraryIndex.set(libraryPath, cache);
+    }
+    let node = cache.tree;
+    for (const segment of parent.archiveParts || []) node = node.directories.get(segment);
+    if (!node) return [];
+    const rows = [];
+    for (const [name] of [...node.directories].sort(([a], [b]) => a.localeCompare(b))) {
+      const parts = [...(parent.archiveParts || []), name];
+      const row = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.Collapsed);
+      row.id = `rocketbrain.project.library:${libraryPath}!/${parts.join('/')}/`;
+      row.nodeKind = 'libraryDirectory'; row.libraryPath = libraryPath; row.archiveParts = parts;
+      row.parent = parent; row.tooltip = `${libraryPath}!/${parts.join('/')}/`;
+      rows.push(row);
+    }
+    for (const name of [...node.files].sort((a, b) => a.localeCompare(b))) {
+      const parts = [...(parent.archiveParts || []), name];
+      const row = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
+      row.id = `rocketbrain.project.library:${libraryPath}!/${parts.join('/')}`;
+      row.nodeKind = 'libraryEntry'; row.libraryPath = libraryPath;
+      row.parent = parent; row.tooltip = `${libraryPath}!/${parts.join('/')}`;
+      rows.push(row);
+    }
+    return rows;
+  }
+  ensureMemberState(uri) {
+    if (!this.options.members || !/\.(?:java|kt)$/i.test(uri.fsPath) ||
+        !this.containingFolder(uri) || typeof this.vscode.commands.executeCommand !== 'function') return;
+    const key = uri.toString();
+    if (this.memberState.has(key)) return this.memberState.get(key);
+    const pending = { generation: this.memberGeneration, symbols: undefined };
+    this.memberState.set(key, pending);
+    this.memberQueue.push({ uri, key, pending });
+    this.runMemberTasks();
+    return pending;
+  }
+  runMemberTasks() {
+    while (!this.disposed && this.activeMemberTasks < 4 && this.memberQueue.length) {
+      const { uri, key, pending } = this.memberQueue.shift();
+      if (this.memberState.get(key) !== pending || pending.generation !== this.memberGeneration) continue;
+      this.activeMemberTasks++;
+      Promise.resolve().then(() => this.vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', uri))
+        .then(value => {
+          const typeKinds = new Set([
+            this.vscode.SymbolKind?.Class ?? 4, this.vscode.SymbolKind?.Interface ?? 10,
+            this.vscode.SymbolKind?.Enum ?? 9, this.vscode.SymbolKind?.Struct ?? 22
+          ]);
+          const types = [], seen = new Set();
+          const collect = (symbols, depth = 0) => {
+            if (!Array.isArray(symbols) || depth > 32 || seen.size > 10000) return;
+            for (const symbol of symbols) {
+              if (!symbol || typeof symbol.name !== 'string' || !symbol.selectionRange || seen.has(symbol)) continue;
+              seen.add(symbol);
+              if (typeKinds.has(symbol.kind)) types.push(symbol);
+              else collect(symbol.children, depth + 1);
+            }
+          };
+          collect(value);
+          return types;
+        }).catch(() => []).then(symbols => {
+          if (this.disposed || this.memberState.get(key) !== pending ||
+              pending.generation !== this.memberGeneration) return;
+          pending.symbols = symbols;
+          if (!this.memberReadyTimer) this.memberReadyTimer = setTimeout(() => {
+            this.memberReadyTimer = undefined;
+            if (!this.disposed) this.events.fire();
+          }, 25);
+        }).finally(() => { this.activeMemberTasks--; this.runMemberTasks(); });
+    }
+  }
+  memberRows(parent, symbols) {
+    return symbols.filter(symbol => symbol && typeof symbol.name === 'string' && symbol.selectionRange)
+      .map((symbol, index) => {
+        const depth = parent.memberDepth || 0;
+        const children = depth < 32 && Array.isArray(symbol.children) ? symbol.children.filter(child =>
+          child && typeof child.name === 'string' && child.selectionRange) : [];
+        const row = new this.vscode.TreeItem(symbol.name, children.length ?
+          this.vscode.TreeItemCollapsibleState.Collapsed : this.vscode.TreeItemCollapsibleState.None);
+        row.id = `${parent.id}:member:${index}:${symbol.selectionRange.start?.line}:${symbol.selectionRange.start?.character}`;
+        row.nodeKind = 'member'; row.memberChildren = children; row.memberDepth = depth + 1;
+        row.resourceUri = parent.resourceUri; row.parent = parent;
+        row.contextValue = 'rocketbrain.project.member';
+        row.description = symbol.detail || undefined;
+        row.command = { command: 'vscode.open', title: 'Open Member',
+          arguments: [parent.resourceUri, { selection: symbol.selectionRange }] };
+        return row;
+      });
+  }
   setActivateCommand(command) {
     if (typeof command !== 'string' || !command) throw Error('Choose a Project activation command.');
     this.activateCommand = command;
@@ -204,11 +406,17 @@ class ProjectTree {
         for (const [name, kind] of children) if (kind & FileType.Directory) {
           const uri = Uri.joinPath(directory, name);
           queue.push(uri);
-          const row = this.item(uri, true, path.relative(source.fsPath, uri.fsPath).split(path.sep).join('.'), parent);
+          const qualified = path.relative(source.fsPath, uri.fsPath).split(path.sep).join('.');
+          const row = this.item(uri, true, this.options.abbreviateQualifiedNames ?
+            abbreviatedPackage(qualified) : qualified, parent);
+          row.tooltip = qualified;
           row.nodeKind = 'packageFlat'; row.sourceRoot = source;
           found.push(row);
         }
       }
+      const counts = new Map();
+      for (const row of found) counts.set(row.label, (counts.get(row.label) || 0) + 1);
+      for (const row of found) if (counts.get(row.label) > 1) row.label = row.tooltip;
       const files = entries.filter(([, kind]) => !(kind & FileType.Directory))
         .map(([name, , stat]) => this.withFileDetails(
           this.item(Uri.joinPath(parent.resourceUri, name), false, name, parent), stat));
@@ -264,12 +472,19 @@ class ProjectTree {
     if (!parent) {
       if (this.viewMode === 'packages') {
         const sources = await this.availableSourceRoots();
-        if (this.options.modules) return this.workspaceFolders().map(folder => {
+        const rows = this.options.modules ? this.workspaceFolders().map(folder => {
           const row = this.item(folder.uri, true, folder.name);
           row.nodeKind = 'module'; row.collapsibleState = TreeItemCollapsibleState.Expanded;
           return row;
-        });
-        return sources.map(uri => this.sourceItem(uri));
+        }) : sources.map(uri => this.sourceItem(uri));
+        if (this.options.libraryContents && this.externalLibraries().length) {
+          const libraries = new this.vscode.TreeItem('Libraries', TreeItemCollapsibleState.Collapsed);
+          libraries.id = 'rocketbrain.project.externalLibraries';
+          libraries.nodeKind = 'externalLibraries';
+          libraries.contextValue = 'rocketbrain.project.externalLibraries';
+          rows.push(libraries);
+        }
+        return rows;
       }
       if (this.viewMode === 'openFiles') {
         const uris = await this.openFileUris();
@@ -297,17 +512,12 @@ class ProjectTree {
       return roots;
     }
     try {
-      if (parent.nodeKind === 'externalLibraries') return this.externalLibraries().map(library => {
-        const row = new this.vscode.TreeItem(path.basename(library.path), TreeItemCollapsibleState.None);
-        row.id = `rocketbrain.project.library:${path.normalize(library.path)}`;
-        row.nodeKind = 'library';
-        row.contextValue = 'rocketbrain.project.library';
-        row.resourceUri = Uri.file(library.path);
-        row.description = library.kind === 'modulepath' ? 'Module path' : 'Class path';
-        row.tooltip = library.path;
-        row.parent = parent;
-        return row;
-      });
+      if (parent.nodeKind === 'memberFile') return this.memberRows(parent,
+        this.memberState.get(parent.resourceUri.toString())?.symbols || []);
+      if (parent.nodeKind === 'member') return this.memberRows(parent, parent.memberChildren || []);
+      if (parent.nodeKind === 'externalLibraries') return Promise.all(this.externalLibraries()
+        .map(library => this.libraryNode(library, parent)));
+      if (parent.nodeKind === 'library' || parent.nodeKind === 'libraryDirectory') return this.libraryChildren(parent);
       if (this.viewMode === 'packages') {
         if (parent.nodeKind === 'module') return (await this.availableSourceRoots())
           .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
@@ -340,6 +550,11 @@ class ProjectTree {
     else {
       row.contextValue = 'rocketbrain.project.file';
       row.command = { command: this.activateCommand, title: 'Open File', arguments: [uri] };
+      const member = this.ensureMemberState(uri);
+      if (member?.symbols?.length) {
+        row.nodeKind = 'memberFile';
+        row.collapsibleState = TreeItemCollapsibleState.Collapsed;
+      }
     }
     return row;
   }
@@ -381,8 +596,21 @@ class ProjectTree {
     }
   }
 
-  refresh() { this.events.fire(); }
-  dispose() { this.events.dispose(); }
+  refresh() {
+    this.memberGeneration++; this.memberState.clear(); this.memberQueue = [];
+    clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
+    for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
+    this.memberRefreshTimers.clear();
+    this.events.fire();
+  }
+  dispose() {
+    this.disposed = true;
+    this.memberState.clear(); this.memberQueue = [];
+    clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
+    for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
+    this.memberRefreshTimers.clear(); this.memberChanges?.dispose();
+    this.events.dispose();
+  }
 }
 
 function selectInProject(vscode, project, projectView) {

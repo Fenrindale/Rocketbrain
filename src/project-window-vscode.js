@@ -39,16 +39,19 @@ const OPTION_CHOICES = Object.freeze([
   ['openSingleClick', 'Open Files with Single Click'],
   ['alwaysSelectOpenedFile', 'Always Select Opened File'],
   ['modules', 'Modules'],
+  ['members', 'Members'],
   ['excludedFiles', 'Excluded Files'],
-  ['compactMiddlePackages', 'Compact Middle Packages'],
+  ['libraryContents', 'Library Contents'],
   ['flattenPackages', 'Flatten Packages'],
+  ['abbreviateQualifiedNames', 'Abbreviate Qualified Names'],
+  ['compactMiddlePackages', 'Compact Middle Packages'],
   ['fileDetails', 'File Details'],
   ['foldersOnTop', 'Folders Always on Top']
 ]);
 const OPTION_GROUPS = Object.freeze({
   behavior: Object.freeze(['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']),
-  appearance: Object.freeze(['modules', 'excludedFiles', 'compactMiddlePackages',
-    'flattenPackages', 'fileDetails', 'foldersOnTop'])
+  appearance: Object.freeze(['modules', 'members', 'excludedFiles', 'libraryContents',
+    'flattenPackages', 'abbreviateQualifiedNames', 'compactMiddlePackages', 'fileDetails', 'foldersOnTop'])
 });
 const SORT_CHOICES = Object.freeze([
   ['name', 'Name'], ['type', 'Type'],
@@ -192,6 +195,9 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
       .filter(([name]) => name !== 'openSingleClick' || !project.options.previewTab)
       .filter(([name]) => !['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
         project.viewMode === 'packages')
+      .filter(([name]) => !['abbreviateQualifiedNames', 'libraryContents'].includes(name) ||
+        project.viewMode === 'packages')
+      .filter(([name]) => name !== 'abbreviateQualifiedNames' || project.options.flattenPackages)
       .map(([name, label]) => ({ name, label, description: project.options[name] ? 'On' : 'Off' }));
     if (!group || group === 'sortBy') choices.push({ name: 'sortBy', label: 'Sort By', description: project.options.sortBy });
     const title = group ? `Project ${group === 'sortBy' ? 'Sort By' : group === 'behavior' ? 'Behavior' : 'Appearance'}`
@@ -215,7 +221,10 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     const visible = ([name]) =>
       (name !== 'excludedFiles' || project.viewMode === 'project') &&
       (!['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
-        project.viewMode === 'packages');
+        project.viewMode === 'packages') &&
+      (!['abbreviateQualifiedNames', 'libraryContents'].includes(name) ||
+        project.viewMode === 'packages') &&
+      (name !== 'abbreviateQualifiedNames' || project.options.flattenPackages);
     const groupItems = group => OPTION_CHOICES
       .filter(([name]) => OPTION_GROUPS[group].includes(name) && name !== 'foldersOnTop' && visible([name]))
       .map(([id, label]) => ({ id, label, kind: 'checkbox', checked: Boolean(project.options[id]),
