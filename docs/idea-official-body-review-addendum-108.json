@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 365,
+    "newUniqueBodyReviewed": 20,
+    "currentUniqueBodyReviewed": 385,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 890,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0
+  },
+  "entries": [
+    {
+      "slug": "run-debug-configuration-junit.html",
+      "officialTitle": "Run/Debug configuration: JUnit",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-junit.html",
+      "markdownBodySha256": "0ecc96e389c419e87dd6965eb9eefe70c83314274f098e3de4ed6b3b48270684",
+      "markdownBodyBytes": 19857,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-084"
+      ],
+      "workGroup": "testing",
+      "documented": {
+        "entry": "Open Run > Edit Configurations, add JUnit, or modify the run configuration from a test gutter action.",
+        "interaction": "Choose module classpath, JRE and Test kind such as class, method, package, pattern, category, UniqueId or JUnit 5 tags; set arguments and Before Launch tasks.",
+        "result": "The saved configuration runs or debugs the selected JUnit scope using its specified runtime and options."
+      },
+      "nextSameInputCheck": "Compare add-template dialog, each Test kind field, pattern expansion, run result, debug entry and saved configuration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-testng.html",
+      "officialTitle": "Run/Debug Configuration: TestNG",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-testng.html",
+      "markdownBodySha256": "5ce3ad4a70a4945e66833483f25b2a38d64831cd50c00856f04e80c95aa2cf23",
+      "markdownBodyBytes": 17228,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-084"
+      ],
+      "workGroup": "testing",
+      "documented": {
+        "entry": "Open Run > Edit Configurations and select a TestNG run/debug configuration.",
+        "interaction": "On Configuration choose package, pattern, group, suite XML, class or method and module search scope; adjust JDK Settings, Parameters, coverage and Before Launch tabs.",
+        "result": "The configuration runs or debugs the chosen TestNG tests with selected runner parameters."
+      },
+      "nextSameInputCheck": "Compare TestNG tabs, group and suite selectors, module scope, persisted options and test result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-tests-in-gradle.html",
+      "officialTitle": "Testing in Gradle",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-tests-in-gradle.html",
+      "markdownBodySha256": "bce6858d4dd912860be759876ee8ff1f9c9a9058d0726e21617d2250ee2acf45",
+      "markdownBodyBytes": 5727,
+      "relatedRequirementIds": [
+        "IDEA-070",
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-086"
+      ],
+      "workGroup": "testing",
+      "documented": {
+        "entry": "In the Gradle tool window settings, choose Run test using; then use a test gutter or context menu Run/Debug action.",
+        "interaction": "Select Gradle, IntelliJ IDEA or Choose per test runner; choose coverage or debug and optionally show internal Gradle test suites.",
+        "result": "The chosen runner executes the test and displays results in the Run test tab; Choose per test remembers the choice."
+      },
+      "nextSameInputCheck": "Compare runner selector, dual gutter choices, persisted per-test choice, debug script option, coverage and Run results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-tests-in-maven.html",
+      "officialTitle": "Testing in Maven",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-tests-in-maven.html",
+      "markdownBodySha256": "644f621f0c531133bf06e6c610aeb59bc4cbace25ece88b50b49540502267bfe",
+      "markdownBodyBytes": 7175,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "workGroup": "testing",
+      "documented": {
+        "entry": "Use the test gutter, Maven Lifecycle > test, or a Maven run configuration to launch tests.",
+        "interaction": "Choose a single test or lifecycle goal, optionally delegate to Maven, skip tests in Maven settings, or attach Remote JVM Debug for Maven test debugging.",
+        "result": "Maven runs the configured tests and displays output in the Run tool window, or the debugger attaches at the configured port."
+      },
+      "nextSameInputCheck": "Compare gutter and lifecycle entry, single-test configuration, skip-tests setting, Run result and remote debug sequence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "list-of-run-debug-configurations.html",
+      "officialTitle": "List of run/debug configuration templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/list-of-run-debug-configurations.html",
+      "markdownBodySha256": "e4ba0965816495ac61eb7d7404e43999507998b75d0656e3ce7368458b46459d",
+      "markdownBodyBytes": 10514,
+      "relatedRequirementIds": [
+        "IDEA-073"
+      ],
+      "workGroup": "run-and-build",
+      "documented": {
+        "entry": "Open the Add Configuration template chooser in Run/Debug Configurations.",
+        "interaction": "Inspect available configuration types; availability depends on installed and enabled plugins.",
+        "result": "The chooser presents a template catalogue leading to type-specific configuration dialogs."
+      },
+      "nextSameInputCheck": "Compare template list, categories, plugin-dependent presence and selected template dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration.html",
+      "officialTitle": "Run/debug configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration.html",
+      "markdownBodySha256": "8d53fae2295366374c28ed5d6823cecb772142f07ebb58fc1bdb929c9bdce33d",
+      "markdownBodyBytes": 12161,
+      "relatedRequirementIds": [
+        "IDEA-073"
+      ],
+      "workGroup": "run-and-build",
+      "documented": {
+        "entry": "Use an executable gutter/context action or Run > Edit Configurations to create a run/debug configuration.",
+        "interaction": "Modify a temporary configuration, add one from a template, set parameters, launch, and optionally Store as project file.",
+        "result": "A named configuration appears in run lists and can be reused or shared as a project file."
+      },
+      "nextSameInputCheck": "Compare temporary-to-permanent action, add dialog, launch popup, project-file toggle and persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-gradle.html",
+      "officialTitle": "Run/Debug Configuration: Gradle",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-gradle.html",
+      "markdownBodySha256": "a853f9c392c3274d5c87d37e0e7e7c5309c969e5bd1881403db4d50bc594b72d",
+      "markdownBodyBytes": 17332,
+      "relatedRequirementIds": [
+        "IDEA-070",
+        "IDEA-073"
+      ],
+      "workGroup": "run-and-build",
+      "documented": {
+        "entry": "Choose Add Configuration > Gradle or Modify Run Configuration on a Gradle task.",
+        "interaction": "Set task names and arguments, Gradle project location, target, environment, Gradle settings, logs, coverage and Before Launch options.",
+        "result": "The named configuration runs the selected task sequence and displays output in the Run tool window."
+      },
+      "nextSameInputCheck": "Compare task prefill, Insert Tasks popup, project selector, target/options, run output and sharing.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-maven.html",
+      "officialTitle": "Run/Debug Configuration: Maven",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-maven.html",
+      "markdownBodySha256": "0a46f5d9b370dffe67d7778553780cf1bed329a286f4e856393cf1ec0eed6dce",
+      "markdownBodyBytes": 19614,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-073"
+      ],
+      "workGroup": "run-and-build",
+      "documented": {
+        "entry": "Choose Add Configuration > Maven or Modify Run Configuration on a Maven goal.",
+        "interaction": "Select Maven version and project, enter valid phase or goal plus arguments and profiles, then set environment, Java, logs and Before Launch options.",
+        "result": "The saved configuration executes the selected Maven goals; without a valid phase or goal it is not runnable."
+      },
+      "nextSameInputCheck": "Compare goal prefill, Insert Goals popup, profile and Maven selectors, invalid goal state and run output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-gradle-tasks.html",
+      "officialTitle": "Gradle tasks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-tasks.html",
+      "markdownBodySha256": "8eded3dd16492f384395b9ca07296a6abe1126b6a5688e913e64c43db4621208",
+      "markdownBodyBytes": 14684,
+      "relatedRequirementIds": [
+        "IDEA-070",
+        "IDEA-073"
+      ],
+      "workGroup": "run-and-build",
+      "documented": {
+        "entry": "Open Gradle tool window and double-click or right-click a task, or press Ctrl twice for Run Anything.",
+        "interaction": "Enter one or multiple task names, create or modify a task run configuration, and set a task trigger if needed.",
+        "result": "Gradle runs selected tasks in the Run tool window and stores a reusable configuration when requested."
+      },
+      "nextSameInputCheck": "Compare task tree, Run Anything choices, multi-task ordering, context menu, trigger and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-maven-goals.html",
+      "officialTitle": "Maven goals",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-maven-goals.html",
+      "markdownBodySha256": "353208a624071087c1e26c5552ae70d1651cedddb2d0372e2b5dc21d38492a40",
+      "markdownBodyBytes": 8811,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-073"
+      ],
+      "workGroup": "run-and-build",
+      "documented": {
+        "entry": "Open Maven Lifecycle or click Execute Maven Goal; Ctrl twice opens Run Anything.",
+        "interaction": "Search recent goals, run a lifecycle goal, select several goals for a run configuration, or attach activation-phase triggers.",
+        "result": "The selected goals execute in Run and reusable entries appear under Run Configurations."
+      },
+      "nextSameInputCheck": "Compare lifecycle context menu, Run Anything recents, multi-goal dialog, triggers and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-support.html",
+      "officialTitle": "Spring",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-support.html",
+      "markdownBodySha256": "a5d0af1b761940047ee7b0b84797a12217d09c7875afecc87eecad929f897cbb",
+      "markdownBodyBytes": 1795,
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-053"
+      ],
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Open Settings > Plugins and inspect enabled Spring-related plugins.",
+        "interaction": "Enable Spring support and create or open a Spring project; the documented full support requires Ultimate subscription.",
+        "result": "Project wizard, code highlighting, context actions, embedded documentation, navigation, debugger and run configurations become available according to edition and plugins."
+      },
+      "nextSameInputCheck": "Compare plugin/edition state, project wizard entry, contextual editor actions and resulting tool windows.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-support-tutorial.html",
+      "officialTitle": "Tutorial: Explore Spring support features",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-support-tutorial.html",
+      "markdownBodySha256": "560157b7a8fd2be85b8fe1f299ec5a0e80452429da498e3cd63de50f54e01aae",
+      "markdownBodyBytes": 27713,
+      "relatedRequirementIds": [
+        "IDEA-052",
+        "IDEA-053",
+        "IDEA-069"
+      ],
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "In a Spring Boot pom.xml, invoke New > Add Starters and add Spring Data JPA plus H2.",
+        "interaction": "Sync Maven, create entity, repository and controller classes, run the Boot application, then use endpoint gutter action to create and execute HTTP requests.",
+        "result": "The REST endpoint responds and the HTTP client shows the request results after the added dependencies and code are built."
+      },
+      "nextSameInputCheck": "Compare Add Starters modal, Maven sync prompt, entity and endpoint gutters, HTTP request editor and response.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-boot-tutorial-create-project.html",
+      "officialTitle": "Spring Boot REST API tutorial, part 1: Create and run a project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-boot-tutorial-create-project.html",
+      "markdownBodySha256": "8c473bc1163e554fadfb8184080b42e41e7020331002b37d62e7ea59df57585a",
+      "markdownBodyBytes": 6550,
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-073"
+      ],
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "From the launch wizard choose Spring Boot under Generators.",
+        "interaction": "Set project name, Java, Maven, coordinates, JDK/Java version and Jar packaging; create a controller and run the main class from its gutter.",
+        "result": "The generated Spring Boot project starts and the Run tool window reports the embedded server."
+      },
+      "nextSameInputCheck": "Compare wizard page order, version validation, generated tree, gutter Run and server output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "hibernate.html",
+      "officialTitle": "Hibernate",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/hibernate.html",
+      "markdownBodySha256": "c0b0f4593f4c9101d8324d6f85b911a2fd36e86ae84e067b74f7e2671574e9a3",
+      "markdownBodyBytes": 11884,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-062",
+        "IDEA-063"
+      ],
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "Create a Jakarta EE project with Persistence and Hibernate, or add Hibernate to an existing Maven/Gradle build.",
+        "interaction": "Sync dependencies, invoke Edit Hibernate QL Fragment for an HQL string, or execute an HQL query in JPA Console with parameter dialog.",
+        "result": "Hibernate tooling edits and validates the query and console execution displays query results."
+      },
+      "nextSameInputCheck": "Compare project dependency flow, HQL fragment popup, JPA Console execute button, parameter dialog and results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "hibernate-debugger.html",
+      "officialTitle": "Hibernate Debugger",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/hibernate-debugger.html",
+      "markdownBodySha256": "b11be1cd7a77db4c67e3cbe478f66a69c994a063f6632cfc2a6460cae4cc136d",
+      "markdownBodyBytes": 23941,
+      "relatedRequirementIds": [
+        "IDEA-063",
+        "IDEA-075"
+      ],
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "With Hibernate 6+ and Hibernate Debugger, JPA and Database plugins enabled, start a debug session that runs Hibernate queries.",
+        "interaction": "Open Debug > Console, expand highlighted SQL entries, filter suspected N+1 queries, follow invocation stack, or rerun captured HQL and SQL.",
+        "result": "Console entries reveal SQL/HQL, timing, transaction and origin; selected source links jump to the query trigger."
+      },
+      "nextSameInputCheck": "Compare plugin prerequisites, collapsed log, filter popup, invocation stack navigation and rerun parameters.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-the-hibernate-console.html",
+      "officialTitle": "Hibernate console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-the-hibernate-console.html",
+      "markdownBodySha256": "3eb2c78d0bd26f0217041d554b226d726e0ad0476cf844ddea63ea17ef5a67f6",
+      "markdownBodyBytes": 6817,
+      "relatedRequirementIds": [
+        "IDEA-062",
+        "IDEA-063"
+      ],
+      "workGroup": "spring-and-jpa",
+      "documented": {
+        "entry": "In Persistence, right-click a session factory or entity and choose JPA Console.",
+        "interaction": "Write and run HQL, navigate to a class or field, and optionally select VM and Env Configuration when custom JVM options are needed.",
+        "result": "A dedicated console tab executes HQL and displays results using the selected runtime options."
+      },
+      "nextSameInputCheck": "Compare Persistence context menu, console tab toolbar, HQL results, source navigation and VM popup.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-inspection.html",
+      "officialTitle": "Code inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-inspection.html",
+      "markdownBodySha256": "b9d4ec011225f7730e9e551320dc5de69422e4bed1d8834af23f2dbd1bee3649",
+      "markdownBodyBytes": 3875,
+      "relatedRequirementIds": [
+        "IDEA-038"
+      ],
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Open Settings > Editor > Inspections or Configure Current File Analysis > Configure Inspections.",
+        "interaction": "Choose an inspection and its severity/settings; return to the editor to view highlighted findings and available fixes.",
+        "result": "The selected inspection profile controls how code problems are marked and presented."
+      },
+      "nextSameInputCheck": "Compare settings tree, severity editor, current-file popup, highlighted finding and quick fix.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "file-and-project-wide-analysis.html",
+      "officialTitle": "File and project-wide analysis",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/file-and-project-wide-analysis.html",
+      "markdownBodySha256": "d9f9f1e57ab1b46290a3323ee6a1185dcc9f2ae6c4c0dea578d28d357ac4a663",
+      "markdownBodyBytes": 8667,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-071"
+      ],
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Open View > Tool Windows > Problems for current-file issues; install Project Wide Analysis plugin for Java project errors.",
+        "interaction": "Navigate current-file problems or enable Project Errors in Problems and configure advanced analysis settings.",
+        "result": "Problems displays selected findings and source navigation; the Project Errors tab aggregates Java project findings when enabled."
+      },
+      "nextSameInputCheck": "Compare current-file navigation, plugin prerequisite, Project Errors toggle, source jump and settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bytecode-viewer.html",
+      "officialTitle": "Bytecode viewer",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bytecode-viewer.html",
+      "markdownBodySha256": "3f0178c92bb5c60fcc16b34141fcd6bc8abfb8a263df0ce73e04e9d65bfb0d46",
+      "markdownBodyBytes": 1142,
+      "relatedRequirementIds": [
+        "IDEA-048"
+      ],
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Enable Bytecode Viewer plugin in Settings > Plugins, open a compiled class and choose View > Show Bytecode.",
+        "interaction": "Inspect the syntax-highlighted bytecode viewer.",
+        "result": "The compiled class bytecode appears in a readable viewer."
+      },
+      "nextSameInputCheck": "Compare plugin state, View menu item, bytecode tab and source-to-bytecode context.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "decompiler.html",
+      "officialTitle": "Bytecode decompiler",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/decompiler.html",
+      "markdownBodySha256": "593fdf4edd4347c3769bb72f1593a54cd835a0c753d3073c6bcab4792d2bd388",
+      "markdownBodyBytes": 2294,
+      "relatedRequirementIds": [
+        "IDEA-048"
+      ],
+      "workGroup": "navigation-and-editor",
+      "documented": {
+        "entry": "Enable Java Bytecode Decompiler plugin and open a compiled .class file in the editor.",
+        "interaction": "Inspect the human-readable Java view without creating a .java file.",
+        "result": "The editor shows decompiled source while the original compiled file remains the opened artifact."
+      },
+      "nextSameInputCheck": "Compare class open, editor label/content, navigation from decompiled source and file persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
