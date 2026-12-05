@@ -1,0 +1,4170 @@
+{
+  "asOf": "2026-12-06",
+  "sourceRevision": "ea3809889a1dfebc9fd922750b18c6bd62e5bbe6",
+  "installedProduct": "Rocketbrain Desktop 0.123.0 / extension 0.274.0",
+  "unit": "400 selected Windows key/action pairs; not the full IDEA/DataGrip default keymap",
+  "evidence": {
+    "workbenchSha256": "035e645cbc4787fe0bd0252769cb478ddbc4e691595010e37820672f3e31d6e9",
+    "installedManifestSha256": "44afc7d1e14604e00ab3ace7740a694cef5c20240f2dc38b7bd582702119c0a0",
+    "exactKeyboardPatchBytes": 86043,
+    "exactKeyboardPatchOccurrences": 1,
+    "installedMouseMarkers": 5,
+    "sourceManifestKeybindings": 86,
+    "installedManifestKeybindings": 25,
+    "removedSourceBindings": 61,
+    "removedOldProfileBindings": 52
+  },
+  "summary": {
+    "selectedRows": 400,
+    "products": {
+      "idea": 206,
+      "datagrip": 194
+    },
+    "installedStaticStates": {
+      "installed-extension-rule-present": 4,
+      "installed-mouse-patch-markers-present": 8,
+      "installed-workbench-keymap-exact": 326,
+      "native-command-differs-from-ledger": 4,
+      "native-key-registration-source-only": 40,
+      "native-key-registration-unresolved": 18
+    },
+    "sharedInputGroups": 16,
+    "installedInputAndOutcomeVerified": 0,
+    "originalPairedOutcomeVerified": 0
+  },
+  "limits": "Exact embedded bytes and manifest entries prove packaging only. Native defaults, context precedence, pressed-key results, popup flows and original-product parity require installed input.",
+  "sharedInputGroups": [
+    {
+      "input": "idea:Ctrl+Shift+F8",
+      "ids": [
+        "I013",
+        "I170"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:Ctrl+D",
+      "ids": [
+        "I037",
+        "I191",
+        "I192"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:Ctrl+Alt+Shift+Left",
+      "ids": [
+        "I103",
+        "I202"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:Ctrl+Alt+Shift+Right",
+      "ids": [
+        "I104",
+        "I203"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:F7",
+      "ids": [
+        "I159",
+        "I193"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:Shift+F7",
+      "ids": [
+        "I160",
+        "I194"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:Ctrl+Alt+Shift+Down",
+      "ids": [
+        "I187",
+        "I205"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "idea:Ctrl+Alt+Shift+Up",
+      "ids": [
+        "I188",
+        "I204"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Ctrl+Shift+F8",
+      "ids": [
+        "D012",
+        "D162"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Ctrl+D",
+      "ids": [
+        "D034",
+        "D178",
+        "D179"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Ctrl+Alt+Shift+Left",
+      "ids": [
+        "D100",
+        "D189"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Ctrl+Alt+Shift+Right",
+      "ids": [
+        "D101",
+        "D190"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:F7",
+      "ids": [
+        "D151",
+        "D180"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Shift+F7",
+      "ids": [
+        "D152",
+        "D181"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Ctrl+Alt+Shift+Down",
+      "ids": [
+        "D174",
+        "D192"
+      ],
+      "contextOutcome": "not-replayed"
+    },
+    {
+      "input": "datagrip:Ctrl+Alt+Shift+Up",
+      "ids": [
+        "D175",
+        "D191"
+      ],
+      "contextOutcome": "not-replayed"
+    }
+  ],
+  "rows": [
+    {
+      "id": "I001",
+      "product": "idea",
+      "key": "Double Shift",
+      "action": "통합 검색 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I002",
+      "product": "idea",
+      "key": "Ctrl+Shift+A",
+      "action": "IDE 동작 검색",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I003",
+      "product": "idea",
+      "key": "Alt+1",
+      "action": "프로젝트 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I004",
+      "product": "idea",
+      "key": "Ctrl+Shift+F9",
+      "action": "프로젝트 정리 후 다시 빌드",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I005",
+      "product": "idea",
+      "key": "Alt+Enter",
+      "action": "현재 위치의 제안 동작 표시",
+      "sourceState": "retained-extension-binding-declared",
+      "installedStaticState": "installed-extension-rule-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I006",
+      "product": "idea",
+      "key": "Ctrl+E",
+      "action": "최근 파일 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I007",
+      "product": "idea",
+      "key": "Alt+F7",
+      "action": "심벌 사용처 찾기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I008",
+      "product": "idea",
+      "key": "Alt+F1",
+      "action": "현재 파일이나 개체를 지정한 도구창에서 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I009",
+      "product": "idea",
+      "key": "Ctrl+Alt+S",
+      "action": "IDE 설정 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I010",
+      "product": "idea",
+      "key": "Alt+Insert",
+      "action": "선택 위치에서 코드 또는 개체 생성",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I011",
+      "product": "idea",
+      "key": "Double Ctrl",
+      "action": "실행 명령 검색 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I012",
+      "product": "idea",
+      "key": "Alt+Shift+F9",
+      "action": "디버그할 구성 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I013",
+      "product": "idea",
+      "key": "Ctrl+Shift+F8",
+      "action": "브레이크포인트 목록 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I014",
+      "product": "idea",
+      "key": "Ctrl+Alt+F5",
+      "action": "실행 중인 프로세스에 디버거 연결",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I015",
+      "product": "idea",
+      "key": "Alt+`",
+      "action": "버전 관리 작업 팝업 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I016",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+T",
+      "action": "현재 선택의 리팩터링 메뉴 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I017",
+      "product": "idea",
+      "key": "Ctrl+Alt+L",
+      "action": "코드 서식 정리",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I018",
+      "product": "idea",
+      "key": "Ctrl+Alt+Insert",
+      "action": "현재 디렉터리에서 새 파일 또는 개체 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I019",
+      "product": "idea",
+      "key": "Ctrl+F9",
+      "action": "프로젝트 빌드",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I020",
+      "product": "idea",
+      "key": "Ctrl+X",
+      "action": "선택 영역 잘라내기",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I021",
+      "product": "idea",
+      "key": "Ctrl+C",
+      "action": "선택 영역 복사",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I022",
+      "product": "idea",
+      "key": "Ctrl+V",
+      "action": "붙여넣기",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I023",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+V",
+      "action": "일반 텍스트로 붙여넣기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I024",
+      "product": "idea",
+      "key": "Ctrl+Shift+V",
+      "action": "붙여넣을 클립보드 이력 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I025",
+      "product": "idea",
+      "key": "Ctrl+Shift+C",
+      "action": "파일 경로 복사",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I026",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+C",
+      "action": "심벌 참조 복사",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I027",
+      "product": "idea",
+      "key": "Ctrl+S",
+      "action": "열린 변경 사항 모두 저장",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I028",
+      "product": "idea",
+      "key": "Ctrl+Z",
+      "action": "이전 편집 취소",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I029",
+      "product": "idea",
+      "key": "Ctrl+Shift+Z",
+      "action": "취소한 편집 다시 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I030",
+      "product": "idea",
+      "key": "Tab",
+      "action": "선택 영역 들여쓰기",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I031",
+      "product": "idea",
+      "key": "Shift+Tab",
+      "action": "선택 영역 또는 줄의 들여쓰기 줄이기",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I032",
+      "product": "idea",
+      "key": "Ctrl+Alt+I",
+      "action": "줄 들여쓰기 자동 정리",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I033",
+      "product": "idea",
+      "key": "Shift+Enter",
+      "action": "아래 줄에 새 줄 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I034",
+      "product": "idea",
+      "key": "Ctrl+Alt+Enter",
+      "action": "위 줄에 새 줄 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I035",
+      "product": "idea",
+      "key": "Ctrl+Y",
+      "action": "현재 줄 삭제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I036",
+      "product": "idea",
+      "key": "Ctrl+Shift+J",
+      "action": "현재 줄과 다음 줄 연결",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I037",
+      "product": "idea",
+      "key": "Ctrl+D",
+      "action": "현재 줄 또는 선택 영역 복제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I038",
+      "product": "idea",
+      "key": "Ctrl+Shift+U",
+      "action": "선택 텍스트의 대소문자 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I039",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Insert",
+      "action": "스크래치 파일 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I040",
+      "product": "idea",
+      "key": "Shift+F4",
+      "action": "별도 창에 소스 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I041",
+      "product": "idea",
+      "key": "Alt+Shift+.",
+      "action": "전체 편집기 글자 크기 확대",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I042",
+      "product": "idea",
+      "key": "Alt+Shift+Comma",
+      "action": "전체 편집기 글자 크기 축소",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I043",
+      "product": "idea",
+      "key": "Ctrl+Left",
+      "action": "커서를 앞 단어로 이동",
+      "sourceState": "pinned-native-registration-key-mismatch",
+      "installedStaticState": "native-command-differs-from-ledger",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I044",
+      "product": "idea",
+      "key": "Ctrl+Right",
+      "action": "커서를 다음 단어로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I045",
+      "product": "idea",
+      "key": "Home",
+      "action": "커서를 줄 시작으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I046",
+      "product": "idea",
+      "key": "End",
+      "action": "커서를 줄 끝으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I047",
+      "product": "idea",
+      "key": "Ctrl+Shift+M",
+      "action": "짝이 되는 괄호로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I048",
+      "product": "idea",
+      "key": "Ctrl+[",
+      "action": "코드 블록 시작으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I049",
+      "product": "idea",
+      "key": "Ctrl+]",
+      "action": "코드 블록 끝으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I050",
+      "product": "idea",
+      "key": "Alt+Down",
+      "action": "다음 메서드 선언으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I051",
+      "product": "idea",
+      "key": "Alt+Up",
+      "action": "이전 메서드 선언으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I052",
+      "product": "idea",
+      "key": "Ctrl+Page Up",
+      "action": "커서를 현재 화면 위로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I053",
+      "product": "idea",
+      "key": "Ctrl+Page Down",
+      "action": "커서를 현재 화면 아래로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I054",
+      "product": "idea",
+      "key": "Page Up",
+      "action": "이전 화면으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I055",
+      "product": "idea",
+      "key": "Page Down",
+      "action": "다음 화면으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I056",
+      "product": "idea",
+      "key": "Ctrl+Home",
+      "action": "문서 시작으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I057",
+      "product": "idea",
+      "key": "Ctrl+End",
+      "action": "문서 끝으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I058",
+      "product": "idea",
+      "key": "Ctrl+A",
+      "action": "문서 전체 선택",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I059",
+      "product": "idea",
+      "key": "Shift+Left",
+      "action": "왼쪽 문자까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I060",
+      "product": "idea",
+      "key": "Shift+Right",
+      "action": "오른쪽 문자까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I061",
+      "product": "idea",
+      "key": "Ctrl+Shift+Left",
+      "action": "앞 단어까지 선택",
+      "sourceState": "pinned-native-registration-key-mismatch",
+      "installedStaticState": "native-command-differs-from-ledger",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I062",
+      "product": "idea",
+      "key": "Ctrl+Shift+Right",
+      "action": "다음 단어까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I063",
+      "product": "idea",
+      "key": "Shift+Home",
+      "action": "줄 시작까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I064",
+      "product": "idea",
+      "key": "Shift+End",
+      "action": "줄 끝까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I065",
+      "product": "idea",
+      "key": "Shift+Up",
+      "action": "위 줄까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I066",
+      "product": "idea",
+      "key": "Shift+Down",
+      "action": "아래 줄까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I067",
+      "product": "idea",
+      "key": "Ctrl+Shift+[",
+      "action": "코드 블록 시작까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I068",
+      "product": "idea",
+      "key": "Ctrl+Shift+]",
+      "action": "코드 블록 끝까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I069",
+      "product": "idea",
+      "key": "Ctrl+Shift+Page Up",
+      "action": "현재 화면 위까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I070",
+      "product": "idea",
+      "key": "Ctrl+Shift+Page Down",
+      "action": "현재 화면 아래까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I071",
+      "product": "idea",
+      "key": "Shift+Page Up",
+      "action": "이전 화면까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I072",
+      "product": "idea",
+      "key": "Shift+Page Down",
+      "action": "다음 화면까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I073",
+      "product": "idea",
+      "key": "Ctrl+Shift+Home",
+      "action": "문서 시작까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I074",
+      "product": "idea",
+      "key": "Ctrl+Shift+End",
+      "action": "문서 끝까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I075",
+      "product": "idea",
+      "key": "Ctrl+W",
+      "action": "구문 단위로 선택 영역 확장",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I076",
+      "product": "idea",
+      "key": "Ctrl+Shift+W",
+      "action": "구문 단위로 선택 영역 축소",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I077",
+      "product": "idea",
+      "key": "Ctrl+NumPad +",
+      "action": "현재 코드 접기 펼치기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I078",
+      "product": "idea",
+      "key": "Ctrl+NumPad -",
+      "action": "현재 코드 접기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I079",
+      "product": "idea",
+      "key": "Ctrl+Alt+NumPad +",
+      "action": "현재 영역과 하위 코드 모두 펼치기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I080",
+      "product": "idea",
+      "key": "Ctrl+Alt+NumPad -",
+      "action": "현재 영역과 하위 코드 모두 접기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I081",
+      "product": "idea",
+      "key": "Ctrl+Shift+NumPad +",
+      "action": "문서 접기 모두 펼치기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I082",
+      "product": "idea",
+      "key": "Ctrl+Shift+NumPad -",
+      "action": "문서 접기 모두 닫기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I083",
+      "product": "idea",
+      "key": "Ctrl+.",
+      "action": "선택 영역 접기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I084",
+      "product": "idea",
+      "key": "Alt+Shift+Click",
+      "action": "커서 추가 또는 제거",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I085",
+      "product": "idea",
+      "key": "Alt+Shift+Insert",
+      "action": "열 선택 모드 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I086",
+      "product": "idea",
+      "key": "Double Ctrl + Up",
+      "action": "위 줄에 커서 복제",
+      "sourceState": "desktop-gesture-gated-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I087",
+      "product": "idea",
+      "key": "Double Ctrl + Down",
+      "action": "아래 줄에 커서 복제",
+      "sourceState": "desktop-gesture-gated-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I088",
+      "product": "idea",
+      "key": "Alt+Shift+G",
+      "action": "선택한 줄마다 커서 추가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I089",
+      "product": "idea",
+      "key": "Alt+J",
+      "action": "다음 일치 위치를 선택 영역에 추가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I090",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+J",
+      "action": "일치 위치 모두 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I091",
+      "product": "idea",
+      "key": "Alt+Shift+J",
+      "action": "마지막으로 추가한 일치 위치 선택 해제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I092",
+      "product": "idea",
+      "key": "Alt+Shift+Middle-Click",
+      "action": "사각형 선택 만들기",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I093",
+      "product": "idea",
+      "key": "Alt+Click",
+      "action": "드래그로 사각형 선택 만들기",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I094",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Click",
+      "action": "드래그로 여러 사각형 선택 만들기",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I095",
+      "product": "idea",
+      "key": "Ctrl+Space",
+      "action": "기본 자동완성",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I096",
+      "product": "idea",
+      "key": "Ctrl+Shift+Space",
+      "action": "기대 타입에 맞는 자동완성",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I097",
+      "product": "idea",
+      "key": "Ctrl+Alt+Space",
+      "action": "기본 자동완성 후보 확장",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I098",
+      "product": "idea",
+      "key": "Ctrl+Shift+Enter",
+      "action": "현재 문장 완성",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I099",
+      "product": "idea",
+      "key": "Ctrl+P",
+      "action": "호출의 매개변수 정보 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I100",
+      "product": "idea",
+      "key": "Ctrl+Q",
+      "action": "현재 심벌 문서 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I101",
+      "product": "idea",
+      "key": "Ctrl+Shift+Up",
+      "action": "현재 문장을 위로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I102",
+      "product": "idea",
+      "key": "Ctrl+Shift+Down",
+      "action": "현재 문장을 아래로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I103",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Left",
+      "action": "구문 요소를 왼쪽으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I104",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Right",
+      "action": "구문 요소를 오른쪽으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I105",
+      "product": "idea",
+      "key": "Alt+Shift+Up",
+      "action": "현재 줄을 위로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I106",
+      "product": "idea",
+      "key": "Alt+Shift+Down",
+      "action": "현재 줄을 아래로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I107",
+      "product": "idea",
+      "key": "Ctrl+/",
+      "action": "줄 주석 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I108",
+      "product": "idea",
+      "key": "Ctrl+Shift+/",
+      "action": "블록 주석 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I109",
+      "product": "idea",
+      "key": "Ctrl+Alt+T",
+      "action": "선택 구문을 제어 구조 등으로 감싸기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I110",
+      "product": "idea",
+      "key": "Ctrl+G",
+      "action": "줄 또는 열 번호로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I111",
+      "product": "idea",
+      "key": "Ctrl+Tab",
+      "action": "열려 있는 편집기와 도구창 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I112",
+      "product": "idea",
+      "key": "Alt+Shift+C",
+      "action": "최근 변경 사항 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I113",
+      "product": "idea",
+      "key": "Ctrl+Shift+Backspace",
+      "action": "마지막으로 편집한 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I114",
+      "product": "idea",
+      "key": "Ctrl+Alt+Left",
+      "action": "이전 탐색 위치로 돌아가기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I115",
+      "product": "idea",
+      "key": "Ctrl+Alt+Right",
+      "action": "다음 탐색 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I116",
+      "product": "idea",
+      "key": "Alt+Right",
+      "action": "다음 탭 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I117",
+      "product": "idea",
+      "key": "Alt+Left",
+      "action": "이전 탭 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I118",
+      "product": "idea",
+      "key": "F11",
+      "action": "이름 없는 북마크 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I119",
+      "product": "idea",
+      "key": "Ctrl+Shift+[digit]",
+      "action": "번호가 있는 북마크 전환",
+      "sourceState": "desktop-digit-family-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I120",
+      "product": "idea",
+      "key": "Ctrl+F11",
+      "action": "문자나 번호가 있는 북마크 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I121",
+      "product": "idea",
+      "key": "Shift+F11",
+      "action": "북마크 전체 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I122",
+      "product": "idea",
+      "key": "Ctrl+[digit]",
+      "action": "해당 번호의 북마크로 이동",
+      "sourceState": "desktop-digit-family-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I123",
+      "product": "idea",
+      "key": "Ctrl+Shift+F11",
+      "action": "문자나 번호가 있는 북마크 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I124",
+      "product": "idea",
+      "key": "Alt+2",
+      "action": "북마크 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I125",
+      "product": "idea",
+      "key": "Alt+7",
+      "action": "파일 구조 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I126",
+      "product": "idea",
+      "key": "Alt+3",
+      "action": "검색 결과 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I127",
+      "product": "idea",
+      "key": "Ctrl+Alt+Down",
+      "action": "활성 검색 또는 사용처의 다음 결과로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I128",
+      "product": "idea",
+      "key": "Ctrl+Alt+Up",
+      "action": "활성 검색 또는 사용처의 이전 결과로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I129",
+      "product": "idea",
+      "key": "Ctrl+F",
+      "action": "현재 문서에서 검색",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I130",
+      "product": "idea",
+      "key": "F3",
+      "action": "다음 검색 일치 위치로 이동",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I131",
+      "product": "idea",
+      "key": "Shift+F3",
+      "action": "이전 검색 일치 위치로 이동",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I132",
+      "product": "idea",
+      "key": "Ctrl+R",
+      "action": "현재 문서에서 바꾸기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I133",
+      "product": "idea",
+      "key": "Ctrl+Shift+F",
+      "action": "파일 여러 개에서 검색",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I134",
+      "product": "idea",
+      "key": "Ctrl+Shift+R",
+      "action": "파일 여러 개에서 바꾸기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I135",
+      "product": "idea",
+      "key": "Ctrl+F3",
+      "action": "커서 아래 단어의 다음 위치 찾기",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I136",
+      "product": "idea",
+      "key": "Ctrl+Shift+N",
+      "action": "이름으로 파일 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I137",
+      "product": "idea",
+      "key": "Ctrl+F12",
+      "action": "현재 파일의 구조 팝업 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I138",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+N",
+      "action": "이름으로 심벌 찾기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I139",
+      "product": "idea",
+      "key": "Ctrl+B",
+      "action": "선언 또는 사용처로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I140",
+      "product": "idea",
+      "key": "Ctrl+Shift+B",
+      "action": "타입 선언으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I141",
+      "product": "idea",
+      "key": "Ctrl+Alt+F7",
+      "action": "근처 사용처를 팝업에 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I142",
+      "product": "idea",
+      "key": "Ctrl+U",
+      "action": "상위 메서드로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I143",
+      "product": "idea",
+      "key": "Ctrl+Alt+B",
+      "action": "구현으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I144",
+      "product": "idea",
+      "key": "Ctrl+Shift+T",
+      "action": "테스트와 대상 코드 사이 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I145",
+      "product": "idea",
+      "key": "Ctrl+Shift+F7",
+      "action": "현재 파일에서 사용처 강조",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I146",
+      "product": "idea",
+      "key": "Ctrl+F1",
+      "action": "현재 오류 설명 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I147",
+      "product": "idea",
+      "key": "F2",
+      "action": "다음 진단 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I148",
+      "product": "idea",
+      "key": "Shift+F2",
+      "action": "이전 진단 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I149",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+I",
+      "action": "이름으로 코드 검사 선택 및 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I150",
+      "product": "idea",
+      "key": "Alt+6",
+      "action": "문제 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I151",
+      "product": "idea",
+      "key": "Shift+F10",
+      "action": "현재 맥락의 실행 구성 시작",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I152",
+      "product": "idea",
+      "key": "Alt+Shift+F10",
+      "action": "실행할 구성 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I153",
+      "product": "idea",
+      "key": "Shift+F9",
+      "action": "현재 맥락의 디버그 구성 시작",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I154",
+      "product": "idea",
+      "key": "Ctrl+F2",
+      "action": "실행 또는 디버그 중지",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I155",
+      "product": "idea",
+      "key": "F9",
+      "action": "일시 중단한 프로그램 재개",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I156",
+      "product": "idea",
+      "key": "Ctrl+Shift+F2",
+      "action": "중지할 백그라운드 작업 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I157",
+      "product": "idea",
+      "key": "F8",
+      "action": "현재 호출을 건너 다음 줄로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I158",
+      "product": "idea",
+      "key": "Alt+Shift+F8",
+      "action": "브레이크포인트 등을 건너뛰어 강제로 다음 줄로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I159",
+      "product": "idea",
+      "key": "F7",
+      "action": "현재 호출 안으로 들어가기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I160",
+      "product": "idea",
+      "key": "Shift+F7",
+      "action": "현재 줄에서 진입할 호출 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I161",
+      "product": "idea",
+      "key": "Alt+Shift+F7",
+      "action": "스텝 필터를 한 번 무시하고 호출에 진입",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I162",
+      "product": "idea",
+      "key": "Shift+F8",
+      "action": "호출한 프레임으로 돌아가기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I163",
+      "product": "idea",
+      "key": "Alt+F9",
+      "action": "커서 위치까지 디버그 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I164",
+      "product": "idea",
+      "key": "Ctrl+Alt+F9",
+      "action": "브레이크포인트를 건너뛰며 커서 위치까지 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I165",
+      "product": "idea",
+      "key": "Alt+F10",
+      "action": "현재 실행 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I166",
+      "product": "idea",
+      "key": "Alt+F8",
+      "action": "현재 디버그 프레임에서 식 평가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I167",
+      "product": "idea",
+      "key": "Ctrl+Alt+F8",
+      "action": "커서 위치나 선택 식을 바로 평가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I168",
+      "product": "idea",
+      "key": "Ctrl+F8",
+      "action": "현재 줄 브레이크포인트 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I169",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+F8",
+      "action": "한 번 멈추는 줄 브레이크포인트 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I170",
+      "product": "idea",
+      "key": "Ctrl+Shift+F8",
+      "action": "현재 브레이크포인트 속성 편집",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I171",
+      "product": "idea",
+      "key": "Alt+4",
+      "action": "실행 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I172",
+      "product": "idea",
+      "key": "Alt+5",
+      "action": "디버그 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I173",
+      "product": "idea",
+      "key": "Alt+8",
+      "action": "서비스 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I174",
+      "product": "idea",
+      "key": "Shift+F6",
+      "action": "심벌 또는 개체 이름 바꾸기",
+      "sourceState": "retained-extension-binding-declared",
+      "installedStaticState": "installed-extension-rule-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I175",
+      "product": "idea",
+      "key": "Ctrl+F6",
+      "action": "선언 시그니처 변경",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I176",
+      "product": "idea",
+      "key": "Ctrl+Alt+N",
+      "action": "변수 또는 메서드 인라인",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I177",
+      "product": "idea",
+      "key": "F6",
+      "action": "선언이나 파일 이동 리팩터링",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I178",
+      "product": "idea",
+      "key": "Ctrl+Alt+M",
+      "action": "선택한 문장을 별도 메서드로 추출",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I179",
+      "product": "idea",
+      "key": "Ctrl+Alt+F",
+      "action": "표현식을 필드로 추출",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I180",
+      "product": "idea",
+      "key": "Ctrl+Alt+P",
+      "action": "새 매개변수 도입",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I181",
+      "product": "idea",
+      "key": "Ctrl+Alt+V",
+      "action": "표현식을 변수로 추출",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I182",
+      "product": "idea",
+      "key": "Alt+Delete",
+      "action": "사용처를 확인하고 안전하게 삭제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I183",
+      "product": "idea",
+      "key": "Ctrl+K",
+      "action": "버전 관리 커밋",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I184",
+      "product": "idea",
+      "key": "Ctrl+T",
+      "action": "버전 관리의 프로젝트 갱신",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I185",
+      "product": "idea",
+      "key": "Ctrl+Alt+Z",
+      "action": "버전 관리 변경 되돌리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I186",
+      "product": "idea",
+      "key": "Ctrl+Shift+K",
+      "action": "원격 저장소에 커밋 푸시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I187",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Down",
+      "action": "다음 변경 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I188",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Up",
+      "action": "이전 변경 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I189",
+      "product": "idea",
+      "key": "Alt+9",
+      "action": "버전 관리 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I190",
+      "product": "idea",
+      "key": "Alt+0",
+      "action": "커밋 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I191",
+      "product": "idea",
+      "key": "Ctrl+D",
+      "action": "변경 비교 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I192",
+      "product": "idea",
+      "key": "Ctrl+D",
+      "action": "파일 두 개 비교",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I193",
+      "product": "idea",
+      "key": "F7",
+      "action": "비교 화면의 다음 차이로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I194",
+      "product": "idea",
+      "key": "Shift+F7",
+      "action": "비교 화면의 이전 차이로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I195",
+      "product": "idea",
+      "key": "Ctrl+Alt+R",
+      "action": "비교 화면 왼쪽 변경 채택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I196",
+      "product": "idea",
+      "key": "Ctrl+Alt+A",
+      "action": "비교 화면 오른쪽 변경 채택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I197",
+      "product": "idea",
+      "key": "Ctrl+Shift+Tab",
+      "action": "비교 화면 반대쪽 편집기로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I198",
+      "product": "idea",
+      "key": "Ctrl+Shift+D",
+      "action": "비교 화면 설정 팝업 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I199",
+      "product": "idea",
+      "key": "Shift+Escape",
+      "action": "활성 도구창 숨기기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I200",
+      "product": "idea",
+      "key": "Ctrl+Shift+F12",
+      "action": "모든 도구창 숨기기 및 복원",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I201",
+      "product": "idea",
+      "key": "F12",
+      "action": "마지막 도구창으로 포커스 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I202",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Left",
+      "action": "활성 도구창을 왼쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I203",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Right",
+      "action": "활성 도구창을 오른쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I204",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Up",
+      "action": "활성 도구창을 위쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I205",
+      "product": "idea",
+      "key": "Ctrl+Alt+Shift+Down",
+      "action": "활성 도구창을 아래쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "I206",
+      "product": "idea",
+      "key": "Alt+F12",
+      "action": "터미널 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D001",
+      "product": "datagrip",
+      "key": "Double Shift",
+      "action": "통합 검색 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D002",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+A",
+      "action": "IDE 동작 검색",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D003",
+      "product": "datagrip",
+      "key": "Alt+4",
+      "action": "파일 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D004",
+      "product": "datagrip",
+      "key": "Alt+Enter",
+      "action": "현재 위치의 제안 동작 표시",
+      "sourceState": "retained-extension-binding-declared",
+      "installedStaticState": "installed-extension-rule-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D005",
+      "product": "datagrip",
+      "key": "Ctrl+E",
+      "action": "최근 파일 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D006",
+      "product": "datagrip",
+      "key": "Alt+F7",
+      "action": "심벌 사용처 찾기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D007",
+      "product": "datagrip",
+      "key": "Alt+F1",
+      "action": "현재 파일이나 개체를 지정한 도구창에서 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D008",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+S",
+      "action": "IDE 설정 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D009",
+      "product": "datagrip",
+      "key": "Alt+Insert",
+      "action": "선택 위치에서 코드 또는 개체 생성",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D010",
+      "product": "datagrip",
+      "key": "Double Ctrl",
+      "action": "실행 명령 검색 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D011",
+      "product": "datagrip",
+      "key": "Alt+Shift+F9",
+      "action": "디버그할 구성 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D012",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F8",
+      "action": "브레이크포인트 목록 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D013",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F5",
+      "action": "실행 중인 프로세스에 디버거 연결",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D014",
+      "product": "datagrip",
+      "key": "Alt+`",
+      "action": "버전 관리 작업 팝업 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D015",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+T",
+      "action": "현재 선택의 리팩터링 메뉴 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D016",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+L",
+      "action": "코드 서식 정리",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D017",
+      "product": "datagrip",
+      "key": "Ctrl+X",
+      "action": "선택 영역 잘라내기",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D018",
+      "product": "datagrip",
+      "key": "Ctrl+C",
+      "action": "선택 영역 복사",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D019",
+      "product": "datagrip",
+      "key": "Ctrl+V",
+      "action": "붙여넣기",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D020",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+V",
+      "action": "일반 텍스트로 붙여넣기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D021",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+V",
+      "action": "붙여넣을 클립보드 이력 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D022",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+C",
+      "action": "파일 경로 복사",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D023",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+C",
+      "action": "심벌 참조 복사",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D024",
+      "product": "datagrip",
+      "key": "Ctrl+S",
+      "action": "열린 변경 사항 모두 저장",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D025",
+      "product": "datagrip",
+      "key": "Ctrl+Z",
+      "action": "이전 편집 취소",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D026",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Z",
+      "action": "취소한 편집 다시 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D027",
+      "product": "datagrip",
+      "key": "Tab",
+      "action": "선택 영역 들여쓰기",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D028",
+      "product": "datagrip",
+      "key": "Shift+Tab",
+      "action": "선택 영역 또는 줄의 들여쓰기 줄이기",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D029",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+I",
+      "action": "줄 들여쓰기 자동 정리",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D030",
+      "product": "datagrip",
+      "key": "Shift+Enter",
+      "action": "아래 줄에 새 줄 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D031",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Enter",
+      "action": "위 줄에 새 줄 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D032",
+      "product": "datagrip",
+      "key": "Ctrl+Y",
+      "action": "현재 줄 삭제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D033",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+J",
+      "action": "현재 줄과 다음 줄 연결",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D034",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "현재 줄 또는 선택 영역 복제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D035",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+U",
+      "action": "선택 텍스트의 대소문자 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D036",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Insert",
+      "action": "스크래치 파일 만들기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D037",
+      "product": "datagrip",
+      "key": "Shift+F4",
+      "action": "별도 창에 소스 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D038",
+      "product": "datagrip",
+      "key": "Alt+Shift+.",
+      "action": "전체 편집기 글자 크기 확대",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D039",
+      "product": "datagrip",
+      "key": "Alt+Shift+Comma",
+      "action": "전체 편집기 글자 크기 축소",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D040",
+      "product": "datagrip",
+      "key": "Ctrl+Left",
+      "action": "커서를 앞 단어로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D041",
+      "product": "datagrip",
+      "key": "Ctrl+Right",
+      "action": "커서를 다음 단어로 이동",
+      "sourceState": "pinned-native-registration-key-mismatch",
+      "installedStaticState": "native-command-differs-from-ledger",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D042",
+      "product": "datagrip",
+      "key": "Home",
+      "action": "커서를 줄 시작으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D043",
+      "product": "datagrip",
+      "key": "End",
+      "action": "커서를 줄 끝으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D044",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+M",
+      "action": "짝이 되는 괄호로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D045",
+      "product": "datagrip",
+      "key": "Ctrl+[",
+      "action": "코드 블록 시작으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D046",
+      "product": "datagrip",
+      "key": "Ctrl+]",
+      "action": "코드 블록 끝으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D047",
+      "product": "datagrip",
+      "key": "Alt+Down",
+      "action": "다음 메서드 선언으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D048",
+      "product": "datagrip",
+      "key": "Alt+Up",
+      "action": "이전 메서드 선언으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D049",
+      "product": "datagrip",
+      "key": "Ctrl+Page Up",
+      "action": "커서를 현재 화면 위로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D050",
+      "product": "datagrip",
+      "key": "Ctrl+Page Down",
+      "action": "커서를 현재 화면 아래로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D051",
+      "product": "datagrip",
+      "key": "Page Up",
+      "action": "이전 화면으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D052",
+      "product": "datagrip",
+      "key": "Page Down",
+      "action": "다음 화면으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D053",
+      "product": "datagrip",
+      "key": "Ctrl+Home",
+      "action": "문서 시작으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D054",
+      "product": "datagrip",
+      "key": "Ctrl+End",
+      "action": "문서 끝으로 이동",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D055",
+      "product": "datagrip",
+      "key": "Ctrl+A",
+      "action": "문서 전체 선택",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D056",
+      "product": "datagrip",
+      "key": "Shift+Left",
+      "action": "왼쪽 문자까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D057",
+      "product": "datagrip",
+      "key": "Shift+Right",
+      "action": "오른쪽 문자까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D058",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Left",
+      "action": "앞 단어까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D059",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Right",
+      "action": "다음 단어까지 선택",
+      "sourceState": "pinned-native-registration-key-mismatch",
+      "installedStaticState": "native-command-differs-from-ledger",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D060",
+      "product": "datagrip",
+      "key": "Shift+Home",
+      "action": "줄 시작까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D061",
+      "product": "datagrip",
+      "key": "Shift+End",
+      "action": "줄 끝까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D062",
+      "product": "datagrip",
+      "key": "Shift+Up",
+      "action": "위 줄까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D063",
+      "product": "datagrip",
+      "key": "Shift+Down",
+      "action": "아래 줄까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D064",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+[",
+      "action": "코드 블록 시작까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D065",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+]",
+      "action": "코드 블록 끝까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D066",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Page Up",
+      "action": "현재 화면 위까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D067",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Page Down",
+      "action": "현재 화면 아래까지 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D068",
+      "product": "datagrip",
+      "key": "Shift+Page Up",
+      "action": "이전 화면까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D069",
+      "product": "datagrip",
+      "key": "Shift+Page Down",
+      "action": "다음 화면까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D070",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Home",
+      "action": "문서 시작까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D071",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+End",
+      "action": "문서 끝까지 선택",
+      "sourceState": "pinned-native-default-declared",
+      "installedStaticState": "native-key-registration-source-only",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D072",
+      "product": "datagrip",
+      "key": "Ctrl+W",
+      "action": "구문 단위로 선택 영역 확장",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D073",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+W",
+      "action": "구문 단위로 선택 영역 축소",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D074",
+      "product": "datagrip",
+      "key": "Ctrl+NumPad +",
+      "action": "현재 코드 접기 펼치기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D075",
+      "product": "datagrip",
+      "key": "Ctrl+NumPad -",
+      "action": "현재 코드 접기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D076",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+NumPad +",
+      "action": "현재 영역과 하위 코드 모두 펼치기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D077",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+NumPad -",
+      "action": "현재 영역과 하위 코드 모두 접기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D078",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+NumPad +",
+      "action": "문서 접기 모두 펼치기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D079",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+NumPad -",
+      "action": "문서 접기 모두 닫기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D080",
+      "product": "datagrip",
+      "key": "Ctrl+.",
+      "action": "선택 영역 접기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D081",
+      "product": "datagrip",
+      "key": "Alt+Shift+Click",
+      "action": "커서 추가 또는 제거",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D082",
+      "product": "datagrip",
+      "key": "Alt+Shift+Insert",
+      "action": "열 선택 모드 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D083",
+      "product": "datagrip",
+      "key": "Double Ctrl + Up",
+      "action": "위 줄에 커서 복제",
+      "sourceState": "desktop-gesture-gated-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D084",
+      "product": "datagrip",
+      "key": "Double Ctrl + Down",
+      "action": "아래 줄에 커서 복제",
+      "sourceState": "desktop-gesture-gated-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D085",
+      "product": "datagrip",
+      "key": "Alt+Shift+G",
+      "action": "선택한 줄마다 커서 추가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D086",
+      "product": "datagrip",
+      "key": "Alt+J",
+      "action": "다음 일치 위치를 선택 영역에 추가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D087",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+J",
+      "action": "일치 위치 모두 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D088",
+      "product": "datagrip",
+      "key": "Alt+Shift+J",
+      "action": "마지막으로 추가한 일치 위치 선택 해제",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D089",
+      "product": "datagrip",
+      "key": "Alt+Shift+Middle-Click",
+      "action": "사각형 선택 만들기",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D090",
+      "product": "datagrip",
+      "key": "Alt+Click",
+      "action": "드래그로 사각형 선택 만들기",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D091",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Click",
+      "action": "드래그로 여러 사각형 선택 만들기",
+      "sourceState": "mouse-patch-present-input-unverified",
+      "installedStaticState": "installed-mouse-patch-markers-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D092",
+      "product": "datagrip",
+      "key": "Ctrl+Space",
+      "action": "기본 자동완성",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D093",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Space",
+      "action": "기대 타입에 맞는 자동완성",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D094",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Space",
+      "action": "기본 자동완성 후보 확장",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D095",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Enter",
+      "action": "현재 문장 완성",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D096",
+      "product": "datagrip",
+      "key": "Ctrl+P",
+      "action": "호출의 매개변수 정보 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D097",
+      "product": "datagrip",
+      "key": "Ctrl+Q",
+      "action": "현재 심벌 문서 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D098",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Up",
+      "action": "현재 문장을 위로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D099",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Down",
+      "action": "현재 문장을 아래로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D100",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Left",
+      "action": "구문 요소를 왼쪽으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D101",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Right",
+      "action": "문장을 오른쪽으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D102",
+      "product": "datagrip",
+      "key": "Alt+Shift+Up",
+      "action": "현재 줄을 위로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D103",
+      "product": "datagrip",
+      "key": "Alt+Shift+Down",
+      "action": "현재 줄을 아래로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D104",
+      "product": "datagrip",
+      "key": "Ctrl+/",
+      "action": "줄 주석 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D105",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+/",
+      "action": "블록 주석 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D106",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+T",
+      "action": "선택 구문을 제어 구조 등으로 감싸기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D107",
+      "product": "datagrip",
+      "key": "Ctrl+G",
+      "action": "줄 또는 열 번호로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D108",
+      "product": "datagrip",
+      "key": "Ctrl+Tab",
+      "action": "열려 있는 편집기와 도구창 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D109",
+      "product": "datagrip",
+      "key": "Alt+Shift+C",
+      "action": "최근 변경 사항 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D110",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Backspace",
+      "action": "마지막으로 편집한 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D111",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Left",
+      "action": "이전 탐색 위치로 돌아가기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D112",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Right",
+      "action": "다음 탐색 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D113",
+      "product": "datagrip",
+      "key": "Alt+Right",
+      "action": "다음 탭 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D114",
+      "product": "datagrip",
+      "key": "Alt+Left",
+      "action": "이전 탭 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D115",
+      "product": "datagrip",
+      "key": "F11",
+      "action": "이름 없는 북마크 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D116",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+[digit]",
+      "action": "번호가 있는 북마크 전환",
+      "sourceState": "desktop-digit-family-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D117",
+      "product": "datagrip",
+      "key": "Ctrl+F11",
+      "action": "문자나 번호가 있는 북마크 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D118",
+      "product": "datagrip",
+      "key": "Shift+F11",
+      "action": "북마크 전체 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D119",
+      "product": "datagrip",
+      "key": "Ctrl+[digit]",
+      "action": "해당 번호의 북마크로 이동",
+      "sourceState": "desktop-digit-family-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D120",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F11",
+      "action": "문자나 번호가 있는 북마크 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D121",
+      "product": "datagrip",
+      "key": "Alt+7",
+      "action": "파일 구조 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D122",
+      "product": "datagrip",
+      "key": "Alt+3",
+      "action": "검색 결과 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D123",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Down",
+      "action": "활성 검색 또는 사용처의 다음 결과로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D124",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Up",
+      "action": "활성 검색 또는 사용처의 이전 결과로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D125",
+      "product": "datagrip",
+      "key": "Ctrl+F",
+      "action": "현재 문서에서 검색",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D126",
+      "product": "datagrip",
+      "key": "F3",
+      "action": "다음 검색 일치 위치로 이동",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D127",
+      "product": "datagrip",
+      "key": "Shift+F3",
+      "action": "이전 검색 일치 위치로 이동",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D128",
+      "product": "datagrip",
+      "key": "Ctrl+R",
+      "action": "현재 문서에서 바꾸기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D129",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F",
+      "action": "파일 여러 개에서 검색",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D130",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+R",
+      "action": "파일 여러 개에서 바꾸기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D131",
+      "product": "datagrip",
+      "key": "Ctrl+F3",
+      "action": "커서 아래 단어의 다음 위치 찾기",
+      "sourceState": "native-command-retained-key-unverified",
+      "installedStaticState": "native-key-registration-unresolved",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D132",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+N",
+      "action": "이름으로 파일 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D133",
+      "product": "datagrip",
+      "key": "Ctrl+F12",
+      "action": "현재 파일의 구조 팝업 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D134",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+N",
+      "action": "이름으로 심벌 찾기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D135",
+      "product": "datagrip",
+      "key": "Ctrl+B",
+      "action": "SQL 심벌 선언으로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D136",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F7",
+      "action": "근처 사용처를 팝업에 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D137",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F7",
+      "action": "현재 파일에서 사용처 강조",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D138",
+      "product": "datagrip",
+      "key": "Ctrl+F1",
+      "action": "현재 오류 설명 표시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D139",
+      "product": "datagrip",
+      "key": "F2",
+      "action": "다음 진단 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D140",
+      "product": "datagrip",
+      "key": "Shift+F2",
+      "action": "이전 진단 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D141",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+I",
+      "action": "이름으로 코드 검사 선택 및 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D142",
+      "product": "datagrip",
+      "key": "Alt+6",
+      "action": "문제 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D143",
+      "product": "datagrip",
+      "key": "Shift+F10",
+      "action": "현재 맥락의 실행 구성 시작",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D144",
+      "product": "datagrip",
+      "key": "Alt+Shift+F10",
+      "action": "실행할 구성 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D145",
+      "product": "datagrip",
+      "key": "Shift+F9",
+      "action": "현재 맥락의 디버그 구성 시작",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D146",
+      "product": "datagrip",
+      "key": "Ctrl+F2",
+      "action": "실행 또는 디버그 중지",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D147",
+      "product": "datagrip",
+      "key": "F9",
+      "action": "일시 중단한 프로그램 재개",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D148",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F2",
+      "action": "중지할 백그라운드 작업 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D149",
+      "product": "datagrip",
+      "key": "F8",
+      "action": "현재 호출을 건너 다음 줄로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D150",
+      "product": "datagrip",
+      "key": "Alt+Shift+F8",
+      "action": "브레이크포인트 등을 건너뛰어 강제로 다음 줄로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D151",
+      "product": "datagrip",
+      "key": "F7",
+      "action": "현재 호출 안으로 들어가기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D152",
+      "product": "datagrip",
+      "key": "Shift+F7",
+      "action": "현재 줄에서 진입할 호출 선택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D153",
+      "product": "datagrip",
+      "key": "Alt+Shift+F7",
+      "action": "스텝 필터를 한 번 무시하고 호출에 진입",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D154",
+      "product": "datagrip",
+      "key": "Shift+F8",
+      "action": "호출한 프레임으로 돌아가기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D155",
+      "product": "datagrip",
+      "key": "Alt+F9",
+      "action": "커서 위치까지 디버그 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D156",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F9",
+      "action": "브레이크포인트를 건너뛰며 커서 위치까지 실행",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D157",
+      "product": "datagrip",
+      "key": "Alt+F10",
+      "action": "현재 실행 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D158",
+      "product": "datagrip",
+      "key": "Alt+F8",
+      "action": "현재 디버그 프레임에서 식 평가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D159",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+F8",
+      "action": "커서 위치나 선택 식을 바로 평가",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D160",
+      "product": "datagrip",
+      "key": "Ctrl+F8",
+      "action": "현재 줄 브레이크포인트 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D161",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+F8",
+      "action": "한 번 멈추는 줄 브레이크포인트 전환",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D162",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F8",
+      "action": "현재 브레이크포인트 속성 편집",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D163",
+      "product": "datagrip",
+      "key": "Alt+5",
+      "action": "디버그 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D164",
+      "product": "datagrip",
+      "key": "Alt+8",
+      "action": "DB 실행 출력 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D165",
+      "product": "datagrip",
+      "key": "Shift+F6",
+      "action": "심벌 또는 개체 이름 바꾸기",
+      "sourceState": "retained-extension-binding-declared",
+      "installedStaticState": "installed-extension-rule-present",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D166",
+      "product": "datagrip",
+      "key": "Ctrl+F6",
+      "action": "선언 시그니처 변경",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D167",
+      "product": "datagrip",
+      "key": "F6",
+      "action": "선언이나 파일 이동 리팩터링",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D168",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+P",
+      "action": "새 매개변수 도입",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D169",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+V",
+      "action": "표현식을 변수로 추출",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D170",
+      "product": "datagrip",
+      "key": "Ctrl+K",
+      "action": "버전 관리 커밋",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D171",
+      "product": "datagrip",
+      "key": "Ctrl+T",
+      "action": "버전 관리의 프로젝트 갱신",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D172",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Z",
+      "action": "버전 관리 변경 되돌리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D173",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+K",
+      "action": "원격 저장소에 커밋 푸시",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D174",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Down",
+      "action": "다음 변경 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D175",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Up",
+      "action": "이전 변경 위치로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D176",
+      "product": "datagrip",
+      "key": "Alt+9",
+      "action": "버전 관리 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D177",
+      "product": "datagrip",
+      "key": "Alt+0",
+      "action": "커밋 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D178",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "변경 비교 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D179",
+      "product": "datagrip",
+      "key": "Ctrl+D",
+      "action": "파일 두 개 비교",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D180",
+      "product": "datagrip",
+      "key": "F7",
+      "action": "비교 화면의 다음 차이로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D181",
+      "product": "datagrip",
+      "key": "Shift+F7",
+      "action": "비교 화면의 이전 차이로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D182",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+R",
+      "action": "비교 화면 왼쪽 변경 채택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D183",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+A",
+      "action": "비교 화면 오른쪽 변경 채택",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D184",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+Tab",
+      "action": "비교 화면 반대쪽 편집기로 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D185",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+D",
+      "action": "비교 화면 설정 팝업 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D186",
+      "product": "datagrip",
+      "key": "Shift+Escape",
+      "action": "활성 도구창 숨기기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D187",
+      "product": "datagrip",
+      "key": "Ctrl+Shift+F12",
+      "action": "모든 도구창 숨기기 및 복원",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D188",
+      "product": "datagrip",
+      "key": "F12",
+      "action": "마지막 도구창으로 포커스 이동",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D189",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Left",
+      "action": "활성 도구창을 왼쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D190",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Right",
+      "action": "활성 도구창을 오른쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D191",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Up",
+      "action": "활성 도구창을 위쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D192",
+      "product": "datagrip",
+      "key": "Ctrl+Alt+Shift+Down",
+      "action": "활성 도구창을 아래쪽으로 늘리기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D193",
+      "product": "datagrip",
+      "key": "Alt+2",
+      "action": "에이전트 세션 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    },
+    {
+      "id": "D194",
+      "product": "datagrip",
+      "key": "Alt+F12",
+      "action": "터미널 도구창 열기",
+      "sourceState": "desktop-binding-declared",
+      "installedStaticState": "installed-workbench-keymap-exact",
+      "installedInputAndOutcomeVerified": false,
+      "originalPairedOutcomeVerified": false
+    }
+  ]
+}
