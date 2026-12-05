@@ -5058,6 +5058,32 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   assert.equal(restarted.visible.get(0), 'workbench.view.extension.rocketbrain');
 });
 
+test('a pre-right-rail default Java profile migrates Database Explorer without changing a custom layout', async () => {
+  const oldDefault = new Map([
+    ['rocketbrain.workbench.layout.java', 'default'],
+    ['rocketbrain.workbench.layoutState.java', ''],
+  ]);
+  const previousDefault = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']],
+    { profileStorage: oldDefault, initialFilesLocation: 2, initialDebugLocation: 1 });
+  await flush();
+  assert.equal(previousDefault.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
+  assert.equal(oldDefault.get('rocketbrain.workbench.layout.java'), 'default');
+  previousDefault.javaRightTools.children.find(child =>
+    child.attributes.get('aria-label') === 'Database Explorer').click();
+  await flush();
+  assert.equal(previousDefault.visible.get(2), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(previousDefault.visible.get(0), 'workbench.view.extension.rocketbrain');
+
+  const customStorage = new Map([['rocketbrain.workbench.layout.java', 'custom']]);
+  const previousCustom = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']],
+    { profileStorage: customStorage, initialFilesLocation: 2, initialDebugLocation: 1 });
+  await flush();
+  assert.equal(previousCustom.kinds.get('workbench.view.extension.rocketbrain-database'), 0);
+  assert.equal(customStorage.get('rocketbrain.workbench.layout.java'), 'custom');
+});
+
 test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layout across modes and restart', async () => {
   const workbench = createWorkbench('datagrip', false, 1, [], { workbenchWidth: 1366 });
   const { button, partSizes, profileStorage, visible } = workbench;

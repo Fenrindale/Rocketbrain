@@ -10502,7 +10502,8 @@ class RocketbrainWorkbench {
 		return result;
 	}
 
-	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesHidden = false): boolean {
+	private matchesDefaultLayout(mode: WorkspaceMode, legacyDatabaseFilesHidden = false,
+		legacyJavaDatabaseOnLeft = false): boolean {
 		const database = mode === 'database';
 		const location = (id: string) => {
 			const descriptor = this.descriptors.getViewContainerById(id);
@@ -10515,7 +10516,8 @@ class RocketbrainWorkbench {
 			&& (this.defaultSideBarWidths.get(mode) === undefined ||
 				Math.abs(this.layout.getSize(Parts.SIDEBAR_PART).width - this.defaultSideBarWidths.get(mode)!) <= 2)
 			&& location(projectContainer) === ViewContainerLocation.Sidebar
-			&& location(databaseContainer) === (database ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
+			&& location(databaseContainer) === (database || legacyJavaDatabaseOnLeft
+				? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
 			&& location(filesContainer) === ViewContainerLocation.AuxiliaryBar
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
@@ -10555,7 +10557,10 @@ class RocketbrainWorkbench {
 				&& this.views.getVisibleViewContainer(ViewContainerLocation.Panel)?.id === resultsContainer;
 			const legacyHiddenFilesDefault = mode === 'database' && sidebar === databaseContainer
 				&& this.matchesDefaultLayout(mode, true);
-			if (existingLayout && !legacyDatabaseLayout && !legacyHiddenFilesDefault && !this.matchesDefaultLayout(mode)) {
+			const legacyJavaDatabaseOnLeft = mode === 'java' && sidebar === projectContainer
+				&& this.matchesDefaultLayout(mode, false, true);
+			if (existingLayout && !legacyDatabaseLayout && !legacyHiddenFilesDefault &&
+				!legacyJavaDatabaseOnLeft && !this.matchesDefaultLayout(mode)) {
 				this.rememberLayout('custom');
 			}
 		}
