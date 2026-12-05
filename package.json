@@ -20,6 +20,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished",
+    "onView:rocketbrain.db.notifications",
+    "onCommand:rocketbrain.db.notifications.open",
     "onCommand:rocketbrain.searchEverywhere",
     "onCommand:rocketbrain.findAction",
     "onCommand:rocketbrain.project.revealUri",
@@ -1981,6 +1983,11 @@
           "id": "rocketbrain-db-todo",
           "title": "TODO",
           "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-db-notifications",
+          "title": "Notifications",
+          "icon": "media/rocketbrain.svg"
         }
       ]
     },
@@ -2036,6 +2043,14 @@
         {
           "id": "rocketbrain.todo.view",
           "name": "TODO",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode == datagrip"
+        }
+      ],
+      "rocketbrain-db-notifications": [
+        {
+          "id": "rocketbrain.db.notifications",
+          "name": "Notifications",
           "type": "webview",
           "when": "rocketbrain.workspaceMode == datagrip"
         }
@@ -3443,6 +3458,12 @@
           "default": true,
           "scope": "application",
           "description": "Editor | TODO: include indented following comment lines in the same TODO item."
+        },
+        "rocketbrain.database.displayBalloonNotifications": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Appearance & Behavior | Notifications: show notification balloons in Database mode. Notifications remain in the tool window when balloons are hidden."
         },
         "rocketbrain.database.dataEditor.filterHistorySize": {
           "type": "integer",

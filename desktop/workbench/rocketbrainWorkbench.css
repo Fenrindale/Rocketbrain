@@ -6,6 +6,10 @@
 	--rb-accent-muted: var(--vscode-list-inactiveSelectionBackground);
 }
 
+.monaco-workbench.rb-workbench[data-rocketbrain-mode="database"][data-rocketbrain-database-balloons="hidden"] > .notifications-toasts {
+	display: none !important;
+}
+
 .monaco-workbench.rb-workbench .rb-first-run-backdrop {
 	position: fixed;
 	inset: 0;

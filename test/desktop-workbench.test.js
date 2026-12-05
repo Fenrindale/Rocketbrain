@@ -3191,6 +3191,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
     ['workbench.view.extension.rocketbrain-db-services-panel', 1], ['rocketbrain.results', 1],
     ['workbench.view.extension.rocketbrain-db-todo', 1], ['rocketbrain.todo.view', 1],
+    ['workbench.view.extension.rocketbrain-db-notifications', 1], ['rocketbrain.db.notifications', 1],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.java.documentation', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
@@ -3205,6 +3206,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['rocketbrain.java.documentation', 'workbench.view.extension.rocketbrain-java-documentation']]);
   viewContainers.set('rocketbrain.results', 'workbench.view.extension.rocketbrain-query-panel');
   viewContainers.set('rocketbrain.todo.view', 'workbench.view.extension.rocketbrain-db-todo');
+  viewContainers.set('rocketbrain.db.notifications', 'workbench.view.extension.rocketbrain-db-notifications');
   viewContainers.set('rocketbrain.db.documentation', 'workbench.view.extension.rocketbrain-db-documentation');
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
     ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
@@ -3832,7 +3834,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
     },
     { async whenInstalledExtensionsRegistered() {}, async activateByEvent(event) { events.push(['activate', event]); } },
-    { error: settings.onNotificationError ?? assert.fail, info: message => events.push(['info', message]) },
+    settings.notificationService ?? { error: settings.onNotificationError ?? assert.fail,
+      info: message => events.push(['info', message]) },
     quickInput,
     { getEditors: () => settings.editors ?? [], activeEditor: settings.activeEditor, activeEditorPane: settings.activeEditorPane,
       activeTextEditorControl: settings.activeTextEditorControl,
@@ -8202,6 +8205,72 @@ test('DataGrip TODO button opens the bottom panel and appears in View Tool Windo
   assert.ok(workbench.menus.some(entry => entry.item.command?.title === 'TODO'));
 });
 
+test('DataGrip Notifications button, Settings Cancel and Apply use the live panel and balloon location', async () => {
+  const balloonKey = 'rocketbrain.database.displayBalloonNotifications';
+  const locationKey = 'workbench.notifications.position';
+  const values = new Map([[balloonKey, true], [locationKey, 'bottom-right']]);
+  const writes = [];
+  let onConfigurationChange;
+  const configurationService = {
+    keys: () => ({ default: [balloonKey, locationKey] }),
+    getValue: key => values.get(key),
+    inspect: key => ({ defaultValue: key === balloonKey ? true : 'bottom-right', userValue: values.get(key) }),
+    onDidChangeConfiguration(listener) { onConfigurationChange = listener; return { dispose() {} }; },
+    async updateValue(key, value, target) {
+      writes.push([key, value, target]); values.set(key, value);
+      onConfigurationChange?.({ affectsConfiguration: requested => requested === key });
+    }
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await flush();
+  const notifications = workbench.button('Notifications');
+  assert.ok(notifications);
+  notifications.click(); await flush();
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'open-container' &&
+    id === 'workbench.view.extension.rocketbrain-db-notifications'));
+  assert.ok(workbench.menus.some(entry => entry.item.command?.title === 'Notifications'));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = name => descendants(dialog()).find(element => element.attributes.get('aria-label') === name);
+  const button = name => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === name);
+  const stage = async () => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'notifications' });
+    assert.ok(dialog());
+    assert.ok(descendants(dialog()).some(element => element.textContent === 'Notifications'));
+    field('Display balloon notifications').checked = false;
+    field('Display balloon notifications').listeners.get('change')();
+    field('Notification location').value = 'top-right';
+    field('Notification location').listeners.get('change')();
+  };
+  await stage(); button('Cancel').click();
+  assert.deepEqual(writes, []);
+  assert.equal(workbench.root.dataset.rocketbrainDatabaseBalloons, 'shown');
+  await stage(); button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[balloonKey, false, 2], [locationKey, 'top-right', 2]]);
+  assert.equal(workbench.root.dataset.rocketbrainDatabaseBalloons, 'hidden');
+  assert.equal(values.get(locationKey), 'top-right');
+  button('Cancel').click();
+});
+
+test('DataGrip Notifications timeline snapshots and clear actions use only current native entries', async () => {
+  const items = [
+    { severity: 3, message: { raw: '<query failed>' }, source: 'Database', close() { items.splice(items.indexOf(this), 1); } },
+    { severity: 1, message: { raw: 'Connected' }, source: 'Database', close() { items.splice(items.indexOf(this), 1); } },
+  ];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    notificationService: { model: { notifications: items }, error: assert.fail, info() {} }
+  });
+  const snapshot = await workbench.commands.executeCommand('rocketbrain.desktop.notificationsSnapshot');
+  assert.equal(snapshot.available, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot.notifications.map(item => item.message))),
+    ['<query failed>', 'Connected']);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.notificationClearOne', snapshot.notifications[0].id), true);
+  assert.equal(items.length, 1);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.notificationClearOne', snapshot.notifications[0].id), false);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.notificationsClearAll'), true);
+  assert.equal(items.length, 0);
+});
+
 test('DataGrip mapping Remove, Edit and Ignore follow Settings Cancel and Apply', async () => {
   const root = 'C:\\Projects\\attached-db';
   let mapped = true;
@@ -11738,7 +11807,7 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Documentation', 'Services', 'TODO', 'Infrastructure']]);
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Documentation', 'Services', 'TODO', 'Notifications', 'Infrastructure']]);
   await click('Agent Sessions');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.agentSessions.view']);
   assert.equal(pressed('Agent Sessions'), 'true');

@@ -584,6 +584,14 @@ const settingsPages: SettingsPage[] = [
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
 	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
 		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
+	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.displayBalloonNotifications', label: 'Display balloon notifications',
+			kind: 'checkbox', source: 'application',
+			description: 'Notifications remain in the Notifications tool window when balloons are hidden.' },
+		{ key: 'workbench.notifications.position', label: 'Notification location', kind: 'select', source: 'application',
+			options: [{ value: 'bottom-right', label: 'Bottom right' },
+				{ value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }] },
+	] },
 	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], mode: 'database', fields: [],
 		note: 'Local named file scopes use supported file: patterns. Shared VCS scopes and scope references are not available yet.' },
 	{ id: 'file-colors', path: ['Appearance & Behavior', 'File Colors'], mode: 'database', fields: [],
@@ -1342,6 +1350,8 @@ class RocketbrainWorkbench {
 	private readonly javaSupplementaryActions: WorkbenchAction[];
 	private readonly databaseSupplementaryActions: WorkbenchAction[];
 	private readonly toolActions: WorkbenchAction[];
+	private readonly notificationFeedIds = new WeakMap<object, number>();
+	private nextNotificationFeedId = 0;
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
@@ -1873,6 +1883,7 @@ class RocketbrainWorkbench {
 		this.databaseSupplementaryActions = [
 			this.toolWindow('Services', 'server', 'rocketbrain.dbServices', Parts.PANEL_PART),
 			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
+			this.toolWindow('Notifications', 'bell', 'workbench.view.extension.rocketbrain-db-notifications', Parts.PANEL_PART, 'container'),
 			infrastructure,
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
@@ -1889,7 +1900,8 @@ class RocketbrainWorkbench {
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
 			this.button(this.databaseSupplementaryActions[0]));
 		this.databaseBottomTools = this.group('Database lower tool windows', 'rb-workbench-tool-group rb-database-bottom-tools');
-		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]));
+		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]),
+			this.button(this.databaseSupplementaryActions[2]));
 		rail.append(this.javaTools, this.databaseTools,
 			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }),
 			this.javaBottomTools, this.databaseBottomTools);
@@ -2173,6 +2185,12 @@ class RocketbrainWorkbench {
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
 				accessor.get(IKeybindingEditingService), options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsSnapshot', () =>
+			this.notificationsSnapshot()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationClearOne',
+			(_, id: number) => this.clearNotification(id)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsClearAll', () =>
+			this.clearNotifications()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsForNewProjects', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'new-project-defaults', scope: 'newProjects' })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.configureEditorTabs', () =>
@@ -2312,6 +2330,7 @@ class RocketbrainWorkbench {
 				if (this.configuredQueryResultsLocation() !== 'editor') this.hideInlineResults();
 				this.placeQueryResults(this.configuredQueryResultsLocation());
 			}
+			if (event.affectsConfiguration('rocketbrain.database.displayBalloonNotifications')) this.updateActions();
 		});
 		if (resultsLocationChanged) this.disposables.add(resultsLocationChanged);
 		this.scheduleLayout();
@@ -7794,6 +7813,9 @@ class RocketbrainWorkbench {
 		this.syncNavigationBarVisibility();
 		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
+		this.root.dataset.rocketbrainDatabaseBalloons = database &&
+			this.configuration.getValue?.<boolean>('rocketbrain.database.displayBalloonNotifications') === false
+			? 'hidden' : 'shown';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;
 		this.setHeaderLabel(this.projectWidget, workspaceName || (database && this.firstRunComplete ? 'default' :
 			database ? 'Database Project' : 'Home'));
@@ -16061,6 +16083,49 @@ class RocketbrainWorkbench {
 			this.captureModeLayout(mode);
 		}
 		this.updateToolButtons();
+	}
+
+	private notificationFeedModel(): { notifications: {
+		severity: number; message?: { raw?: string }; source?: string; close(): void;
+	}[] } | undefined {
+		const model = (this.notifications as INotificationService & { model?: unknown }).model;
+		if (!model || typeof model !== 'object' || !('notifications' in model) ||
+			!Array.isArray(model.notifications)) return undefined;
+		return model as { notifications: {
+			severity: number; message?: { raw?: string }; source?: string; close(): void;
+		}[] };
+	}
+
+	private notificationsSnapshot(): { available: boolean; notifications: {
+		id: number; severity: number; message: string; source: string;
+	}[] } {
+		const model = this.notificationFeedModel();
+		if (!model) return { available: false, notifications: [] };
+		const notifications = model.notifications.slice(0, 200).flatMap(item => {
+			if (!item || typeof item !== 'object' || typeof item.message?.raw !== 'string') return [];
+			let id = this.notificationFeedIds.get(item);
+			if (id === undefined) {
+				id = ++this.nextNotificationFeedId;
+				this.notificationFeedIds.set(item, id);
+			}
+			return [{ id, severity: item.severity, message: item.message.raw.slice(0, 1000),
+				source: typeof item.source === 'string' ? item.source.slice(0, 120) : '' }];
+		});
+		return { available: true, notifications };
+	}
+
+	private clearNotification(id: number): boolean {
+		if (!Number.isSafeInteger(id) || id < 1) return false;
+		const item = this.notificationFeedModel()?.notifications.find(item => this.notificationFeedIds.get(item) === id);
+		if (!item || typeof item.close !== 'function') return false;
+		item.close(); return true;
+	}
+
+	private clearNotifications(): boolean {
+		const model = this.notificationFeedModel();
+		if (!model) return false;
+		for (const item of [...model.notifications]) if (typeof item.close === 'function') item.close();
+		return true;
 	}
 
 	private toolWindow(label: string, icon: string, id: string, defaultPart: ToolWindowPart, kind: 'view' | 'container' = 'view'): WorkbenchAction {
