@@ -50,7 +50,7 @@ const rows = source.rows.map(row => {
 });
 const count = flag => rows.filter(row => row.reviewFlags?.includes(flag)).length;
 const report = {
-  asOf: '2026-12-05',
+  asOf: '2026-12-06',
   sourceDesktopCandidate: source.currentDesktopSourceCandidate?.desktopVersion || 'unrecorded',
   method: 'Check every cited public evidence path and classify paths, not behavior. Historical installed states do not establish current same-input parity.',
   summary: {

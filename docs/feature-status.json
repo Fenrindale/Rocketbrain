@@ -1,8 +1,54 @@
 {
-  "version": "0.275.0",
+  "version": "0.276.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01250SourceRound": {
+    "date": "2026-12-06",
+    "status": "source-github-ssh-clone-grid-pagination-multi-pojo-and-ctrl-click-diagnostic-isolated-package-verified-installed-input-unverified",
+    "desktopVersion": "0.125.0",
+    "extensionVersion": "0.276.0",
+    "scope": [
+      "GitHub and GitHub Enterprise account repository SSH preference uses Git SSH credentials for clone",
+      "DataGrip MySQL/MariaDB table grid pagination control has four configured placements",
+      "DataGrip current same-source table and view multi-selection generates up to 32 Java POJOs",
+      "Java Ctrl-click diagnostic separates pointer input from direct definition-provider requests",
+      "Six additional DataGrip screen candidates have 42 explicit acceptance gates"
+    ],
+    "fullOfflineTests": { "total": 3999, "passed": 3677, "skipped": 322, "failed": 0 },
+    "focusedIntegratedTests": { "total": 47, "passed": 47, "failed": 0 },
+    "dataEditor34SourceAssessment": { "boundedSettings": 5, "relatedRuntimeOnly": 5, "noMatchedRouteInReviewedPaths": 24 },
+    "additionalScreenCandidates": { "screens": 6, "gateSlots": 42, "pairedAccepted": 0, "countedInCanonicalP0": false },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "dataEditorCandidatePairedGates": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "ab576fdb0f9c291ed0e270126f99dcb123a17a41b34f384c7d9fd223bb08f664",
+      "installerSha256": "7abbaa008db4927cc9e53635e48abd964da227035d6188e890cfedf3f53e6b23",
+      "workbenchSha256": "48c845075cfec47edc044a912330f8d4ae227118b03bf3f0becfb5b93c7d1469",
+      "installedManifestSha256": "2376cf10ba63cc2b30924dccd02a7a2df3fa4f8c3117a57723d56b90d04abdf5",
+      "installedBundleSha256": "93bdc67aa344436c216b3768a5a20a90aeded35544e02e3dcc9560ca6c8274a4",
+      "installedResultsBundleSha256": "6a8c4757869a2e46d8ad97d69cd83de7c8dbbaf31d91fb24d92162e6ec195c94",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "evidence": [
+      "docs/desktop-01250-source-status-20261206.md",
+      "docs/desktop-01250-package-candidate-20261206.md",
+      "docs/idea-github-ssh-clone-source-125.md",
+      "docs/datagrip-pagination-position-125.md",
+      "docs/datagrip-generate-pojos-source-106.md",
+      "docs/java-ctrl-click-diagnostic-125.md",
+      "docs/datagrip-six-screen-contracts-125.md",
+      "docs/ui-paired-next-input-plan-125.md"
+    ]
+  },
   "desktop01240SourceRound": {
     "date": "2026-12-06",
     "status": "source-enterprise-cli-login-sql-type-info-workspace-data-source-isolated-package-verified-installed-input-unverified",
@@ -2035,9 +2081,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.123.0",
-    "extensionVersion": "0.274.0",
-    "scope": "duckdb-bounded-connection-modes-and-database-trust-gate-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.125.0",
+    "extensionVersion": "0.276.0",
+    "scope": "github-ssh-clone-grid-pagination-multi-pojo-ctrl-click-diagnostic-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
@@ -9794,7 +9840,7 @@
   "stateChanges": [],
   "publicWorkflow": "docs/verification.json",
   "localVerification": {
-    "vsixSha256": "b9c7ec88941309217b4299e75f8a8df6e57c27ccda11bd611febfecb76e225ff",
+    "vsixSha256": "ab576fdb0f9c291ed0e270126f99dcb123a17a41b34f384c7d9fd223bb08f664",
     "focusedNativeHosts": [
       "Rocketbrain Desktop on Windows x64"
     ]
