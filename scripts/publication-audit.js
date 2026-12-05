@@ -75,7 +75,9 @@ function publicPath(name) {
       name === 'scripts/build-datagrip-requirement-links-109.mjs' ||
       name === 'scripts/build-datagrip-requirement-links-110.mjs' ||
       name === 'scripts/build-datagrip-requirement-links-111.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-112.mjs' ||
       name === 'scripts/datagrip-requirement-selections-111.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-112.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-106.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-107.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-108.mjs' ||

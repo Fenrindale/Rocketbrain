@@ -1,0 +1,876 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json",
+    "docs/datagrip-requirement-link-proposals-110.json",
+    "docs/datagrip-requirement-link-proposals-111.json"
+  ],
+  "sourceMethod": "A seventh bounded review of official help page bodies without direct requirement URLs, concentrated on View options, tool windows, editor and keymap settings, and run-configuration UI. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 187,
+    "remainingBeforeThisBatch": 287,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 247,
+    "existingRequirementGapOrCandidateLinksProposed": 41,
+    "newRequirementCandidates": 6,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "accessibility.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+      "title": "Accessibility | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-ACCESSIBILITY",
+      "recordedOfficialHtmlSha256": "ade5b33210a443b829dc6a3ce6c050bbd555d1c501369707e70f41572f3d3db0",
+      "proposedRequirementIds": [
+        "DG-NEW-ACCESSIBILITY"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "First launch or Settings > Appearance & Behavior > Accessibility",
+      "documentedInput": "Enable screen reader, sound and keyboard navigation preferences.",
+      "documentedResult": "The IDE changes focus and feedback behavior.",
+      "reviewFinding": "The existing accessibility candidate covers this setup and settings path.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "advanced-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/advanced-settings.html",
+      "title": "Advanced Settings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "Settings page",
+      "recordedOfficialHtmlSha256": "ad3ef3bc6a4061b27f32130baac25b3bd6dc643818480859828fb7a0a277a094",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Advanced Settings",
+      "documentedInput": "Choose Database file-as-table detection, Related Rows behavior and tool-window header options.",
+      "documentedResult": "Affected editor and Database actions use the selected behavior.",
+      "reviewFinding": "Advanced Settings is a cross-feature page: its Database and window switches need action-level acceptance, not a single generic settings check.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "color-picker.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/color-picker.html",
+      "title": "Color picker | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "0990215fc4ceab40d64450e876f2263c724cf8a7fc97c6916339e0fa4e604be1",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Editor color field or Find Action > Show Color Picker",
+      "documentedInput": "Pick by eyedropper, RGB, HSB or hex and confirm.",
+      "documentedResult": "The chosen color enters the editor scheme field or clipboard.",
+      "reviewFinding": "A color picker is a concrete appearance-settings dialog; DG-095 only covers window placement.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configuring-colors-and-fonts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-colors-and-fonts.html",
+      "title": "Colors and fonts | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "0a96ac4cfd0304ad30ec8a94c71cfc0d9fc6ec55c8e8e617d74044a3b99dce7d",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > Color Scheme",
+      "documentedInput": "Copy a scheme, edit syntax colors and fonts, import or export it.",
+      "documentedResult": "Editor rendering follows the scheme independently of the IDE UI theme.",
+      "reviewFinding": "Appearance preferences need their own behavior; UI theme and editor scheme are separate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configuring-project-and-ide-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-project-and-ide-settings.html",
+      "title": "Configure DataGrip | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-CROSS-IDE-001",
+      "recordedOfficialHtmlSha256": "0f11ae13980f69bc99481dc96f615f5a5300c16eb7d702f33f78bdbb37eb5f7a",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings Ctrl+Alt+S or File > Manage IDE Settings",
+      "documentedInput": "Change an IDE or project setting, restore defaults or import a settings backup.",
+      "documentedResult": "The chosen scope persists or a backup is restored after restart.",
+      "reviewFinding": "Project versus IDE scope and restore are already part of the cross-IDE and project gaps; the page is not evidence of every settings control.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "date-formats-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/date-formats-settings.html",
+      "title": "Date Formats settings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "Settings page",
+      "recordedOfficialHtmlSha256": "51136f518dedb6535d95c453f2edd0ecd515958889cff53e6ef6afafc66d3384",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Appearance & Behavior > System Settings > Date Formats",
+      "documentedInput": "Choose UI date and time formats.",
+      "documentedResult": "IDE timestamps display in the chosen format.",
+      "reviewFinding": "This page explicitly excludes Data Editor custom date formatting; it belongs to appearance preferences.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "find-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/find-tool-window.html",
+      "title": "Find tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-CROSS-IDE-001",
+      "recordedOfficialHtmlSha256": "7c8290206b682eefa0c5425f75b5b47e3ef5402d7993f8c59068eca64b656bdc",
+      "proposedRequirementIds": [
+        "DG-GAP-CROSS-IDE-001",
+        "DG-038",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Edit > Find > Find in Files or Find Usages",
+      "documentedInput": "Search or replace, filter/group matches and select a result.",
+      "documentedResult": "Find opens a bottom tool-window tab with preview/navigation or replace actions.",
+      "reviewFinding": "The cross-IDE gap owns file search; DG-038 owns semantic usages; DG-095 owns the tool-window placement.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "ide-viewing-modes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/ide-viewing-modes.html",
+      "title": "IDE viewing modes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "636f4c956204d91101e3f5ef06f24f092adce7db85079cb95314af177c81ec43",
+      "proposedRequirementIds": [
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "View > Appearance or Quick Switch Scheme Ctrl+Backtick",
+      "documentedInput": "Enter Full Screen, Distraction Free, Presentation, Zen or Compact mode.",
+      "documentedResult": "The main menu, tool bars, editor and tool windows change according to the chosen mode.",
+      "reviewFinding": "Each viewing mode is distinct from a saved tool-window layout; the existing View-mode gap identifies the surface.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "ide-zoom-level.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/ide-zoom-level.html",
+      "title": "IDE zoom level | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "fea9b1208d463478fe8fc5fa3a493a1b9e3ae933b4de95fca0130ed8a136d5db",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "View > Appearance > Zoom IDE",
+      "documentedInput": "Choose a UI scale or restore 100 percent.",
+      "documentedResult": "Windows, dialogs and controls scale together without changing editor-only font preference.",
+      "reviewFinding": "IDE zoom and editor font zoom must be separate states.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "language-and-region.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
+      "title": "Language and region | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-LANGUAGE-REGION",
+      "recordedOfficialHtmlSha256": "feb0a273dca2e4203473eb07fe670715a889b15fcc146057d6fb59b1cce5f7ec",
+      "proposedRequirementIds": [
+        "DG-CAND-LANGUAGE-REGION"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "First-run region prompt or Settings > Language and Region",
+      "documentedInput": "Choose display language and region; install a language plugin if needed.",
+      "documentedResult": "UI text and region-dependent services follow the setting.",
+      "reviewFinding": "The existing language/region candidate covers this path and its plugin condition.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "lightedit-mode.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/lightedit-mode.html",
+      "title": "LightEdit mode | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-LIGHTEDIT",
+      "recordedOfficialHtmlSha256": "60ec09c9956a6539709220893ffbfca1f4f9d5a8d9837c5e02b0c64c38c2a19a",
+      "proposedRequirementIds": [
+        "DG-NEW-LIGHTEDIT",
+        "DG-NEW-GENERAL-CLI"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Launcher with -e or an associated file without a project",
+      "documentedInput": "Open and edit one file, then use Access Full IDE if needed.",
+      "documentedResult": "A lightweight editor saves the file while project-dependent navigation remains unavailable.",
+      "reviewFinding": "The existing LightEdit and CLI candidates already distinguish this no-project mode.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "local-history.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/local-history.html",
+      "title": "Local History | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-094",
+      "recordedOfficialHtmlSha256": "6c3bb8b79d7ebdfa5beef4536ce4dede2b8adb8c59b08f3270505fe9f47d3545",
+      "proposedRequirementIds": [
+        "DG-094"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > Local History > Show History",
+      "documentedInput": "Select a file, folder or fragment revision, label or restore it.",
+      "documentedResult": "Local content is restored or a patch is created.",
+      "reviewFinding": "DG-094 covers SQL draft and file recovery; retention and deleted-file paths need explicit acceptance.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "managing-plugins.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-plugins.html",
+      "title": "Plugins | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-PLUGIN-MANAGEMENT",
+      "recordedOfficialHtmlSha256": "8cc20a448cff6b9e6489f67a47ca73f7b286c280473b3f9ec3fdc6b4b9cd71a4",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Plugins",
+      "documentedInput": "Search bundled/Marketplace/installed plugins, enable, update or install from disk.",
+      "documentedResult": "Plugin actions become available after any required restart.",
+      "reviewFinding": "The plugin-management candidate covers optional tool windows and actions conditioned by enabled plugins.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "manipulating-the-tool-windows.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/manipulating-the-tool-windows.html",
+      "title": "Arrange tool windows | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "af66a12e6f2205d399fc2133fb9f390590900e04cafc12ff87b8916a2ed3a769",
+      "proposedRequirementIds": [
+        "DG-095"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-TOOL-WINDOW-LAYOUT"
+      ],
+      "documentedEntry": "Tool-window icon or header context menu",
+      "documentedInput": "Move, resize, split, float or restore a tool window.",
+      "documentedResult": "The window changes position, dimensions or host and remembers the arrangement.",
+      "reviewFinding": "DG-095 only identifies placement; the specific move/resize/view-mode lifecycle needs a new acceptance candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reader-mode.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reader-mode.html",
+      "title": "Reader mode | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page",
+      "recordedOfficialHtmlSha256": "f0eb5332951ecaad20f2c9ab5703fda4a3d2ae37ba7ae072e44868ce2046423f",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-READER-MODE"
+      ],
+      "documentedEntry": "Settings > Editor > Reader Mode or editor toolbar",
+      "documentedInput": "Enable reader mode and choose rendered documentation, font and line height.",
+      "documentedResult": "The read-only presentation changes without rewriting file content.",
+      "reviewFinding": "Reader Mode has its own rendering and per-file eligibility rather than ordinary theme settings.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-debug-configuration.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration.html",
+      "title": "Run/debug configurations | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "422c2179972ef9c30bc8b56546b26633b8d708141085fd4dc35b1fcc13ed1ab9",
+      "proposedRequirementIds": [
+        "DG-045",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations or SQL file context menu",
+      "documentedInput": "Create a Database Script configuration, set script/target and before-launch tasks.",
+      "documentedResult": "A named or temporary configuration runs with its saved inputs.",
+      "reviewFinding": "The default top toolbar does not automatically include the Run configuration widget; users may add it.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-debug-configurations-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configurations-dialog.html",
+      "title": "Run/debug configurations dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "748c0ff3763f317cd6faff6969a236cbfc95263238f2daf03152fef2df8e41af",
+      "proposedRequirementIds": [
+        "DG-045",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations",
+      "documentedInput": "Add a configuration, change parallel-instance, logs or before-launch settings and save.",
+      "documentedResult": "The configuration appears in Run targets and routes output to the selected tool window.",
+      "reviewFinding": "The dialog and its templates are a distinct screen from immediate SQL Ctrl+Enter execution.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-debug-multiple.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-multiple.html",
+      "title": "Run multiple targets | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-COMPOUND-RUN",
+      "recordedOfficialHtmlSha256": "2b17e1d90690723cc3371bd46ba7df0d75a1d952889103249a7316cacfb63b16",
+      "proposedRequirementIds": [
+        "DG-NEW-COMPOUND-RUN",
+        "DG-045"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Run > Edit Configurations > Compound or Before Launch",
+      "documentedInput": "Select multiple configurations or sequence preparatory tasks.",
+      "documentedResult": "Compound targets start in parallel; before-launch tasks finish in sequence before the main run.",
+      "reviewFinding": "The existing compound-run candidate covers this timing distinction.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-appearance.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html",
+      "title": "Appearance | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "9bbee8c4a99ef46c5a6ba4f339585bf59c3c6b1fb8015ee99d1c53e656ca4242",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-NEW-MENU-TOOLBAR-CUSTOM"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Appearance & Behavior > Appearance",
+      "documentedInput": "Set theme, main-menu placement, tool-window bars/names and compact display.",
+      "documentedResult": "The shell reflows according to each selected option.",
+      "reviewFinding": "Menu and tool-window placement is tied to existing UI rows; theme and display preferences need separate behavior.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-colors-and-fonts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-colors-and-fonts.html",
+      "title": "Color Scheme | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "b479b591d703abfe6f99df37837ff96c131ac5a4192e5136836d81054c2fb286",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > Color Scheme",
+      "documentedInput": "Select, duplicate, import or reset a color scheme.",
+      "documentedResult": "Editor syntax and text colors change without changing UI theme.",
+      "reviewFinding": "Editor color scheme belongs to the appearance preferences candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-editor-appearance.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-appearance.html",
+      "title": "Appearance | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "8ab33518b2bf5d3dc2ca7fbe9a95f531ec6aa0334249f07cfb857a15dcbd301e",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > General > Appearance",
+      "documentedInput": "Choose caret, line numbers, whitespace, scrollbar and intention bulb options.",
+      "documentedResult": "The editor displays the chosen affordances.",
+      "reviewFinding": "Editor visual controls require explicit option/result coverage beyond DB window layout.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-editor-breadcrumbs.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-breadcrumbs.html",
+      "title": "Breadcrumbs | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "c9d28a00e1b1b0c38235527496b4bb7f38fae01e15c63ca83a105819ec7e9022",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > General > Breadcrumbs",
+      "documentedInput": "Enable SQL breadcrumbs and choose top or bottom position.",
+      "documentedResult": "Clickable SQL hierarchy appears at the chosen editor edge.",
+      "reviewFinding": "Breadcrumbs are distinct from the project navigation bar.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-editor-font.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-font.html",
+      "title": "Font | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "02562ac76b060b43d9beaf190a71fd9a4d75da91465c007d6a14843b9e0a408f",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > Font",
+      "documentedInput": "Choose font, fallback, size, line height and ligatures.",
+      "documentedResult": "Code text renders with the chosen typography.",
+      "reviewFinding": "Editor font is separate from the application UI font and temporary document zoom.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-editor-tabs.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-tabs.html",
+      "title": "Editor Tabs | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "0326c826bd4ecd89b7812c41d711731b90d198b53edc4616e2f89dacaf3a5850",
+      "proposedRequirementIds": [
+        "DG-095"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > General > Editor Tabs",
+      "documentedInput": "Choose tab placement, wrapping, preview/pinning, close policy and limit.",
+      "documentedResult": "Editor tabs open, close and title themselves according to the options.",
+      "reviewFinding": "DG-095 identifies tab placement, but tab lifecycle and database-qualified titles need option/result acceptance.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-gutter-icons.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-gutter-icons.html",
+      "title": "Gutter Icons | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "9150e7f9d2c7226cb9a2e3894b61836a78d585446b9893a9af61d10c4e38d9d1",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > General > Gutter Icons",
+      "documentedInput": "Show or hide all icons or selected feature icons.",
+      "documentedResult": "The editor gutter adds or removes the enabled action markers.",
+      "reviewFinding": "Plugin availability affects the icon list; a hidden icon does not mean its command is absent.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-keymap.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
+      "title": "Keymap | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-096",
+      "recordedOfficialHtmlSha256": "f9bda0354ea09de09418b425c8d85148b09a065c17630587bce8c7319fcbbe32",
+      "proposedRequirementIds": [
+        "DG-096"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-KEYMAP-EDITOR"
+      ],
+      "documentedEntry": "Settings > Keymap",
+      "documentedInput": "Copy a preset and add, remove or reset a keyboard or mouse shortcut.",
+      "documentedResult": "The selected action responds to the custom shortcut and conflicts are reported.",
+      "reviewFinding": "DG-096 covers shortcut use; keymap editing and inheritance are a separate configuration flow.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-preferences-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-preferences-dialog.html",
+      "title": "Settings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "debc05b1d8bee9bd9e092898ef8a8845f6be20229996aa1b996793d6c371534d",
+      "proposedRequirementIds": [
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File > Settings Ctrl+Alt+S",
+      "documentedInput": "Search a settings page, change an option and choose Apply, OK or Cancel.",
+      "documentedResult": "Apply keeps the dialog open, OK saves and closes, Cancel discards unapplied edits.",
+      "reviewFinding": "The settings tree, scope indicator and save/cancel behavior must be checked as an actual screen.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-diff-and-merge.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-diff-and-merge.html",
+      "title": "Diff & Merge | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-088",
+      "recordedOfficialHtmlSha256": "9d03e184cd0cc0d2a78ce73020945995f380ee7f8cb31b8aa3b3f4333e8418ce",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Tools > Diff & Merge",
+      "documentedInput": "Set context lines, navigation and automatic nonconflicting change application.",
+      "documentedResult": "The next diff or merge viewer follows these preferences.",
+      "reviewFinding": "DG-088 owns SQL diff and the VCS gap owns merge; this settings page does not prove a VCS backend.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-terminal.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-terminal.html",
+      "title": "Terminal settings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "32fecd5e1254982c0345e9026e55e244655e1d2c03ad275cca048f5559069a78",
+      "proposedRequirementIds": [
+        "DG-GAP-IDE-SHELL-TOOLS-001",
+        "DG-096"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Install/enable Terminal plugin; Settings > Tools > Terminal",
+      "documentedInput": "Set shell, project start directory, env, engine and shortcut override.",
+      "documentedResult": "New Terminal tool-window sessions use the chosen configuration.",
+      "reviewFinding": "Terminal is plugin-dependent, with Classic/Reworked engine differences; the shell-tools gap is the correct owner.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-tools-web-browsers.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-web-browsers.html",
+      "title": "Web Browsers and Preview | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "cb490e54d2697356e6c17c8eeb328b3f7430008e538192e63edc73ddb35b2d1a",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-BROWSER-PREVIEW"
+      ],
+      "documentedEntry": "Settings > Tools > Web Browsers and Preview",
+      "documentedInput": "Enable a browser, choose default, popup and reload-on-save behavior.",
+      "documentedResult": "HTML/XML preview launches or refreshes in the selected browser.",
+      "reviewFinding": "This is browser preview configuration, not database web authentication.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "speed-search-in-the-tool-windows.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/speed-search-in-the-tool-windows.html",
+      "title": "Speed Search in tool windows | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-022",
+      "recordedOfficialHtmlSha256": "3cc9baf50fa989afc6405cf16a21a02f16a9a06265df3f52bce3939ad8f6121c",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-096"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Focused tool-window tree or list > start typing / Ctrl+F",
+      "documentedInput": "Type a name, move among matches and optionally enable Database Explorer filter.",
+      "documentedResult": "Selection moves only among expanded nodes and Enter opens the chosen item.",
+      "reviewFinding": "Speed Search in tree focus differs from SQL editor Find and grid full-row search.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "system-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/system-settings.html",
+      "title": "System Settings | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "88a8305cf3b386958a389b17d623cc15145d2af8c5cc2418a6e8a9cfd2db0fc4",
+      "proposedRequirementIds": [
+        "DG-GAP-PROJECT-FILES-001",
+        "DG-094"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-SYSTEM-LIFECYCLE"
+      ],
+      "documentedEntry": "Settings > Appearance & Behavior > System Settings",
+      "documentedInput": "Choose project reopen/window policy, idle save, safe write, external sync and running-process close behavior.",
+      "documentedResult": "Project and file lifecycle follows the chosen policy, including confirmation or process detach.",
+      "reviewFinding": "Project and recovery gaps cover only parts; a separate lifecycle candidate captures save/sync/close states.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "tool-window-layouts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html",
+      "title": "Layouts | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "97bf9033abc01d935f90bec9983e59c7088ab9811dbe52d4173f9c3fa4ad3574",
+      "proposedRequirementIds": [
+        "DG-095"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-TOOL-WINDOW-LAYOUT"
+      ],
+      "documentedEntry": "Window > Layouts > Save Current Layout as New / Apply / Default",
+      "documentedInput": "Save, switch, rename or delete a named tool-window arrangement.",
+      "documentedResult": "Positions, sizes and modes reappear; Default is immutable and Shift+F12 restores it.",
+      "reviewFinding": "Saved layout is a persistent state, not merely showing or hiding a window.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "tool-windows.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/tool-windows.html",
+      "title": "Tool windows | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "fd5143b9cdacbfd0f72ec1051dc76b5ec640b08afbee78b1a3eb98aca0b74e6b",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-096"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-TOOL-WINDOW-LAYOUT"
+      ],
+      "documentedEntry": "View > Tool Windows or header tool-window bar",
+      "documentedInput": "Open, hide, pin, unpin or focus a tool window; use Ctrl+Shift+F12 for all.",
+      "documentedResult": "The header or side bar and editor space change, with previously open windows restorable.",
+      "reviewFinding": "The official page distinguishes conditional windows and header bar from side bars; DG-095/096 alone do not specify these settings.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "user-interface-themes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/user-interface-themes.html",
+      "title": "User interface themes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "fc2a58232d7e1401f18de444c41414dcde70cfdba4bf9c8cccb0231c9dc09db5",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Appearance & Behavior > Appearance or Ctrl+Backtick > Theme",
+      "documentedInput": "Select a theme or Sync with OS.",
+      "documentedResult": "Windows, dialogs and controls change theme independently of editor color scheme.",
+      "reviewFinding": "JetBrains theme names/artwork are not parity targets; option flow and resulting regions are.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "viewing-modes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/viewing-modes.html",
+      "title": "Tool window view modes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-ADDITIONAL-UI-001",
+      "recordedOfficialHtmlSha256": "85b89932ef958639fd45e64f5ba644c6013f1b8d2dd89ede8d6329d8fc929b79",
+      "proposedRequirementIds": [
+        "DG-095"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-TOOL-WINDOW-LAYOUT"
+      ],
+      "documentedEntry": "Window > Active Tool Window > View Mode",
+      "documentedInput": "Choose Dock Pinned, Dock Unpinned, Undock, Float or Window.",
+      "documentedResult": "The tool window changes visibility and attachment behavior.",
+      "reviewFinding": "The five modes have different focus and host behavior; they belong to the layout candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "zooming-in-the-editor.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/zooming-in-the-editor.html",
+      "title": "Change editor font size | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-096",
+      "recordedOfficialHtmlSha256": "1668634c289d11e1d590a3261e9d0f1f78f428aadaffa1878a660becb11872a9",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS"
+      ],
+      "documentedEntry": "Settings > Editor > Font or Ctrl+mouse wheel / Alt+Shift+period",
+      "documentedInput": "Change active-document or all-editor font size.",
+      "documentedResult": "Code text scales temporarily or persists in the color scheme according to scope.",
+      "reviewFinding": "This differs from View > Appearance > Zoom IDE, which scales the entire shell.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-code-style.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style.html",
+      "title": "Code Style | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "d8f002dc97064e30173ce87ba1b40b3a7e6c85b0bcf7844580a67d5b92128654",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style",
+      "documentedInput": "Select project/IDE scheme, indentation, formatter exclusion and markers.",
+      "documentedResult": "SQL generation or reformat uses the selected scheme and marker boundaries.",
+      "reviewFinding": "DG-040 owns SQL formatting; generic EditorConfig setting is not evidence of SQL EditorConfig support.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-notifications.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-notifications.html",
+      "title": "Notifications | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "7d07877f048d92b9b28931dbbfdcd26c4cf6e0cac4c1a763017ac35ec1abe199",
+      "proposedRequirementIds": [
+        "DG-CAND-NOTIFICATIONS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Appearance & Behavior > Notifications",
+      "documentedInput": "Choose balloon/system popup, location, logging, sound and group display policy.",
+      "documentedResult": "Events appear in the chosen popup and/or Notifications tool window.",
+      "reviewFinding": "The existing notifications candidate owns delivery/history; the current session history is distinct from balloon visibility.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configuring-keyboard-and-mouse-shortcuts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-keyboard-and-mouse-shortcuts.html",
+      "title": "Configure keyboard shortcuts | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-096",
+      "recordedOfficialHtmlSha256": "2aace28caf806e755e9a7645bdb108501c72f0d27d93ebc1e29e8f9aaa68a4b9",
+      "proposedRequirementIds": [
+        "DG-096"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-112-KEYMAP-EDITOR"
+      ],
+      "documentedEntry": "Settings > Keymap or Help > Keyboard Shortcuts PDF",
+      "documentedInput": "Find an action by name or key, add two-stroke, mouse or double-modifier shortcut and inspect conflicts.",
+      "documentedResult": "A derived keymap persists the custom binding and action lookup uses it.",
+      "reviewFinding": "Preset keymaps are immutable; editing creates a child with overrides, and inherited action shortcuts can diverge.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-112-TOOL-WINDOW-LAYOUT",
+      "sourceSlug": "tool-window-layouts.html",
+      "entry": "Window > Layouts or a tool-window header/icon menu.",
+      "input": "Move/resize/change mode, save a named layout, apply another, restore Default, then restart.",
+      "result": "Positions, sizes, modes, toolbar pin state and visibility return according to the selected layout; Default remains immutable.",
+      "boundary": "DG-095 and the View-mode gap name the UI surface but do not enumerate its persistent transitions.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html"
+    },
+    {
+      "id": "DG-REQ-CAND-112-APPEARANCE-EDITOR-PREFS",
+      "sourceSlug": "settings-appearance.html",
+      "entry": "Settings > Appearance & Behavior > Appearance and Settings > Editor > General/Color Scheme/Font.",
+      "input": "Set UI theme, editor color scheme, font, tabs, breadcrumbs, gutter, date display and IDE/editor zoom independently.",
+      "result": "Each chosen region changes with its own scope and persistence; changing one does not silently replace another.",
+      "boundary": "DG-095 covers layout; this candidate tracks separate presentation preferences and their results.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-appearance.html"
+    },
+    {
+      "id": "DG-REQ-CAND-112-KEYMAP-EDITOR",
+      "sourceSlug": "configuring-keyboard-and-mouse-shortcuts.html",
+      "entry": "Settings > Keymap.",
+      "input": "Copy a preset, find an action by key/name, assign keyboard/mouse/two-stroke binding, resolve conflict and reset.",
+      "result": "A derived keymap keeps the override and routes the action from the new binding.",
+      "boundary": "DG-096 covers existing SQL keyboard actions; this candidate covers keymap authoring and inheritance.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-keyboard-and-mouse-shortcuts.html"
+    },
+    {
+      "id": "DG-REQ-CAND-112-BROWSER-PREVIEW",
+      "sourceSlug": "settings-tools-web-browsers.html",
+      "entry": "Settings > Tools > Web Browsers and Preview; View > Open in Browser.",
+      "input": "Enable/select installed browser, set default and reload policy, then open an HTML/XML preview.",
+      "result": "The configured browser opens and refreshes under the selected policy.",
+      "boundary": "This is an optional file-preview flow, distinct from database or IDE OAuth.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-web-browsers.html"
+    },
+    {
+      "id": "DG-REQ-CAND-112-SYSTEM-LIFECYCLE",
+      "sourceSlug": "system-settings.html",
+      "entry": "Settings > Appearance & Behavior > System Settings.",
+      "input": "Set reopen/window, autosave, safe write, external change synchronization and running-process close policy; exercise each.",
+      "result": "Startup, file save/reload and close actions show the configured behavior and confirmation or detach branch.",
+      "boundary": "Project-open and local-history rows cover adjacent actions but not these lifecycle options as a group.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/system-settings.html"
+    },
+    {
+      "id": "DG-REQ-CAND-112-READER-MODE",
+      "sourceSlug": "reader-mode.html",
+      "entry": "Settings > Editor > Reader Mode and eligible editor file.",
+      "input": "Enable Reader Mode and rendered documentation, typography or line-height options.",
+      "result": "An eligible file receives read-only presentation without source changes; disabling restores edit view.",
+      "boundary": "Reader Mode is a content presentation and eligibility flow separate from general appearance settings.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/reader-mode.html"
+    }
+  ]
+}
