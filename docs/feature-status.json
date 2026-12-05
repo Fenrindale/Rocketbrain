@@ -1,8 +1,52 @@
 {
-  "version": "0.265.0",
+  "version": "0.266.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01150SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.115.0",
+    "extensionVersion": "0.266.0",
+    "scope": [
+      "Gradle Create Test and observed JUnit 5 or TestNG selection",
+      "Project Structure observed dependency list and details",
+      "View Appearance Status Bar Widgets native visibility controls",
+      "Enterprise Clone reviewed module and source-root notice",
+      "Maven and Gradle edited-build Reload with reviewed Reload All fingerprints"
+    ],
+    "integratedFocusedSourceTests": { "total": 65, "passed": 65, "failed": 0 },
+    "integratedWorkbenchTests": { "total": 311, "passed": 311, "failed": 0 },
+    "ownedMysqlMariaDbDialogIsolatedTests": { "total": 3, "passed": 3, "failed": 0 },
+    "providerSourceOverlay": { "providerFamilies": 51, "centralLimitedRoutes": 11, "separateMongoDbRoute": 1, "withoutDedicatedRoute": 39, "installedPairedGates": 0 },
+    "fullAutodiscoveredLocalTestRun": "interrupted after unrelated owned MySQL fixture setup timed out at 120 seconds; not a pass",
+    "extensionBuildPassed": true,
+    "isolatedPackage": {
+      "vsixSha256": "6c0f98118d99a98e14b536f886a9d4c2d4724fdbe52eab141fb892b89f7d8408",
+      "installerSha256": "fe9ee831a57e2e58765b202fcfdc7167bf4b99b38ce2642c101842c6ec8da707",
+      "workbenchSha256": "5865c236f686245cd554dd27477223879b8a7e76c23daa6dcd1f587e36dca572",
+      "installedManifestSha256": "eed11b5bdfcf59142f07dd18afe7280616d8eaef194a4a00bde10274a2c4cc45",
+      "installedBundleSha256": "2759eec9762db34bcc682efb281e2bece358534c7cced36fb8787e1eefbac917",
+      "installedBundleMatchesSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01150-source-status-20261205.md",
+      "docs/desktop-01150-package-candidate-20261205.md",
+      "docs/idea-import-reload-after-build-edit-115.md",
+      "docs/java-ctrl-click-current-installed-readonly-115.md",
+      "docs/datagrip-provider-source-audit-115.md"
+    ]
+  },
   "desktop01140SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-enterprise-import-source-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1569,11 +1613,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.114.0",
-    "extensionVersion": "0.265.0",
-    "scope": "enterprise-import-root-observation-source-tested-no-0.114-package-awaiting-installed-input-comparison",
-    "currentRoundIsolatedPackageProduced": false,
+    "desktopVersion": "0.115.0",
+    "extensionVersion": "0.266.0",
+    "scope": "create-test-project-structure-status-widgets-clone-notice-build-reload-source-and-isolated-package-awaiting-installed-input-comparison",
+    "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn115": true,
     "historicalCarryForwardFieldsNotRecheckedIn114": true,
     "historicalCarryForwardFieldsNotRecheckedIn113": true,
     "historicalCarryForwardFieldsNotRecheckedIn112": true,
