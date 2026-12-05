@@ -25,7 +25,7 @@
       "installedManifestSha256": "c24fe80a0a5634c2dcacb42c9ab1a1db6fdbfa2e5e2a0337081bb4e89199fdc8",
       "installedBundleSha256": "ccee4419e57f6bde3a915b9b3178e28b391bd3f55878e6ee3b7e02ba3b4dc841",
       "installedBundleMatchesSource": true,
-      "nativeMenuPatchPresentInInstalledBundle": true,
+      "nativeMenuPatchPresentInInstalledWorkbench": true,
       "updateMetadataMatchesReceipt": true,
       "registeredDesktopVersionUnaffected": "0.59.0",
       "installedInputVerified": false
