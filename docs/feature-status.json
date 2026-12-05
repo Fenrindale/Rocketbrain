@@ -3,6 +3,16 @@
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "ideaOfficialTopicDiscovery103": {
+    "date": "2026-12-05",
+    "officialHtmlTopics": 1275,
+    "indexedTitles": 1275,
+    "historicallyDirectLinkedTopics": 96,
+    "articleBodiesReviewedThisRound": 0,
+    "originalInstalledInputsObservedThisRound": 0,
+    "topicCountIsNotFeatureCount": true,
+    "evidence": ["docs/idea-official-topic-census-20261205.md", "docs/idea-official-topic-census-20261205.json"]
+  },
   "desktop01020SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-with-owned-fixtures-installed-input-unverified",
