@@ -137,6 +137,11 @@ class ResultsView {
       sortViaOrderBy: config?.get?.('dataEditor.sortViaOrderBy', true) !== false,
       submitChangesImmediately: config?.get?.('dataEditor.submitChangesImmediately', false) === true,
       inEditorPagingByDefault: config?.get?.('dataEditor.inEditorPagingByDefault', false) === true,
+      showQuickActionsPopupToolbar: config?.get?.('dataEditor.showQuickActionsPopupToolbar', true) !== false,
+      customizeQuickActionsPopupToolbar: config?.get?.('dataEditor.customizeQuickActionsPopupToolbar', true) !== false,
+      quickActionRelatedRows: config?.get?.('dataEditor.quickActionRelatedRows', true) !== false,
+      quickActionOpenUrl: config?.get?.('dataEditor.quickActionOpenUrl', true) !== false,
+      quickActionOpenFile: config?.get?.('dataEditor.quickActionOpenFile', true) !== false,
       paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar'].includes(requestedPagination)
         ? requestedPagination : 'gridBottom'
     };
@@ -674,6 +679,20 @@ class ResultsView {
         await this.saveLayout(record.id, msg.modelId, msg.columns);
       } else if (msg.type === 'openRelatedRows') {
         await this.relatedAction?.(record.id, { modelId:msg.modelId, rowId:msg.rowId });
+      } else if (msg.type === 'openCellQuickLink') {
+        if (!liveSurface() || !v.workspace?.isTrusted || activeRecord() !== record) {
+          throw Error('Select a current grid cell in a trusted workspace.');
+        }
+        await this.openCellQuickLink(record, msg);
+      } else if (msg.type === 'openCellQuickActionsSettings') {
+        if (!liveSurface() || activeRecord() !== record ||
+            !this.dataEditorPreferences().customizeQuickActionsPopupToolbar) return;
+        await v.commands.executeCommand('rocketbrain.desktop.settingsDialog',
+          { page: 'quick-actions-popup-toolbar' });
+      } else if (msg.type === 'disableCellQuickActions') {
+        if (!liveSurface() || activeRecord() !== record || !this.dataEditorPreferences().showQuickActionsPopupToolbar) return;
+        await v.workspace.getConfiguration('rocketbrain.database')
+          .update('dataEditor.showQuickActionsPopupToolbar', false, true);
       } else if (msg.type === 'returnToRelatedSource') {
         await this.relatedReturn?.(record.id);
       } else if (msg.type === 'documentResultCell') {
@@ -1132,6 +1151,47 @@ class ResultsView {
       columnName: result.columns[column],
       columnType: result.edit?.columns?.[column]?.type || result.fields?.[column]?.type,
       sourceLabel: record.sourceLabel, value: result.rows[index][column] };
+  }
+  async openCellQuickLink(record, { revision, rowNumber, column, modelId, rowId, windowId, linkKind } = {}) {
+    const result = record?.result;
+    if (!this.vscode.workspace?.isTrusted || !this.history.includes(record) || record.closing || record.state !== 'done' ||
+        record.hasDraft || record.review || record.editBusy ||
+        !Number.isSafeInteger(revision) || revision !== record.chart?.revision ||
+        !Number.isSafeInteger(rowNumber) || !Number.isSafeInteger(column) ||
+        column < 0 || column >= result?.columns?.length ||
+        windowId !== result.browse?.window?.id) {
+      throw Error('The captured result changed. Select the cell again.');
+    }
+    const first = (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) *
+      (result.browse?.pageSize || 0) + 1;
+    const index = rowNumber - first;
+    const model = result.edit || result.relatedRows;
+    if (index < 0 || index >= result.rows.length ||
+        modelId !== model?.modelId || rowId !== model?.rowIds?.[index] ||
+        !Array.isArray(result.rows[index]) || result.rows[index].length <= column) {
+      throw Error('The selected row changed. Select the cell again.');
+    }
+    const value = result.rows[index][column];
+    if (typeof value !== 'string' || value.length > 2048) throw Error('This cell is not a supported link.');
+    let url;
+    try { url = new URL(value.trim()); } catch { throw Error('This cell is not a supported link.'); }
+    if (url.username || url.password) throw Error('Links containing credentials cannot be opened here.');
+    const preferences = this.dataEditorPreferences();
+    const isWeb = (url.protocol === 'https:' || url.protocol === 'http:') &&
+      Boolean(url.hostname) && preferences.quickActionOpenUrl;
+    const isLocalFile = url.protocol === 'file:' && !url.hostname &&
+      /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash &&
+      !/%00/iu.test(url.pathname) && preferences.quickActionOpenFile;
+    if (!['url', 'file'].includes(linkKind) || !preferences.showQuickActionsPopupToolbar ||
+        linkKind !== (isWeb ? 'url' : isLocalFile ? 'file' : undefined)) {
+      throw Error('This link action is no longer available for the selected cell.');
+    }
+    if (linkKind === 'url') {
+      const opened = await this.vscode.env.openExternal(this.vscode.Uri.parse(url.href));
+      if (opened === false) throw Error('The system browser did not open this URL.');
+    } else {
+      await this.vscode.commands.executeCommand('revealFileInOS', this.vscode.Uri.parse(url.href));
+    }
   }
   async returnToQuery(id = this.activeResult()?.id) {
     const record = this.history.find(item => item.id === id && !item.closing);

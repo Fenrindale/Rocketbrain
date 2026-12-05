@@ -10,6 +10,7 @@
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
+  let quickCell;
   let selectedGridRange = [];
   let gridRangeAnchor;
   let menuCell;
@@ -21,7 +22,9 @@
   const recoverableDrafts = new Map();
   const localFilters = new Map();
   let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
-    paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false };
+    paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false,
+    showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
+    quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true };
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -39,6 +42,12 @@
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
   for (const [id, item] of vscode.getState?.()?.drafts || []) drafts.set(id, { ...item, updates: new Map(item.updates), deletes: new Set(item.deletes) });
   const $ = id => document.getElementById(id);
+  const quickToolbar = document.createElement('div');
+  quickToolbar.id = 'result-cell-quick-toolbar';
+  quickToolbar.setAttribute('role', 'toolbar');
+  quickToolbar.setAttribute('aria-label', 'Quick Actions Popup Toolbar');
+  quickToolbar.hidden = true;
+  $('result-cell-menu').before(quickToolbar);
   const queryPageToggle = document.createElement('button');
   queryPageToggle.id = 'query-page-toggle';
   queryPageToggle.type = 'button';
@@ -1720,7 +1729,85 @@
     return position.rowId === undefined ? candidate.number === position.number : candidate.rowId === position.rowId;
   }
 
-  function setGridTabCell(cell) {
+  function closeCellQuickToolbar() {
+    quickCell = undefined;
+    quickToolbar.hidden = true;
+    quickToolbar.replaceChildren();
+  }
+  function positionCellQuickToolbar() {
+    if (!quickCell?.isConnected || quickToolbar.hidden) return;
+    const rect = quickCell.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) { closeCellQuickToolbar(); return; }
+    quickToolbar.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - quickToolbar.offsetWidth - 4)) + 'px';
+    quickToolbar.style.top = Math.max(4,
+      Math.min(rect.bottom + 3, window.innerHeight - quickToolbar.offsetHeight - 4)) + 'px';
+  }
+  function selectedCellLinkKind(record, position) {
+    if (record.hasDraft || record.review || record.editBusy || position.inserted) return;
+    const result = record.result, first =
+      (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) * (result.browse?.pageSize || 0) + 1;
+    const value = result.rows[position.number - first]?.[position.column];
+    if (typeof value !== 'string' || value.length > 2048) return;
+    try {
+      const url = new URL(value.trim());
+      if (url.username || url.password) return;
+      if (dataEditorPreferences.quickActionOpenUrl &&
+          ['http:', 'https:'].includes(url.protocol) && url.hostname) return 'url';
+      if (dataEditorPreferences.quickActionOpenFile && url.protocol === 'file:' && !url.hostname &&
+          /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash && !/%00/iu.test(url.pathname)) return 'file';
+    } catch { /* A plain value is not an actionable link. */ }
+  }
+  function renderCellQuickToolbar(cell) {
+    closeCellQuickToolbar();
+    const record = current(), position = cellPositions.get(cell);
+    if (!dataEditorPreferences.showQuickActionsPopupToolbar || !cell?.isConnected || !record?.result ||
+        record.state !== 'done' || record.id !== position?.result || position.mode !== 'grid' ||
+        !Number.isSafeInteger(record.chart?.revision) || editingCell) return;
+    const add = (label, action) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = label; button.setAttribute('aria-label', label);
+      button.onclick = () => { closeCellQuickToolbar(); action(); };
+      quickToolbar.append(button);
+    };
+    const model = record.result.edit || record.result.relatedRows;
+    const session = record.sessionState;
+    if (dataEditorPreferences.quickActionRelatedRows && model?.modelId && position.rowId &&
+        !position.inserted && record.readOnly && !record.hasDraft && !record.review && !record.editBusy &&
+        !record.closing && !session?.inTransaction && !session?.needsReconnect && !session?.outcomeUnknown &&
+        !draft(record).pendingRequestId) {
+      add('Related Rows', () => send('openRelatedRows', { modelId: model.modelId, rowId: position.rowId }));
+    }
+    const linkKind = selectedCellLinkKind(record, position);
+    if (linkKind) add(linkKind === 'url' ? 'Open URL' : 'Open File URI', () =>
+      vscode.postMessage({ type: 'openCellQuickLink', id: record.id, revision: record.chart.revision,
+        rowNumber: position.number, column: position.column, modelId: position.model,
+        rowId: position.rowId, windowId: position.window, linkKind }));
+    if (!quickToolbar.childElementCount) return;
+    const more = document.createElement('button');
+    more.type = 'button'; more.textContent = 'More'; more.setAttribute('aria-label', 'Quick actions options');
+    more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
+    const menu = document.createElement('div');
+    menu.className = 'result-cell-quick-menu'; menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Quick actions options'); menu.hidden = true;
+    const choice = (label, action) => {
+      const button = document.createElement('button'); button.type = 'button';
+      button.textContent = label; button.setAttribute('role', 'menuitem');
+      button.onclick = () => { closeCellQuickToolbar(); action(); };
+      menu.append(button);
+    };
+    if (dataEditorPreferences.customizeQuickActionsPopupToolbar) choice('Customize This Toolbar', () =>
+      vscode.postMessage({ type: 'openCellQuickActionsSettings', id: record.id }));
+    choice('Disable This Toolbar', () => vscode.postMessage({ type: 'disableCellQuickActions', id: record.id }));
+    more.onclick = () => {
+      menu.hidden = !menu.hidden;
+      more.setAttribute('aria-expanded', String(!menu.hidden));
+    };
+    quickToolbar.append(more, menu);
+    quickCell = cell;
+    quickToolbar.hidden = false;
+    positionCellQuickToolbar();
+  }
+  function setGridTabCell(cell, showQuick = false) {
     if (gridTabCell && gridTabCell !== cell) {
       gridTabCell.tabIndex = -1;
       gridTabCell.classList.remove('result-cell-selected');
@@ -1739,6 +1826,8 @@
       row?.removeAttribute('aria-selected');
     }
     updateCellTools(cell);
+    if (showQuick) renderCellQuickToolbar(cell);
+    else if (quickCell && quickCell !== cell) closeCellQuickToolbar();
   }
 
   function focusGridCell(cell) {
@@ -3320,6 +3409,7 @@
     closeHeaderMenu();
     if (rowPicker && (active?.id !== rowPicker.id || active?.chart?.revision !== rowPicker.revision)) closeRowPicker();
     closeCellMenu();
+    closeCellQuickToolbar();
     closeLocalFilterPopup();
     const anchor = renderedWindow === windowId && windowId ? visibleScrollAnchor(grid) : null;
     renderedWindow = undefined;
@@ -3584,6 +3674,11 @@
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
         submitChangesImmediately: requestedPreferences.submitChangesImmediately === true,
         inEditorPagingByDefault: requestedPreferences.inEditorPagingByDefault === true,
+        showQuickActionsPopupToolbar: requestedPreferences.showQuickActionsPopupToolbar !== false,
+        customizeQuickActionsPopupToolbar: requestedPreferences.customizeQuickActionsPopupToolbar !== false,
+        quickActionRelatedRows: requestedPreferences.quickActionRelatedRows !== false,
+        quickActionOpenUrl: requestedPreferences.quickActionOpenUrl !== false,
+        quickActionOpenFile: requestedPreferences.quickActionOpenFile !== false,
         paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar']
           .includes(requestedPreferences.paginationPosition) ? requestedPreferences.paginationPosition : 'gridBottom'
       };
@@ -4129,6 +4224,7 @@
     enabled: $('continuous-scroll').checked, modelId: current().result.edit.modelId
   });
   $('grid').addEventListener('scroll', () => {
+    if (!quickToolbar.hidden) closeCellQuickToolbar();
     const top = $('grid').scrollTop, direction = top > scrollTop ? 'next' : 'previous';
     const moved = top !== scrollTop;
     scrollTop = top;
@@ -4142,13 +4238,16 @@
   $('grid').addEventListener('focusin', event => {
     const row = event.target.closest('[data-result-row-index]'), record = current();
     if (row && record) resultLayout(record).row = Number(row.dataset.resultRowIndex);
-    if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target);
+    if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target, true);
   });
   $('grid').addEventListener('pointerdown', event => {
     gridRangeAnchor = event.shiftKey ? gridTabCell : undefined;
   });
   $('grid').addEventListener('click', event => {
     const cell = event.target.closest('[data-result-cell]');
+    if (cell && cellPositions.get(cell)?.mode === 'grid' && !event.shiftKey) {
+      setGridTabCell(cell, true);
+    }
     if (event.shiftKey && gridRangeAnchor && cell && gridRangeAnchor !== cell) {
       selectGridRange(gridRangeAnchor, cell);
       event.preventDefault();
@@ -4156,6 +4255,7 @@
     gridRangeAnchor = undefined;
   });
   $('grid').addEventListener('contextmenu', event => {
+    closeCellQuickToolbar();
     const header = event.target.closest('th[data-result-column]'), record = current();
     if (header && record?.result && resultLayout(record).mode === 'grid') {
       event.preventDefault();
@@ -4166,6 +4266,9 @@
     if (cell && openCellMenu(cell, event.clientX, event.clientY)) event.preventDefault();
   });
   document.addEventListener('pointerdown', event => {
+    if (!quickToolbar.hidden && !quickToolbar.contains(event.target) && event.target !== quickCell) {
+      closeCellQuickToolbar();
+    }
     if (headerColumn && !$('result-header-menu').contains(event.target)) closeHeaderMenu();
     if (!$('result-column-context-menu').hidden && !$('result-column-context-menu').contains(event.target)) closeColumnMenu();
     if (menuCell && !$('result-cell-menu').contains(event.target)) closeCellMenu();
@@ -4213,6 +4316,14 @@
     if (destination === undefined) return;
     event.preventDefault(); event.stopPropagation();
     items[destination]?.focus({ preventScroll: true });
+  });
+  quickToolbar.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+        event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault(); event.stopPropagation();
+    const cell = quickCell;
+    closeCellQuickToolbar();
+    cell?.isConnected && cell.focus({ preventScroll: true });
   });
   function routeGridShortcut(event, cell, position) {
     const record = current();

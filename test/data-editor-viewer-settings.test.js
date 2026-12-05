@@ -10,7 +10,9 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 test('Data Editor settings declare the window scope used by the shared results view', () => {
   const properties = require('../package.json').contributes.configuration.properties;
   for (const key of ['pageSize', 'filterHistorySize', 'localFilterByDefault', 'sortViaOrderBy',
-    'paginationPosition', 'inEditorPagingByDefault', 'submitChangesImmediately']) {
+    'paginationPosition', 'inEditorPagingByDefault', 'submitChangesImmediately',
+    'showQuickActionsPopupToolbar', 'customizeQuickActionsPopupToolbar',
+    'quickActionRelatedRows', 'quickActionOpenUrl', 'quickActionOpenFile']) {
     assert.equal(properties[`rocketbrain.database.dataEditor.${key}`].scope, 'window');
   }
 });
@@ -37,6 +39,8 @@ test('Data Editor settings are validated and sent to active results when Apply c
     { filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: true,
       inEditorPagingByDefault: true,
+      showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
+      quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
       paginationPosition: 'gridBottomRight' });
   values.set('dataEditor.filterHistorySize', 1000);
   values.set('dataEditor.localFilterByDefault', 'true');
@@ -49,6 +53,8 @@ test('Data Editor settings are validated and sent to active results when Apply c
     { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: false,
       submitChangesImmediately: false,
       inEditorPagingByDefault: false,
+      showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
+      quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
       paginationPosition: 'gridBottom' });
 });
 

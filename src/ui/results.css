@@ -78,6 +78,32 @@ td.result-cell-selected { outline: 1px solid var(--vscode-focusBorder); outline-
 }
 #result-cell-menu button { display: block; width: 100%; padding: 5px 10px; border: 0; text-align: left; }
 #result-cell-menu button:focus-visible { outline-offset: -1px; }
+#result-cell-quick-toolbar {
+  position: fixed;
+  z-index: 11;
+  display: flex;
+  gap: 2px;
+  max-width: calc(100vw - 8px);
+  padding: 3px;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  background: var(--vscode-menu-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
+  border-radius: 4px;
+  box-shadow: 0 3px 10px var(--vscode-widget-shadow);
+}
+#result-cell-quick-toolbar > button { border: 0; white-space: nowrap; }
+.result-cell-quick-menu {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  min-width: 175px;
+  padding: 4px;
+  background: var(--vscode-menu-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
+  border-radius: 4px;
+  box-shadow: 0 3px 10px var(--vscode-widget-shadow);
+}
+.result-cell-quick-menu button { display: block; width: 100%; border: 0; text-align: left; }
 #tabs button:focus-visible { outline-offset:-3px; }
 #tabs button.retained { box-shadow: inset 0 2px var(--vscode-focusBorder); }
 #script-result-sets { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; padding: 7px 14px;

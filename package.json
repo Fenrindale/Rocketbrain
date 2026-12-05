@@ -3561,6 +3561,36 @@
           "scope": "window",
           "description": "Database | Data Editor and Viewer | Data Modification: submit a single completed cell edit immediately when no other local table changes are pending. Auto transaction mode commits it; Manual mode still requires Commit."
         },
+        "rocketbrain.database.dataEditor.showQuickActionsPopupToolbar": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Controls Customization: show contextual quick actions beside a selected grid cell."
+        },
+        "rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Controls Customization: offer Customize This Toolbar in a selected cell toolbar."
+        },
+        "rocketbrain.database.dataEditor.quickActionRelatedRows": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Appearance & Behavior | Menus and Toolbars | Quick Actions Popup Toolbar: show Related Rows when the selected row has a supported relation route."
+        },
+        "rocketbrain.database.dataEditor.quickActionOpenUrl": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Appearance & Behavior | Menus and Toolbars | Quick Actions Popup Toolbar: show Open URL for selected HTTP or HTTPS cell values."
+        },
+        "rocketbrain.database.dataEditor.quickActionOpenFile": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Appearance & Behavior | Menus and Toolbars | Quick Actions Popup Toolbar: show Open File URI for selected local file URI cell values."
+        },
         "rocketbrain.docker.registryPermissionProfiles": {
           "type": "array",
           "default": [],

@@ -640,6 +640,14 @@ const settingsPages: SettingsPage[] = [
 	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
+	{ id: 'quick-actions-popup-toolbar', path: ['Appearance & Behavior', 'Menus and Toolbars', 'Quick Actions Popup Toolbar'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.dataEditor.quickActionRelatedRows', label: 'Related Rows', kind: 'checkbox',
+			description: 'Show the Related Rows action for a supported selected row.' },
+		{ key: 'rocketbrain.database.dataEditor.quickActionOpenUrl', label: 'Open URL', kind: 'checkbox',
+			description: 'Show Open URL for an HTTP or HTTPS value in the selected cell.' },
+		{ key: 'rocketbrain.database.dataEditor.quickActionOpenFile', label: 'Open File URI', kind: 'checkbox',
+			description: 'Show Open File URI for a local file URI in the selected cell.' },
+	], note: 'These actions appear beside a selected grid cell when Show quick actions popup toolbar is enabled.' },
 	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
 		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
 	{ id: 'notifications', path: ['Appearance & Behavior', 'Notifications'], mode: 'database', fields: [
@@ -860,6 +868,10 @@ const settingsPages: SettingsPage[] = [
 			description: 'Use server ORDER BY when a new table grid starts. Turn off to sort loaded rows locally until changed in that grid.' },
 		{ key: 'rocketbrain.database.dataEditor.submitChangesImmediately', label: 'Submit changes immediately', kind: 'checkbox',
 			description: 'Submit a completed single-cell edit when no other local changes are pending. Manual Tx still needs Commit.' },
+		{ key: 'rocketbrain.database.dataEditor.showQuickActionsPopupToolbar', label: 'Show quick actions popup toolbar for grid cells', kind: 'checkbox',
+			description: 'Show context actions beside the selected grid cell.' },
+		{ key: 'rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar', label: 'Enable customization of the quick actions popup toolbar', kind: 'checkbox',
+			description: 'Offer Customize This Toolbar from the popup. Configure the actions under Appearance & Behavior > Menus and Toolbars.' },
 	], note: 'Table grids use server paging. Query result grids page through rows captured by the current execution.' },
 	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
 		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',

@@ -2556,6 +2556,52 @@ test('Database Data Editor and Viewer stages page, placement, history and new-gr
   button('OK').click(); await flush(); assert.equal(dialog(), undefined);
 });
 
+test('DataGrip quick actions Settings stages visibility and toolbar customization with Apply and Cancel', async () => {
+  const keys = [
+    'rocketbrain.database.dataEditor.showQuickActionsPopupToolbar',
+    'rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar',
+    'rocketbrain.database.dataEditor.quickActionRelatedRows',
+    'rocketbrain.database.dataEditor.quickActionOpenUrl',
+    'rocketbrain.database.dataEditor.quickActionOpenFile'
+  ];
+  const writes = [], values = new Map(keys.map(key => [key, true]));
+  const configurationService = {
+    keys: () => ({ default: keys }),
+    inspect: key => ({ defaultValue: true, userValue: values.get(key) }),
+    async updateValue(key, next, target) { writes.push([key, next, target]); values.set(key, next); }
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+  field('Show quick actions popup toolbar for grid cells').checked = false;
+  field('Show quick actions popup toolbar for grid cells').listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+  assert.equal(field('Show quick actions popup toolbar for grid cells').checked, true);
+  field('Enable customization of the quick actions popup toolbar').checked = false;
+  field('Enable customization of the quick actions popup toolbar').listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[keys[1], false, 2]]);
+  button('OK').click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-actions-popup-toolbar' });
+  assert.ok(descendants(dialog()).some(element => element.attributes.get('aria-label') ===
+    'Appearance & Behavior > Menus and Toolbars > Quick Actions Popup Toolbar'));
+  field('Open File URI').checked = false;
+  field('Open File URI').listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, [[keys[1], false, 2]]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'quick-actions-popup-toolbar' });
+  assert.equal(field('Open File URI').checked, true);
+  field('Open File URI').checked = false;
+  field('Open File URI').listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[keys[1], false, 2], [keys[4], false, 2]]);
+});
+
 test('DataGrip Output and Results stages output timestamps at the nested Settings route', async () => {
   const key = 'rocketbrain.database.showTimestampForQueryOutput', writes = [];
   let value = false;
