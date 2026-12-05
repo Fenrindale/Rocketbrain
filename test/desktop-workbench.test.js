@@ -2212,6 +2212,55 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));
 });
 
+test('DataGrip Copy dialog keeps the documented field order, browse shortcut, cancel, and reopen choices', async () => {
+  const chosen = String.raw`C:\project\archive`;
+  const picks = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    fileDialogService: { async showOpenDialog(options) {
+      picks.push(options);
+      return [{ fsPath: chosen }];
+    } },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-dialog-backdrop')?.children[0];
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const request = { name: 'source.sql', directory: String.raw`C:\project`,
+    destinations: [{ label: 'project', path: String.raw`C:\project` }] };
+  assert.ok(workbench.menuRegistry.getMenuItems({ id: 'RocketbrainRefactorMenu' })
+    .some(item => item.command?.id === 'rocketbrain.db.files.copyItem'));
+  const first = workbench.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog', request);
+  assert.equal(dialog().attributes.get('aria-label'), 'Copy');
+  assert.deepEqual(descendants(dialog()).filter(element => element.className === 'rb-dialog-caption')
+    .map(element => element.textContent), ['New name', 'To directory', 'Open in editor']);
+  assert.ok(descendants(dialog()).some(element => element.className.includes('rb-dialog-form-single')));
+  button('Cancel').click();
+  assert.equal((await first).action, 'cancel');
+  assert.equal(dialog(), undefined);
+  const reopened = workbench.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog', request);
+  const name = descendants(dialog()).find(element => element.tag === 'input' && element.type === 'text');
+  const directory = descendants(dialog()).find(element => element.tag === 'select');
+  const open = descendants(dialog()).find(element => element.tag === 'input' && element.type === 'checkbox');
+  assert.equal(name.value, 'source.sql');
+  assert.equal(directory.value, String.raw`C:\project`);
+  assert.equal(open.checked, true);
+  let prevented = false;
+  directory.listeners.get('keydown')({ key: 'Enter', shiftKey: true,
+    preventDefault() { prevented = true; }, stopPropagation() {} });
+  await flush();
+  assert.equal(prevented, true);
+  assert.equal(picks[0].title, 'Select target directory');
+  assert.equal(picks[0].canSelectFolders, true);
+  assert.equal(picks[0].canSelectFiles, false);
+  assert.equal(directory.value, chosen);
+  name.value = 'copied.sql'; open.checked = false;
+  button('Copy').click();
+  const copied = await reopened;
+  assert.equal(copied.action, 'copy');
+  assert.equal(copied.values.newName, 'copied.sql');
+  assert.equal(copied.values.directory, chosen);
+  assert.equal(copied.values.openInEditor, false);
+});
+
 test('failed Main Toolbar persistence keeps the Settings draft and the current header', async () => {
   let fail = false;
   const profileStorage = new Map();

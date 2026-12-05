@@ -1,0 +1,72 @@
+{
+  "sourceRound": 132,
+  "pageId": "DG-UI-copy-dialog",
+  "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html",
+  "observation": {
+    "method": "official page and Rocketbrain source only",
+    "craftAnythingCli": "0.6.1 --version checked; no product UI input while Windows is locked",
+    "originalInstalled": "pending",
+    "rocketbrainInstalled": "pending",
+    "pairedAcceptedGates": 0
+  },
+  "gateNames": [
+    "entryPoint",
+    "enabledConditions",
+    "dialogOrPopup",
+    "inputAndCancel",
+    "errorOutcome",
+    "successOutcome",
+    "restartOrPersistence"
+  ],
+  "rows": [
+    {
+      "id": "DG-UI-copy-dialog:T1R1",
+      "label": "New name",
+      "sourceStatus": "present-bounded-source",
+      "sourceEvidence": ["desktop/workbench/rocketbrainTitlebar.ts", "src/db/datagrip-files-vscode.js", "src/db/project-file-copy.js", "test/desktop-workbench.test.js", "test/project-file-copy.test.js"],
+      "acceptance": {
+        "entryPoint": "From a regular file or directory in DataGrip Files, invoke Copy from its context menu; from an open local file use Refactor > Copy or the editor title context menu.",
+        "enabledConditions": "The command is enabled in trusted DataGrip mode and rejects roots, managed consoles, and files outside an open or attached project.",
+        "dialogOrPopup": "A single-column Copy dialog shows New name before To directory and Open in editor; the selected item's name is prefilled.",
+        "inputAndCancel": "Change New name and press Copy; Cancel or Escape leaves the source and destination unchanged.",
+        "errorOutcome": "Invalid names, existing destinations and recursive directory copies do not overwrite content; an error offers Reopen Copy with the attempted name.",
+        "successOutcome": "A named file or directory copy appears in the chosen directory with the original content unchanged.",
+        "restartOrPersistence": "Close and reopen the project; the copied item remains on disk and is listed again in Files."
+      },
+      "pairedAcceptanceGates": {"entryPoint":"pending","enabledConditions":"pending","dialogOrPopup":"pending","inputAndCancel":"pending","errorOutcome":"pending","successOutcome":"pending","restartOrPersistence":"pending"}
+    },
+    {
+      "id": "DG-UI-copy-dialog:T1R2",
+      "label": "To directory",
+      "sourceStatus": "present-bounded-source",
+      "sourceEvidence": ["desktop/workbench/rocketbrainTitlebar.ts", "src/db/datagrip-files-vscode.js", "src/db/project-file-copy.js", "test/desktop-workbench.test.js", "test/project-file-copy.test.js"],
+      "acceptance": {
+        "entryPoint": "Open Copy from a DataGrip project file or directory and move to To directory.",
+        "enabledConditions": "The destination list contains the source parent and available directories in open or attached roots; Browse permits an existing external directory.",
+        "dialogOrPopup": "To directory is a choice list beside Browse; Shift+Enter opens Select target directory with folder selection.",
+        "inputAndCancel": "Choose a listed or browsed directory, including one created in the folder picker, then Copy; canceling either picker or Copy leaves files unchanged.",
+        "errorOutcome": "Missing or invalid destination and self-descendant directory copies report an error without altering the source; Reopen Copy retains the attempted destination.",
+        "successOutcome": "The copied item appears in the selected target directory. A browsed external target remains external to the Files tree unless attached.",
+        "restartOrPersistence": "Reopen the target directory or project after restart and confirm the copied item is still present."
+      },
+      "pairedAcceptanceGates": {"entryPoint":"pending","enabledConditions":"pending","dialogOrPopup":"pending","inputAndCancel":"pending","errorOutcome":"pending","successOutcome":"pending","restartOrPersistence":"pending"}
+    },
+    {
+      "id": "DG-UI-copy-dialog:T1R3",
+      "label": "Open in editor",
+      "sourceStatus": "present-bounded-source",
+      "sourceEvidence": ["desktop/workbench/rocketbrainTitlebar.ts", "src/db/datagrip-files-vscode.js", "test/datagrip-files-vscode.test.js"],
+      "acceptance": {
+        "entryPoint": "Open Copy from a DataGrip project file or directory.",
+        "enabledConditions": "The Open in editor checkbox is available for regular project file and directory copies.",
+        "dialogOrPopup": "The checkbox appears after New name and To directory and starts checked.",
+        "inputAndCancel": "Toggle Open in editor; Cancel creates and opens nothing.",
+        "errorOutcome": "A failed copy opens no result editor; Reopen Copy allows another attempt.",
+        "successOutcome": "When checked for a file, open its copied editor; when unchecked, leave the copied file closed. A copied directory is revealed in the Files tree when checked.",
+        "restartOrPersistence": "The checkbox value is per invocation; copied content persists after restart, while an opened editor follows application restore behavior."
+      },
+      "pairedAcceptanceGates": {"entryPoint":"pending","enabledConditions":"pending","dialogOrPopup":"pending","inputAndCancel":"pending","errorOutcome":"pending","successOutcome":"pending","restartOrPersistence":"pending"},
+      "knownDifference": "The official page describes opening a copied directory in an editor. This source reveals the directory in Files; no directory editor is implemented."
+    }
+  ]
+}

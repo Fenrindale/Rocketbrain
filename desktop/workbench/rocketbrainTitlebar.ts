@@ -288,6 +288,7 @@ interface DialogField {
 	maxLength?: number;
 	options?: { label: string; value: string }[];
 	disabled?: boolean;
+	browseDirectory?: boolean;
 }
 
 interface DialogRequest {
@@ -295,6 +296,7 @@ interface DialogRequest {
 	description?: string;
 	fields: DialogField[];
 	actions: { id: string; label: string; primary?: boolean }[];
+	singleColumn?: boolean;
 }
 
 interface DialogResult {
@@ -2314,7 +2316,24 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.activeToolViewMode', () => this.chooseActiveToolViewMode()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusProjectToolWindow', () => this.focusProjectToolWindow()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.stretchTool', (_, direction: StretchDirection) => this.stretchTool(direction)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (accessor, request: DialogRequest) =>
+			this.promptForm(request, accessor.get(IFileDialogService))));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.copyProjectFileDialog', (accessor,
+			request: { name: string; directory: string; destinations: { label: string; path: string }[] }) => {
+			if (this.currentMode() !== 'database' || !request || typeof request.name !== 'string' ||
+				typeof request.directory !== 'string' || !Array.isArray(request.destinations) ||
+				request.destinations.length > 100 || request.destinations.some(row => !row ||
+					typeof row.label !== 'string' || typeof row.path !== 'string' || row.path.length > 8192)) {
+				throw new Error('Choose a DataGrip project file to copy.');
+			}
+			return this.promptForm({ title: 'Copy', singleColumn: true, fields: [
+				{ name: 'newName', label: 'New name', type: 'text', value: request.name, required: true, maxLength: 255 },
+				{ name: 'directory', label: 'To directory', type: 'select', value: request.directory,
+					options: request.destinations.map(row => ({ label: row.label, value: row.path })), browseDirectory: true },
+				{ name: 'openInEditor', label: 'Open in editor', type: 'checkbox', value: true },
+			], actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'copy', label: 'Copy', primary: true }] },
+				accessor.get(IFileDialogService));
+		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
 			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createDatabaseObjectDialog',
@@ -2804,7 +2823,7 @@ class RocketbrainWorkbench {
 		});
 	}
 
-	private promptForm(request: DialogRequest): Promise<DialogResult | undefined> {
+	private promptForm(request: DialogRequest, fileDialog?: IFileDialogService): Promise<DialogResult | undefined> {
 		if (this.closeDialog || !request || typeof request.title !== 'string' || request.title.length > 160 ||
 			!Array.isArray(request.fields) || request.fields.length > 24 || !Array.isArray(request.actions) ||
 			request.actions.length < 1 || request.actions.length > 5) {
@@ -2815,7 +2834,10 @@ class RocketbrainWorkbench {
 			if (!field || !/^[a-z][a-zA-Z0-9]{0,39}$/.test(field.name) || names.has(field.name) ||
 				typeof field.label !== 'string' || field.label.length > 120 ||
 				!['text', 'password', 'number', 'checkbox', 'select'].includes(field.type) ||
-				field.type === 'select' && (!Array.isArray(field.options) || field.options.length > 100)) {
+				field.type === 'select' && (!Array.isArray(field.options) || field.options.length > 100 ||
+					field.options.some(option => typeof option?.label !== 'string' || typeof option.value !== 'string' ||
+						option.value.length > 8192)) ||
+				field.browseDirectory === true && (field.type !== 'select' || !fileDialog)) {
 				throw new Error('The dialog contains an invalid field.');
 			}
 			names.add(field.name);
@@ -2839,7 +2861,7 @@ class RocketbrainWorkbench {
 			description.textContent = request.description.slice(0, 600);
 			dialog.append(description);
 		}
-		const form = this.element('form', 'rb-dialog-form');
+		const form = this.element('form', request.singleColumn ? 'rb-dialog-form rb-dialog-form-single' : 'rb-dialog-form');
 		const controls = new Map<string, HTMLInputElement | HTMLSelectElement>();
 		for (const field of request.fields) {
 			const label = this.element('label', 'rb-dialog-field');
@@ -2856,7 +2878,7 @@ class RocketbrainWorkbench {
 				for (const option of field.options ?? []) {
 					const element = this.element('option', '');
 					element.textContent = option.label.slice(0, 120);
-					element.value = option.value.slice(0, 120);
+					element.value = option.value;
 					control.append(element);
 				}
 				control.value = typeof field.value === 'string' ? field.value : '';
@@ -2864,7 +2886,32 @@ class RocketbrainWorkbench {
 			if (field.placeholder) control.setAttribute('placeholder', field.placeholder.slice(0, 160));
 			control.required = field.required === true;
 			control.disabled = field.disabled === true;
-			label.append(control);
+			if (field.browseDirectory) {
+				const browse = this.element('button', 'rb-dialog-button rb-dialog-browse');
+				browse.type = 'button'; browse.textContent = '…';
+				browse.setAttribute('aria-label', 'Browse target directory');
+				const chooseDirectory = () => { void (async () => {
+					const picked = await fileDialog!.showOpenDialog({ title: 'Select target directory',
+						canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+						defaultUri: URI.file(control.value) });
+					if (!picked?.[0] || !this.root.contains(backdrop)) return;
+					const chosen = picked[0].fsPath;
+					if (!chosen || chosen.length > 8192) return;
+					if (field.type === 'select' && ![...control.children].some(option => (option as HTMLOptionElement).value === chosen)) {
+						const option = this.element('option', ''); option.value = chosen; option.textContent = chosen;
+						control.append(option);
+					}
+					control.value = chosen; control.focus();
+				})().catch(error => this.notifications.error(error)); };
+				browse.addEventListener('click', chooseDirectory);
+				control.addEventListener('keydown', event => {
+					if (event.key === 'Enter' && event.shiftKey) {
+						event.preventDefault(); event.stopPropagation(); chooseDirectory();
+					}
+				});
+				const pair = this.element('div', 'rb-dialog-browse-row'); pair.append(control, browse);
+				label.append(pair);
+			} else label.append(control);
 			form.append(label);
 			controls.set(field.name, control);
 		}
@@ -9813,6 +9860,7 @@ class RocketbrainWorkbench {
 			action(codeMenu, '2_generate', 0, 'rocketbrain.database.generateFromCodeMenu', 'Generate…');
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.sql.refactorThis', 'Refactor This…');
 			action(refactorMenu, '1_refactor', 1, 'rocketbrain.sql.changeRoutineSignature', 'Change Routine Signature…');
+			action(refactorMenu, '1_refactor', 2, 'rocketbrain.db.files.copyItem', 'Copy…');
 			action(toolsMenu, '1_database', 0, 'rocketbrain.desktop.dataSourcesDialog', 'Data Sources…');
 			action(toolsMenu, '1_database', 1, 'rocketbrain.sql.analyze', 'Analyze Current SQL…');
 		}

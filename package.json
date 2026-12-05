@@ -729,6 +729,7 @@
       { "command": "rocketbrain.db.files.pickSourceConsole", "title": "Jump to Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.newDirectory", "title": "New Console Directory...", "category": "Database", "icon": "$(new-folder)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.renameConsole", "title": "Rename Query Console...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.files.copyItem", "title": "Copy...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.duplicateConsole", "title": "Duplicate Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.moveConsole", "title": "Move Query Console to Directory...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.deleteConsole", "title": "Delete Query Console...", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
@@ -2796,6 +2797,7 @@
       ],
       "editor/title/context": [
         { "submenu": "rocketbrain.sql.explainMenu", "when": "resourceLangId == sql && rocketbrain.sqlToolbarActiveCatalog", "group": "query@1" },
+        { "command": "rocketbrain.db.files.copyItem", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && !rocketbrain.dbFiles.managedConsoleActive && isWorkspaceTrusted", "group": "refactor@1" },
         { "command": "rocketbrain.db.files.renameConsole", "when": "rocketbrain.dbFiles.managedConsoleActive && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted", "group": "refactor@1" },
         { "command": "rocketbrain.db.files.duplicateConsole", "when": "rocketbrain.dbFiles.managedConsoleActive && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted", "group": "refactor@2" },
         { "command": "rocketbrain.db.editAsTable", "when": "rocketbrain.workspaceMode == datagrip && resourceScheme == file && (resourceExtname == .csv || resourceExtname == .tsv || resourceExtname == .xlsx) && isWorkspaceTrusted", "group": "navigation@1" },
@@ -2834,6 +2836,7 @@
         { "command": "rocketbrain.db.files.newConsole", "when": "view == rocketbrain.dbFiles && (viewItem == rocketbrain.dbFiles.consoleSource || viewItem == rocketbrain.dbFiles.consoleDirectory) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.db.files.newDirectory", "when": "view == rocketbrain.dbFiles && (viewItem == rocketbrain.dbFiles.consoleSource || viewItem == rocketbrain.dbFiles.consoleDirectory) && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.db.files.openConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.db.files.copyItem", "when": "view == rocketbrain.dbFiles && (viewItem == rocketbrain.dbFiles.file || viewItem == rocketbrain.dbFiles.directory || viewItem == rocketbrain.dbFiles.excludedFile || viewItem == rocketbrain.dbFiles.excludedDirectory) && rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted", "group": "refactor@1" },
         { "command": "rocketbrain.db.files.renameConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "refactor@1" },
         { "command": "rocketbrain.db.files.duplicateConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "refactor@2" },
         { "command": "rocketbrain.db.files.moveConsole", "when": "view == rocketbrain.dbFiles && viewItem == rocketbrain.dbFiles.console && isWorkspaceTrusted", "group": "refactor@3" },

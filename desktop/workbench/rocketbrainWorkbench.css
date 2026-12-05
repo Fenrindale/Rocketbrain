@@ -1368,6 +1368,10 @@
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 12px;
 }
+.monaco-workbench.rb-workbench .rb-dialog-form-single { grid-template-columns: minmax(0, 1fr); }
+.monaco-workbench.rb-workbench .rb-dialog-browse-row { display: flex; align-items: center; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-dialog-browse-row .rb-dialog-input { flex: 1 1 auto; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-dialog-browse { flex: 0 0 auto; min-width: 30px; }
 
 .monaco-workbench.rb-workbench .rb-dialog-field {
 	display: flex;
