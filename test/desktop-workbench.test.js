@@ -1130,6 +1130,74 @@ test('DataGrip Smart Keys stages host editor behavior and applies only selected 
   assert.equal(button(java, 'Smart Keys'), undefined, 'the DataGrip page is not shown in Java mode');
 });
 
+test('DataGrip Code Folding stages arrow visibility and Java import folding until Apply', async () => {
+  const defaults = new Map([
+    ['editor.showFoldingControls', 'mouseover'],
+    ['editor.foldingImportsByDefault', false],
+  ]);
+  const user = new Map(), writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), userValue: user.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); user.set(key, value); },
+  };
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = host => host.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = (host, predicate) => descendants(dialog(host)).find(predicate);
+  const button = (host, label) => find(host, element => element.tag === 'button' && element.textContent === label);
+  const field = (host, label) => find(host, element => element.attributes.get('aria-label') === label);
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
+  assert.equal(button(workbench, 'Code Folding').attributes.get('aria-label'),
+    'Editor > General > Code Folding');
+  button(workbench, 'Code Folding').click();
+  assert.ok(find(workbench, element => element.textContent === 'Editor › General › Code Folding'));
+  assert.equal(field(workbench, 'Settings scope'), undefined);
+  assert.equal(field(workbench, 'Show code folding arrows').checked, true);
+  assert.equal(field(workbench, 'Show code folding arrows mode').value, 'mouseover');
+  assert.equal(field(workbench, 'Imports').checked, false);
+  assert.equal(field(workbench, 'Show bottom arrows').disabled, true);
+  field(workbench, 'Show code folding arrows mode').value = 'always';
+  field(workbench, 'Show code folding arrows mode').listeners.get('change')();
+  field(workbench, 'Imports').checked = true;
+  field(workbench, 'Imports').listeners.get('change')();
+  button(workbench, 'Cancel').click();
+  assert.deepEqual(writes, []);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
+  field(workbench, 'Show code folding arrows').checked = false;
+  field(workbench, 'Show code folding arrows').listeners.get('change')();
+  assert.equal(field(workbench, 'Show code folding arrows mode').disabled, true);
+  button(workbench, 'Apply').click(); await flush();
+  assert.deepEqual(writes, [['editor.showFoldingControls', 'never', 2]]);
+  assert.equal(field(workbench, 'Show code folding arrows').checked, false);
+  assert.equal(field(workbench, 'Show code folding arrows mode').disabled, true);
+  field(workbench, 'Show code folding arrows').checked = true;
+  field(workbench, 'Show code folding arrows').listeners.get('change')();
+  field(workbench, 'Show code folding arrows mode').value = 'always';
+  field(workbench, 'Show code folding arrows mode').listeners.get('change')();
+  field(workbench, 'Imports').checked = true;
+  field(workbench, 'Imports').listeners.get('change')();
+  button(workbench, 'OK').click(); await flush();
+  assert.deepEqual(writes.slice(1), [
+    ['editor.showFoldingControls', 'always', 2],
+    ['editor.foldingImportsByDefault', true, 2],
+  ]);
+  assert.equal(dialog(workbench), undefined);
+
+  const reopened = createWorkbench('datagrip', false, 1, [], { configurationService });
+  await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-code-folding' });
+  assert.equal(field(reopened, 'Show code folding arrows').checked, true);
+  assert.equal(field(reopened, 'Show code folding arrows mode').value, 'always');
+  assert.equal(field(reopened, 'Imports').checked, true);
+  button(reopened, 'Cancel').click();
+
+  const java = createWorkbench('intellij', false, 1, [], { configurationService });
+  await java.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-general' });
+  assert.equal(button(java, 'Code Folding'), undefined, 'the DataGrip page stays in database mode');
+});
+
 test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced lists its remaining limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);

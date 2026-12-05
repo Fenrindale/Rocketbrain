@@ -608,6 +608,12 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.sql.inlayHints.insertValues', label: 'INSERT VALUES column names', kind: 'checkbox',
 			source: 'application', description: 'Show column names beside values when the connected MySQL or MariaDB catalog resolves the table.' },
 	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
+	{ id: 'editor-code-folding', path: ['Editor', 'General', 'Code Folding'], mode: 'database', fields: [
+		{ key: 'editor.showFoldingControls', label: 'Show code folding arrows', kind: 'select', source: 'application',
+			description: 'Show folding arrows in the editor gutter.' },
+		{ key: 'editor.foldingImportsByDefault', label: 'Imports', kind: 'checkbox', source: 'application',
+			description: 'Fold Java import sections when a file first opens.' },
+	] },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: [
 		{ key: 'editor.lineNumbers', label: 'Show line numbers', kind: 'select',
 			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',
@@ -14471,6 +14477,72 @@ class RocketbrainWorkbench {
 			updateActions();
 			await refreshAccounts();
 		};
+		const renderCodeFoldingPage = (page: SettingsPage): void => {
+			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = page.path.join(' › ');
+			content.append(heading);
+			const arrowsField = page.fields[0];
+			if (fieldAvailable(arrowsField)) {
+				const inspected = configuration.inspect<string>(arrowsField.key);
+				const draftKey = `${ConfigurationTarget.USER}:${arrowsField.key}`;
+				const current = inspected?.policyValue ?? drafts.get(draftKey)?.value ??
+					inspected?.userValue ?? inspected?.defaultValue ?? 'mouseover';
+				const row = this.element('div', 'rb-settings-field');
+				const checkboxLabel = this.element('label', 'rb-settings-field-name');
+				const show = this.element('input', 'rb-settings-input'); show.type = 'checkbox';
+				show.setAttribute('aria-label', arrowsField.label); show.checked = current !== 'never';
+				const name = this.element('span', ''); name.textContent = arrowsField.label;
+				checkboxLabel.append(show, name); row.append(checkboxLabel);
+				const mode = this.element('select', 'rb-clone-select');
+				mode.setAttribute('aria-label', 'Show code folding arrows mode');
+				for (const [value, label] of [['always', 'Always'], ['mouseover', 'On mouse hover']]) {
+					const option = this.element('option', ''); option.value = value; option.textContent = label; mode.append(option);
+				}
+				mode.value = current === 'always' ? 'always' : 'mouseover';
+				show.disabled = inspected?.policyValue !== undefined;
+				mode.disabled = !show.checked || show.disabled;
+				if (arrowsField.key === options.settingKey) initialSettingFocus = show;
+				const stage = () => {
+					drafts.set(draftKey, { field: arrowsField, value: show.checked ? mode.value : 'never',
+						target: ConfigurationTarget.USER });
+					mode.disabled = !show.checked; message = ''; updateFooter();
+				};
+				show.addEventListener('change', stage); mode.addEventListener('change', stage);
+				const description = this.element('small', 'rb-settings-field-description');
+				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : arrowsField.description;
+				row.append(mode, description); content.append(row);
+				const bottom = this.element('label', 'rb-settings-field');
+				const bottomInput = this.element('input', 'rb-settings-input'); bottomInput.type = 'checkbox';
+				bottomInput.disabled = true; bottomInput.setAttribute('aria-label', 'Show bottom arrows');
+				const bottomText = this.element('span', 'rb-settings-field-name'); bottomText.textContent = 'Show bottom arrows';
+				const bottomNote = this.element('small', 'rb-settings-field-description');
+				bottomNote.textContent = 'Not available yet.';
+				bottom.append(bottomInput, bottomText, bottomNote); content.append(bottom);
+			}
+			const importsField = page.fields[1];
+			const section = this.element('h4', 'rb-settings-heading'); section.textContent = 'Fold by default';
+			content.append(section);
+			if (fieldAvailable(importsField)) {
+				const inspected = configuration.inspect<boolean>(importsField.key);
+				const draftKey = `${ConfigurationTarget.USER}:${importsField.key}`;
+				const current = inspected?.policyValue ?? drafts.get(draftKey)?.value ??
+					inspected?.userValue ?? inspected?.defaultValue ?? false;
+				const row = this.element('label', 'rb-settings-field');
+				const name = this.element('span', 'rb-settings-field-name'); name.textContent = importsField.label;
+				const input = this.element('input', 'rb-settings-input'); input.type = 'checkbox';
+				input.setAttribute('aria-label', importsField.label); input.checked = Boolean(current);
+				input.disabled = inspected?.policyValue !== undefined;
+				if (importsField.key === options.settingKey) initialSettingFocus = input;
+				input.addEventListener('change', () => {
+					drafts.set(draftKey, { field: importsField, value: input.checked, target: ConfigurationTarget.USER });
+					message = ''; updateFooter();
+				});
+				const description = this.element('small', 'rb-settings-field-description');
+				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : importsField.description;
+				row.append(name, input, description); content.append(row);
+			}
+			const note = this.element('p', 'rb-settings-note');
+			note.textContent = 'Other fold-by-default categories are not available yet.'; content.append(note);
+		};
 		const renderPage = () => {
 			if (closed) return;
 			content.replaceChildren();
@@ -14480,6 +14552,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { renderQuickListsPage(); return; }
 			if (page.id === 'todo') { renderTodoPage(); return; }
+			if (page.id === 'editor-code-folding') { renderCodeFoldingPage(page); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
