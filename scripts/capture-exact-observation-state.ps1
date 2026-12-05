@@ -72,7 +72,7 @@ if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
     $rw -lt 100 -or $rh -lt 100 -or $rw -gt 10000 -or $rh -gt 10000 -or
     $notBefore -gt [DateTime]::UtcNow.AddSeconds(5) -or
     $notBefore -lt [DateTime]::UtcNow.AddMinutes(-10) -or
-    $expectedStart -lt $notBefore -or
+    $expectedStart -gt $notBefore.AddSeconds(5) -or
     $expectedStart -gt [DateTime]::UtcNow.AddSeconds(5)) {
     throw 'Expected window identity, action, or fresh start threshold is invalid.'
 }

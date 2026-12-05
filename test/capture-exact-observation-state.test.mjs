@@ -18,7 +18,7 @@ function request(folder) {
     expectedProcessPath: 'C:\\Synthetic\\idea64.exe', expectedPid: 999999,
     expectedWindowHandle: 123456, expectedWindowTitle: 'Synthetic Probe',
     expectedWindowClass: 'SyntheticFrame', notBeforeUtc: new Date().toISOString(),
-    expectedProcessStartUtc: new Date().toISOString(),
+    expectedProcessStartUtc: new Date(Date.now() - 60 * 60_000).toISOString(),
     expectedWindowRect: { x: 100, y: 100, width: 400, height: 400 },
     outputDirectory: path.join(folder, 'capture'),
     action: { kind: 'keyChord', intent: 'open synthetic dialog', key: 'S', modifiers: ['Control', 'Alt'] }
@@ -51,7 +51,11 @@ test('capture request validates and Win32 interop compiles without app interacti
 });
 
 test('capture rejects stale target, product/channel mismatch and absent executable', { skip: !windows }, () => {
+  const olderProcess = run(null, ['-ValidateOnly']);
+  assert.equal(olderProcess.status, 0, olderProcess.stderr);
   assert.notEqual(run(data => { data.notBeforeUtc = new Date(Date.now() - 11 * 60_000).toISOString(); },
+    ['-ValidateOnly']).status, 0);
+  assert.notEqual(run(data => { data.expectedProcessStartUtc = new Date(Date.now() + 60_000).toISOString(); },
     ['-ValidateOnly']).status, 0);
   assert.notEqual(run(data => { data.channel = 'rocketbrainInstalled'; }, ['-ValidateOnly']).status, 0);
   assert.notEqual(run(data => { data.publicFixtureConfirmed = false; }, ['-ValidateOnly']).status, 0);

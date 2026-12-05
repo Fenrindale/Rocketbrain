@@ -13,7 +13,7 @@ function request() {
     expectedProcessPath: 'C:\\Synthetic\\idea64.exe', expectedPid: 999999,
     expectedWindowHandle: 123456, expectedWindowTitle: 'IntelliJ IDEA Home',
     expectedWindowClass: 'SunAwtFrame', notBeforeUtc: new Date().toISOString(),
-    expectedProcessStartUtc: new Date().toISOString(),
+    expectedProcessStartUtc: new Date(Date.now() - 60 * 60_000).toISOString(),
     expectedWindowRect: { x: 100, y: 100, width: 400, height: 400 },
     action: { kind: 'click', intent: 'synthetic Ctrl+click', screenX: 200, screenY: 240,
       modifiers: ['Control'], requireHover: true } };
@@ -57,9 +57,11 @@ test('stale target and outside click are rejected before any input', { skip: !wi
   const outside = request();
   outside.action.screenX = 700;
   assert.notEqual(run(outside, '-ValidateOnly').status, 0);
-  const startMismatch = request();
-  startMismatch.expectedProcessStartUtc = new Date(Date.now() - 11 * 60_000).toISOString();
-  assert.notEqual(run(startMismatch, '-ValidateOnly').status, 0);
+  const olderProcess = request();
+  assert.equal(run(olderProcess, '-ValidateOnly').status, 0);
+  const impossibleStart = request();
+  impossibleStart.expectedProcessStartUtc = new Date(Date.now() + 60_000).toISOString();
+  assert.notEqual(run(impossibleStart, '-ValidateOnly').status, 0);
   const publicOutput = request();
   publicOutput.outputDirectory = path.resolve(path.dirname(script), '../docs/leak');
   assert.notEqual(run(publicOutput, '-ValidateOnly').status, 0);

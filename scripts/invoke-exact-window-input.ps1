@@ -106,7 +106,7 @@ if ($width -lt 50 -or $height -lt 50 -or $width -gt 10000 -or $height -gt 10000)
 }
 if ($notBefore -gt [DateTime]::UtcNow.AddSeconds(5) -or
     $notBefore -lt [DateTime]::UtcNow.AddMinutes(-10) -or
-    $expectedStart -lt $notBefore -or
+    $expectedStart -gt $notBefore.AddSeconds(5) -or
     $expectedStart -gt [DateTime]::UtcNow.AddSeconds(5)) { $invalid += 'start threshold' }
 if ($invalid.Count) { throw ('Invalid exact target: ' + ($invalid -join ', ')) }
 if ($ValidateOnly) {
