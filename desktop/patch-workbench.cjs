@@ -14,6 +14,8 @@ const { sourcePath: breakpointGutterPath, sourceSha256: breakpointGutterSha256,
   patchBreakpointGutter } = require('./java-gutter-breakpoints.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
+const { menubarPath: nativeMenubarPath, menuPath: nativeMenuPath, actionsPath: nativeMenuActionsPath,
+  sourceSha256: nativeToggleSourceSha256, patchNativeToggleSources, patchNativeToggleCompiled } = require('./native-toggle-menus.cjs');
 const javaDefinitionPreviewPath = 'src/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts';
 const javaDefinitionPreviewSha256 = 'cbaefd41550a066fe7b88908bbbf855645290bd5cd4941f7790dc4cd3d43099f';
 const javaLinkGesturePath = 'src/vs/editor/contrib/gotoSymbol/browser/link/clickLinkGesture.ts';
@@ -193,6 +195,9 @@ function installSourcePatch(checkout) {
   const schemaCountActionFile = path.join(checkout, schemaCountActionPath);
   const javaDefinitionFile = path.join(checkout, javaDefinitionPreviewPath);
   const javaLinkGestureFile = path.join(checkout, javaLinkGesturePath);
+  const nativeMenubarFile = path.join(checkout, nativeMenubarPath);
+  const nativeMenuFile = path.join(checkout, nativeMenuPath);
+  const nativeMenuActionsFile = path.join(checkout, nativeMenuActionsPath);
   const browser = fs.readFileSync(browserFile, 'utf8').replaceAll('\r\n', '\n');
   const native = fs.readFileSync(nativeFile, 'utf8').replaceAll('\r\n', '\n');
   const welcome = fs.readFileSync(welcomeFile, 'utf8').replaceAll('\r\n', '\n');
@@ -207,6 +212,11 @@ function installSourcePatch(checkout) {
   const schemaCountAction = fs.readFileSync(schemaCountActionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaDefinition = fs.readFileSync(javaDefinitionFile, 'utf8').replaceAll('\r\n', '\n');
   const javaLinkGesture = fs.readFileSync(javaLinkGestureFile, 'utf8').replaceAll('\r\n', '\n');
+  const nativeToggleSources = {
+    menubar: fs.readFileSync(nativeMenubarFile, 'utf8').replaceAll('\r\n', '\n'),
+    menu: fs.readFileSync(nativeMenuFile, 'utf8').replaceAll('\r\n', '\n'),
+    actions: fs.readFileSync(nativeMenuActionsFile, 'utf8').replaceAll('\r\n', '\n'),
+  };
   verify(browserTitlebar, digest(browser), base.browserTitlebarSha256);
   verify(nativeTitlebar, digest(native), base.nativeTitlebarSha256);
   verify(gettingStarted, digest(welcome), base.gettingStartedSha256);
@@ -221,6 +231,10 @@ function installSourcePatch(checkout) {
   verify(schemaCountActionPath, digest(schemaCountAction), schemaCountActionSha256);
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
+  verify(nativeMenubarPath, digest(nativeToggleSources.menubar), nativeToggleSourceSha256[nativeMenubarPath]);
+  verify(nativeMenuPath, digest(nativeToggleSources.menu), nativeToggleSourceSha256[nativeMenuPath]);
+  verify(nativeMenuActionsPath, digest(nativeToggleSources.actions), nativeToggleSourceSha256[nativeMenuActionsPath]);
+  const nativeTogglePatched = patchNativeToggleSources(nativeToggleSources);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom',
     `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = (this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}) + (this.element?.closest('.rb-navigation-top') ? ${navigationBarTopHeight} : 0); }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
@@ -247,6 +261,9 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(schemaCountActionFile, patchSchemaCountAction(schemaCountAction));
   fs.writeFileSync(javaDefinitionFile, patchJavaDefinitionFailureMessage(patchJavaDefinitionPreview(javaDefinition)));
   fs.writeFileSync(javaLinkGestureFile, patchJavaDefinitionGesture(javaLinkGesture));
+  fs.writeFileSync(nativeMenubarFile, nativeTogglePatched.menubar);
+  fs.writeFileSync(nativeMenuFile, nativeTogglePatched.menu);
+  fs.writeFileSync(nativeMenuActionsFile, nativeTogglePatched.actions);
   fs.writeFileSync(entry, patched);
   return { checkout, upstreamCommit: base.codeOssCommit, sourceSha256: digest(patched) };
 }
@@ -298,13 +315,14 @@ function patchCompiledWorkbench(appRoot) {
   const javaGesturePatched = patchJavaDefinitionGesture(javaHoverPatched, true);
   const schemaCountPatched = patchSchemaCountAction(javaGesturePatched, true);
   const javaCompletionPatched = patchJavaCompletionAcceptance(schemaCountPatched, true);
-  fs.writeFileSync(entry, javaCompletionPatched);
+  const nativeTogglePatched = patchNativeToggleCompiled(javaCompletionPatched);
+  fs.writeFileSync(entry, nativeTogglePatched);
   return {
     entry: compiledEntry,
     upstreamCommit: base.codeOssCommit,
     originalSha256: base.bundleSha256,
-    patchedSha256: digest(javaCompletionPatched),
-    productChecksum: digest(javaCompletionPatched, 'base64').replace(/=+$/, ''),
+    patchedSha256: digest(nativeTogglePatched),
+    productChecksum: digest(nativeTogglePatched, 'base64').replace(/=+$/, ''),
   };
 }
 

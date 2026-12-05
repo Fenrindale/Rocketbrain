@@ -12,6 +12,7 @@
 
 - Settings > Appearance & Behavior > Appearance에 이 체크박스를 추가했다. Cancel은 변경을 버리고 Apply/OK는 프로필에 저장한다. Rocketbrain의 기존 기본 닫힘 동작은 유지하며, 이것을 원본 기본값으로 주장하지 않는다.
 - 활성화하면 위 세 커스텀 체크 메뉴가 토글 뒤 열린 상태를 유지하고 `aria-checked`를 즉시 갱신한다. Escape, 메뉴 밖 포인터, 메뉴 밖 포커스 이동은 팝업을 닫는다. 재열기와 새 창에서 저장 상태를 복원한다.
-- Code OSS가 자체 생성하는 기본 메뉴와 타 확장의 메뉴에는 이 설정을 적용하지 않았다. 원본의 전역 메뉴 정책과 동일하다는 판정은 보류한다.
+- 고정 Code OSS 1.143.1의 상단 네이티브 메뉴는 `Menubar`의 실행 전 닫힘을 체크 항목에 한해 건너뛴다. `MenuItemAction`의 생성 시점 체크 상태를 실행 후 다시 평가하고 열린 하위 메뉴의 체크 표시도 갱신한다. 현재 Rocketbrain View > Appearance > Main Menu의 세 위치 행, Navigation Bar의 세 위치 행과 Show Members, Code OSS가 같은 상단 메뉴에 남긴 체크 행에 적용된다. 기본 설정과 일반 명령 행은 기존 닫힘 동작을 따른다.
+- Code OSS가 자체 생성하는 **다른 컨텍스트 메뉴**와 타 확장의 메뉴는 이 설정을 따르지 않는다. 메인 메뉴 위치 변경은 명령 자체가 메뉴의 배치나 표시 방식을 바꾸므로 팝업 유지 결과를 설치본에서 따로 확인해야 한다. 원본의 전역 메뉴 정책과 동일하다는 판정은 보류한다.
 
-`test/desktop-workbench.test.js`에서 Settings 취소·적용, 세 커스텀 체크 항목의 유지·닫기, Escape·포커스 이탈, 새 창 복원을 확인했다. Windows 잠금 해제 완료 통지 전 원본 또는 Rocketbrain 설치본에 입력을 보내지 않았고 수락 게이트를 승격하지 않았다.
+`test/desktop-workbench.test.js`에서 Settings 취소·적용, 세 커스텀 체크 항목의 유지·닫기, Escape·포커스 이탈, 새 창 복원을 확인했다. `test/native-toggle-menus.test.js`에서 네이티브 메뉴 기본 닫힘과 설정 활성화 분기, 일반 명령 구별, 저장소 오류 시 닫힘, source/compiled 변환 앵커를 확인했다. 고정 원본 Code OSS 소스 세 파일은 TypeScript로 파싱했고 원본 compiled 번들은 변환 뒤 ES 모듈로 파싱했다. **네이티브 메뉴를 실제 설치본에서 클릭한 수락 결과는 없다.** Windows 잠금 해제 완료 통지 전 원본 또는 Rocketbrain 설치본에 입력을 보내지 않았고 수락 게이트를 승격하지 않았다.

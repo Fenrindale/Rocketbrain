@@ -627,7 +627,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Show the tool window buttons in the current Java or Database mode.' },
 		{ key: keepPopupsOpenForToggleItemsStorageKey, label: 'Keep popups open for toggle items',
 			kind: 'checkbox', source: 'layout',
-			description: 'Keep tool window option menus open while changing checked items. Escape or focus change closes them.' },
+			description: 'Keeps checked items open in the main menu and Project/Database tool window option menus. Escape or focus change closes them. Other context menus are not covered yet.' },
 	], note: 'Theme and individual tool window sizing are not available on this page yet.' },
 	{ id: 'menus-toolbars', path: ['Appearance & Behavior', 'Menus and Toolbars'], fields: [],
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },

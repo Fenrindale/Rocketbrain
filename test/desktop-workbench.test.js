@@ -957,7 +957,7 @@ test('Appearance settings stage View changes, Apply persists them, and View keep
   assert.equal(restored.activityBarVisible, true);
 });
 
-test('Keep popups open applies to Project and DataGrip checked menus until Escape or focus changes', async () => {
+test('Project and Database option menu setting applies until Escape or focus changes', async () => {
   const profileStorage = new Map();
   const workbench = createWorkbench('intellij', false, 1, [], { profileStorage });
   await flush();
