@@ -1,0 +1,469 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 325,
+    "newUniqueBodyReviewed": 20,
+    "currentUniqueBodyReviewed": 345,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 930,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0
+  },
+  "entries": [
+    {
+      "slug": "extract-method.html",
+      "officialTitle": "Extract method",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-method.html",
+      "markdownBodySha256": "8af60bd15ce26825639da4ba8681f32b8bfea9b94102e797d5e51e3110851ba3",
+      "markdownBodyBytes": 5049,
+      "relatedRequirementIds": [
+        "IDEA-026",
+        "IDEA-033"
+      ],
+      "workGroup": "refactoring",
+      "documented": {
+        "entry": "Select Java code, then Refactor > Extract > Method or Ctrl+Alt+M.",
+        "interaction": "Review the proposed method and variables; partial duplicates may prompt a parameter, and multiple outputs may block automatic extraction.",
+        "result": "The selected code is replaced by a method call; modal or editor-based refactoring is a setting."
+      },
+      "nextSameInputCheck": "Compare selection, dialog or in-editor preview, multi-output refusal, cancel and undo.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "move-refactorings.html",
+      "officialTitle": "Move and copy refactorings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/move-refactorings.html",
+      "markdownBodySha256": "5c71686c18931e56165c87e1a84ad6048c7d953f5d0fd0be7b302fe11cc04798",
+      "markdownBodyBytes": 6574,
+      "relatedRequirementIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "workGroup": "refactoring",
+      "documented": {
+        "entry": "Select a class, package, file or member and choose Refactor > Move or F6; Copy uses F5.",
+        "interaction": "Copy asks for a name and location; static member and instance method moves have distinct destination dialogs, with Preview where offered.",
+        "result": "Copy creates a new item; Move relocates the target and relevant references; Ctrl+Z reverses a completed move."
+      },
+      "nextSameInputCheck": "Observe copy and each move dialog, preview, conflict, cancellation and reference changes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "rename-refactorings.html",
+      "officialTitle": "Rename refactorings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/rename-refactorings.html",
+      "markdownBodySha256": "6ddd1b1e200a5511bc3cd79bef9b3954b41d6111115437f5432f3be21966f0f1",
+      "markdownBodyBytes": 9068,
+      "relatedRequirementIds": [
+        "IDEA-024",
+        "IDEA-033"
+      ],
+      "workGroup": "refactoring",
+      "documented": {
+        "entry": "Use Refactor > Rename or Shift+F6 on an editor symbol or Project tree item.",
+        "interaction": "Inline rename can expand to a dialog; package, directory and module targets can require a scope, options or warning.",
+        "result": "Preview lists affected usages in Find, and applying updates selected references and implementations."
+      },
+      "nextSameInputCheck": "Compare inline and dialog paths, package or module warning, preview exclusions, cancel and undo.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "refactoring-source-code.html",
+      "officialTitle": "Code refactoring",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/refactoring-source-code.html",
+      "markdownBodySha256": "8834bb0194d9ed9adbe6e2140beb0b3e4df7139168f9cea38f48b8345950de8d",
+      "markdownBodyBytes": 7198,
+      "relatedRequirementIds": [
+        "IDEA-033"
+      ],
+      "workGroup": "refactoring",
+      "documented": {
+        "entry": "Select an editor symbol or Project item and open Refactor This.",
+        "interaction": "Choose an action, optionally open Preview, inspect Find entries, exclude selected usages, and resolve conflicts.",
+        "result": "Do Refactor applies the reviewed set; settings choose editor or modal refactoring presentation."
+      },
+      "nextSameInputCheck": "Compare available action list, preview placement, excluded usage, conflict dialog, Apply and Cancel.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-new-method.html",
+      "officialTitle": "Create new method",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-new-method.html",
+      "markdownBodySha256": "3b9979bbc52d6ff7ce5de21ddcdf0ef184840c9984ffc6959886cfd5d79c1466",
+      "markdownBodyBytes": 2417,
+      "relatedRequirementIds": [
+        "IDEA-022",
+        "IDEA-035"
+      ],
+      "workGroup": "refactoring",
+      "documented": {
+        "entry": "In a UML Class diagram node menu, choose New > Method; the UML plugin is required.",
+        "interaction": "Edit method name, return type, parameters, visibility, abstract flag and exceptions while reading a signature preview.",
+        "result": "The page defines the draft signature preview; generated source and cancellation need installed observation."
+      },
+      "nextSameInputCheck": "Treat this as plugin-conditional; observe the dialog only when the UML feature is available.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "convert-to-instance-method.html",
+      "officialTitle": "Convert to Instance Method",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/convert-to-instance-method.html",
+      "markdownBodySha256": "f83dc90294c983fe07f164b1c346574481fe18d4b22beb7ee829b11af274b535",
+      "markdownBodyBytes": 2821,
+      "relatedRequirementIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "workGroup": "refactoring",
+      "documented": {
+        "entry": "Place the caret on a suitable static method or use and choose Refactor > Convert to Instance Method.",
+        "interaction": "Choose a project class represented by a parameter as the new owner; preview the update.",
+        "result": "The method becomes an instance method and owner references inside it become this."
+      },
+      "nextSameInputCheck": "Compare eligibility rejection, owner selection, preview, changed call sites and cancellation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-breakpoints.html",
+      "officialTitle": "Breakpoints",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-breakpoints.html",
+      "markdownBodySha256": "8f3e83014b73d8dbdb097c4caf081b8f66372d94233b8add0a60e8dbc24123cf",
+      "markdownBodyBytes": 33446,
+      "relatedRequirementIds": [
+        "IDEA-076",
+        "IDEA-077",
+        "IDEA-078"
+      ],
+      "workGroup": "debugging",
+      "documented": {
+        "entry": "Use the editor gutter or Ctrl+F8 for a line, or Run > View Breakpoints for typed breakpoints.",
+        "interaction": "Method, field and exception breakpoints have distinct targets; right-click a gutter line for condition or logging, and Alt+gutter for temporary breakpoints.",
+        "result": "A matching execution suspends or logs according to enabled conditions, filters, pass counts and remove-on-hit options."
+      },
+      "nextSameInputCheck": "Observe gutter modifier icons, typed Add dialog, condition popup, breakpoint persistence and each hit outcome.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debug-tool-window.html",
+      "officialTitle": "Debug tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debug-tool-window.html",
+      "markdownBodySha256": "e80f6ff825cce5c079f67c346e6140ffbc087eb2e5f7ab5c85a28268604faac5",
+      "markdownBodyBytes": 7494,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080"
+      ],
+      "workGroup": "debugging",
+      "documented": {
+        "entry": "Start debugging or open View > Tool Windows > Debug.",
+        "interaction": "Choose a session tab and inspect Frames, Variables, Watches, Console, Threads, Memory and Overhead; move or restore tabs.",
+        "result": "The selected session controls editor execution markers; closing its tab terminates that session."
+      },
+      "nextSameInputCheck": "Compare session tab placement, tab layout and restore, action toolbar, focus and session close.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "starting-the-debugger-session.html",
+      "officialTitle": "Start the debugger session",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/starting-the-debugger-session.html",
+      "markdownBodySha256": "e6e185fe7c6ee2d6d06651eeff3db73367b73d361b7d321b9151fa054d340a9a",
+      "markdownBodyBytes": 7353,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-075"
+      ],
+      "workGroup": "debugging",
+      "documented": {
+        "entry": "Choose Debug from a main or test gutter icon, the run widget, or an existing configuration picker.",
+        "interaction": "A gutter launch creates a temporary configuration; an existing configuration supplies build, VM and classpath options.",
+        "result": "The Debug tool window controls pause, resume, rerun and stop, with parallel sessions in separate tabs."
+      },
+      "nextSameInputCheck": "Compare gutter popup, temporary configuration, run widget picker and stop/pause results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-debugger.html",
+      "officialTitle": "Debugger settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-debugger.html",
+      "markdownBodySha256": "867cfccaaa998b047134b417f5c96b30a94f2f5b3242e8706a3726237f953ea1",
+      "markdownBodyBytes": 3618,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-076"
+      ],
+      "workGroup": "debugging",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Debugger.",
+        "interaction": "Configure breakpoint focus and window visibility, run-to-cursor click, breakpoint removal, Java transport and memory agent.",
+        "result": "The settings change subsequent debugger window and breakpoint behavior; Windows also offers shared-memory transport."
+      },
+      "nextSameInputCheck": "Compare settings hierarchy, defaults, Apply/Cancel and resulting debugger behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-java-application.html",
+      "officialTitle": "Run/debug configuration: Application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-java-application.html",
+      "markdownBodySha256": "9f37498c4952ff3089f7b1c2e2e11a21d08e2967af8dceab071c7c073f71e147",
+      "markdownBodyBytes": 17153,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-074"
+      ],
+      "workGroup": "debugging",
+      "documented": {
+        "entry": "Open Run > Edit Configurations and select an Application configuration.",
+        "interaction": "Set main class, module, JDK, arguments, working directory, environment, VM options, logs, coverage and Before Launch tasks.",
+        "result": "A saved configuration drives subsequent Run or Debug, including ordered prelaunch actions."
+      },
+      "nextSameInputCheck": "Compare field order, Modify options, environment dialog, prelaunch list, validation and persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-and-managing-projects.html",
+      "officialTitle": "Projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-projects.html",
+      "markdownBodySha256": "3ced936ba7861d1071435ad61dd7d448e894d2d7506e99c987711c59b25f1d13",
+      "markdownBodyBytes": 3604,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Open a project with File > Open; older .ipr files can represent a file-based project.",
+        "interaction": "For a file-based project, use File > Manage IDE Settings > Save as Directory-Based Format.",
+        "result": "The project model is stored under the directory-based .idea layout."
+      },
+      "nextSameInputCheck": "Compare .ipr open, project format transition, files created, cancellation and reopen.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "gradle-jvm-selection.html",
+      "officialTitle": "Gradle JVM selection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gradle-jvm-selection.html",
+      "markdownBodySha256": "2316515cfa18693fafe32c43f847c3df4d81a4152deb7630c2920f54166c696e",
+      "markdownBodyBytes": 3023,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-070"
+      ],
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Open or import a Gradle project, or inspect Settings > Build Tools > Gradle.",
+        "interaction": "Resolve the Gradle JVM using project SDK, gradle.properties org.gradle.java.home, JAVA_HOME or a compatible installed JDK according to project state.",
+        "result": "The chosen JVM is used for Gradle import and is shown in Gradle settings."
+      },
+      "nextSameInputCheck": "Compare JVM selection precedence for new, existing and linked modules, plus invalid JDK handling.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-gradle-projects.html",
+      "officialTitle": "Gradle projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-projects.html",
+      "markdownBodySha256": "697fa85e2ffe65f2f4a01d7b5e8ff7c444a7adff7a4a050675f136f8ea10a37f",
+      "markdownBodyBytes": 20325,
+      "relatedRequirementIds": [
+        "IDEA-070",
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Use the Gradle tool window on a linked project or Project tree build script.",
+        "interaction": "Sync, ignore, unlink and relink a Gradle project; navigate config with F4 and subproject references with Ctrl+click.",
+        "result": "Sync reloads the complete project; unlink removes imported modules, while ignore retains the Gradle node and stops module import."
+      },
+      "nextSameInputCheck": "Compare unlink popup, orphan module recovery, sync status, source sets and composite-build UI.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "maven-support.html",
+      "officialTitle": "Maven",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-support.html",
+      "markdownBodySha256": "2069e6b301438b58e875cafbcb6b6a2bb3b1468bab86d4d8eb0ef49b94c3aa7e",
+      "markdownBodyBytes": 16452,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-071"
+      ],
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "Create Maven from New Project or open pom.xml with File > Open.",
+        "interaction": "Set Maven coordinates and JDK on creation; on opening a POM choose Open as Project, then review import settings and sync.",
+        "result": "The project opens with Maven modules and dependencies; the new-project Maven Settings prompt is optional."
+      },
+      "nextSameInputCheck": "Compare POM selection, Open as Project prompt, .mvn/maven.config setting, import errors and module addition.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "maven-refactorings.html",
+      "officialTitle": "Maven refactorings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-refactorings.html",
+      "markdownBodySha256": "008cd0638b162d3a7772e56e9c0135a1de2d10343f11cd5dfa111e7e0d9cf98e",
+      "markdownBodyBytes": 3775,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-033"
+      ],
+      "workGroup": "project-and-build",
+      "documented": {
+        "entry": "In a POM choose Refactor > Extract Managed Dependency or Refactor > Property.",
+        "interaction": "For managed dependency extraction choose a dependency; for a property enter its name and destination POM.",
+        "result": "Maven edits the parent dependencyManagement or properties section and presents multiple property usages in Find."
+      },
+      "nextSameInputCheck": "Compare target POM choice, generated XML, multiple-use review, cancel and undo.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "auto-completing-code.html",
+      "officialTitle": "Code completion",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/auto-completing-code.html",
+      "markdownBodySha256": "23647fab61a11d02aad1403b80a5748ac15fcb4e367e7f1dce2a35f291fa50f9",
+      "markdownBodyBytes": 23856,
+      "relatedRequirementIds": [
+        "IDEA-007",
+        "IDEA-011"
+      ],
+      "workGroup": "editor-and-testing",
+      "documented": {
+        "entry": "Type at a Java caret or use Code > Code Completion > Basic and Ctrl+Space.",
+        "interaction": "The popup ranks reachable symbols; repeated invocation broadens candidates, and Enter, Tab or context characters accept or replace.",
+        "result": "The chosen symbol and imports are inserted; Settings > Editor > General > Code Completion > Popup changes timing and acceptance."
+      },
+      "nextSameInputCheck": "Compare popup row layout, repeated invocation, filter/rank, acceptance keys, cancel and auto-import.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "implementing-methods-of-an-interface.html",
+      "officialTitle": "Implement methods of an interface or abstract class",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/implementing-methods-of-an-interface.html",
+      "markdownBodySha256": "0654b406a4440c19844f9b7758384356e31b3bb0d4039b12b1aaae62c45d03f5",
+      "markdownBodyBytes": 3153,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "workGroup": "editor-and-testing",
+      "documented": {
+        "entry": "In a class choose Code > Implement Methods, Generate > Implement Methods, or an intention.",
+        "interaction": "Select one or several accessible unimplemented methods and optionally Copy JavaDoc.",
+        "result": "Confirming adds the selected implementation stubs to the class."
+      },
+      "nextSameInputCheck": "Compare three entry routes, method list exclusions, multiselect, JavaDoc, Cancel and generated body.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "overriding-methods-of-a-superclass.html",
+      "officialTitle": "Override methods of a superclass",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/overriding-methods-of-a-superclass.html",
+      "markdownBodySha256": "f3b7a008d8495a19f949d33e9891be56ce5c0f0a96b8eb9ffa3a6eba4187bd04",
+      "markdownBodyBytes": 2808,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "workGroup": "editor-and-testing",
+      "documented": {
+        "entry": "In a subclass choose Code > Override Methods or Generate > Override Methods.",
+        "interaction": "Select one or several accessible methods not already overridden.",
+        "result": "Confirming adds overrides and a method body to the subclass."
+      },
+      "nextSameInputCheck": "Compare popup list, inherited-method filtering, multiselect, Cancel and generated body.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-coverage.html",
+      "officialTitle": "Code coverage",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-coverage.html",
+      "markdownBodySha256": "32aeb7e93ac31767ef138d5aa5fc4989b660384fda4f16774f6b025145c968ca",
+      "markdownBodyBytes": 22268,
+      "relatedRequirementIds": [
+        "IDEA-086"
+      ],
+      "workGroup": "editor-and-testing",
+      "documented": {
+        "entry": "Choose Run with Coverage from a run target, or Run > Manage Coverage Reports.",
+        "interaction": "Select coverage suites, inspect Coverage tool window and gutter markers, and optionally generate an HTML report.",
+        "result": "Per-test coverage requires JUnit or TestNG with the IntelliJ runner; gutter and Coverage window navigate tests and lines."
+      },
+      "nextSameInputCheck": "Compare suite picker, runner-dependent gutter popup, per-test toggle, result navigation and report output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
