@@ -1,0 +1,13 @@
+# Desktop 0.108.0 소스 상태
+
+2026-12-05. 내장 확장 0.259.0. 원본 IntelliJ IDEA·DataGrip과 Rocketbrain 설치본의 같은 입력을 대조한 결과가 아닌 소스 후보 상태다.
+
+| 대상 | 이번 소스와 백엔드 확인 | 남은 관찰·구현 |
+| --- | --- | --- |
+| DataGrip JDBC Log Settings | 데이터 소스 `Diagnostics > Show JDBC Log Settings…`에서 승인한 MySQL·MariaDB·PostgreSQL JDBC 드라이버의 JUL 이벤트 공급자·레벨·시각을 메모리에 최대 128건 기록한다. 소유 MySQL 서버에서 MySQL 드라이버 카탈로그와 이벤트 100건을 확인했다. MariaDB 드라이버는 이벤트 5건을 냈으나 로깅을 꺼도 같은 `S1009`로 카탈로그가 실패했다. | 원문 로그, 파일·추가 경로·사용자 JUL 구성, PostgreSQL 실서버, 원본·설치본 대화상자 입력. [범위](datagrip-jdbc-log-settings-source-107.md) |
+| DataGrip Introspector diagnostics | 활성 MySQL·MariaDB 데이터 소스의 진단 메뉴에서 제한된 `dataSource.txt`, `introspector.txt`, `model.xml`을 만들고 알림에서 폴더를 연다. 소유 MySQL 8.4.13·MariaDB 11.4.8 서버의 메타데이터로 각 1/1 통과했다. | 원본 진단 파일의 정확한 형식·내용, 다른 공급자, 실패한 introspection 프로파일, 설치본 입력. [범위](datagrip-introspector-diagnostics-source-108.md) |
+| Enterprise Spring Java | 비공개 저장소를 공개 트리 밖에 새로 복제해 JDT `ServiceReady`, Gradle 프로젝트 15개·소스 루트 44개·메서드 선언 응답 1건을 확인했다. | 모델은 부분 가져오기 상태다. 사용자 Clone 창·Java `Ctrl+클릭` 입력은 확인하지 않았다. [백엔드 기록](enterprise-ghe-live-backend-108.md) |
+
+[DataGrip 추가 화면 6개 판정](datagrip-six-screen-source-delta-108.md)은 제한된 전용 경로 **4**, 부분 경로 **2**, 조사 범위에서 전용 경로 미발견 **0**이다. 여섯 화면의 설치본 동일 입력 수락은 **0/6**이다. IntelliJ 공식 고유 본문 **665/1,275**, DataGrip 미연결 공식 주제 직접 연결 **347/474**까지 기록했다. 216행 기능표 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 원본 제품 완성률이 아니다.
+
+전체 오프라인 시험은 **3,858건 중 3,541 통과·317 조건부 건너뜀·실패 0건**이었다. 이 실행은 마지막 JDBC 드라이버 로깅·출력 상한 변경 전에 시작했다. 통합 후 해당 경로의 집중 시험 **37/37**과 확장 빌드를 확인했다. Craft Anything CLI의 clean-room 세션은 현재 대상·증거 **0건**이며 사용자의 Windows 잠금 해제 완료 알림 전 원본 및 설치본 입력은 보내지 않았다. P0 화면 **0/322**, 공급자 연결 **0/357**, 선택 키맵 **0/400**의 동일 입력 수락 수치는 그대로다.
