@@ -50,6 +50,8 @@
     "javaCtrlClickProbe": "test harness no longer blocks a resolved definition solely because Gradle warning leaves aggregate ready false; app click failure remains unresolved",
     "databaseProviderDepth": "51 documented families: nine bounded central routes, MongoDB separate route, 41 without provider-specific route; zero installed same-input connection gates",
     "dataEditorViewerReferenceControls": { "officialTableRows": 34, "candidatePairedGates": 238, "accepted": 0, "addedToScreenGateDenominator": false },
+    "appearanceTabsReferenceControls": { "officialTableRows": 44, "candidatePairedGates": 308, "accepted": 0, "addedToScreenGateDenominator": false },
+    "keymapMenusReferenceControls": { "officialTableRows": 19, "candidatePairedGates": 133, "accepted": 0, "addedToScreenGateDenominator": false },
     "offlineTests": { "total": 3755, "passed": 3438, "skipped": 317, "failed": 0 },
     "publicCi": { "sourceCommit": "2797f7d7e7b891aedb4ed7dfe0a2df3edfabb2a2", "workflowsPassed": 8, "workflowsTotal": 8 },
     "desktopFeatureStatus": { "implemented": 182, "partial": 16, "notImplemented": 6, "hostProvided": 12 },
@@ -64,6 +66,10 @@
       "docs/datagrip-provider-depth-audit-099.md",
       "docs/datagrip-data-editor-viewer-control-requirements-20261205.json",
       "docs/datagrip-data-editor-viewer-control-requirements-20261205.md",
+      "docs/datagrip-appearance-tabs-control-requirements-20261205.json",
+      "docs/datagrip-appearance-tabs-control-requirements-20261205.md",
+      "docs/datagrip-keymap-menu-control-requirements-20261205.json",
+      "docs/datagrip-keymap-menu-control-requirements-20261205.md",
       "docs/desktop-0990-source-status-20261205.md",
       "docs/desktop-0990-package-candidate-20261205.md"
     ]
