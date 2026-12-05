@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json",
+    "docs/idea-official-body-review-addendum-125.json",
+    "docs/idea-official-body-review-addendum-126.json",
+    "docs/idea-official-body-review-addendum-127.json",
+    "docs/idea-official-body-review-addendum-128.json",
+    "docs/idea-official-body-review-addendum-129.json",
+    "docs/idea-official-body-review-addendum-130.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 1265,
+    "newUniqueBodyReviewed": 10,
+    "currentUniqueBodyReviewed": 1275,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 0,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 5
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-131-001",
+      "title": "Subversion version-control integration",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/using-subversion-integration.html",
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-131-002",
+      "title": "Flow language-server type checking and context assistance",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/using-the-flow-type-checker.html",
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-131-003",
+      "title": "V8 CPU and heap profiler interactive analysis",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/v8-cpu-and-memory-profiling.html",
+      "relatedRequirementIds": [
+        "IDEA-087",
+        "IDEA-106"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-131-004",
+      "title": "Multi-project workspace create, clone, load and unlink flow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/workspaces.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-071",
+        "IDEA-090",
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-131-005",
+      "title": "YAML schema switcher, property fill and anchor navigation",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/yaml.html",
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-015",
+        "IDEA-016",
+        "IDEA-024",
+        "IDEA-037",
+        "IDEA-038"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "using-subversion-integration.html",
+      "officialTitle": "Subversion",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-subversion-integration.html",
+      "markdownBodySha256": "d6b09884a55c9f9acdd6ab725b36f72f79751a00e3925515a73a64e25e8c8a5c",
+      "markdownBodyBytes": 675,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-131-001",
+        "title": "Subversion version-control integration"
+      },
+      "workGroup": "vcs-index",
+      "documented": {
+        "entry": "Open Subversion integration help landing page.",
+        "interaction": "Follow linked Subversion repository and change-management procedures.",
+        "result": "The short landing page itself has no distinct UI result."
+      },
+      "nextSameInputCheck": "Inspect actual SVN workflow before linking it to Rocketbrain implementation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-the-flow-type-checker.html",
+      "officialTitle": "Flow",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-the-flow-type-checker.html",
+      "markdownBodySha256": "8f8e09459d710164f235df623dbcbb0bc3ea02ba304991560696687fb4e0d5af",
+      "markdownBodyBytes": 6561,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-131-002",
+        "title": "Flow language-server type checking and context assistance"
+      },
+      "workGroup": "javascript-analysis",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > JavaScript > Flow.",
+        "interaction": "Set Flow executable and two server-assist toggles, add .flowconfig or // @flow via completion/intention, then open Problems.",
+        "result": "Flow errors appear in file/project panes and assist navigation/completion."
+      },
+      "nextSameInputCheck": "Compare settings controls, config tooltip, Problems panes and fix result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-webpack.html",
+      "officialTitle": "Webpack",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-webpack.html",
+      "markdownBodySha256": "1e934b5812f48b431bfa0f36282b218a7f3036be8623b7fa3020b19686304532",
+      "markdownBodyBytes": 8246,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-build",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > JavaScript > Webpack.",
+        "interaction": "Choose automatic per-module config detection or manual config path, edit webpack config and navigate import alias.",
+        "result": "Alias/module resolution, completion and Quick Documentation use selected webpack config."
+      },
+      "nextSameInputCheck": "Compare auto/manual picker, file names, alias Ctrl+click, completion and docs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "v8-cpu-and-memory-profiling.html",
+      "officialTitle": "V8 CPU and Memory Profiling",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/v8-cpu-and-memory-profiling.html",
+      "markdownBodySha256": "8e55931129242418e528685936880eaa0d16abe1833c19cef79b4b5356566177",
+      "markdownBodyBytes": 22982,
+      "relatedRequirementIds": [
+        "IDEA-087",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-131-003",
+        "title": "V8 CPU and heap profiler interactive analysis"
+      },
+      "workGroup": "profiling",
+      "documented": {
+        "entry": "Run > Edit Configurations > Node.js > V8 profiling or Profiler tool window.",
+        "interaction": "Enable CPU or heap profiling, capture, switch call trees/flame chart/snapshots, jump to source, save/compare/export.",
+        "result": "Profiler tabs display CPU hotspots and object retention with source links."
+      },
+      "nextSameInputCheck": "Compare configuration toggles, collection controls, tree/flame/snapshot tabs and export.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "vaadin.html",
+      "officialTitle": "Vaadin",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/vaadin.html",
+      "markdownBodySha256": "f81fa28895a612862245ac3f28b1a7f5af780b604c97eb6aad0e704c81352b56",
+      "markdownBodyBytes": 675,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "linked-index",
+      "documented": {
+        "entry": "Open the Vaadin help landing page or Settings > Plugins.",
+        "interaction": "Follow the linked concrete integration procedure.",
+        "result": "The index itself describes no distinct in-product operation."
+      },
+      "nextSameInputCheck": "Inspect linked workflow before claiming installed parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "vagrant-support.html",
+      "officialTitle": "Vagrant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/vagrant-support.html",
+      "markdownBodySha256": "97563c255e6f4ee754bba43f0eebe461ebe3810ff127f10849fa28b5e528f1ea",
+      "markdownBodyBytes": 997,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "linked-index",
+      "documented": {
+        "entry": "Open the Vagrant help landing page or Settings > Plugins.",
+        "interaction": "Follow the linked concrete integration procedure.",
+        "result": "The index itself describes no distinct in-product operation."
+      },
+      "nextSameInputCheck": "Inspect linked workflow before claiming installed parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-clouds.html",
+      "officialTitle": "Cloud Foundry",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-clouds.html",
+      "markdownBodySha256": "e6e0d0b3be9410c847c1718546b3490d1e3030b3e5d04265f25946af29ecebc5",
+      "markdownBodyBytes": 643,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "linked-index",
+      "documented": {
+        "entry": "Open the Cloud Foundry help landing page or Settings > Plugins.",
+        "interaction": "Follow the linked concrete integration procedure.",
+        "result": "The index itself describes no distinct in-product operation."
+      },
+      "nextSameInputCheck": "Inspect linked workflow before claiming installed parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "workspaces.html",
+      "officialTitle": "Workspace",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/workspaces.html",
+      "markdownBodySha256": "1a44c4c16abb802ae3a3cd3dfe1b61049cf88f9eb1414a239fa0b35e76b4149a",
+      "markdownBodyBytes": 9308,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-071",
+        "IDEA-090",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-131-004",
+        "title": "Multi-project workspace create, clone, load and unlink flow"
+      },
+      "workGroup": "multi-project",
+      "documented": {
+        "entry": "Install Multi-Project Workspace plugin; Welcome/File > New Project > Workspace.",
+        "interaction": "Create empty/attached workspace, add local or cloned project, choose Add to Workspace, checkout subset, unload/load or unlink Maven/Gradle project.",
+        "result": "One Project tool window shows multiple repositories/projects and build windows, with workspace file preserving links."
+      },
+      "nextSameInputCheck": "Compare new workspace wizard, project-add dialog, clone subset, tree context actions and build window state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "yaml.html",
+      "officialTitle": "YAML",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/yaml.html",
+      "markdownBodySha256": "759947679fc3bff71212b12f04353e1306da6989322bd616edd0bcc7b8c95b21",
+      "markdownBodyBytes": 15963,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-015",
+        "IDEA-016",
+        "IDEA-024",
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-131-005",
+        "title": "YAML schema switcher, property fill and anchor navigation"
+      },
+      "workGroup": "yaml-editor",
+      "documented": {
+        "entry": "Open YAML editor; status-bar schema switcher; Structure tool window.",
+        "interaction": "Choose inferred/local/remote schema, fill required/all properties through intention, navigate/rename anchor, toggle Aliased sub-trees and copy key path.",
+        "result": "Editor offers schema-aware completion/errors and Structure tree follows option; references update on rename."
+      },
+      "nextSameInputCheck": "Compare schema popup/mapping page, intentions, Ctrl+click anchor, Structure View Options and Copy Reference.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "yeoman.html",
+      "officialTitle": "Yeoman",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/yeoman.html",
+      "markdownBodySha256": "fb7ed8a3fb01369478d1fc4188f495123f5aff13696c5d7daaf598dc632244cc",
+      "markdownBodyBytes": 772,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "linked-index",
+      "documented": {
+        "entry": "Open the Yeoman help landing page or Settings > Plugins.",
+        "interaction": "Follow the linked concrete integration procedure.",
+        "result": "The index itself describes no distinct in-product operation."
+      },
+      "nextSameInputCheck": "Inspect linked workflow before claiming installed parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
