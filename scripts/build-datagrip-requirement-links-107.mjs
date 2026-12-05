@@ -63,12 +63,12 @@ const selections = [
     finding: 'DG-084 covers the virtual model; DG-041 and the project-files gap cover the documented template and file entry.'
   },
   {
-    slug: 'editor-gutter.html', ids: ['DG-GAP-CROSS-IDE-001'],
+    slug: 'editor-gutter.html', ids: ['DG-GAP-CROSS-IDE-001', 'DG-NEW-CODE-FOLDING'],
     newCandidates: ['DG-REQ-CAND-107-EDITOR-GUTTER-CONTROLS'],
     entry: 'Editor gutter > context menu > Appearance, Code Folding or Gutter Icons',
     input: 'Choose line-number mode, folding/gutter icon visibility or bookmark actions.',
     result: 'The gutter changes presentation and offers bookmark marks beside editor lines.',
-    finding: 'The cross-IDE gap already specifies bookmark behavior, but the existing requirements do not specify the line-number, folding and gutter-icon presentation controls. This is not SQL-only behavior despite its topic group.'
+    finding: 'The cross-IDE gap specifies bookmarks and DG-NEW-CODE-FOLDING specifies folding. The remaining line-number and gutter-icon presentation controls need their own checkpoint. This is not SQL-only behavior despite its topic group.'
   },
   {
     slug: 'file-cache-conflict.html', ids: ['DG-GAP-PROJECT-FILES-001'],
@@ -162,9 +162,9 @@ const newCandidates = [
   {
     id: 'DG-REQ-CAND-107-EDITOR-GUTTER-CONTROLS', sourceSlug: 'editor-gutter.html',
     entry: 'Editor gutter > context menu > Appearance, Code Folding or Gutter Icons.',
-    input: 'Choose absolute, relative or hybrid line numbers and toggle folding or gutter icons.',
-    result: 'The gutter presents the selected numbering and controls beside the edited file.',
-    boundary: 'DG-GAP-CROSS-IDE-001 specifies bookmarks, while the other existing gaps and baseline rows do not specify these gutter presentation choices.',
+    input: 'Choose absolute, relative or hybrid line numbers and toggle gutter icon visibility.',
+    result: 'The gutter presents the selected numbering and visible action icons beside the edited file.',
+    boundary: 'DG-GAP-CROSS-IDE-001 specifies bookmarks and DG-NEW-CODE-FOLDING specifies folding; neither specifies these numbering and icon presentation choices.',
     evidenceUrl: 'https://www.jetbrains.com/help/datagrip/2026.3/editor-gutter.html'
   },
   {

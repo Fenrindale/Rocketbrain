@@ -71,6 +71,7 @@ function publicPath(name) {
       name === 'scripts/build-datagrip-screen-flow-dedupe-105.mjs' ||
       name === 'scripts/build-datagrip-requirement-links-106.mjs' ||
       name === 'scripts/build-datagrip-requirement-links-107.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-108.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-106.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-107.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-108.mjs' ||
