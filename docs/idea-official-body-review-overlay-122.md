@@ -32,7 +32,7 @@
 | [Component properties](https://www.jetbrains.com/help/idea/2026.3/components-properties.html) | IDEA-014 | Compare property categories, value editors and form/source effect. |
 | [Component Tree](https://www.jetbrains.com/help/idea/2026.3/components-treeview.html) | IDEA-014 | Compare tree placement, selection sync and drag result. |
 | [Manage Jupyter notebook servers](https://www.jetbrains.com/help/idea/2026.3/configuring-jupyter-notebook.html) | IDEA-110; IDEA-CAND-122-003 | Compare add popup, Managed/External settings branches, Test connection and remove flow. |
-| [Contexts](https://www.jetbrains.com/help/idea/2026.3/contexts.html) | IDEA-081, IDEA-113; IDEA-CAND-122-004 | Compare menu, Save dialog, Load popup and restore/clear results. |
+| [Contexts](https://www.jetbrains.com/help/idea/2026.3/contexts.html) | IDEA-001, IDEA-113; IDEA-CAND-122-004 | Compare menu, Save dialog, Load popup and restore/clear results. |
 | [Tutorial: Build UI using Swing](https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html) | IDEA-014; IDEA-CAND-122-005 | Compare New GUI Form dialog, four-pane layout, Palette drag, preview and bound source. |
 | [Detect and fix data issues](https://www.jetbrains.com/help/idea/2026.3/detecting-and-fixing-data-issues.html) | IDEA-110 | Compare Dataset Quality Issues dialog and DataFrame changes; this is not a database result grid. |
 | [Create and edit Jupyter notebooks](https://www.jetbrains.com/help/idea/2026.3/editing-jupyter-notebook-files.html) | IDEA-110 | Compare notebook toolbar, mode keyboard behavior, context actions and output. |

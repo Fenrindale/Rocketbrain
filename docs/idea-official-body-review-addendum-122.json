@@ -76,7 +76,7 @@
       "title": "Save/load workspace contexts for tabs, bookmarks and breakpoints",
       "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/contexts.html",
       "relatedRequirementIds": [
-        "IDEA-081",
+        "IDEA-001",
         "IDEA-113"
       ]
     },
@@ -748,7 +748,7 @@
       "markdownBodySha256": "354881e936c3eb768138f2f8f86ab93048735fe1493133e10a1bb03b5489c103",
       "markdownBodyBytes": 2683,
       "relatedRequirementIds": [
-        "IDEA-081",
+        "IDEA-001",
         "IDEA-113"
       ],
       "newRequirementCandidate": {
