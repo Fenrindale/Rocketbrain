@@ -50,7 +50,7 @@
       "title": "Custom Swing component palette registration dialog",
       "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/add-edit-palette-component.html",
       "relatedRequirementIds": [
-        "IDEA-014",
+        "IDEA-001",
         "IDEA-114"
       ]
     },
@@ -85,7 +85,8 @@
       "title": "Swing form designer create, edit, preview and source binding",
       "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html",
       "relatedRequirementIds": [
-        "IDEA-014"
+        "IDEA-001",
+        "IDEA-114"
       ]
     },
     {
@@ -105,7 +106,7 @@
       "markdownBodySha256": "dd324d2efe877bf01e3e12cf0cb22d38d5f572e3d7276d862a8dc432a5a2e786",
       "markdownBodyBytes": 3437,
       "relatedRequirementIds": [
-        "IDEA-014",
+        "IDEA-001",
         "IDEA-114"
       ],
       "newRequirementCandidate": {
@@ -679,7 +680,8 @@
       "markdownBodySha256": "9a4dab9ff19dc2c04ba5ff4c5380e4d6708f66dfcd3fa8b3b7ec4306a1a18b68",
       "markdownBodyBytes": 11722,
       "relatedRequirementIds": [
-        "IDEA-014"
+        "IDEA-001",
+        "IDEA-114"
       ],
       "newRequirementCandidate": null,
       "workGroup": "swing-designer",
@@ -701,7 +703,8 @@
       "markdownBodySha256": "608f1f2774844b27d0f968004c82827f42a74ee3a193f99dafeaf7924f37cda4",
       "markdownBodyBytes": 1978,
       "relatedRequirementIds": [
-        "IDEA-014"
+        "IDEA-001",
+        "IDEA-114"
       ],
       "newRequirementCandidate": null,
       "workGroup": "swing-designer",
@@ -774,7 +777,8 @@
       "markdownBodySha256": "ac1b52450942034d80b568094db03bfce6103ab8528690be243f174e2d64b98a",
       "markdownBodyBytes": 13513,
       "relatedRequirementIds": [
-        "IDEA-014"
+        "IDEA-001",
+        "IDEA-114"
       ],
       "newRequirementCandidate": {
         "id": "IDEA-CAND-122-005",
@@ -843,7 +847,8 @@
       "markdownBodySha256": "28ecd33e4734ee8f059248316d7783619f1dcd1dac6a2eef933e3ffe67ed4026",
       "markdownBodyBytes": 3342,
       "relatedRequirementIds": [
-        "IDEA-014"
+        "IDEA-001",
+        "IDEA-114"
       ],
       "newRequirementCandidate": null,
       "workGroup": "swing-designer",
@@ -888,7 +893,8 @@
       "markdownBodySha256": "6a5ad93f9e926fff6c31ce2438e1815a9b5633a784ef5d70b028320293fb7fc7",
       "markdownBodyBytes": 3178,
       "relatedRequirementIds": [
-        "IDEA-014"
+        "IDEA-001",
+        "IDEA-114"
       ],
       "newRequirementCandidate": null,
       "workGroup": "swing-designer",

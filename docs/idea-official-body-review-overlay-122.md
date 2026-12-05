@@ -4,7 +4,7 @@
 
 | 공식 주제 | 연결 요구사항 | 다음에 대조할 입력 |
 | --- | --- | --- |
-| [Add/Edit palette component](https://www.jetbrains.com/help/idea/2026.3/add-edit-palette-component.html) | IDEA-014, IDEA-114; IDEA-CAND-122-001 | Compare Palette context action, dialog fields, validation and resulting component. |
+| [Add/Edit palette component](https://www.jetbrains.com/help/idea/2026.3/add-edit-palette-component.html) | IDEA-001, IDEA-114; IDEA-CAND-122-001 | Compare Palette context action, dialog fields, validation and resulting component. |
 | [Alibaba OSS](https://www.jetbrains.com/help/idea/2026.3/big-data-tools-alibaba-oss.html) | IDEA-111, IDEA-114 | Compare provider menu, connection dialog fields, validation and tree result. |
 | [AWS S3](https://www.jetbrains.com/help/idea/2026.3/big-data-tools-aws-s3.html) | IDEA-111, IDEA-114 | Compare provider menu, connection dialog fields, validation and tree result. |
 | [Azure](https://www.jetbrains.com/help/idea/2026.3/big-data-tools-azure.html) | IDEA-111, IDEA-114 | Compare provider menu, connection dialog fields, validation and tree result. |
@@ -29,16 +29,16 @@
 | [Yandex Object Storage](https://www.jetbrains.com/help/idea/2026.3/big-data-tools-yandex-object-storage.html) | IDEA-111, IDEA-114 | Compare provider form, validation and tree. |
 | [Zeppelin](https://www.jetbrains.com/help/idea/2026.3/big-data-tools-zeppelin-notebooks.html) | IDEA-114 | Do not infer supported Zeppelin UI from obsolete plugin. |
 | [Getting started with Code With Me](https://www.jetbrains.com/help/idea/2026.3/code-with-me.html) | IDEA-114 | Check availability only; keep original UI observation unknown. |
-| [Component properties](https://www.jetbrains.com/help/idea/2026.3/components-properties.html) | IDEA-014 | Compare property categories, value editors and form/source effect. |
-| [Component Tree](https://www.jetbrains.com/help/idea/2026.3/components-treeview.html) | IDEA-014 | Compare tree placement, selection sync and drag result. |
+| [Component properties](https://www.jetbrains.com/help/idea/2026.3/components-properties.html) | IDEA-001, IDEA-114 | Compare property categories, value editors and form/source effect. |
+| [Component Tree](https://www.jetbrains.com/help/idea/2026.3/components-treeview.html) | IDEA-001, IDEA-114 | Compare tree placement, selection sync and drag result. |
 | [Manage Jupyter notebook servers](https://www.jetbrains.com/help/idea/2026.3/configuring-jupyter-notebook.html) | IDEA-110; IDEA-CAND-122-003 | Compare add popup, Managed/External settings branches, Test connection and remove flow. |
 | [Contexts](https://www.jetbrains.com/help/idea/2026.3/contexts.html) | IDEA-001, IDEA-113; IDEA-CAND-122-004 | Compare menu, Save dialog, Load popup and restore/clear results. |
-| [Tutorial: Build UI using Swing](https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html) | IDEA-014; IDEA-CAND-122-005 | Compare New GUI Form dialog, four-pane layout, Palette drag, preview and bound source. |
+| [Tutorial: Build UI using Swing](https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html) | IDEA-001, IDEA-114; IDEA-CAND-122-005 | Compare New GUI Form dialog, four-pane layout, Palette drag, preview and bound source. |
 | [Detect and fix data issues](https://www.jetbrains.com/help/idea/2026.3/detecting-and-fixing-data-issues.html) | IDEA-110 | Compare Dataset Quality Issues dialog and DataFrame changes; this is not a database result grid. |
 | [Create and edit Jupyter notebooks](https://www.jetbrains.com/help/idea/2026.3/editing-jupyter-notebook-files.html) | IDEA-110 | Compare notebook toolbar, mode keyboard behavior, context actions and output. |
-| [Form workspace](https://www.jetbrains.com/help/idea/2026.3/form-workspace.html) | IDEA-014 | Compare central canvas layout and each context-menu branch. |
+| [Form workspace](https://www.jetbrains.com/help/idea/2026.3/form-workspace.html) | IDEA-001, IDEA-114 | Compare central canvas layout and each context-menu branch. |
 | [WSL](https://www.jetbrains.com/help/idea/2026.3/how-to-use-wsl-development-environment-in-product.html) | IDEA-097, IDEA-071 | Compare Welcome/File entry, WSL instance wizard, location settings and Run target. |
-| [ Property inspector](https://www.jetbrains.com/help/idea/2026.3/inspector.html) | IDEA-014 | Compare inspector groups, Expert toggle, editors and context menu. |
+| [ Property inspector](https://www.jetbrains.com/help/idea/2026.3/inspector.html) | IDEA-001, IDEA-114 | Compare inspector groups, Expert toggle, editors and context menu. |
 | [Install plugins from the command line](https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html) | IDEA-114; IDEA-CAND-122-006 | Compare CLI syntax/result, first-launch settings-import effect and plugin listing. |
 | [Use interactive widgets](https://www.jetbrains.com/help/idea/2026.3/interactive-js-widgets.html) | IDEA-110 | Compare supported widget rendering, trust/security prompt and live interaction. |
 | [JShell Console](https://www.jetbrains.com/help/idea/2026.3/jshell-console.html) | IDEA-049, IDEA-114 | Check optional plugin state without claiming bundled console parity. |

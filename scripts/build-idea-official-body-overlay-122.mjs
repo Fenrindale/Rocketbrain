@@ -9,7 +9,7 @@ const rows = [
     "slug": "add-edit-palette-component",
     "group": "swing-designer",
     "ids": [
-      "IDEA-014",
+      "IDEA-001",
       "IDEA-114"
     ],
     "candidate": {
@@ -360,7 +360,8 @@ const rows = [
     "slug": "components-properties",
     "group": "swing-designer",
     "ids": [
-      "IDEA-014"
+      "IDEA-001",
+      "IDEA-114"
     ],
     "entry": "Open a .form with Swing UI Designer; select component.",
     "interaction": "Edit code binding, sizing, alignment and component properties in Property inspector.",
@@ -373,7 +374,8 @@ const rows = [
     "slug": "components-treeview",
     "group": "swing-designer",
     "ids": [
-      "IDEA-014"
+      "IDEA-001",
+      "IDEA-114"
     ],
     "entry": "Open a .form in Swing UI Designer and focus Component Tree.",
     "interaction": "Expand containment hierarchy, multi-select or drag components between containers.",
@@ -421,7 +423,8 @@ const rows = [
     "slug": "design-gui-using-swing",
     "group": "swing-designer",
     "ids": [
-      "IDEA-014"
+      "IDEA-001",
+      "IDEA-114"
     ],
     "candidate": {
       "id": "IDEA-CAND-122-005",
@@ -464,7 +467,8 @@ const rows = [
     "slug": "form-workspace",
     "group": "swing-designer",
     "ids": [
-      "IDEA-014"
+      "IDEA-001",
+      "IDEA-114"
     ],
     "entry": "Open a .form; use the central Swing form workspace context menu.",
     "interaction": "Place components and invoke Preview, Show Grid/Tags, Jump to Source, Duplicate, Morph, Surround or listener actions.",
@@ -491,7 +495,8 @@ const rows = [
     "slug": "inspector",
     "group": "swing-designer",
     "ids": [
-      "IDEA-014"
+      "IDEA-001",
+      "IDEA-114"
     ],
     "entry": "Open Swing GUI form and select component; focus Property inspector.",
     "interaction": "Change basic/expert and layout values, open value dialog, Restore Default, Quick Documentation or Jump to Source.",
