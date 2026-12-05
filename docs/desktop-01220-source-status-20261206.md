@@ -7,3 +7,5 @@
 첫 Maven 가져오기에서 선택한 로컬 저장소와 사용자 설정 파일을 고정 외부 부모 POM·BOM 검토에도 연결했다. 별도의 일반 Maven 설정에서 프로젝트 wrapper를 **명시적 빌드 작업**에 사용할 수 있다. JDT의 Maven 가져오기 배포판 또는 importer JDK를 바꾼다고 표시하지 않는다. [외부 모델](idea-maven-external-repository-source-20261206.md) · [wrapper 빌드](idea-maven-wrapper-explicit-build-122.md)
 
 소스 집중 시험: Enterprise 탭과 백엔드 39/39, Maven 외부 모델·Spring 프로젝트 20/20, Java 작업 35/35, Windows 긴 경로 회귀 1/1, 실제 Enterprise 소스 JDT 1/1. Windows 전체 오프라인 CI의 0.121.0 실패 3건에 맞춰 테스트 계약을 수정했고 새 브랜치 CI 결과는 별도 확인한다. 216행 기존 분류는 구현 182·부분 16·미구현 6·호스트 제공 12로 유지한다. 원본·설치본 동일 입력 수락은 P0 화면 0/322, 공급자 0/357, 선택 키맵 0/400, 별도 팝업 0/14다.
+
+GitHub PR #53의 코드·패키지 커밋 `4a4e4a07213d2c7648abbecb5dda281eb64a599c`에서 CI 10/10이 통과했다. Windows 오프라인·VSIX 두 작업도 모두 성공했다.

@@ -1,8 +1,49 @@
 {
-  "version": "0.273.0",
+  "version": "0.274.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01230SourceRound": {
+    "date": "2026-12-06",
+    "status": "source-duckdb-bounded-modes-and-database-trust-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.123.0",
+    "extensionVersion": "0.274.0",
+    "scope": [
+      "DataGrip 2026.3 DuckDB default-file, per-query in-memory and bounded local JDBC URL mode controls",
+      "Trust approval and same-action retry before database Test Connection or Explorer Connect"
+    ],
+    "combinedDataSourceSessionTests": { "total": 41, "passed": 41, "failed": 0 },
+    "combinedRelevantWorkbenchTests": { "total": 14, "passed": 14, "failed": 0 },
+    "realDuckdbCliModeTests": { "total": 6, "passed": 6, "failed": 0 },
+    "duckdbPersistentWritableMemorySupported": false,
+    "duckdbArbitraryJdbcUrlSupported": false,
+    "realMysqlMariaDbTrustFlowVerified": false,
+    "fullOfflineSuiteCompleted": false,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "eaf990bee0eb7829979b53f5179dc383816b917fb2d2e00a97c6662388c1c615",
+      "installerSha256": "615e8220dc861b70fee9ab89294cb22e81ef74a4d4a0d92a700a3b4887539d04",
+      "workbenchSha256": "035e645cbc4787fe0bd0252769cb478ddbc4e691595010e37820672f3e31d6e9",
+      "installedManifestSha256": "44afc7d1e14604e00ab3ace7740a694cef5c20240f2dc38b7bd582702119c0a0",
+      "installedBundleSha256": "a0b0c066873f98fabd7221dc1bd22812bb3de7a4a3ce316bed20353dec04d923",
+      "installedResultsBundleSha256": "42a753289793c8afaa18b80b82892a820fefaa0c48049ceff9b6a7a0a0ec352a",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "evidence": [
+      "docs/desktop-01230-source-status-20261206.md",
+      "docs/desktop-01230-package-candidate-20261206.md",
+      "docs/datagrip-duckdb-connection-modes-source-123.md",
+      "docs/datagrip-trust-connection-source-123.md"
+    ]
+  },
   "desktop01220SourceRound": {
     "date": "2026-12-06",
     "status": "source-enterprise-clone-and-jdt-verified-isolated-package-hash-verified-installed-input-unverified",
@@ -24,7 +65,9 @@
     "privateEnterpriseCoreCloneCompleted": true,
     "directGitCredentialInstalledFlowVerified": false,
     "mavenWrapperChangesJdtImporter": false,
-    "fullOfflineSuiteCompleted": false,
+    "fullOfflineSuiteCompleted": true,
+    "codeAndPackageCommitCi": { "commit": "4a4e4a07213d2c7648abbecb5dda281eb64a599c",
+      "workflowsPassed": 10, "workflowsTotal": 10, "windowsOfflineAndVsixPassed": true },
     "isolatedPackage": {
       "vsixFilesVerified": 41,
       "vsixSha256": "56e42c00a80a62b28ec8ace664d6edc4fa7707868f0bcceac6894e217a93822b",
@@ -1942,11 +1985,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.122.0",
-    "extensionVersion": "0.273.0",
-    "scope": "enterprise-direct-clone-windows-longpaths-maven-external-model-and-explicit-wrapper-build-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.123.0",
+    "extensionVersion": "0.274.0",
+    "scope": "duckdb-bounded-connection-modes-and-database-trust-gate-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn122": true,
     "historicalCarryForwardFieldsNotRecheckedIn121": true,
     "historicalCarryForwardFieldsNotRecheckedIn120": true,
     "historicalCarryForwardFieldsNotRecheckedIn119": true,
@@ -6568,6 +6612,7 @@
       "scope": "MySQL·MariaDB의 주요 경로와 PostgreSQL·SQLite·SQL Server·Oracle·DuckDB·H2·HSQLDB·Derby·CockroachDB의 제한된 중앙 경로, MongoDB의 별도 경로를 제공한다. 공급자마다 편집·인증·결과 범위가 다르다.",
       "remaining": ["51개 공식 계열 중 39개는 공급자별 연결 경로가 없다. 중앙 경로 11개도 원본과 설치본의 동일 입력 수락을 끝내지 않았다. CockroachDB의 TLS 실서버, URL only·pgpass·다중 스키마·쓰기·그리드는 미검증 또는 미지원이다."],
       "desktop01020Source": { "evidence": "docs/datagrip-cockroach-102.md", "centralProviderFamilies": 11, "separateProviderFamilies": 1, "withoutProviderSpecificRoute": 39, "installedInputVerified": false, "originalProductParityVerified": false },
+      "desktop01230Source": { "evidence": ["docs/datagrip-duckdb-connection-modes-source-123.md", "docs/datagrip-trust-connection-source-123.md"], "duckdbModesVisible": 3, "duckdbModeCoverage": "existing-file-and-per-query-memory-and-bounded-local-url-read-only", "databaseTrustReviewSourceWired": true, "installedInputVerified": false, "originalProductParityVerified": false },
       "verification": {
         "state": "v0.106-installed-coverage",
         "scopeProvenance": {
