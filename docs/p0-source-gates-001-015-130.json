@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "productSourceRevision": "b1f89187",
+  "scope": "Source-only dispositions for seven gates on P0-SCREEN-001 through P0-SCREEN-015. No original or installed GUI input was performed. These are not product-parity or installed-build acceptances.",
+  "statusMeaning": {
+    "bounded": "The gate has a source path and a bounded source test, with stated limits.",
+    "partial": "Part of the gate exists, but a principal branch or result remains incomplete or unproven.",
+    "absent": "No source implementation of the named gate was found in the scoped path.",
+    "host": "The gate is supplied chiefly by the Code OSS host; Rocketbrain source only routes or extends it."
+  },
+  "pairedAcceptanceByScreen": {
+    "P0-SCREEN-001": 0,
+    "P0-SCREEN-002": 0,
+    "P0-SCREEN-003": 0,
+    "P0-SCREEN-004": 0,
+    "P0-SCREEN-005": 0,
+    "P0-SCREEN-006": 0,
+    "P0-SCREEN-007": 0,
+    "P0-SCREEN-008": 0,
+    "P0-SCREEN-009": 0,
+    "P0-SCREEN-010": 0,
+    "P0-SCREEN-011": 0,
+    "P0-SCREEN-012": 0,
+    "P0-SCREEN-013": 0,
+    "P0-SCREEN-014": 0,
+    "P0-SCREEN-015": 0
+  },
+  "screens": {
+    "P0-SCREEN-001": {
+      "entry": {"status": "bounded", "finding": "Project view and view-cycle routes exist: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:638."},
+      "enablement": {"status": "partial", "finding": "New is scoped to a selected source root and stale nodes are guarded, but Module creation is not supplied: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:566,596."},
+      "surface": {"status": "partial", "finding": "Four projections, Group Tabs, Members, Library Contents and Space preview exist; full node menus and original off-state layout remain open: src/project-tree.js#getChildren; test/project-window.test.js:338,385,464; test/desktop-workbench.test.js:5620."},
+      "inputCancel": {"status": "bounded", "finding": "New cancellation avoids mutation and preview closes on selection/tool-window changes: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:509,528,596."},
+      "error": {"status": "bounded", "finding": "Stale clicks and invalid option values are rejected in source tests: src/project-window-vscode.js#registerProjectWindow; test/project-window.test.js:255,623."},
+      "success": {"status": "partial", "finding": "Class/package navigation and library class open have source paths; required Module creation has no matching result: src/project-tree.js#getChildren; src/java/library-source-vscode.js#openProjectClass; test/project-window.test.js:566; test/java-library-project-open.test.js."},
+      "restart": {"status": "bounded", "finding": "View options and saved scopes restore in source tests, without installed restart acceptance: src/project-tree.js#setViewMode; test/project-window.test.js:142,180,638."}
+    },
+    "P0-SCREEN-002": {
+      "entry": {"status": "bounded", "finding": "Run widget/dialog and registered Java main gutter Run/Debug popup exist: desktop/workbench/rocketbrainTitlebar.ts#openRunConfigurations; src/java/context-launch-vscode.js; test/desktop-workbench.test.js:459."},
+      "enablement": {"status": "partial", "finding": "Main and test targets are validated, but template-specific enablement is bounded: src/java/run-configuration-dialog-vscode.js#registerRunConfigurationDialog; test/java-run-config-dialog.test.js:168,229; test/java-run-config-templates.test.js:77."},
+      "surface": {"status": "partial", "finding": "Central tree/template dialog has Application, Spring Boot, JUnit, TestNG, Maven and Gradle routes; many per-family fields remain incomplete: src/java/run-configuration-dialog-vscode.js#registerRunConfigurationDialog; test/java-run-config-dialog.test.js:73,150; test/java-run-config-templates.test.js:46,90."},
+      "inputCancel": {"status": "bounded", "finding": "Configuration drafts remain private until Apply and Cancel restores staged removal: src/java/run-configuration-dialog-vscode.js; test/java-run-config-dialog.test.js:20,198."},
+      "error": {"status": "bounded", "finding": "Stale edits, partial Apply and unsafe duplicate or unsupported template operations report errors: src/java/run-configuration-dialog-vscode.js; test/java-run-config-dialog.test.js:102,117,229."},
+      "success": {"status": "bounded", "finding": "Saved selection launches bounded main/test/build targets through owned runners: src/java/workbench.js#launchConfiguration; test/java-run-config-dialog.test.js:88; test/java-run-config-templates.test.js:46,90,134."},
+      "restart": {"status": "bounded", "finding": "Saved JUnit/TestNG configurations reopen in source tests; exact installed selection restoration is unpaired: src/java/run-configuration-dialog-vscode.js; test/java-run-config-templates.test.js:46."}
+    },
+    "P0-SCREEN-003": {
+      "entry": {"status": "bounded", "finding": "Header/Navigate/direct class-action routes converge on one central popup: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/desktop-workbench.test.js:3130; test/search-everywhere-popup.test.js:421."},
+      "enablement": {"status": "partial", "finding": "Database kind and project scope filters exist, but full IDEA Git/result domain enablement is not shown: src/navigation.js#collectPopupResults; test/search-everywhere-popup.test.js:89,323."},
+      "surface": {"status": "partial", "finding": "Tabs, scope, type filters, preview and Find transfer are source-wired; Git result and complete original popup flow are incomplete: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/desktop-workbench.test.js:3130,3325."},
+      "inputCancel": {"status": "bounded", "finding": "Escape closes and cancels the popup session; superseded searches cannot revive results: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/desktop-workbench.test.js:3359; test/search-everywhere-popup.test.js:385."},
+      "error": {"status": "bounded", "finding": "Old revisions are rejected and explicit paths/settings retain destinations: src/navigation.js#collectPopupResults; test/search-everywhere-popup.test.js:267,385,403."},
+      "success": {"status": "partial", "finding": "Current files, symbols, settings, text and bounded database objects open; full Git action/result outcomes are not proved: src/navigation.js#collectPopupResults; test/search-everywhere-popup.test.js:70,89,250,403."},
+      "restart": {"status": "partial", "finding": "Recent-file starting state is source-tested, but persisted tab/scope/filter restoration after app restart is not proved: desktop/workbench/rocketbrainTitlebar.ts#openSearchEverywhereDialog; test/search-everywhere-popup.test.js:70."}
+    },
+    "P0-SCREEN-004": {
+      "entry": {"status": "bounded", "finding": "Database Output tool window and Alt+8 route are source-wired: desktop/workbench/rocketbrainTitlebar.ts#toolWindow('Database Output'); test/results.test.js:35,908."},
+      "enablement": {"status": "bounded", "finding": "Current result/client identity gates actions and result placement: src/results.js#onResultsLocationChanged; test/results.test.js:180,634."},
+      "surface": {"status": "partial", "finding": "Output/Result/Query Plan and Editor/Services/Database Output placement exist; full original output policy and client rebinding remain unpaired: src/ui/results.js#renderQueryPlan; desktop/workbench/rocketbrainTitlebar.ts#placeQueryResults; test/desktop-workbench.test.js:2738; test/results.test.js:908."},
+      "inputCancel": {"status": "bounded", "finding": "Query cancellation is scoped to the selected running result; drafts block unsafe location changes: src/results.js; test/results.test.js:180,634."},
+      "error": {"status": "bounded", "finding": "Error state clears the current grid and disables result actions; interrupted writes retain unknown outcome: src/ui/results.js; test/results.test.js:1149,1194."},
+      "success": {"status": "bounded", "finding": "Client-qualified query rows, captured SQL and plan render in bounded Output/Editor results: src/results.js; src/ui/results.js; test/results.test.js:283,894,908."},
+      "restart": {"status": "partial", "finding": "An editable result draft recovers on view close; full client/output restoration after app restart is not proved: src/results.js; test/results.test.js:35,102."}
+    },
+    "P0-SCREEN-005": {
+      "entry": {"status": "bounded", "finding": "Services window is registered and reached from the DataGrip window route: src/db/services-vscode.js#registerDatabaseServices; desktop/workbench/rocketbrainTitlebar.ts#rocketbrain.dbServices; test/db-services.test.js:12."},
+      "enablement": {"status": "bounded", "finding": "Selected session actions check live identity and hide transaction controls for unbound clients: src/db/services-vscode.js; test/db-services.test.js:46,167,215."},
+      "surface": {"status": "partial", "finding": "Admin/introspection/editor/table clients and internal visibility exist; full original session hierarchy and other-provider rules remain incomplete: src/db/services-model.js#servicesSnapshot; src/db/session-control.js; test/db-services.test.js:54,83; test/data-source-dialog-session.test.js:61."},
+      "inputCancel": {"status": "bounded", "finding": "Session-control changes in Data Sources stage until connected-session Apply review: desktop/workbench/rocketbrainTitlebar.ts#openDataSourcesAndDrivers; test/data-source-dialog-session.test.js:83,453."},
+      "error": {"status": "bounded", "finding": "Stale connection/source identities and uncertain or reconnect-required sessions are explicit: src/db/services-vscode.js; test/db-services.test.js:37,167,192,274."},
+      "success": {"status": "bounded", "finding": "Selected client opens matching Output/table result, and dedicated session close is scoped: src/db/services-vscode.js; test/db-services.test.js:192,215,231."},
+      "restart": {"status": "partial", "finding": "Visibility option reacts to Settings changes and source session policy saves, but live session recreation after restart is not source-proven: src/db/services-vscode.js; test/db-services.test.js:258; test/data-source-dialog-session.test.js:61,83."}
+    },
+    "P0-SCREEN-006": {
+      "entry": {"status": "bounded", "finding": "File/header/Windows shortcut/native Settings command reach one staged dialog: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:755."},
+      "enablement": {"status": "partial", "finding": "Plugin actions are limited to compatible extensions and VSIX/repository routes; full IDEA plugin catalog eligibility is not source-proven: desktop/workbench/rocketbrainTitlebar.ts#pluginDrafts; test/desktop-workbench.test.js:3389."},
+      "surface": {"status": "partial", "finding": "Settings tree/search and Plugins stage exist, but complete Marketplace/install/local/restart flow parity is incomplete: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:755,3389."},
+      "inputCancel": {"status": "bounded", "finding": "Settings and plugin changes stage through Apply/Cancel rather than direct mutation: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:2559,3389."},
+      "error": {"status": "bounded", "finding": "Failed persistence retains the Settings draft and current header; stale Git test results are ignored: desktop/workbench/rocketbrainTitlebar.ts#openSettingsDialog; test/desktop-workbench.test.js:2076,7933."},
+      "success": {"status": "partial", "finding": "Staged settings take effect and compatible VSIX/repository plugin actions route, while full catalog install result remains open: desktop/workbench/rocketbrainTitlebar.ts#pluginDrafts; test/desktop-workbench.test.js:755,3389."},
+      "restart": {"status": "partial", "finding": "Several settings persist and plugin UI exposes restart state; installed restart activation of every plugin action is unpaired: desktop/workbench/rocketbrainTitlebar.ts#pluginDrafts; test/desktop-workbench.test.js:3389,10336."}
+    },
+    "P0-SCREEN-007": {
+      "entry": {"status": "bounded", "finding": "Quick Usages route is registered from usage search and desktop popup bridge: src/java/usage-vscode.js#createUsageSearch; src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:66,168."},
+      "enablement": {"status": "partial", "finding": "Scope/provider filtering and current-report checks exist; all original context-sensitive symbol actions are not proved: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:110,125."},
+      "surface": {"status": "partial", "finding": "Paged popup, filters and Find transfer exist; full persistent Find tree Preview/Pin/Rerun equivalence is incomplete: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:66,110,168."},
+      "inputCancel": {"status": "bounded", "finding": "Escape and shell hide cancel pending search and prevent late popup resurrection: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:144,221,241."},
+      "error": {"status": "bounded", "finding": "Source failure closes rather than showing stale rows; rejected Workbench update closes blank popup: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:159,266."},
+      "success": {"status": "bounded", "finding": "Selected current usage navigates to its exact target and verified report transfers to Find: src/java/usage-vscode.js#reveal; test/java-usage-popup.test.js:66,110."},
+      "restart": {"status": "partial", "finding": "Popup/report lifecycle is session-scoped; saved Pin/Rerun state after application restart has no source acceptance in usage-popup tests: src/java/usage-popup-vscode.js#createUsagePopup; test/java-usage-popup.test.js:91,110."}
+    },
+    "P0-SCREEN-008": {
+      "entry": {"status": "bounded", "finding": "Rename, Change Signature and Safe Delete route to the refactoring review view: src/java/refactoring.js#registerJavaRefactoring; src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:42."},
+      "enablement": {"status": "partial", "finding": "Guarded plan targets exist, but a full language/context applicability matrix is not source-proven: src/java/refactoring.js#registerJavaRefactoring; test/java-refactor-preview-view.test.js:42."},
+      "surface": {"status": "partial", "finding": "Grouped preview and optional comment selection exist; required code edit groups cannot be individually excluded: src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:42."},
+      "inputCancel": {"status": "bounded", "finding": "Cancel consumes the pending plan and settles review without edits: src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:77."},
+      "error": {"status": "bounded", "finding": "Optional selections validate before apply and stale plans are guarded: src/java/refactor-preview-view.js#createRefactorPreviewView; test/java-refactor-preview-view.test.js:42."},
+      "success": {"status": "partial", "finding": "Reviewed changes apply and undo in source tests, but per-usage exclusion and full Spring reference contract are incomplete: src/java/refactor-preview-view.js#apply; src/java/refactoring.js; test/java-refactor-preview-view.test.js:42."},
+      "restart": {"status": "partial", "finding": "Applied workspace edits persist as files; preview selection and undo across app restart are not source-tested: src/java/refactor-preview-view.js#apply; test/java-refactor-preview-view.test.js:42."}
+    },
+    "P0-SCREEN-009": {
+      "entry": {"status": "bounded", "finding": "Explorer F4/default console and Files actions route through managed console files: src/db/datagrip-files-vscode.js#registerDataGripFiles; test/datagrip-files-vscode.test.js:233."},
+      "enablement": {"status": "bounded", "finding": "Selected source/session identity and pending transactions gate console moves and renames: src/db/datagrip-files-vscode.js#registerDataGripFiles; test/datagrip-files-vscode.test.js:215,249."},
+      "surface": {"status": "partial", "finding": "Files tree, rename, duplicate, same-source move and delete exist; cross-source drag/move flow remains unavailable: src/db/managed-console-files.js#createManagedConsoleFiles; test/datagrip-files-vscode.test.js:120,182; test/managed-console-files.test.js:14."},
+      "inputCancel": {"status": "bounded", "finding": "Console relocation checks live transaction state before file/editor mutation: src/db/datagrip-files-vscode.js#registerDataGripFiles; test/datagrip-files-vscode.test.js:249."},
+      "error": {"status": "bounded", "finding": "Traversal, source changes, non-SQL names, linked paths and stale profiles are rejected: src/db/managed-console-files.js#createManagedConsoleFiles; test/managed-console-files.test.js:37; test/datagrip-files-vscode.test.js:215."},
+      "success": {"status": "bounded", "finding": "Stored SQL opens with its exact source and same-source actions preserve bindings: src/database-workbench.js#managedConsoleSession; test/datagrip-files-vscode.test.js:154,182,233."},
+      "restart": {"status": "bounded", "finding": "Per-source console files persist and reopen with original source in a source restart harness: src/db/managed-console-files.js#createManagedConsoleFiles; test/datagrip-files-vscode.test.js:154."}
+    },
+    "P0-SCREEN-010": {
+      "entry": {"status": "bounded", "finding": "Table browse and grid toolbar/cell menu routes exist: src/database-workbench.js#openTableData; src/ui/results.js; test/results.test.js:988; test/table-direct-cell-ui.test.js:98."},
+      "enablement": {"status": "bounded", "finding": "Writable refresh, captured row identity and pending transaction mode gate mutation: src/ui/results.js; test/table-direct-cell-ui.test.js:253,331; test/results.test.js:1185."},
+      "surface": {"status": "partial", "finding": "Direct cell edit, rectangular selection, same-type multi-cell SQL expression, value editor and MySQL/MariaDB isolation picker exist; wider multi-cell/provider UI remains open: src/ui/results.js#selectGridRange,#stageSqlExpressionCells; src/database-workbench.js; test/table-direct-cell-ui.test.js:155,278; test/mysql.test.js:307."},
+      "inputCancel": {"status": "bounded", "finding": "Enter stages, Cancel/Escape restores cell focus and Revert Selected keeps edits outside range: src/ui/results.js; test/table-direct-cell-ui.test.js:98,155; test/results.test.js:1473."},
+      "error": {"status": "bounded", "finding": "Stale row/value and unknown interrupted write outcomes are explicit, not blind retry: src/results.js; test/table-direct-cell-ui.test.js:253,331; test/results.test.js:1194."},
+      "success": {"status": "bounded", "finding": "Submit/Commit/Roll Back and grid edits have source paths; MySQL/MariaDB external-read checks are recorded separately in backend tests: src/ui/results.js; test/table-direct-cell-ui.test.js:98,278; test/mysql.test.js:307."},
+      "restart": {"status": "partial", "finding": "Closing an editable result can recover its draft, but installed restart and full transaction recovery are unpaired: src/results.js; test/results.test.js:35,102."}
+    },
+    "P0-SCREEN-011": {
+      "entry": {"status": "bounded", "finding": "Ctrl+Space cycle, Ctrl+Q and Alt+Enter routes are registered: src/java/second-basic-completion.js#registerBasicCompletionCycle; src/java/code-information-vscode.js#registerCodeInformation; test/java-second-basic-completion.test.js:171; test/code-information-popup.test.js:38; test/desktop-workbench.test.js:515."},
+      "enablement": {"status": "partial", "finding": "Indexed Java candidates require exact source/visibility and caret context; complete library and action availability is unproven: src/java/second-basic-completion.js#registerSecondBasicCompletion; test/java-second-basic-completion.test.js:44,58,103."},
+      "surface": {"status": "partial", "finding": "Repeated completion extends the native suggestion widget, Ctrl+Q docks documentation and Alt+Enter has side preview; full IDEA candidate/import/preview breadth remains open: src/java/second-basic-completion.js#registerSecondBasicCompletion; desktop/workbench/rocketbrainTitlebar.ts#installIntentionPreview; test/java-second-basic-completion.test.js:205; test/desktop-workbench.test.js:515."},
+      "inputCancel": {"status": "host", "finding": "Suggestion-list dismissal is inherited from the Code OSS editor widget; Rocketbrain only retriggers that widget and guards the visible Java caret: src/java/second-basic-completion.js#registerBasicCompletionCycle; test/java-second-basic-completion.test.js:171,205."},
+      "error": {"status": "bounded", "finding": "Stale caret/documentation response cannot dock old content; inaccessible or ambiguous completions are filtered: src/java/code-information-vscode.js#registerCodeInformation; src/java/second-basic-completion.js; test/code-information-popup.test.js:74; test/java-second-basic-completion.test.js:58."},
+      "success": {"status": "partial", "finding": "Bounded indexed completion inserts reviewed edits, documentation opens and Alt+Enter preview does not apply action; broader import and fix outcomes remain unproved: src/java/second-basic-completion.js#registerSecondBasicCompletion; desktop/workbench/rocketbrainTitlebar.ts#installIntentionPreview; test/java-second-basic-completion.test.js:302; test/desktop-workbench.test.js:515."},
+      "restart": {"status": "partial", "finding": "Completion and intention popups are session-scoped; no source test establishes same popup/candidate restoration after restart: src/java/second-basic-completion.js#registerBasicCompletionCycle; test/java-second-basic-completion.test.js:171,205."}
+    },
+    "P0-SCREEN-012": {
+      "entry": {"status": "bounded", "finding": "Separate Maven and Gradle tool views are registered from Java workbench: src/java/index.js#registerBuildToolWindows; src/java/build-tool-windows-vscode.js#registerBuildToolWindows; test/java-build-tool-windows.test.js:82,225."},
+      "enablement": {"status": "partial", "finding": "Selected project/model fingerprints guard reload/task actions; full linked-project and inherited-goal availability is incomplete: src/java/build-tool-windows-vscode.js#currentProject; test/java-build-tool-windows.test.js:100,122,191."},
+      "surface": {"status": "partial", "finding": "Lifecycle/profiles/tasks/dependencies and reload actions exist, while full Gradle graph and link/unlink controls are missing: src/java/build-tool-window-model.js#buildWindowModel; test/java-build-tool-windows.test.js:82,209."},
+      "inputCancel": {"status": "bounded", "finding": "Canceled reload/discovery performs no project execution; edited descriptors require explicit review: src/java/build-tool-windows-vscode.js#withProgress,#reloadOne; test/java-build-tool-windows.test.js:122,145."},
+      "error": {"status": "bounded", "finding": "Changed build files block stale task actions and second-project changes stop Reload All: src/java/build-tool-windows-vscode.js#currentProject; test/java-build-tool-windows.test.js:122,191."},
+      "success": {"status": "partial", "finding": "Reviewed Maven/Gradle task runs and dependency report routes work, but full imported graph/results remain incomplete: src/java/build-tool-windows-vscode.js#runTask,#dependencies; test/java-build-tool-windows.test.js:100,209,239."},
+      "restart": {"status": "partial", "finding": "Views rebuild from current project snapshot, but saved expansion/link selection across app restart has no source acceptance: src/java/build-tool-windows-vscode.js#refreshView; test/java-build-tool-windows.test.js:225."}
+    },
+    "P0-SCREEN-013": {
+      "entry": {"status": "bounded", "finding": "Java debug container and DAP-backed Debug view register; the main gutter Run/Debug popup is separate: desktop/workbench/rocketbrainTitlebar.ts#javaDebugContainer; src/java/debug-tool-vscode.js#registerJavaDebugTool; test/java-debug-tool.test.js:81; test/desktop-workbench.test.js:459."},
+      "enablement": {"status": "bounded", "finding": "Stepping requires the active paused session, and manual Pause prevents watch evaluation: src/java/debug-tool-vscode.js#handle; test/java-debug-tool.test.js:162,225."},
+      "surface": {"status": "partial", "finding": "Frames, variables, saved watches, console and threads render; Memory explicitly has no heap counts and native inline values are absent: src/java/debug-tool-view.js#render; src/java/debug-tool-vscode.js#refreshWatches; test/java-debug-tool.test.js:81,115,244."},
+      "inputCancel": {"status": "bounded", "finding": "Resume/frame change invalidates pending variables and watches; stale debug messages are rejected: src/java/debug-tool-vscode.js#loadVariables,#handle; test/java-debug-tool.test.js:101,201,225."},
+      "error": {"status": "bounded", "finding": "DAP watch failure is visible, late frame reply cannot replace current values and output is bounded: src/java/debug-tool-vscode.js#evaluateWatch; test/java-debug-tool.test.js:71,178,201."},
+      "success": {"status": "partial", "finding": "Stopped event loads real thread/frame/locals and automatically reevaluates watches; required inline and Memory results remain incomplete: src/java/debug-tool-vscode.js#refreshWatches,#loadVariables; test/java-debug-tool.test.js:81,115."},
+      "restart": {"status": "bounded", "finding": "Watch expressions persist through debugger restart in workspace state; no installed app-restart equivalence is claimed: src/java/debug-tool-vscode.js#saveWatches; test/java-debug-tool.test.js:115."}
+    },
+    "P0-SCREEN-014": {
+      "entry": {"status": "bounded", "finding": "Explorer source/schema/table/column actions and Alt+Insert New resolve selected nodes: src/db/database-explorer-actions-vscode.js#registerDatabaseExplorerActions; test/database-explorer-context.test.js:717,823."},
+      "enablement": {"status": "bounded", "finding": "Read-only, stale/offline, switched and unsupported nodes disable or reject writes: src/db/database-explorer-actions-vscode.js#registerDatabaseExplorerActions; test/database-explorer-context.test.js:806,852,958,981."},
+      "surface": {"status": "partial", "finding": "Node menus, counts, All Namespaces and seeded Column/Index/PK/FK designer exist; full object-specific dialogs and provider contracts remain incomplete: src/db/database-explorer-tree.js#SchemaTree; src/db/database-explorer-actions-vscode.js; test/database-explorer-context.test.js:223,339,744; test/database-explorer-new-object.test.js:12."},
+      "inputCancel": {"status": "bounded", "finding": "New designer and DDL preview require review, while Cancel leaves objects unchanged: src/db/schema-designer-vscode.js#registerTableDesigner; test/database-explorer-context.test.js:487,744; test/database-explorer-new-object.test.js:36."},
+      "error": {"status": "bounded", "finding": "Stale source/object, mismatched SQL and trust loss block apply rather than selecting fallback objects: src/db/database-explorer-actions-vscode.js; test/database-explorer-context.test.js:806,958,992."},
+      "success": {"status": "partial", "finding": "Reviewed MySQL source/schema create and table draft apply have source tests; all object kinds and provider results are not complete: src/db/database-explorer-actions-vscode.js; test/database-explorer-context.test.js:764; test/database-explorer-new-object.test.js:36."},
+      "restart": {"status": "partial", "finding": "Saved source selection and catalog refresh have source routes, but every newly created object appearing after installed restart is unpaired: src/db/database-explorer-tree.js#SchemaTree; test/database-explorer-context.test.js:651,912."}
+    },
+    "P0-SCREEN-015": {
+      "entry": {"status": "bounded", "finding": "SQL Explain menu routes to Query Plan in Database Output: package.json#rocketbrain.sql.explainMenu; src/ui/results.js#renderQueryPlan; test/results.test.js:908."},
+      "enablement": {"status": "partial", "finding": "Plan follows captured query/client identity; broader provider and cost-metric availability is not established: src/results.js#openQueryPlanDiagram; src/db/explain-plan-graphics.js#costMetric; test/explain-plan-graphics.test.js:7."},
+      "surface": {"status": "partial", "finding": "Tree/raw/cost flame and escaped parent-edge SVG diagram render, but pan/zoom/layout and full original plan controls are absent: src/ui/results.js#renderQueryPlan; src/db/explain-plan-graphics.js#flameSegments,#planDiagramHtml; test/explain-plan-graphics.test.js:7,27,39."},
+      "inputCancel": {"status": "partial", "finding": "The diagram editor has a dispose cleanup route, but the full original close/cancel input sequence has no source test: src/results.js#openQueryPlanDiagram; test/explain-plan-graphics.test.js:27."},
+      "error": {"status": "bounded", "finding": "Operator labels are escaped and missing server cost is not fabricated: src/db/explain-plan-graphics.js#planDiagramHtml,#costMetric; test/explain-plan-graphics.test.js:7,27."},
+      "success": {"status": "bounded", "finding": "Captured plan produces literal server text, bounded cost segments and linked diagram SVG: src/ui/results.js#renderQueryPlan; src/results.js#openQueryPlanDiagram; test/results.test.js:908; test/explain-plan-graphics.test.js:27,39."},
+      "restart": {"status": "partial", "finding": "Captured plan is result-session data; reopening same plan after app restart has no source acceptance: src/results.js#openQueryPlanDiagram; test/results.test.js:908."}
+    }
+  }
+}
