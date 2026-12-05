@@ -5,9 +5,27 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ResultsView } = require('../src/results');
+const { TableEditor } = require('../src/table-editor');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
 const runtime = browserRuntime();
+
+test('a new local draft revision clears a known write error, but not an uncertain outcome', async () => {
+  const record = { id: 1, draftRevision: 1, editError: 'Known conflict',
+    result: { edit: { modelId: 'current' } } };
+  const results = { history: [record], editState(id, patch) { Object.assign(record, patch); } };
+  const db = {}, editor = new TableEditor({ results,
+    connection: () => ({ mysql: true, db, epoch: 1 }), trusted: () => true });
+  editor.contexts.set(1, { db, epoch: 1, sessionId: 'fixture', table: 'items' });
+  await editor.handle(1, { type: 'draftChanged', modelId: 'current', count: 1, draftRevision: 1 });
+  assert.equal(record.editError, 'Known conflict', 'a duplicate draft frame does not erase a server error');
+  await editor.handle(1, { type: 'draftChanged', modelId: 'current', count: 0, draftRevision: 2 });
+  assert.equal(record.editError, undefined);
+  record.editError = 'Write outcome unknown';
+  record.sessionState = { outcomeUnknown: true };
+  await editor.handle(1, { type: 'draftChanged', modelId: 'current', count: 1, draftRevision: 3 });
+  assert.equal(record.editError, 'Write outcome unknown');
+});
 
 test('immediate-submit setting sends one completed cell edit and preserves an existing draft',
   { skip: runtime.skip, timeout: 30000 }, async t => {
@@ -22,7 +40,7 @@ test('immediate-submit setting sends one completed cell edit and preserves an ex
       return route.fulfill({ contentType: asset.endsWith('.js') ? 'application/javascript' : 'text/css',
         body: fs.readFileSync(path.join(__dirname, '../src/ui', asset), 'utf8') });
     });
-    let changed, panel, host;
+    let changed, panel, host, failNextSubmit = true;
     const vscode = {
       Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) }, ViewColumn: { Active: 1 },
       workspace: { isTrusted: true,
@@ -43,9 +61,16 @@ test('immediate-submit setting sends one completed cell edit and preserves an ex
     host = new ResultsView(vscode, { extensionUri: '/virtual/rocketbrain', subscriptions: [] },
       { editAction: async (id, message) => {
         actions.push(message);
-        if (message.type === 'draftChanged') host.editState(id,
-          { hasDraft: message.count > 0, draftRevision: message.draftRevision });
-        else if (message.requestId) host.editState(id, { editResponseId: message.requestId });
+        if (message.type === 'draftChanged') {
+          const current = host.history.find(record => record.id === id);
+          host.editState(id, { hasDraft: message.count > 0, draftRevision: message.draftRevision,
+            ...(message.draftRevision > (current.draftRevision || 0) && !current.sessionState?.outcomeUnknown
+              ? { editError: undefined } : {}) });
+        } else if (message.type === 'submitChanges') {
+          host.editState(id, { editResponseId: message.requestId,
+            editError: failNextSubmit ? 'Simulated server conflict' : undefined });
+          failNextSubmit = false;
+        } else if (message.requestId) host.editState(id, { editResponseId: message.requestId });
       } });
     const id = host.begin('SELECT * FROM items', 'fixture',
       { surface: 'table', table: 'items', tableKey: 'items', sessionId: 'fixture', readOnly: false });
@@ -96,5 +121,16 @@ test('immediate-submit setting sends one completed cell edit and preserves an ex
       { updates: [{ rowId: 'one', values: { label: { kind: 'value', text: 'submit now' } } }],
         deletes: [], inserts: [] });
     assert.equal(actions.at(-2).type, 'draftChanged', 'recovery snapshot must precede the write request');
+    await page.waitForFunction(() => document.getElementById('edit-status').textContent.includes('Simulated server conflict'));
+    assert.match(await page.locator('#draft-count').innerText(), /1 staged/,
+      'a failed write keeps the local draft');
+    await page.evaluate(() => document.getElementById('discard').click());
+    await page.waitForFunction(() => document.getElementById('draft-count').textContent.includes('0 staged') &&
+      !document.getElementById('edit-status').textContent.includes('Simulated server conflict'));
+    await edit('submit after recovery');
+    await page.waitForTimeout(100);
+    const retried = actions.filter(action => action.type === 'submitChanges');
+    assert.equal(retried.length, 2, 'a completed edit after an explicit discard submits again');
+    assert.equal(retried[1].changes.updates[0].values.label.text, 'submit after recovery');
     assert.deepEqual(pageErrors, []);
   });

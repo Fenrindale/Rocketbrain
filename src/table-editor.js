@@ -303,7 +303,10 @@ class TableEditor {
       if (message.type === 'draftChanged') {
         if(message.modelId!==undefined&&message.modelId!==record.result.edit.modelId)return;
         if (!Number.isInteger(message.count) || message.count < 0 || message.count > 500 || !Number.isInteger(message.draftRevision) || message.draftRevision < 0) throw new Error('Invalid local draft state.');
-        this.results.editState(id, { hasDraft: message.count > 0, draftCount: message.count, draftRevision: message.draftRevision, ...(!record.editBusy ? { review: undefined } : {}) }); return;
+        const newRevision = message.draftRevision > (record.draftRevision || 0);
+        this.results.editState(id, { hasDraft: message.count > 0, draftCount: message.count, draftRevision: message.draftRevision,
+          ...(newRevision && !record.sessionState?.outcomeUnknown ? { editError: undefined } : {}),
+          ...(!record.editBusy ? { review: undefined } : {}) }); return;
       }
       if (message.type === 'invalidateReview') { if (!record.editBusy) this.results.editState(id, { review: undefined }); return; }
       if (!['enableEdit', 'setTransactionMode', 'reviewChanges', 'submitChanges', 'applyChanges', 'submitCommitChanges', 'commitChanges', 'rollbackChanges', 'reloadTable', 'browseTable', 'restoreBrowsing','inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)) return;

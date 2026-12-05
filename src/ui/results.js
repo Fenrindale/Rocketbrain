@@ -504,6 +504,7 @@
   }
   function changed(record, returnFocus) {
     const item = draft(record); item.revision++; record.review = undefined;
+    if (!record.sessionState?.outcomeUnknown) record.editError = undefined;
     const snapshot = localDraftSnapshot(item);
     const retained = snapshot && recoverableDraft(item);
     if (!retained) {
