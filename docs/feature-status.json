@@ -1,8 +1,42 @@
 {
-  "version": "0.264.0",
+  "version": "0.265.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01140SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-enterprise-import-source-verified-installed-input-unverified",
+    "desktopVersion": "0.114.0",
+    "extensionVersion": "0.265.0",
+    "enterpriseJavaRootObservation": {
+      "reviewedGradleMembers": 15,
+      "declaredMembersAbsentFromCheckout": 2,
+      "reviewedJavaSourceRoots": 16,
+      "fifteenOfSixteenRoots": "import observation and Clone continuation remain pending",
+      "sixteenOfSixteenRoots": "pending Clone continuation can clear",
+      "cloneTrustGradleTestDoubleRuns": { "total": 1, "passed": 1 },
+      "focusedImportSourceTests": { "total": 31, "passed": 31 },
+      "realJdtSourceShadowRuns": { "total": 1, "passed": 1, "sameRootDefinition": true },
+      "crossModuleDefinitionVerified": false,
+      "fullGradleImportVerified": false,
+      "installedCtrlClickVerified": false
+    },
+    "mergedFixtureAndFocusedSourceTests": { "total": 32, "passed": 32, "failed": 0 },
+    "officialCandidateReconciliationUnchanged": { "sourceCandidateIds": 175, "existingContractSameFlow": 69, "sameBehaviorCandidate": 1, "specificContractDeltasProposed": 105, "promotedBaselineRows": 0, "installedAccepted": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "extensionBuildPassed": true,
+    "isolatedPackageProduced": false,
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01140-source-status-20261205.md",
+      "docs/enterprise-import-root-observation-113.md"
+    ]
+  },
   "desktop01130SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-owned-mysql-mariadb-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1524,11 +1558,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.113.0",
-    "extensionVersion": "0.264.0",
-    "scope": "selected-schema-source-and-owned-mysql-mariadb-tested-no-0.113-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.114.0",
+    "extensionVersion": "0.265.0",
+    "scope": "enterprise-import-root-observation-source-tested-no-0.114-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": false,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn114": true,
     "historicalCarryForwardFieldsNotRecheckedIn113": true,
     "historicalCarryForwardFieldsNotRecheckedIn112": true,
     "historicalCarryForwardFieldsNotRecheckedIn111": true,
