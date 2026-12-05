@@ -78,6 +78,52 @@ test('Firebird console accepts observed simple SELECT only', () => {
   assert.throws(() => validateFirebirdSelect('SELECT * FROM EVENTS; DROP TABLE EVENTS', [observed]), /one statement|simple SELECT/i);
 });
 
+test('a delayed older Connect cannot replace the newest Firebird source or revive a disconnect', async () => {
+  const storage = state(), requests = new Map(), sourceWarnings = [];
+  const inspect = async (file, requested) => ({ jar: file, driverClass: requested,
+    sha256: 'a'.repeat(64), classpathFingerprint: 'b'.repeat(64), size: 123, libraries: [] });
+  let arrived, needed = 1;
+  let arrivals = new Promise(resolve => { arrived = resolve; });
+  const run = ({ credential }) => new Promise(resolve => {
+    requests.set(credential.url, resolve);
+    if (requests.size === needed) arrived();
+  });
+  const adapter = createFirebirdDialogAdapter({ state: storage, getJavaHome: () => os.tmpdir(),
+    inspect, run, approve: async () => true,
+    approveSource: async source => { sourceWarnings.push(source.warning); return true; } });
+  const a = profile(), b = { ...profile(), name: 'Other Firebird', database: 'other' };
+  const savedA = await adapter.save({ profile: a });
+  const savedB = await adapter.save({ profile: b });
+  const openA = adapter.openSaved({ id: savedA.id, revision: savedA.revision, password: 'A' });
+  await arrivals;
+  needed = 2;
+  arrivals = new Promise(resolve => { arrived = resolve; });
+  const openB = adapter.openSaved({ id: savedB.id, revision: savedB.revision, password: 'B' });
+  await arrivals;
+  assert.equal(requests.size, 2);
+  const catalog = { connection: { product: 'Firebird', version: '5.0.4' },
+    objects: [observed], truncated: false };
+  requests.get(firebirdJdbcUrl(b))(catalog);
+  const openedB = await openB;
+  requests.get(firebirdJdbcUrl(a))(catalog);
+  await assert.rejects(openA, /newer Firebird connection/);
+  assert.equal(adapter.session().profileId, savedB.id);
+  assert.equal(adapter.session().connectionId, openedB.connectionId);
+  assert.ok(sourceWarnings.every(warning =>
+    warning.includes('No verified TLS or SSH') && warning.includes('do not assume this connection is encrypted')));
+
+  requests.clear();
+  needed = 1;
+  arrivals = new Promise(resolve => { arrived = resolve; });
+  const reconnectA = adapter.openSaved({ id: savedA.id, revision: savedA.revision, password: 'A' });
+  await arrivals;
+  adapter.closeSaved();
+  requests.get(firebirdJdbcUrl(a))(catalog);
+  await assert.rejects(reconnectA, /newer Firebird connection/);
+  assert.equal(adapter.session(), null);
+  adapter.dispose();
+});
+
 test('Firebird central dialog Test, Apply, Cancel and reopen preserve provider identity', async () => {
   const rows = new Map();
   const mysql = { list: () => [], test() { assert.fail('MySQL backend must not run'); },

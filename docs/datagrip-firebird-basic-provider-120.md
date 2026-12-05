@@ -6,6 +6,7 @@
 
 - `Other > Firebird` 또는 Drivers의 Firebird를 골라 중앙 Data Sources 창의 초안을 열 수 있다. General의 Host, Port, Database, User, Password와 Advanced의 로컬 Jaybird JAR을 편집한다. URL은 `jdbc:firebird://host:port/database`로 계산된다. [Jaybird 공식 설명서](https://firebirdsql.github.io/jaybird-manual/jaybird_manual.html)는 같은 TCP 형식과 `org.firebirdsql.jdbc.FBDriver`를 명시한다.
 - Test는 연결만 검사하며 저장하지 않는다. Apply는 비밀번호 없이 프로필과 승인한 JAR의 해시를 저장한다. Cancel은 적용되지 않은 수정만 버린다. 드라이버 실행 및 접속 대상에 각각 명시적 승인을 받는다.
+- 접속 대상 승인 창은 검증된 TLS/SSH가 없고 서버 신원을 검증하지 않으므로 연결이 암호화됐다고 가정하면 안 된다고 알린다. 두 Connect가 겹치거나 연결 해제가 실행되면 뒤늦게 끝난 이전 응답은 활성 소스를 되살리지 못한다.
 - 저장한 소스는 Database Explorer에 나타난다. Connect, Disconnect, F4 콘솔, 테이블·뷰 열기, 열 메타데이터, Ctrl+Enter 결과 패널 경로를 연결했다. 임의 SQL이 아닌, 관찰한 테이블·뷰에 대한 단일 단순 `SELECT`만 허용하며 결과는 500행으로 제한한다.
 - Firebird 지원 표시는 `Basic`이다. URL only, 네이티브/임베디드 연결, SSH/TLS 옵션, 암호 저장, 쓰기 그리드, 여러 스키마 선택, 공급자별 검사·자동완성은 이 경로의 범위 밖이다. 따라서 `DG-PROV-CONNECT-037`의 7개 관문이나 전체 공급자 동등성을 완료로 바꾸지 않는다.
 

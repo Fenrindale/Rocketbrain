@@ -37,7 +37,7 @@ function validateFirebirdSelect(sql, objects) {
 function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
   inspect = examineJdbcDriver, run = runJdbc }) {
-  let disposed = false, active, pending = Promise.resolve();
+  let disposed = false, active, pending = Promise.resolve(), connectGeneration = 0;
   const approvals = new Map(), sourceApprovals = new Map();
   const trusted = () => {
     if (disposed || !isTrusted()) throw fail('Trust the workspace before using Firebird data sources.');
@@ -97,7 +97,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     const endpoint = firebirdJdbcUrl(profile), cached = sourceApprovals.get(profile.id);
     if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, endpoint,
-      warning: 'Connect only to a Firebird server and database you trust.' })) {
+      warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. Connect only to a Firebird server you trust.' })) {
       throw fail('The Firebird database trust approval was cancelled.');
     }
     trusted();
@@ -135,11 +135,14 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The Firebird data source changed. Reopen Database Explorer.');
     if (typeof password !== 'string') throw fail('Enter the Firebird password for this connection.');
+    const generation = ++connectGeneration;
     await sourceApproval(saved);
+    if (generation !== connectGeneration) throw fail('A newer Firebird connection was requested. Reopen Database Explorer.');
     const credential = { url: firebirdJdbcUrl(saved), user: saved.user, password };
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
       credential, operation: 'catalog' });
     trusted();
+    if (generation !== connectGeneration) throw fail('A newer Firebird connection was requested. Reopen Database Explorer.');
     if (!stored().some(item => item.id === id && item.revision === revision))
       throw fail('The Firebird data source changed while connecting. Reopen Database Explorer.');
     const connection = connectionDetails(catalog);
@@ -204,7 +207,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     if (current()?.connectionId !== connectionId) throw fail('The Firebird connection changed while running SQL.');
     return report;
   }
-  function closeSaved() { trusted(); if (active) { active = undefined; changed(); } }
+  function closeSaved() { trusted(); connectGeneration++; if (active) { active = undefined; changed(); } }
   async function save({ profile, expectedRevision, rememberPassword }) {
     trusted();
     if (rememberPassword) throw fail('Firebird passwords are not saved by this dialog. Choose Never.');
@@ -219,6 +222,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
         throw fail('Choose a unique Firebird data source name.');
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
+      connectGeneration++;
       approvals.delete(reviewed.id);
       if (active?.id === reviewed.id) active = undefined;
       changed();
@@ -232,6 +236,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
       if (!previous || previous.revision !== expectedRevision)
         throw fail('The Firebird data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
+      connectGeneration++;
       approvals.delete(id); sourceApprovals.delete(id);
       if (active?.id === id) active = undefined;
       changed();
@@ -240,7 +245,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
   }
   return { list, normalize: firebirdProfile, test, save, remove, openSaved, session,
     objectRequest, describeObject, querySaved, closeSaved,
-    dispose() { disposed = true; active = undefined; approvals.clear(); sourceApprovals.clear(); } };
+    dispose() { disposed = true; connectGeneration++; active = undefined; approvals.clear(); sourceApprovals.clear(); } };
 }
 
 module.exports = { createFirebirdDialogAdapter, validateFirebirdSelect, storageKey, driverClass };
