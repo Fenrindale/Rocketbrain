@@ -78,10 +78,12 @@ function publicPath(name) {
       name === 'scripts/build-datagrip-requirement-links-112.mjs' ||
       name === 'scripts/build-datagrip-requirement-links-113.mjs' ||
       name === 'scripts/build-datagrip-requirement-links-114.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-115.mjs' ||
       name === 'scripts/datagrip-requirement-selections-111.mjs' ||
       name === 'scripts/datagrip-requirement-selections-112.mjs' ||
       name === 'scripts/datagrip-requirement-selections-113.mjs' ||
       name === 'scripts/datagrip-requirement-selections-114.mjs' ||
+      name === 'scripts/datagrip-requirement-selections-115.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-106.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-107.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-108.mjs' ||
