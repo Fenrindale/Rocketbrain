@@ -157,6 +157,23 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
 });
 
+test('Find and Replace in Files keys open the IDEA dialog and keep the DataGrip search route', () => {
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    for (const [key, dialogCommand, hostCommand] of [
+      ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', 'workbench.action.findInFiles'],
+      ['ctrl+shift+r', 'rocketbrain.desktop.replaceInFilesDialog', 'workbench.action.replaceInFiles'],
+    ]) {
+      const idea = bindings.filter(row => row[0] === key && row[1] === dialogCommand);
+      const dataGrip = bindings.filter(row => row[0] === key && row[1] === hostCommand);
+      assert.equal(idea.length, 1);
+      assert.equal(dataGrip.length, 1);
+      assert.match(idea[0][2], /rocketbrain.workspaceMode == intellij/);
+      assert.match(dataGrip[0][2], /rocketbrain.workspaceMode == datagrip/);
+    }
+  }
+});
+
 test('test and Database Explorer keys use separate mode, focus, and selection guards', () => {
   const bindings = evaluateProfile(false);
   const find = (key, command) => bindings.find(row => row[0] === key && row[1] === command)?.[2] || '';

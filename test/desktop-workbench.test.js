@@ -12,6 +12,84 @@ const { patchBreakpointGutter, glyphClass: javaGutterRunClass } = require('../de
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
 
+test('IntelliJ Find in Files previews bounded workspace matches and carries masks into Find', async () => {
+  const searches = [], opened = [];
+  const resource = { scheme: 'file', path: '/project/src/Worker.java', toString: () => 'file:///project/src/Worker.java' };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    workspaceFolders: [{ uri: { scheme: 'file', path: '/project', toString: () => 'file:///project' } }],
+    searchService: { async textSearch(query, token) {
+      searches.push([query, token]);
+      return { limitHit: false, results: [{ resource, results: [{ previewText: 'return answer();',
+        rangeLocations: [{ source: { startLineNumber: 3, startColumn: 8 } }] }] }] };
+    } },
+    externalCommands: {
+      'workbench.action.findInFiles': options => opened.push(['find', options]),
+      'vscode.open': (...args) => opened.push(['file', ...args]),
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
+  assert.equal(dialog().attributes.get('aria-label'), 'Find in Files');
+  field('Text to find').value = 'answer'; field('Text to find').listeners.get('input')();
+  field('File mask').checked = true; field('File mask').listeners.get('change')();
+  field('File mask pattern').value = '*.java,!Test*.java';
+  field('File mask pattern').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  assert.equal(searches.length, 1);
+  assert.equal(searches[0][0].contentPattern.pattern, 'answer');
+  assert.deepEqual(Object.keys(searches[0][0].includePattern), ['**/*.java']);
+  assert.deepEqual(Object.keys(searches[0][0].excludePattern), ['**/Test*.java']);
+  assert.equal(descendants(dialog()).some(element => element.textContent === 'Worker.java:3'), true);
+  button('Open in Find Window').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(opened[0][0], 'find');
+  assert.equal(opened[0][1].filesToInclude, '*.java');
+  assert.equal(opened[0][1].filesToExclude, 'Test*.java');
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.findInFilesDialog');
+  field('Text to find').value = 'answer'; field('Text to find').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  descendants(dialog()).find(element => element.className === 'rb-find-files-row').click(); await flush();
+  assert.equal(opened[1][0], 'file');
+  assert.equal(opened[1][1].path, resource.path);
+  assert.equal(opened[1][2].selection.start.line, 2);
+});
+
+test('IntelliJ Replace in Files cancels invalid masks and transfers replacement for review', async () => {
+  const opened = [], searches = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    workspaceFolders: [{ uri: { scheme: 'file', path: '/project' } }],
+    searchService: { async textSearch(query) { searches.push(query); return { results: [], limitHit: false }; } },
+    externalCommands: { 'workbench.action.findInFiles': options => opened.push(options) },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-find-files-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
+  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
+  field('Replace with').value = 'new';
+  field('File mask').checked = true; field('File mask').listeners.get('change')();
+  field('File mask pattern').value = '../*.java'; field('File mask pattern').listeners.get('input')();
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  assert.equal(searches.length, 0);
+  assert.equal(button('Open in Find Window').disabled, true);
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(dialog(), undefined);
+  assert.equal(opened.length, 0);
+  await workbench.commands.executeCommand('rocketbrain.desktop.replaceInFilesDialog');
+  field('Text to find').value = 'old'; field('Text to find').listeners.get('input')();
+  field('Replace with').value = 'new';
+  await new Promise(resolve => setTimeout(resolve, 225)); await flush();
+  button('Open in Find Window').click(); await flush();
+  assert.equal(opened[0].query, 'old');
+  assert.equal(opened[0].replace, 'new');
+  assert.equal(opened[0].triggerSearch, true);
+});
+
 const dataSourcesBackdrop = workbench => workbench.auxiliaryWindows
   .map(window => window.container.querySelector('.rb-datasources-backdrop')).find(Boolean);
 
@@ -2888,6 +2966,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const keybindingIdentifier = Symbol();
   const keybindingEditingIdentifier = Symbol();
   const trustIdentifier = () => {};
+  const searchIdentifier = () => {};
   const editorIdentifier = () => {};
   const diffClass = settings.diffClass ?? class {};
   const contextIdentifier = () => {}, descriptorIdentifier = () => {}, viewsIdentifier = () => {};
@@ -2948,6 +3027,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     spo: keybindingEditingIdentifier,
     YR: decorate,
     gh: decorate,
+    zf: searchIdentifier,
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -3195,6 +3275,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     configurationService,
     actionWidgetService,
     settings.webviewService,
+    settings.searchService ?? { async textSearch() { return { results: [], limitHit: false }; } },
   );
 
   const header = title.querySelector('.rb-workbench-header');

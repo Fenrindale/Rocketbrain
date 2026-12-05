@@ -1956,6 +1956,45 @@
 
 .monaco-workbench.rb-workbench .rb-search-backdrop[hidden],
 .monaco-workbench.rb-workbench .rb-search-options[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-find-files-dialog {
+	width: min(760px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px));
+	display: flex; flex-direction: column;
+}
+.monaco-workbench.rb-workbench .rb-find-files-heading,
+.monaco-workbench.rb-workbench .rb-find-files-footer {
+	display: flex; align-items: center; justify-content: space-between; gap: 10px;
+	padding: 8px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-find-files-form {
+	display: grid; gap: 8px; padding: 12px;
+}
+.monaco-workbench.rb-workbench .rb-find-files-field {
+	display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 8px;
+}
+.monaco-workbench.rb-workbench .rb-find-files-input,
+.monaco-workbench.rb-workbench .rb-find-files-mask {
+	min-width: 0; padding: 5px 7px; border: 1px solid var(--vscode-input-border, var(--rb-border));
+	background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit;
+}
+.monaco-workbench.rb-workbench .rb-find-files-controls {
+	display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 12px 10px;
+	border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
+.monaco-workbench.rb-workbench .rb-find-files-check { display: flex; align-items: center; gap: 4px; }
+.monaco-workbench.rb-workbench .rb-find-files-mask { flex: 1 1 150px; }
+.monaco-workbench.rb-workbench .rb-find-files-preview { flex: 1 1 auto; overflow: auto; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-find-files-row {
+	display: flex; gap: 12px; width: 100%; padding: 6px 12px; border: 0; text-align: left;
+	background: transparent; color: var(--vscode-foreground); font: inherit; cursor: pointer;
+}
+.monaco-workbench.rb-workbench .rb-find-files-row:hover,
+.monaco-workbench.rb-workbench .rb-find-files-row:focus-visible { background: var(--vscode-list-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-find-files-location { flex: 0 0 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-find-files-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-find-files-footer { border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); border-bottom: 0; }
+.monaco-workbench.rb-workbench .rb-find-files-status { margin-right: auto; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-find-files-button { padding: 5px 9px; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-find-files-button:disabled { opacity: .5; cursor: default; }
 .monaco-workbench.rb-workbench .rb-search-dialog {
 	width: min(840px, 100%); height: min(670px, calc(100vh - 32px)); min-height: 320px;
 }

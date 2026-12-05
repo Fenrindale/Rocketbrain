@@ -20,6 +20,8 @@ import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/co
 import { Registry } from '../../platform/registry/common/platform.js';
 import { IWorkspaceContextService } from '../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '../../platform/workspace/common/workspaceTrust.js';
+import { ISearchService } from '../services/search/common/search.js';
+import type { ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
@@ -494,6 +496,22 @@ interface SearchEverywhereRow {
 }
 interface SearchEverywhereResponse {
 	revision: number; stale?: boolean; recent?: boolean; items: SearchEverywhereRow[];
+}
+
+interface FindPreviewRow { resource: URI; line: number; column: number; text: string; }
+function findFileMasks(value: string): { include?: Record<string, true>; exclude?: Record<string, true>;
+	filesToInclude?: string; filesToExclude?: string } {
+	if (!value.trim()) return {};
+	const parts = value.split(',').map(part => part.trim());
+	if (parts.length > 12 || parts.some(part => !part || part.length > 80 ||
+		!/^!?[\p{L}\p{N}_.*?-]+$/u.test(part) || part === '!')) {
+		throw new Error('Use up to 12 comma-separated file masks such as *.java,!Test*.java.');
+	}
+	const positive = parts.filter(part => !part.startsWith('!'));
+	const negative = parts.filter(part => part.startsWith('!')).map(part => part.slice(1));
+	const globs = (patterns: string[]) => Object.fromEntries(patterns.map(pattern => [`**/${pattern}`, true])) as Record<string, true>;
+	return { ...(positive.length ? { include: globs(positive), filesToInclude: positive.join(', ') } : {}),
+		...(negative.length ? { exclude: globs(negative), filesToExclude: negative.join(', ') } : {}) };
 }
 
 const settingsPages: SettingsPage[] = [
@@ -1136,8 +1154,18 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.searchEverywhere', title: 'Search Everywhere…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 0, command: { id: 'actions.find', title: 'Find…' } } },
 	{ id: findMenu, item: { group: 'navigation', order: 1, command: { id: 'editor.action.startFindReplaceAction', title: 'Replace…' } } },
-	{ id: findMenu, item: { group: 'navigation', order: 2, command: { id: 'workbench.action.findInFiles', title: 'Find in Files…' } } },
-	{ id: findMenu, item: { group: 'navigation', order: 3, command: { id: 'workbench.action.replaceInFiles', title: 'Replace in Files…' } } },
+	{ id: findMenu, item: { group: 'navigation', order: 2,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.findInFilesDialog', title: 'Find in Files…' } } },
+	{ id: findMenu, item: { group: 'navigation', order: 3,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.replaceInFilesDialog', title: 'Replace in Files…' } } },
+	{ id: findMenu, item: { group: 'navigation', order: 2,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
+		command: { id: 'workbench.action.findInFiles', title: 'Find in Files…' } } },
+	{ id: findMenu, item: { group: 'navigation', order: 3,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'datagrip'),
+		command: { id: 'workbench.action.replaceInFiles', title: 'Replace in Files…' } } },
 	{ id: MenuId.MenubarEditMenu, item: { group: '3_bookmarks', order: 0, submenu: bookmarksMenu, title: 'Bookmarks' } },
 	{ id: bookmarksMenu, item: { group: 'navigation', order: 0, command: { id: 'rocketbrain.bookmarks.toggle', title: 'Add or Remove Line Bookmark' } } },
 	{ id: bookmarksMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.bookmarks.assign', title: 'Assign Mnemonic' } } },
@@ -1391,6 +1419,7 @@ class RocketbrainWorkbench {
 		@IConfigurationService private readonly configuration: IConfigurationService,
 		@IActionWidgetService private readonly actionWidgets: IActionWidgetService,
 		@IWebviewService private readonly webviews: IWebviewService,
+		@ISearchService private readonly searchService: ISearchService,
 	) {
 		this.root = layout.mainContainer;
 		this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
@@ -2061,6 +2090,10 @@ class RocketbrainWorkbench {
 			this.openVcsOperationsPopup()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
 			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.findInFilesDialog', () =>
+			this.openFindFilesDialog(false)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.replaceInFilesDialog', () =>
+			this.openFindFilesDialog(true)));
 		const recordToolFocus = (event?: FocusEvent) => {
 			this.recordToolFocus();
 			this.scheduleProjectUnpinnedVisibility();
@@ -11466,6 +11499,177 @@ class RocketbrainWorkbench {
 		});
 		render();
 		(list.firstElementChild as HTMLElement | null)?.focus?.();
+	}
+
+	private openFindFilesDialog(replace: boolean): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java') return;
+		const folders = this.workspace.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file');
+		if (!folders.length) return;
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-find-files-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-find-files-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', replace ? 'Replace in Files' : 'Find in Files');
+		const heading = this.element('div', 'rb-find-files-heading');
+		const title = this.element('strong', ''); title.textContent = replace ? 'Replace in Files' : 'Find in Files';
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close Find in Files');
+		heading.append(title, closeButton);
+		const form = this.element('div', 'rb-find-files-form');
+		const searchInput = this.element('input', 'rb-find-files-input'); searchInput.type = 'search';
+		searchInput.placeholder = 'Text to find'; searchInput.setAttribute('aria-label', 'Text to find');
+		const searchLabel = this.element('label', 'rb-find-files-field');
+		const searchName = this.element('span', ''); searchName.textContent = 'Find';
+		searchLabel.append(searchName, searchInput); form.append(searchLabel);
+		let replacement: HTMLInputElement | undefined;
+		if (replace) {
+			replacement = this.element('input', 'rb-find-files-input'); replacement.type = 'text';
+			replacement.placeholder = 'Replace with'; replacement.setAttribute('aria-label', 'Replace with');
+			const label = this.element('label', 'rb-find-files-field');
+			const name = this.element('span', ''); name.textContent = 'Replace';
+			label.append(name, replacement); form.append(label);
+		}
+		const controls = this.element('div', 'rb-find-files-controls');
+		const checkbox = (label: string) => {
+			const wrapper = this.element('label', 'rb-find-files-check');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.setAttribute('aria-label', label);
+			const name = this.element('span', ''); name.textContent = label;
+			wrapper.append(input, name); controls.append(wrapper); return input;
+		};
+		const matchCase = checkbox('Match case');
+		const wholeWords = checkbox('Words');
+		const regex = checkbox('Regex');
+		const maskEnabled = checkbox('File mask');
+		const maskInput = this.element('input', 'rb-find-files-mask'); maskInput.type = 'text';
+		maskInput.placeholder = '*.java,*.xml,!Test*.java'; maskInput.setAttribute('aria-label', 'File mask pattern');
+		maskInput.disabled = true; controls.append(maskInput);
+		const preview = this.element('div', 'rb-find-files-preview'); preview.setAttribute('role', 'listbox');
+		preview.setAttribute('aria-label', 'Find in Files preview');
+		const footer = this.element('div', 'rb-find-files-footer');
+		const status = this.element('span', 'rb-find-files-status'); status.setAttribute('role', 'status');
+		const openButton = this.element('button', 'rb-find-files-button'); openButton.type = 'button';
+		openButton.textContent = 'Open in Find Window'; openButton.disabled = true;
+		const cancelButton = this.element('button', 'rb-find-files-button'); cancelButton.type = 'button';
+		cancelButton.textContent = 'Cancel'; footer.append(status, openButton, cancelButton);
+		dialog.append(heading, form, controls, preview, footer); backdrop.append(dialog); this.root.append(backdrop);
+		let generation = 0, timer: number | undefined, cancellation: CancellationTokenSource | undefined;
+		let closed = false, busy = false, rows: FindPreviewRow[] = [], limitHit = false, message = '';
+		const stopSearch = () => { cancellation?.cancel(); cancellation?.dispose(); cancellation = undefined; };
+		const close = () => {
+			if (closed) return;
+			closed = true; ++generation;
+			if (timer !== undefined) window.clearTimeout(timer);
+			stopSearch(); backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined;
+			previous?.focus?.();
+		};
+		this.closeDialog = close;
+		const updateStatus = () => {
+			status.textContent = message || (busy ? 'Searching…' : searchInput.value
+				? `${rows.length}${limitHit ? '+' : ''} matching lines` : 'Type to find text.');
+			openButton.disabled = !searchInput.value || busy || !!message;
+		};
+		const showRows = () => {
+			preview.replaceChildren();
+			for (const row of rows) {
+				const button = this.element('button', 'rb-find-files-row'); button.type = 'button';
+				button.setAttribute('role', 'option');
+				const location = this.element('span', 'rb-find-files-location');
+				location.textContent = `${row.resource.path.split('/').at(-1)}:${row.line}`;
+				const text = this.element('span', 'rb-find-files-snippet'); text.textContent = row.text;
+				button.append(location, text);
+				button.addEventListener('click', () => {
+					close();
+					void this.commands.executeCommand('vscode.open', row.resource, { selection: {
+						start: { line: row.line - 1, character: row.column - 1 },
+						end: { line: row.line - 1, character: row.column - 1 }
+					} }).catch(error => this.notifications.error(error));
+				});
+				preview.append(button);
+			}
+			updateStatus();
+		};
+		const schedule = () => {
+			const ticket = ++generation;
+			if (timer !== undefined) window.clearTimeout(timer);
+			stopSearch(); rows = []; limitHit = false; busy = false; message = '';
+			const pattern = searchInput.value;
+			if (!pattern) { showRows(); return; }
+			if (pattern.length > 500) { message = 'Search text is limited to 500 characters.'; showRows(); return; }
+			let masks: ReturnType<typeof findFileMasks>;
+			try { masks = findFileMasks(maskEnabled.checked ? maskInput.value : ''); }
+			catch (error) { message = String(error instanceof Error ? error.message : error); showRows(); return; }
+			busy = true; updateStatus();
+			timer = window.setTimeout(() => {
+				timer = undefined;
+				const source = new CancellationTokenSource(); cancellation = source;
+				const search: ITextQuery = { type: 2,
+					folderQueries: folders.map(folder => ({ folder: folder.uri, ignoreSymlinks: true })),
+					contentPattern: { pattern, isRegExp: regex.checked, isWordMatch: wholeWords.checked,
+						isCaseSensitive: matchCase.checked }, maxResults: 101, onlyFileScheme: true,
+					previewOptions: { matchLines: 1, charsPerLine: 260 },
+					...(masks.include ? { includePattern: masks.include } : {}),
+					...(masks.exclude ? { excludePattern: masks.exclude } : {}) };
+				void this.searchService.textSearch(search, source.token).then(result => {
+					if (closed || generation !== ticket || source.token.isCancellationRequested) return;
+					const lines = new Map<string, FindPreviewRow>();
+					for (const file of result.results) {
+						if (file.resource.scheme !== 'file') continue;
+						for (const found of file.results || []) {
+							if (!('rangeLocations' in found)) continue;
+							for (const location of found.rangeLocations) {
+								const line = location.source.startLineNumber, column = location.source.startColumn;
+								const key = `${file.resource.toString()}:${line}`;
+								if (!lines.has(key)) lines.set(key, { resource: file.resource, line, column,
+									text: found.previewText.replace(/\s+/g, ' ').slice(0, 260) });
+								if (lines.size >= 100) break;
+							}
+							if (lines.size >= 100) break;
+						}
+						if (lines.size >= 100) break;
+					}
+					rows = [...lines.values()]; limitHit = !!result.limitHit || result.results.length > 100;
+					busy = false; showRows();
+				}, error => {
+					if (closed || generation !== ticket || source.token.isCancellationRequested) return;
+					busy = false; message = error instanceof Error ? error.message : String(error); showRows();
+				}).finally(() => { if (cancellation === source) { cancellation = undefined; source.dispose(); } });
+			}, 180);
+		};
+		const openFindWindow = () => {
+			if (openButton.disabled || closed) return;
+			const masks = findFileMasks(maskEnabled.checked ? maskInput.value : '');
+			const options = { query: searchInput.value, ...(replace ? { replace: replacement!.value } : {}),
+				isCaseSensitive: matchCase.checked, matchWholeWord: wholeWords.checked, isRegex: regex.checked,
+				filesToInclude: masks.filesToInclude, filesToExclude: masks.filesToExclude,
+				showIncludesExcludes: !!(masks.filesToInclude || masks.filesToExclude), triggerSearch: true };
+			close();
+			void this.commands.executeCommand('workbench.action.findInFiles', options)
+				.catch(error => this.notifications.error(error));
+		};
+		for (const input of [searchInput, matchCase, wholeWords, regex, maskEnabled, maskInput]) {
+			input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', () => {
+				if (input === maskEnabled) maskInput.disabled = !maskEnabled.checked;
+				schedule();
+			});
+		}
+		openButton.addEventListener('click', openFindWindow);
+		cancelButton.addEventListener('click', close); closeButton.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+			else if (event.key === 'Enter' && document.activeElement === searchInput) {
+				event.preventDefault(); event.stopPropagation(); openFindWindow();
+			}
+		});
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const selection = editor?.getSelection?.(), model = editor?.getModel?.();
+		if (selection && !selection.isEmpty() && model) {
+			const selected = model.getValueInRange(selection);
+			if (selected && selected.length <= 500 && !/[\r\n]/.test(selected)) searchInput.value = selected;
+		}
+		schedule(); searchInput.focus();
 	}
 
 	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab } = {}): void {
