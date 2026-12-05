@@ -21,9 +21,9 @@
     "ownedCockroachLiveTests": { "total": 3, "passed": 3, "failed": 0 },
     "ownedCockroachCommandBridgeTests": { "total": 1, "passed": 1, "failed": 0 },
     "isolatedPackage": {
-      "vsixSha256": "3605b76dfb40623654698bf5eede7ccaf1bdccab811f69d5775b625750f684b9",
-      "installerSha256": "4a2ea1c6640898476bf3f8c04feae1d0298cebc8fd92bbaf906b59d81334f7a1",
-      "workbenchSha256": "ad82f211ed2b0d1a8ff926ffd6afc6f6f2e84ed5055e1d642307067539c47149",
+      "vsixSha256": "7c6b8275e8e48e3afab9c48255de06a50b7e7c1e500774e0c66500fa3d36744d",
+      "installerSha256": "7704c6f48aefd1a28ce7997eb011677b8bd0f0f179600c814647d28e322d9836",
+      "workbenchSha256": "63f292a81ee49187567a4a227baf84122b6220fe627e602f1333ec8654f346a2",
       "installedFileHashesMatch": true,
       "installedInputVerified": false
     },
