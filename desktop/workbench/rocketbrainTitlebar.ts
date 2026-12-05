@@ -463,7 +463,7 @@ interface SettingField {
 }
 interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: WorkspaceMode;
-	newProjectOnly?: boolean;
+	newProjectOnly?: boolean; desktopOnly?: boolean;
 }
 
 type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
@@ -566,6 +566,15 @@ const settingsPages: SettingsPage[] = [
 			options: [{ value: 'ask', label: 'Ask' }, { value: 'newWindow', label: 'New window' },
 				{ value: 'thisWindow', label: 'Current window' }] },
 	], note: 'Reopen projects on startup and the default project directory are not available yet.' },
+	{ id: 'updates', path: ['Appearance & Behavior', 'System Settings', 'Updates'], desktopOnly: true, fields: [
+		{ key: 'rocketbrain.desktop.autoCheckUpdates', label: 'Check IDE updates automatically', kind: 'checkbox',
+			source: 'application', description: 'Notify when a newer Rocketbrain Desktop release is available.' },
+		{ key: 'rocketbrain.desktop.updateChannel', label: 'Check IDE updates for', kind: 'select',
+			source: 'application', description: 'Choose which GitHub release channel is checked.',
+			options: [{ value: 'installed', label: 'Installed release channel' },
+				{ value: 'stable', label: 'Stable Releases' },
+				{ value: 'development', label: 'Development Releases' }] },
+	] },
 	{ id: 'editor-general', path: ['Editor', 'General'], fields: [
 		{ key: 'editor.fontSize', label: 'Font size', kind: 'number', min: 8, max: 72,
 			description: 'Editor text size in pixels.' },
@@ -12645,6 +12654,7 @@ class RocketbrainWorkbench {
 		const fieldAvailable = (field: SettingField) => field.source === 'layout' || available.has(field.key);
 		const pages = settingsPages.filter(page =>
 			(!page.mode || this.currentMode() === page.mode) &&
+			(!page.desktopOnly || this.context.getContextKeyValue('rocketbrain.desktopUpdaterAvailable') === true) &&
 			(forNewProjects ? page.newProjectOnly === true : page.newProjectOnly !== true) && (
 			page.id === 'version-control' || page.id === 'github-accounts' ||
 			page.id === 'plugins' || page.id === 'keymap' || page.id === 'quick-lists' ||
@@ -14284,6 +14294,18 @@ class RocketbrainWorkbench {
 				const description = this.element('small', 'rb-settings-field-description');
 				description.textContent = inspected?.policyValue !== undefined ? 'Managed by policy' : field.description;
 				row.append(label, control, description); content.append(row);
+			}
+			if (page.id === 'updates') {
+				const check = this.element('button', 'rb-clone-button'); check.type = 'button';
+				check.textContent = 'Check for Updates';
+				check.addEventListener('click', () => {
+					if (fields.some(field => drafts.has(`${ConfigurationTarget.USER}:${field.key}`))) {
+						message = 'Apply update settings before checking for updates.'; updateFooter(); return;
+					}
+					void this.commands.executeCommand('rocketbrain.desktop.checkForUpdates')
+						.catch(error => { message = `Update check could not start: ${String(error)}`; updateFooter(); });
+				});
+				content.append(check);
 			}
 		};
 		const applyChanges = async (): Promise<boolean> => {

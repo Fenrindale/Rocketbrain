@@ -728,6 +728,52 @@ test('File, header, native Settings command and Windows shortcut share a staged 
   action('Cancel').click();
 });
 
+test('Desktop Updates settings appear in the System Settings tree, stage changes, and route manual checks', async () => {
+  const writes = [], checks = [];
+  const defaults = new Map([
+    ['rocketbrain.desktop.autoCheckUpdates', true],
+    ['rocketbrain.desktop.updateChannel', 'installed'],
+  ]);
+  const current = new Map();
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    configurationService: {
+      keys: () => ({ default: [...defaults.keys()] }),
+      inspect: key => ({ defaultValue: defaults.get(key), userValue: current.get(key) }),
+      async updateValue(key, value, target) { writes.push([key, value, target]); current.set(key, value); },
+    },
+    externalCommands: { 'rocketbrain.desktop.checkForUpdates': () => checks.push('check') },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const action = label => find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => find(element => element.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'updates' });
+  assert.equal(action('Updates'), undefined, 'updater settings stay hidden outside a Desktop installation');
+  action('Cancel').click();
+  workbench.updateContext('rocketbrain.desktopUpdaterAvailable', true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'updates' });
+  assert.ok(action('Updates'));
+  assert.equal(field('Check IDE updates automatically').checked, true);
+  assert.equal(field('Check IDE updates for').value, 'installed');
+  field('Check IDE updates automatically').checked = false;
+  field('Check IDE updates automatically').listeners.get('change')();
+  field('Check IDE updates for').value = 'stable';
+  field('Check IDE updates for').listeners.get('change')();
+  action('Check for Updates').click(); await flush();
+  assert.equal(checks.length, 0, 'unapplied channel choices are not silently ignored');
+  action('Cancel').click();
+  assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'updates' });
+  field('Check IDE updates for').value = 'stable';
+  field('Check IDE updates for').listeners.get('change')();
+  action('Apply').click(); await flush();
+  assert.deepEqual(writes, [['rocketbrain.desktop.updateChannel', 'stable', 2]]);
+  action('Check for Updates').click(); await flush();
+  assert.deepEqual(checks, ['check']);
+  action('OK').click(); await flush();
+});
+
 test('DataGrip System Settings exposes the project window policy in its expected tree location', async () => {
   const key = 'rocketbrain.datagrip.openProjectIn', writes = [];
   const configurationService = {

@@ -3269,6 +3269,19 @@
     "configuration": {
       "title": "Rocketbrain",
       "properties": {
+        "rocketbrain.desktop.autoCheckUpdates": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Appearance & Behavior | System Settings | Updates: check GitHub for Rocketbrain Desktop releases automatically. Manual checks remain available."
+        },
+        "rocketbrain.desktop.updateChannel": {
+          "type": "string",
+          "enum": ["installed", "stable", "development"],
+          "default": "installed",
+          "scope": "application",
+          "description": "Appearance & Behavior | System Settings | Updates: use the installed Desktop release channel, Stable releases, or Development releases for automatic and manual checks."
+        },
         "rocketbrain.workbench.quickLists": {
           "type": "array",
           "default": [],
