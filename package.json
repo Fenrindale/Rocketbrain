@@ -3486,6 +3486,13 @@
           "scope": "window",
           "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
         },
+        "rocketbrain.database.dataEditor.paginationPosition": {
+          "type": "string",
+          "default": "gridBottom",
+          "enum": ["gridBottom", "gridBottomLeft", "gridBottomRight", "toolbar"],
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Controls Customization: place the table grid pagination control at the floating grid bottom, bottom left, bottom right, or Data Editor toolbar."
+        },
         "rocketbrain.database.todoPatterns": {
           "type": "array",
           "default": [

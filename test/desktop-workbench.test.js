@@ -2493,12 +2493,13 @@ test('JetBrains Keymap import never removes an older custom key for the same com
   assert.ok(descendants(dialog()).some(element => String(element.textContent).includes('already has a custom shortcut')));
 });
 
-test('Database Data Editor and Viewer stages page, history and new-grid defaults', async () => {
+test('Database Data Editor and Viewer stages page, placement, history and new-grid defaults', async () => {
   const keys = ['rocketbrain.database.dataEditor.pageSize',
+    'rocketbrain.database.dataEditor.paginationPosition',
     'rocketbrain.database.dataEditor.filterHistorySize',
     'rocketbrain.database.dataEditor.localFilterByDefault',
     'rocketbrain.database.dataEditor.sortViaOrderBy'];
-  const defaults = [200, 20, false, true];
+  const defaults = [200, 'gridBottom', 20, false, true];
   const values = new Map(keys.map((key, index) => [key, defaults[index]]));
   const writes = [];
   const configurationService = {
@@ -2514,6 +2515,8 @@ test('Database Data Editor and Viewer stages page, history and new-grid defaults
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
   assert.equal(field('Page size').value, '200');
   field('Page size').value = '50'; field('Page size').listeners.get('change')();
+  field('Position of the grid pagination control').value = 'toolbar';
+  field('Position of the grid pagination control').listeners.get('change')();
   field('Filter history size').value = '2'; field('Filter history size').listeners.get('input')();
   field('Enable local filter by default').checked = true;
   field('Enable local filter by default').listeners.get('change')();
@@ -2523,6 +2526,8 @@ test('Database Data Editor and Viewer stages page, history and new-grid defaults
   field('Filter history size').value = '1.5'; field('Filter history size').listeners.get('input')();
   button('Apply').click(); await flush(); assert.deepEqual(writes, []);
   field('Page size').value = '50'; field('Page size').listeners.get('change')();
+  field('Position of the grid pagination control').value = 'toolbar';
+  field('Position of the grid pagination control').listeners.get('change')();
   field('Filter history size').value = '2'; field('Filter history size').listeners.get('input')();
   field('Enable local filter by default').checked = true;
   field('Enable local filter by default').listeners.get('change')();
@@ -2531,10 +2536,12 @@ test('Database Data Editor and Viewer stages page, history and new-grid defaults
   assert.deepEqual(writes, [
     ['rocketbrain.database.dataEditor.filterHistorySize', 2, 2],
     ['rocketbrain.database.dataEditor.pageSize', 50, 2],
+    ['rocketbrain.database.dataEditor.paginationPosition', 'toolbar', 2],
     ['rocketbrain.database.dataEditor.localFilterByDefault', true, 2],
     ['rocketbrain.database.dataEditor.sortViaOrderBy', false, 2]
   ]);
   assert.equal(field('Page size').value, '50');
+  assert.equal(field('Position of the grid pagination control').value, 'toolbar');
   assert.equal(field('Filter history size').value, '2');
   assert.equal(field('Enable local filter by default').checked, true);
   assert.equal(field('Sort via ORDER BY').checked, false);

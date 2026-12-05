@@ -18,7 +18,8 @@
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const recoverableDrafts = new Map();
   const localFilters = new Map();
-  let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true };
+  let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
+    paginationPosition: 'gridBottom' };
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -174,6 +175,15 @@
     }
     syncCommands();
   }
+  function positionPagination() {
+    const control = $('browse-pagination');
+    if (dataEditorPreferences.paginationPosition === 'toolbar') {
+      if (centralTable) $('table-compact-actions').prepend(control);
+      else $('result-toolbar').append(control);
+    } else $('status').before(control);
+    document.body.dataset.paginationPosition = dataEditorPreferences.paginationPosition;
+  }
+  positionPagination();
   const plainKey = event => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
   const submitShortcut = event => event.key === 'Enter' && event.ctrlKey && !event.metaKey && event.altKey === event.shiftKey;
   function showDatabaseOutput(show, focus = false) {
@@ -183,6 +193,7 @@
       if (focus) focusCellEditor();
       return;
     }
+    document.body.dataset.resultPane = tab;
     if (showingPane && columnPicker) closeColumnPicker();
     if (showingPane && rowPicker) closeRowPicker();
     const opening = tab === 'output' && $('database-output').hidden;
@@ -895,6 +906,8 @@
   function renderBrowse(record, result) {
     const browse = result.browse, model = result.edit;
     $('browse-tools').hidden = !browse || !model;
+    $('browse-pagination').hidden = !browse || !model;
+    document.body.dataset.paginationVisible = String(Boolean(browse && model));
     if (!browse || !model) return;
     let form = browseForms.get(record.id);
     if (form?.pendingBar && record.editResponseId === form.pendingBar.requestId) {
@@ -3282,7 +3295,9 @@
       const selected = captured.some(item=>statementKey(item)===prior)?prior:statementKey(captured[0]);
       options(statement,captured.map(item=>({value:statementKey(item),label:item.label})),selected);
     }
-    $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('browse-tools').hidden = $('bulk-panel').hidden = true;
+    $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('browse-tools').hidden =
+      $('browse-pagination').hidden = $('bulk-panel').hidden = true;
+    document.body.dataset.paginationVisible = 'false';
     if (centralTable) {
       const ddl = $('table-toolbar-ddl');
       ddl.hidden = !active;
@@ -3493,7 +3508,9 @@
         filterHistorySize: Number.isInteger(requestedSize) && requestedSize >= 0 && requestedSize <= 100
           ? requestedSize : 20,
         localFilterByDefault: requestedPreferences.localFilterByDefault === true,
-        sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false
+        sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
+        paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar']
+          .includes(requestedPreferences.paginationPosition) ? requestedPreferences.paginationPosition : 'gridBottom'
       };
       if (nextPreferences.filterHistorySize !== dataEditorPreferences.filterHistorySize ||
           [...filterBarHistory.values()].some(value => value.where.length > nextPreferences.filterHistorySize ||
@@ -3505,7 +3522,9 @@
         }
         persist();
       }
+      const positionChanged = nextPreferences.paginationPosition !== dataEditorPreferences.paginationPosition;
       dataEditorPreferences = nextPreferences;
+      if (positionChanged) positionPagination();
     }
     if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }
     const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly;
