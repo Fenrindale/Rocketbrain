@@ -53,7 +53,7 @@ test('Services does not offer transaction controls for a retained session withou
 
 test('Services distinguishes actual admin, introspection, editor, and table snapshot connections', () => {
   const catalog = { connection: 'catalog', epoch: 7, database: 'app' };
-  const snapshot = servicesSnapshot({ trusted: true,
+  const snapshot = servicesSnapshot({ trusted: true, showInternalSessions: true,
     profiles: [{ id: 'one', revision: 1, profile: profile('one', 'One') }],
     activeProfile: profile('one', 'One'), activeCatalog: catalog,
     sessions: [state('console-1')],
@@ -80,6 +80,21 @@ test('Services distinguishes actual admin, introspection, editor, and table snap
   assert.equal(sessions.get('editor').clients.some(client => client.table === 'stale'), false);
 });
 
+test('Services hides separate internal sessions until the Output and Results option is enabled', () => {
+  const activeProfile = { ...profile('one', 'One'), sessionControl: 'shared-introspection' };
+  const input = { trusted: true, profiles: [{ profile: activeProfile }], activeProfile,
+    activeCatalog: { database: 'app' },
+    defaultSession: state('default', { connectionId: 201 }),
+    introspectionSession: state('__rocketbrain_metadata__', { connectionId: 301 }) };
+  const visible = servicesSnapshot(input).sources[0].sessions;
+  assert.deepEqual(visible.map(row => row.kind), ['shared']);
+  const withInternals = servicesSnapshot({ ...input, showInternalSessions: true }).sources[0].sessions;
+  assert.deepEqual(withInternals.map(row => row.kind).sort(), ['introspection', 'shared']);
+  const dedicated = { ...activeProfile, sessionControl: 'dedicated' };
+  assert.deepEqual(servicesSnapshot({ ...input, profiles: [{ profile: dedicated }], activeProfile: dedicated,
+    showInternalSessions: false }).sources[0].sessions, []);
+});
+
 function host() {
   class EventEmitter {
     constructor() { this.listeners = new Set(); this.event = listener => {
@@ -96,11 +111,16 @@ function host() {
   const handlers = new Map(), errors = [], calls = [];
   const disposable = () => ({ dispose() {} });
   const tabs = new EventEmitter(), activeEditors = new EventEmitter(), opened = new EventEmitter(), closed = new EventEmitter();
+  const configurationChanged = new EventEmitter();
   const viewVisibility = new EventEmitter();
+  const data = { showInternalSessions: false };
   const vscode = {
     EventEmitter, TreeItem, ThemeIcon, ThemeColor, TreeItemCollapsibleState: { Collapsed: 1, None: 0 },
     workspace: { isTrusted: true, textDocuments: [], onDidOpenTextDocument: opened.event,
-      onDidCloseTextDocument: closed.event },
+      onDidCloseTextDocument: closed.event, onDidChangeConfiguration: configurationChanged.event,
+      getConfiguration: section => ({ get: (key, fallback) =>
+        section === 'rocketbrain.database' && key === 'showInternalSessionsInServices'
+          ? data.showInternalSessions : fallback }) },
     window: { tabGroups: { all: [], onDidChangeTabs: tabs.event }, onDidChangeActiveTextEditor: activeEditors.event,
       onDidChangeVisibility: viewVisibility.event, showErrorMessage: async message => { errors.push(message); },
       showWarningMessage: async (_message, _options, action) => action,
@@ -118,10 +138,10 @@ function host() {
   };
   const databaseChanged = new EventEmitter(), sessionsChanged = new EventEmitter(),
     profilesChanged = new EventEmitter(), completedSql = new EventEmitter();
-  const data = { profiles: [{ id: 'one', revision: 1, profile: profile('one', 'One') }],
+  Object.assign(data, { profiles: [{ id: 'one', revision: 1, profile: profile('one', 'One') }],
     sessions: [state('profile-console-1', { profile: profile('one', 'One'), inTransaction: true, readOnly: false })],
     profileSessions: [{ id: 'profile-console-1', profileId: 'one', connected: true, connectionId: 101, readOnly: false,
-      inTransaction: true, linkedEditors: 1, openEditors: 1 }], controls: [] };
+      inTransaction: true, linkedEditors: 1, openEditors: 1 }], controls: [] });
   const database = {
     activeConnectionProfile: () => profile('one', 'One'), liveCatalogIdentity: () => ({ connection: 'catalog', epoch: 1, database: 'app' }),
     source: () => 'One', sessions: () => data.sessions, profileSessionList: () => data.profileSessions,
@@ -141,7 +161,7 @@ function host() {
     revealProfileSession: async target => { calls.push(['revealSession', target]); }
   };
   const dbConnections = { list: () => data.profiles, onDidChange: profilesChanged.event };
-  return { vscode, database, dbConnections, data, calls, errors, handlers };
+  return { vscode, database, dbConnections, data, calls, errors, handlers, configurationChanged };
 }
 
 test('Services routes selected session actions and rejects a stale connection identity', async () => {
@@ -210,6 +230,7 @@ test('Services closes only the selected dedicated session and rejects an outdate
 
 test('Services jumps to the selected table result and rejects internal transaction controls', async () => {
   const h = host();
+  h.data.showInternalSessions = true;
   h.data.tableClients = [{ kind: 'table', resultId: 8, schema: 'app', table: 'orders',
     sessionId: 'profile-console-1', session: state('profile-console-1',
       { profile: profile('one', 'One'), inTransaction: true, readOnly: false }) }];
@@ -231,6 +252,22 @@ test('Services jumps to the selected table result and rejects internal transacti
   await h.handlers.get('rocketbrain.dbServices.jumpToClient')(table);
   assert.match(h.errors.at(-1), /table editor changed/);
   assert.equal(h.calls.filter(call => call[0] === 'activateResult').length, 1);
+  await api.dispose();
+});
+
+test('Services reads the internal-session option and refreshes when Settings changes', async () => {
+  const h = host();
+  h.data.introspectionSession = state('__rocketbrain_metadata__', { connectionId: 301 });
+  const api = registerDatabaseServices({ subscriptions: [] }, h.vscode,
+    { database: h.database, dbConnections: h.dbConnections, getMode: () => 'datagrip' });
+  let refreshes = 0;
+  api.tree.onDidChangeTreeData(() => refreshes++);
+  assert.equal(api.observe().sources[0].sessions.some(row => row.kind === 'introspection'), false);
+  h.data.showInternalSessions = true;
+  h.configurationChanged.fire({ affectsConfiguration: key =>
+    key === 'rocketbrain.database.showInternalSessionsInServices' });
+  assert.equal(refreshes, 1);
+  assert.equal(api.observe().sources[0].sessions.some(row => row.kind === 'introspection'), true);
   await api.dispose();
 });
 

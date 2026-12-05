@@ -782,6 +782,9 @@ const settingsPages: SettingsPage[] = [
 			description: 'Keep each query result in a separate tab.' },
 	] },
 	{ id: 'database-output-results', path: ['Database', 'Query Execution', 'Output and Results'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.showInternalSessionsInServices',
+			label: 'Show internal sessions in Services tool window', kind: 'checkbox',
+			description: 'Include the introspection connection in Services when it has its own session.' },
 		{ key: 'rocketbrain.database.showResultsIn', label: 'Show results in', kind: 'select',
 			description: 'Place results below the SQL statement, in Services, or in Database Output. Editor stacks each statement result below its SQL.',
 			options: [

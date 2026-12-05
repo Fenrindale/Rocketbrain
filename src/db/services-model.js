@@ -20,7 +20,7 @@ function sessionStatus(session) {
 
 function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCatalog, sessions = [],
   profileSessions = [], documents = [], tableClients = [], defaultSession, introspectionSession,
-  trusted = false, showInternalSessions = true, activeSessionMode } = {}) {
+  trusted = false, showInternalSessions = false, activeSessionMode } = {}) {
   const sourceById = new Map();
   for (const row of profiles) {
     const profile = row.profile || row;
@@ -76,9 +76,9 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
   }
   for (const [kind, row] of [['admin', defaultSession], ['introspection', introspectionSession]]) {
     if (!activeCatalog || !activeId || !row?.id || !sourceById.has(activeId)) continue;
-    if (sessionById.has(row.id) || kind === 'introspection' && !showInternalSessions) continue;
     const sharedDefault = kind === 'admin' && ['single-shared', 'shared-introspection']
       .includes(sourceById.get(activeId).sessionControl);
+    if (sessionById.has(row.id) || !showInternalSessions && !sharedDefault) continue;
     sessionById.set(row.id, { id: row.id, sourceId: activeId, connected: row.connected === true,
       connectionId: row.connectionId ?? null, readOnly: row.readOnly === true,
       autocommit: row.autocommit, inTransaction: row.inTransaction === true,

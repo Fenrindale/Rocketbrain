@@ -41,7 +41,8 @@ test('one central owner chooses console, table, and introspection connections', 
 
 test('Services labels the actual shared default as a client session', () => {
   const profile = { id: 'source', name: 'Source', database: 'app', sessionControl: MODES.SINGLE_SHARED };
-  const snapshot = servicesSnapshot({ trusted: true, profiles: [{ profile }], activeProfile: profile,
+  const snapshot = servicesSnapshot({ trusted: true, showInternalSessions: true,
+    profiles: [{ profile }], activeProfile: profile,
     activeCatalog: { database: 'app' },
     activeSessionMode: { mode: MODES.DEDICATED, pending: MODES.SINGLE_SHARED },
     defaultSession: { id: 'default', connected: true, connectionId: 17, readOnly: true },

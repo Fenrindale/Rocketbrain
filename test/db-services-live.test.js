@@ -34,7 +34,7 @@ test('Services reflects distinct real MySQL and MariaDB console, default, and in
       assert.equal(consoleSession.connected, true, engine);
       assert.equal(introspection.connected, true, engine);
       assert.notEqual(consoleSession.connectionId, introspection.connectionId, engine);
-      const common = { trusted: true,
+      const common = { trusted: true, showInternalSessions: true,
         activeProfile: { id: engine, name: engine, database: fixture.config.database },
         activeCatalog: { connection: engine, epoch: 1, database: fixture.config.database },
         profiles: [{ id: engine, revision: 1, profile: { id: engine, name: engine,

@@ -3427,6 +3427,12 @@
           "scope": "resource",
           "description": "Database | Query Execution | Output and Results: choose where query result tabs appear. Editor places one selected grid below its statement in the active SQL file."
         },
+        "rocketbrain.database.showInternalSessionsInServices": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Database | Query Execution | Output and Results: show the introspection session in Services when it uses a separate connection."
+        },
         "rocketbrain.database.resultToolWindowViewMode": {
           "type": "string",
           "default": "dock-pinned",

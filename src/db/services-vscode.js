@@ -24,6 +24,8 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
       } catch { return []; }
     }) : [];
     return servicesSnapshot({ profiles: dbConnections.list(), activeProfile,
+      showInternalSessions: vscode.workspace.getConfiguration('rocketbrain.database')
+        .get('showInternalSessionsInServices', false) === true,
       activeSessionMode: trusted ? database.activeSessionMode?.() : null,
       activeLabel: trusted ? database.source() : undefined, activeCatalog,
       sessions: trusted ? database.sessions() : [],
@@ -279,7 +281,10 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   view = vscode.window.createTreeView('rocketbrain.dbServices', { treeDataProvider: tree });
   subscriptions.push(view, database.onDidChangeDatabase(refresh), database.onDidChangeProfileSessions(refresh),
     dbConnections.onDidChange(refresh), vscode.window.onDidChangeActiveTextEditor(refresh),
-    vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh));
+    vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('rocketbrain.database.showInternalSessionsInServices')) refresh();
+    }));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(refresh));
   if (vscode.workspace.onDidGrantWorkspaceTrust) subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(refresh));
   if (database.onDidCompleteUserSql) subscriptions.push(database.onDidCompleteUserSql(refresh));

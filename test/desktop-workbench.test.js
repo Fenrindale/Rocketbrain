@@ -2573,6 +2573,38 @@ test('DataGrip Output and Results stages output timestamps at the nested Setting
   button('Cancel').click();
 });
 
+test('DataGrip Output and Results stages internal Services session visibility', async () => {
+  const key = 'rocketbrain.database.showInternalSessionsInServices', writes = [];
+  let value = false;
+  const configurationService = {
+    keys: () => ({ default: [key] }),
+    inspect: () => ({ defaultValue: false, userValue: value }),
+    async updateValue(changed, next, target) { writes.push([changed, next, target]); value = next; },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const field = () => find(element => element.attributes.get('aria-label') ===
+    'Show internal sessions in Services tool window');
+  const button = label => find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.ok(find(element => element.attributes.get('aria-label') ===
+    'Database > Query Execution > Output and Results'));
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  field().checked = true; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, true, 2]]);
+  button('OK').click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-output-results' });
+  assert.equal(field().checked, true);
+  button('Cancel').click();
+});
+
 test('DataGrip Output auto-open choice applies and reopens while Cancel keeps the stored policy', async () => {
   const key = 'rocketbrain.database.openToolWindowAfterQueryExecution', writes = [];
   let value = 'allOutput';
