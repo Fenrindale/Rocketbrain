@@ -2957,7 +2957,8 @@ class RocketbrainWorkbench {
 			button.textContent = label;
 			button.setAttribute('aria-label', label);
 			button.disabled = !available;
-			button.setAttribute('title', available ? 'Open data source settings' :
+			button.setAttribute('title', available ? provider?.rocketbrainDialogStatus === 'user-jdbc-entry' ?
+				'Set up a local JDBC driver for this Basic provider' : 'Open data source settings' :
 				variant ? 'This connection variant has no dedicated setup yet' :
 				'This provider has no central data source adapter');
 			if (available) button.addEventListener('click', () => {

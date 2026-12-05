@@ -48,4 +48,13 @@ function providerFor(value) {
  return providers.find(provider=>provider.id===value||provider.name===value||provider.dialogAdapter===value)||null;
 }
 
-module.exports={providers,providerFor};
+// DataGrip's Basic tier can start with a user-supplied JDBC driver. This is
+// only an entry into Rocketbrain's generic driver/source flow, not a named
+// adapter or a claim that the provider's connection contract is satisfied.
+const hasMethods=(adapter,names)=>Boolean(adapter&&names.every(name=>typeof adapter[name]==='function'));
+const userJdbcEntryAvailable=(provider,driverAdapter,sourceAdapter)=>Boolean(provider&&
+ provider.referenceTier==='basic'&&!provider.dialogAdapter&&
+ hasMethods(driverAdapter,['list','normalize','test','save'])&&
+ hasMethods(sourceAdapter,['list','normalize','test','save','open']));
+
+module.exports={providers,providerFor,userJdbcEntryAvailable};

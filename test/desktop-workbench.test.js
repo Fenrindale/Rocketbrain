@@ -11166,12 +11166,15 @@ test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', a
       { id: 'pg', name: 'PostgreSQL', referenceTier: 'complete', available: true },
       { id: 'oracle', name: 'Oracle', referenceTier: 'complete', available: false },
       { id: 'mysql', name: 'MySQL', referenceTier: 'complete', available: true },
-      { id: 'athena', name: 'Amazon Athena', referenceTier: 'basic', available: false },
+      { id: 'athena', name: 'Amazon Athena', referenceTier: 'basic', available: true,
+        rocketbrainDialogStatus: 'user-jdbc-entry' },
       { id: 'trino', name: 'Trino', referenceTier: 'basic', available: false }
     ] }; },
     'rocketbrain.connections.dialogOpen'(options) {
       calls.push(options);
-      session = createDataSourceDialogSession(manager, { engine: options?.engine, jdbcAdapter: jdbc });
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, jdbcAdapter: jdbc,
+        driverAdapter: { list: () => [], normalize() {}, async test() {}, async save() {} },
+        customJdbcAdapter: { list: () => [], normalize() {}, async test() {}, async save() {}, async open() {} } });
       return { sessionId: 'provider-menu-session', ...session.snapshot() };
     },
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
@@ -11221,6 +11224,17 @@ test('All Data Sources preserves observed Complete 31 and Other 23 menu rows', a
   const cancel = dialog.children[2].children.at(-1).children.find(child => child.textContent === 'Cancel');
   cancel.click(); await flush();
   assert.equal(Boolean(dataSourcesBackdrop(workbench)), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.allDataSourcesMenu');
+  popup().children[1].click();
+  const athena = backdrop().children[1].children[0].children.find(child => child.dataset.menuLabel === 'Amazon Athena');
+  assert.equal(athena.disabled, false);
+  assert.equal(athena.attributes.get('title'), 'Set up a local JDBC driver for this Basic provider');
+  athena.click(); await flush();
+  assert.equal(calls.at(-1).engine, 'Amazon Athena');
+  assert.equal(session.snapshot().section, 'Drivers');
+  assert.equal(session.snapshot().problem, null);
+  dataSourcesBackdrop(workbench).children[0].children[2].children.at(-1).children
+    .find(child => child.textContent === 'Cancel').click(); await flush();
 });
 
 test('Data Sources and Drivers opens a separate window and discards drafts on both close paths', async () => {

@@ -3,7 +3,7 @@
 const {randomUUID}=require('node:crypto');
 const {normalizeProfile,normalizeProfileComment}=require('./connection-profiles');
 const {sessionControl}=require('./session-control');
-const {providers,providerFor}=require('./data-source-provider-catalog');
+const {providers,providerFor,userJdbcEntryAvailable}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
 const {sqlServerJdbcUrl}=require('./sqlserver-dialog-adapter');
@@ -327,7 +327,9 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      provider.name==='Oracle'&&!oracleAdapter||provider.name==='H2'&&!h2Adapter||
      provider.name==='HSQLDB'&&!hsqldbAdapter||provider.name==='CockroachDB'&&!cockroachAdapter
      ||provider.name==='Firebird'&&!firebirdAdapter
-    ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:provider),
+    ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:
+    userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+    ?{...provider,rocketbrainDialogStatus:'user-jdbc-entry'}:provider),
    customDrivers:customDriverRows().map(row=>({id:row.profile.id,name:row.profile.name,
     created:row.created,dirty:row.dirty,pendingRemoval:false})),
    templates:templateRows().map(row=>({id:row.id,name:row.name,engine:row.engine,
@@ -486,7 +488,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!driverAdapter)throw dialogFail('Custom JDBC drivers are unavailable in this workspace.');
    if(customDriverRows().length>=20)throw dialogFail('At most 20 custom JDBC drivers are supported.');
    const id=randomUUID();
-   driverDrafts.set(id,{profile:{id,name:'New JDBC Driver',driverClass:'',jar:'',
+   const provider=providerFor(driverId);
+   const name=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+    ?provider.name:'New JDBC Driver';
+   driverDrafts.set(id,{profile:{id,name,driverClass:'',jar:'',
     libraries:[],urlTemplate:'',user:''},revision:null,created:true,dirty:true,test:null,
     selectedVersion:null,versions:[]});
    selectedDriverId=id;driverId=null;section='Drivers';tab='General';return snapshot();
@@ -591,7 +596,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!provider)throw Error('Choose a documented database provider.');
     if(!provider.dialogAdapter||!registry.has(provider.dialogAdapter)){
     section='Drivers';driverId=provider.id;
-    dialogProblem=providerProblem(provider);
+    dialogProblem=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+     ?null:providerProblem(provider);
     return snapshot();
    }
    if(rows().length>=32)throw Error('At most 32 data sources are supported.');
@@ -929,7 +935,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    engineLabels.set(id,provider.dialogAdapter);selected=id;
   }else if(provider){
    section='Drivers';driverId=provider.id;
-   dialogProblem=providerProblem(provider);
+   dialogProblem=userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
+    ?null:providerProblem(provider);
   }
  }
  return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();

@@ -9,7 +9,7 @@ const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = 
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { createDataSourceTemplates } = require('./data-source-templates');
 const { safeJdbcError } = require('./jdbc-safe-error');
-const { providers } = require('./data-source-provider-catalog');
+const { providers, userJdbcEntryAvailable } = require('./data-source-provider-catalog');
 const { createSqliteDialogAdapter } = require('./sqlite-dialog-adapter');
 const { createDemoSqliteSource } = require('./demo-sqlite-source');
 const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
@@ -525,8 +525,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    Boolean(duckDbAdapter?.list().length)||
    sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0||
    hsqldbAdapter.list().length>0||derbyAdapter.list().length>0||cockroachAdapter.list().length>0||firebirdAdapter.list().length>0,
-   providers:providers.map(({id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus})=>
-    ({id,name,referenceTier,available:Boolean(dialogAdapter&&
+   providers:providers.map(provider=>{
+    const {id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus}=provider;
+    const userJdbc=userJdbcEntryAvailable(provider,jdbc?.dialogDriverAdapter,jdbc?.dialogSourceAdapter);
+    return {id,name,referenceTier,available:Boolean(userJdbc||dialogAdapter&&
       (dialogAdapter!=='postgresql'||jdbc?.dialogAdapter)&&
       (dialogAdapter!=='sqlite'||sqliteAdapter)&&
       (dialogAdapter!=='duckdb'||duckDbAdapter)&&
@@ -536,7 +538,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
       (dialogAdapter!=='hsqldb'||hsqldbAdapter)&&
       (dialogAdapter!=='derby'||derbyAdapter)&&
       (dialogAdapter!=='cockroach'||cockroachAdapter)&&
-      (dialogAdapter!=='firebird'||firebirdAdapter)),rocketbrainDialogStatus}))};
+      (dialogAdapter!=='firebird'||firebirdAdapter)),
+     rocketbrainDialogStatus:userJdbc?'user-jdbc-entry':rocketbrainDialogStatus};
+   })};
  });
  command('rocketbrain.connections.dialogOpen',options=>{
   if(closed)throw Error('Connection management is closed.');

@@ -1,5 +1,18 @@
 # DataGrip 공급자 51종: 연결 원장과 0.114 소스 경로 대조
 
+## 2026-12-06 사용자 JDBC 진입 갱신
+
+공식 DataGrip Basic 계열 중 Firebird를 제외한 **21계열**을 메뉴에서 사용자 JDBC 드라이버 설정으로 열 수 있게 했다. 이 경로는 기존의 로컬 JAR·드라이버 Class 승인, JDBC URL·사용자명·임시 비밀번호 입력, Test/Apply, 범용 JDBC 탐색기·읽기 콘솔을 재사용한다. 공급자별 드라이버 다운로드, URL 기본값, 인증 변형, SQL 방언, 쓰기 그리드는 추가하지 않았다. 저장된 데이터 소스도 `custom-jdbc`로 표시하며 TiDB 같은 공급자 전용 어댑터로 표시하지 않는다.
+
+| 현재 진입 경로 | 계열 수 | 범위 |
+| --- | ---: | --- |
+| 중앙 창의 제한된 전용 경로 | 12 | MySQL, MariaDB, PostgreSQL, SQLite, DuckDB, Microsoft SQL Server, Oracle, H2, HSQLDB, Apache Derby, CockroachDB, Firebird |
+| 중앙 창 밖의 제한된 경로 | 1 | MongoDB |
+| 중앙 메뉴 → 사용자 JDBC 경로 | 21 | Firebird를 제외한 공식 Basic 계열. 승인된 로컬 드라이버와 올바른 URL은 사용자가 제공해야 함 |
+| 이름만 표시되며 중앙 진입 불가 | 17 | 전용 경로가 없는 Complete 계열 |
+
+중앙 메뉴의 21개 활성 항목은 공급자별 연결 성공을 뜻하지 않는다. 원본과 설치본의 동일 입력 수락은 아직 없고, [공급자 계약 원장](datagrip-provider-connection-contracts-20261203.json)의 **0/357**과 상세 계약 **0/51**은 그대로다. 이번 변경은 잠긴 Windows 화면, 원본 앱, 설치본 또는 실제 DB 서버에서 시험하지 않았다. [DataGrip 공식 Basic 절차](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html) 역시 사용자 드라이버, 연결 URL, Test Connection, 탐색기, 콘솔 순서를 구분한다.
+
 ## 0.119 소스 갱신
 
 Firebird Basic의 제한된 중앙 Test·Apply·탐색기·F4 콘솔·결과 경로를 추가했다. 중앙 제한 어댑터는 **12계열**, 별도 MongoDB는 **1계열**, 공급자별 전용 경로가 없는 계열은 **38계열**이다. 이 아래의 11·1·39 표와 목록은 **0.114 당시 기록**으로 유지한다. Firebird의 전체 DataGrip 연결 계약 7개 관문과 원본·설치본 동일 입력 수락은 완료되지 않았으며, 공급자 관문 전체 수락은 **0/357**이다. [범위와 실서버 근거](datagrip-firebird-basic-provider-120.md).
@@ -39,12 +52,12 @@ Firebird Basic의 제한된 중앙 Test·Apply·탐색기·F4 콘솔·결과 경
 
 Rocketbrain에는 [사용자 JDBC 드라이버·소스 경로](datagrip-custom-jdbc-070-source.md)가 있다. 사용자가 신뢰한 로컬 JAR, Class, 자격 정보가 없는 JDBC URL을 직접 등록하고 Test/Apply한 뒤 [JDBC 카탈로그 탐색·읽기 SELECT 결과](../src/db/jdbc-vscode.js)를 볼 수 있는 제한된 경로다. [드라이버 승인과 버전 고정](../src/db/custom-jdbc-source-adapter.js)은 임의 드라이버가 자동으로 특정 공급자에 연결된다는 보증이 아니다. 이 경로를 39종의 전용 지원 또는 원본 DataGrip과 같은 [Drivers 설정](https://www.jetbrains.com/help/datagrip/2026.3/jdbc-drivers.html)으로 계산하지 않았다.
 
-[원본 `Other` 메뉴 관찰](datagrip-other-submenu-cli-observation-20261203.md)은 Complete 31행, Other 23행을 기록했다. Complete에는 공식 계열 외 두 클라우드 변형 행이 있고, Other에는 공식 Basic 22종 외 `InfluxDB`가 보였다. [Rocketbrain 메뉴](../desktop/workbench/rocketbrainTitlebar.ts)는 이 표시 행을 가지되 전용 어댑터가 없는 항목과 클라우드 변형을 비활성화한다. MongoDB도 이 중앙 메뉴에서는 비활성이고 별도 명령으로만 들어간다. 메뉴 표시와 연결 성공을 혼동하지 말아야 한다.
+[원본 `Other` 메뉴 관찰](datagrip-other-submenu-cli-observation-20261203.md)은 Complete 31행, Other 23행을 기록했다. Complete에는 공식 계열 외 두 클라우드 변형 행이 있고, Other에는 공식 Basic 22종 외 `InfluxDB`가 보였다. [Rocketbrain 메뉴](../desktop/workbench/rocketbrainTitlebar.ts)는 이 표시 행을 가진다. 이번 변경부터 전용 경로가 없는 공식 Basic 21개 항목은 사용자 JDBC 경로로 진입하며, 전용 경로가 없는 Complete 계열과 `InfluxDB`·클라우드 변형 행은 비활성이다. MongoDB도 중앙 메뉴에서는 비활성이고 별도 명령으로만 들어간다. 메뉴 표시와 연결 성공을 혼동하지 말아야 한다.
 
 ## 다음 수락 순서
 
-1. 잠금 해제 후 원본과 0.115 설치본에서 동일한 입력으로 중앙 연결·드라이버·탐색기·SQL·그리드를 관찰한다. MySQL/MariaDB의 기존 기능과 PostgreSQL/SQLite의 제한 분기를 먼저 시험하고, 각 공급자의 일곱 관문에 결과를 남긴다.
-2. 전용 경로가 없는 Complete 계열 하나와 Basic 계열 하나를 골라 원본의 Driver 다운로드/사용자 JAR, URL·인증·Test/Apply, Explorer, 콘솔, 결과를 끝까지 관찰한다. 범용 JDBC로 통과한 항목은 전용 공급자 구현과 구분한다.
+1. Windows 입력 가능 상태가 확인된 뒤 원본과 현재 설치본에서 동일한 입력으로 중앙 연결·드라이버·탐색기·SQL·그리드를 관찰한다. MySQL/MariaDB의 기존 기능과 PostgreSQL/SQLite의 제한 분기를 먼저 시험하고, 각 공급자의 일곱 관문에 결과를 남긴다.
+2. 전용 경로가 없는 Complete 계열 하나와 사용자 JDBC 진입만 있는 Basic 계열 하나를 골라 원본의 Driver 다운로드/사용자 JAR, URL·인증·Test/Apply, Explorer, 콘솔, 결과를 끝까지 관찰한다. 범용 JDBC로 통과한 항목은 전용 공급자 구현과 구분한다.
 3. 이 관찰에서 확인된 화면·드라이버·탐색기·SQL·그리드 공백을 구현하고 설치본에서 재시험한다. 수락 수는 실제 비교가 끝난 관문만 갱신한다.
 
 이번 작업은 원본 앱, Rocketbrain 설치본, DB 서버에 입력하지 않았다. 사용자 Windows 잠금 해제 통보 전 원본·설치본 대조를 했다고 주장하지 않는다.
