@@ -1165,6 +1165,44 @@ test('Home Open rejects a nonlocal file URI before opening an editor or project'
   assert.equal(calls.some(call => call[0] === 'vscode.open' || call[0] === 'vscode.openFolder'), false);
 });
 
+test('missing local recent project enters a folder-only locator without opening or changing the old path', async t => {
+  const root = fixture(t, [], { conventionalSources: false });
+  const missing = path.join(path.dirname(root), 'moved-project-' + path.basename(root));
+  const pickerOptions = [];
+  const { vscode, calls } = fakeVscode(root, {
+    openDialog: options => { pickerOptions.push(options); return [vscode.Uri.file(root)]; }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => [],
+    resyncProject: async () => { throw Error('A plain folder must not import Java.'); }
+  });
+  t.after(() => controller.dispose());
+  assert.deepEqual(await controller.openProject({ uri: missing, origin: 'recent' }),
+    { status: 'missing', root: missing });
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+  const repaired = await controller.openProject({ repairMissingRecent: true });
+  assert.equal(repaired.status, 'opened');
+  assert.equal(repaired.root, root);
+  assert.equal(pickerOptions[0].title, 'Locate Recent Project');
+  assert.equal(pickerOptions[0].canSelectFiles, false);
+  assert.equal(pickerOptions[0].canSelectFolders, true);
+  assert.equal(calls.filter(call => call[0] === 'vscode.openFolder').length, 1);
+});
+
+test('cancelled recent-project locator never opens a folder', async t => {
+  const root = fixture(t, [], { conventionalSources: false });
+  const { vscode, calls } = fakeVscode(root, { openDialog: () => undefined });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }) },
+    workspaceRoots: () => [], configuredJdks: () => []
+  });
+  t.after(() => controller.dispose());
+  assert.deepEqual(await controller.openProject({ repairMissingRecent: true }),
+    { status: 'cancelled', step: 'selection' });
+  assert.equal(calls.some(call => call[0] === 'vscode.openFolder'), false);
+});
+
 test('Open Project opens an ordinary folder in the chosen window without Java import', async t => {
   const root = fixture(t, []);
   const other = path.dirname(root);

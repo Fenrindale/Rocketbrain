@@ -3554,7 +3554,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       getWorkspace: () => ({ folders: settings.workspaceFolders ?? [] }),
       onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
     { lastFocusedList: { getFocus: () => settings.focusedRows ?? [] } },
-    { getRecentlyOpened: async () => ({ workspaces: settings.recentProjects ?? [], files: [] }),
+    settings.workspacesService ?? { getRecentlyOpened: async () => ({ workspaces: settings.recentProjects ?? [], files: [] }),
       onDidChangeRecentlyOpened: () => ({ dispose() {} }) },
     settings.trustService ?? {
       async setUrisTrust(uris, trusted) { events.push(['set-trust', uris[0]?.fsPath, trusted]); },
@@ -7447,6 +7447,49 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.equal(homeSidebar.hidden, true);
   assert.equal(homeEditor.hidden, true);
   assert.equal(workbench.partSizes.get('workbench.parts.sidebar').width, 300);
+});
+
+test('Home repairs a moved local recent project only after the replacement opens', async () => {
+  const oldUri = { scheme: 'file', fsPath: 'C:\\old\\orders', path: '/c:/old/orders',
+    toString: () => 'file:///c:/old/orders' };
+  const oldEntry = { folderUri: oldUri, label: 'Orders' };
+  let entries = [oldEntry];
+  const history = [], opened = [];
+  const workspacesService = {
+    onDidChangeRecentlyOpened: () => ({ dispose() {} }),
+    getRecentlyOpened: async () => ({ workspaces: entries, files: [] }),
+    async addRecentlyOpened(recent) { history.push(['add', recent[0].folderUri.fsPath]); entries = [...recent, ...entries]; },
+    async removeRecentlyOpened(uris) { history.push(['remove', uris[0].fsPath]);
+      entries = entries.filter(item => item.folderUri !== uris[0]); },
+  };
+  let replacement = { status: 'cancelled', step: 'selection' };
+  const workbench = createWorkbench('intellij', false, 0, [], { workspacesService,
+    externalCommands: { 'rocketbrain.java.openProject': argument => {
+      opened.push(argument);
+      return argument.origin === 'recent' ? { status: 'missing', root: oldUri.fsPath } : replacement;
+    } } });
+  for (let i = 0; i < 3; i++) await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const clickRecent = () => descendants(workbench.homeSidebar)
+    .find(element => element.className === 'rb-home-recent').click();
+  clickRecent();
+  for (let i = 0; i < 4; i++) await flush();
+  assert.deepEqual(history, [], 'cancelling the locator leaves recent history unchanged');
+  assert.equal(entries[0], oldEntry);
+  assert.equal(opened[1].repairMissingRecent, true);
+  replacement = { status: 'review-required', root: 'C:\\new\\orders' };
+  clickRecent();
+  for (let i = 0; i < 4; i++) await flush();
+  assert.deepEqual(history, [], 'a project awaiting import review does not replace the old recent row');
+  replacement = { status: 'opened', root: 'C:\\new\\orders' };
+  clickRecent();
+  for (let i = 0; i < 4; i++) await flush();
+  assert.deepEqual(history, [['add', 'C:\\new\\orders'], ['remove', oldUri.fsPath]]);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].folderUri.fsPath, 'C:\\new\\orders');
+  assert.equal(entries[0].label, 'Orders');
+  assert.equal(descendants(workbench.homeSidebar)
+    .find(element => element.className === 'rb-home-recent-path').textContent, 'C:\\new\\orders');
 });
 
 test('empty Java Home quick actions open Markdown, file, terminal, Plugins, and Theme routes', async () => {

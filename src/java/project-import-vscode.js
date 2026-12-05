@@ -1337,10 +1337,12 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
   }
 
   async function openProject(argument) {
-    const selected = argument?.resourceUri || argument?.uri || argument;
+    const selected = argument?.repairMissingRecent === true ? undefined :
+      argument?.resourceUri || argument?.uri || argument;
     const picked = selected || (await window.showOpenDialog({
-      title: 'Open File or Project', openLabel: 'Select Folder',
-      canSelectFiles: true, canSelectFolders: true, canSelectMany: false
+      title: argument?.repairMissingRecent === true ? 'Locate Recent Project' : 'Open File or Project',
+      openLabel: 'Select Folder',
+      canSelectFiles: argument?.repairMissingRecent !== true, canSelectFolders: true, canSelectMany: false
     }))?.[0];
     if (!picked) return { status: 'cancelled', step: 'selection' };
     if (typeof picked !== 'string' && (picked.scheme !== 'file' || !picked.fsPath)) {
@@ -1351,7 +1353,14 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       throw Error('Choose a local project directory or Maven, Gradle or Eclipse project file.');
     }
     const selectedPath = path.resolve(candidate);
-    const stat = fs.lstatSync(selectedPath);
+    let stat;
+    try { stat = fs.lstatSync(selectedPath); }
+    catch (error) {
+      if (argument?.origin === 'recent' && ['ENOENT', 'ENOTDIR'].includes(error?.code)) {
+        return { status: 'missing', root: selectedPath };
+      }
+      throw error;
+    }
     if (stat.isSymbolicLink() || !stat.isDirectory() && !stat.isFile()) {
       throw Error('Choose a physical project directory or build file.');
     }

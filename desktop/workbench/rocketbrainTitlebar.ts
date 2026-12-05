@@ -6930,6 +6930,36 @@ class RocketbrainWorkbench {
 		], { remoteAuthority: recent.remoteAuthority || null });
 	}
 
+	private async openHomeRecent(recent: { label: string; path: string; uri: URI;
+		remoteAuthority?: string; workspaceFile: boolean }): Promise<void> {
+		if (recent.remoteAuthority) {
+			await this.openRemoteRecentProject(recent);
+			return;
+		}
+		if (recent.uri.scheme !== 'file') {
+			await this.commands.executeCommand('workbench.action.openRecent');
+			return;
+		}
+		if (recent.workspaceFile) {
+			await this.commands.executeCommand('vscode.openFolder', recent.uri);
+			return;
+		}
+		const first = await this.commands.executeCommand<{ status?: string; root?: string }>(
+			'rocketbrain.java.openProject', { uri: recent.uri, origin: 'recent' });
+		if (first?.status !== 'missing') return;
+		const replacement = await this.commands.executeCommand<{ status?: string; root?: string }>(
+			'rocketbrain.java.openProject', { repairMissingRecent: true });
+		if (!replacement || !['opened', 'imported'].includes(replacement.status || '') ||
+			typeof replacement.root !== 'string') return;
+		const newUri = URI.file(replacement.root);
+		await this.workspaces.addRecentlyOpened([{ folderUri: newUri, label: recent.label }]);
+		const unchanged = isWindows
+			? newUri.toString().toLowerCase() === recent.uri.toString().toLowerCase()
+			: newUri.toString() === recent.uri.toString();
+		if (!unchanged) await this.workspaces.removeRecentlyOpened([recent.uri]);
+		await this.refreshHomeRecents();
+	}
+
 	private renderHomeRecents(): void {
 		const list = this.homeRecentList;
 		if (!list) return;
@@ -6947,13 +6977,10 @@ class RocketbrainWorkbench {
 			path.textContent = recent.path;
 			button.append(label, path);
 			button.addEventListener('click', () => {
-				const open = recent.remoteAuthority
-					? this.openRemoteRecentProject(recent)
-					: recent.workspaceFile
-						? this.commands.executeCommand('vscode.openFolder', recent.uri)
-						: this.commands.executeCommand('rocketbrain.java.openProject', { uri: recent.uri });
-				void open
-					.catch(error => this.notifications.error(error));
+				button.disabled = true;
+				void this.openHomeRecent(recent)
+					.catch(error => this.notifications.error(error))
+					.finally(() => { button.disabled = false; });
 			});
 			list.append(button);
 		}
