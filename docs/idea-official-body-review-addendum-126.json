@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json",
+    "docs/idea-official-body-review-addendum-125.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 1065,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 1105,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 170,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 0
+  },
+  "newRequirementCandidates": [],
+  "entries": [
+    {
+      "slug": "angular.html",
+      "officialTitle": "Angular",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/angular.html",
+      "markdownBodySha256": "56739d86a8af63fc36b77a07130f422711b57d9c394967e76582510b0282444b",
+      "markdownBodyBytes": 49097,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "File > New > Project > Angular or Welcome/File > Open/Version Control.",
+        "interaction": "Choose Node runtime, Angular CLI, options and standalone component flag; create or open existing project.",
+        "result": "Angular project loads with dependencies and framework assistance."
+      },
+      "nextSameInputCheck": "Compare wizard fields, existing-project import, dependency install and generated files.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "angularjs.html",
+      "officialTitle": "AngularJS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/angularjs.html",
+      "markdownBodySha256": "e2a2a61f76bd18f0131908f84d7cf829001b6f89f1a93231b20d3a2778c547c2",
+      "markdownBodyBytes": 9515,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework-optional",
+      "documented": {
+        "entry": "Install AngularJS plugin; open/create Empty Project with AngularJS sources.",
+        "interaction": "Attach AngularJS library or use Bower/npm, then open or clone existing source.",
+        "result": "AngularJS symbols and dependencies become available."
+      },
+      "nextSameInputCheck": "Compare plugin gate, library dialog, project security and checkout flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "capturing-unused-javascript-code.html",
+      "officialTitle": "Find unused code with coverage",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/capturing-unused-javascript-code.html",
+      "markdownBodySha256": "42d88d26ce2460f64505006775d2bd6d84ad094d76ffda093ab04e1863d116de",
+      "markdownBodyBytes": 3753,
+      "relatedRequirementIds": [
+        "IDEA-086",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-coverage",
+      "documented": {
+        "entry": "Run > Edit Configurations > JavaScript Debug and Run with Coverage.",
+        "interaction": "Load target page, stop run and inspect covered/uncovered JavaScript lines.",
+        "result": "Coverage marks executed and potentially unused code."
+      },
+      "nextSameInputCheck": "Compare configuration, coverage button, browser run and editor highlights.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "chrome-connect-plugin.html",
+      "officialTitle": "Chrome DevTools Connect",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/chrome-connect-plugin.html",
+      "markdownBodySha256": "1402b1099aaced2729d1bdab8a20a1b7b448808c2c9058593b3e1030e7418bf0",
+      "markdownBodyBytes": 9635,
+      "relatedRequirementIds": [
+        "IDEA-116",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "agent-browser",
+      "documented": {
+        "entry": "Enable Chrome DevTools Connect and IDE Browser plugins; start agent session.",
+        "interaction": "Allow agent browser access, run Lighthouse audit, inspect browser control and disable in Plugins if desired.",
+        "result": "Agent can inspect browser data and return page/audit results."
+      },
+      "nextSameInputCheck": "Compare plugin setup, browser permission, agent tool invocation and audit panel.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "closure-linter.html",
+      "officialTitle": "Closure Linter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/closure-linter.html",
+      "markdownBodySha256": "e4afc0ea2469f5988ea98dbfa1ece00a351ab00fca345341211a74ae02fff8c5",
+      "markdownBodyBytes": 3736,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-linter-optional",
+      "documented": {
+        "entry": "Install Closure Linter; Settings > Languages & Frameworks > JavaScript > Code Quality Tools > Closure Linter.",
+        "interaction": "Set executable/config and inspect editor errors or Problems > Project Errors.",
+        "result": "Linter diagnostics and quick fixes appear."
+      },
+      "nextSameInputCheck": "Compare settings fields, inspection widget and Problems actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "compressing-css.html",
+      "officialTitle": "Minifying CSS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/compressing-css.html",
+      "markdownBodySha256": "fc74d56e5251279cf8ef545836a08a8cecc2e31474957f0b2d3342be1dbf72dd",
+      "markdownBodyBytes": 7671,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "css-watcher",
+      "documented": {
+        "entry": "Install File Watchers and csso-cli; Settings > Tools > File Watchers > Add CSSO.",
+        "interaction": "Configure executable, arguments, output and project/global scope.",
+        "result": "CSS minified output is generated when source changes."
+      },
+      "nextSameInputCheck": "Compare watcher template/level, save trigger and output file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-javascript-libraries.html",
+      "officialTitle": "Configure JavaScript libraries",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-javascript-libraries.html",
+      "markdownBodySha256": "f88dba604e95336767ea12f120c7eac0eaeb077abea3aa171a0410bdf7ee20a2",
+      "markdownBodyBytes": 18990,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-107"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-libraries",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > JavaScript > Libraries.",
+        "interaction": "Download TypeScript definitions, enable Node.js Core and map libraries to file/folder scopes.",
+        "result": "Completion and symbol resolution use scoped library definitions."
+      },
+      "nextSameInputCheck": "Compare download intention, Libraries Usage Scopes dialog and symbol completion.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-remote-node-interpreters.html",
+      "officialTitle": "Configuring remote Node.js runtimes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-remote-node-interpreters.html",
+      "markdownBodySha256": "b5d526a61b2ffebeb1963f8bec4096cbd6f309e597dc66456cfbf830404d257d",
+      "markdownBodyBytes": 32041,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-remote",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > JavaScript Runtime > Node runtimes > Add Remote.",
+        "interaction": "Choose SSH/Docker/WSL environment and runtime, optionally set as project default or select in run config.",
+        "result": "Run/debug uses remote Node interpreter."
+      },
+      "nextSameInputCheck": "Compare Add Remote menu, SSH/server picker, Project alias and execution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-jsdoc-comments.html",
+      "officialTitle": "JSDoc comments",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-jsdoc-comments.html",
+      "markdownBodySha256": "4a1a9df7ba7ceabd4882017533fccd0d3139cf4f7a62d4dfce7946c8552262c5",
+      "markdownBodyBytes": 7934,
+      "relatedRequirementIds": [
+        "IDEA-008",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-doc",
+      "documented": {
+        "entry": "Type /** before JavaScript declaration or use JSDoc gutter icon.",
+        "interaction": "Fill generated tags; toggle Rendered View per comment or all comments and set editor default.",
+        "result": "Documentation renders in editor and tags feed code insight."
+      },
+      "nextSameInputCheck": "Compare insertion, gutter toggle, settings and rendered display.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "css.html",
+      "officialTitle": "CSS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/css.html",
+      "markdownBodySha256": "178f8f114196713418f88154aa045dc538efb9b7fed81f31a9a0cb8698d5eace",
+      "markdownBodyBytes": 19903,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-016"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "css-editor",
+      "documented": {
+        "entry": "Open CSS and HTML/JSX class reference.",
+        "interaction": "Complete class/id, find usages, navigate declarations and open quick/external documentation.",
+        "result": "Styles and references resolve across files."
+      },
+      "nextSameInputCheck": "Compare completion, Ctrl+click/usages target and documentation popup.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debugging-javascript-in-chrome.html",
+      "officialTitle": "Debug JavaScript in Chrome",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debugging-javascript-in-chrome.html",
+      "markdownBodySha256": "c5a8621bbd0a7936c87f36a09cdbcdac1b2346b64d658a86047334edaca8c1f7",
+      "markdownBodyBytes": 29609,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-debug",
+      "documented": {
+        "entry": "HTML editor/Project context > Debug <file>, or choose JavaScript Debug config.",
+        "interaction": "Set browser URL/source mapping, start debug and reload browser from toolbar.",
+        "result": "Breakpoints bind to browser JavaScript; Debug tool window displays state."
+      },
+      "nextSameInputCheck": "Compare context action, generated config, browser launch, reload and breakpoint.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debugging-with-spy-js.html",
+      "officialTitle": "Profiling JavaScript with Spy-js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debugging-with-spy-js.html",
+      "markdownBodySha256": "b0dbc1d4e2c400405fa465933b6c894e6c36c949ac775551387412a8abe2b31e",
+      "markdownBodyBytes": 771,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-profiler-status",
+      "documented": {
+        "entry": "Open Spy-js topic.",
+        "interaction": "Current page only points to external/older documentation.",
+        "result": "No present 2026.3 Spy-js UI procedure is established."
+      },
+      "nextSameInputCheck": "Check current plugin/menu availability separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "developing-node-js-applications.html",
+      "officialTitle": "Node.js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/developing-node-js-applications.html",
+      "markdownBodySha256": "40107daa3641971309308d4f2dca4cdd028cec7da52bb99b76e9842cde6cfb57",
+      "markdownBodyBytes": 17220,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-runtime",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > JavaScript Runtime.",
+        "interaction": "Choose local/system/WSL Node and package manager; select or add runtime in Node.js Runtimes dialog.",
+        "result": "Node project actions use configured runtime."
+      },
+      "nextSameInputCheck": "Compare runtime list, Add dialog, WSL branch and package-manager selection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "developing-web-applications.html",
+      "officialTitle": "Web applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/developing-web-applications.html",
+      "markdownBodySha256": "1e86f2c8c5387767f3e97efc7bd45b6e4bfc5569e85a6721b8d3551fe8e59b5b",
+      "markdownBodyBytes": 2644,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-overview",
+      "documented": {
+        "entry": "Open Web applications help overview.",
+        "interaction": "Choose linked framework/project creation workflow.",
+        "result": "Overview routes to concrete workflows without a distinct action."
+      },
+      "nextSameInputCheck": "Compare linked project wizard rather than infer broad parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "editing-html-files.html",
+      "officialTitle": "HTML",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editing-html-files.html",
+      "markdownBodySha256": "7c52f2ef38a48d4328704aeeef1b91be6423fbbea7b65756a23abc17beeca256",
+      "markdownBodyBytes": 18295,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-008"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "html-editor",
+      "documented": {
+        "entry": "File > New > HTML File; use View > Open in Browser or editor preview.",
+        "interaction": "Insert references/wrap tags, open quick docs and preview in built-in/external browser.",
+        "result": "HTML source and rendered preview are accessible."
+      },
+      "nextSameInputCheck": "Compare New menu, documentation popup, browser menu and preview result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "eslint.html",
+      "officialTitle": "ESLint",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/eslint.html",
+      "markdownBodySha256": "25b0717528ef9a426d1d3329670c06e139130b2a34d3c3ffef956047799fea21",
+      "markdownBodyBytes": 26628,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-linter",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > JavaScript > Code Quality Tools > ESLint.",
+        "interaction": "Choose automatic/manual setup, config file, scope and fix-on-save; inspect Problems window.",
+        "result": "ESLint diagnostics and fixes appear in editor and Problems."
+      },
+      "nextSameInputCheck": "Compare settings branches, error highlight, quick fix and save behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exploring-http-syntax.html",
+      "officialTitle": "Exploring the HTTP request syntax",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exploring-http-syntax.html",
+      "markdownBodySha256": "c6436e24aad639b152f5b97f39792b19a32465cd1d287416de26c75bebfe3935",
+      "markdownBodyBytes": 17418,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-editor",
+      "documented": {
+        "entry": "Open .http editor or Services HTTP Client result.",
+        "interaction": "Compose named/multiple requests, body/auth/multipart, timeout/redirect/cookie/history directives and response redirection.",
+        "result": "Request executes with selected syntax controls and response appears."
+      },
+      "nextSameInputCheck": "Compare editor intentions, Run gutter, Services settings and response/output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "installing-and-removing-external-software-using-node-package-manager.html",
+      "officialTitle": "npm, pnpm, and Yarn",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/installing-and-removing-external-software-using-node-package-manager.html",
+      "markdownBodySha256": "9acbff8a852faa5f9e00049f4dec91ff37957743a5bef026c5d6778ff7201d16",
+      "markdownBodyBytes": 50433,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-package",
+      "documented": {
+        "entry": "Settings > JavaScript Runtime > Package manager, or package.json context menu.",
+        "interaction": "Choose npm/Yarn/pnpm/Bun, install/update dependencies, run npm install or inspect vulnerability notices.",
+        "result": "node_modules and lockfile update; package manager appears in run config."
+      },
+      "nextSameInputCheck": "Compare package-manager picker, package.json actions and install output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "integrated-tools.html",
+      "officialTitle": "Integrated tools",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/integrated-tools.html",
+      "markdownBodySha256": "2c4e53e31f4d414396ddb943b92e2c20f41c3cfaf01aaf617a9fa2923515a8cc",
+      "markdownBodyBytes": 1871,
+      "relatedRequirementIds": [
+        "IDEA-101",
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "tools-index",
+      "documented": {
+        "entry": "Open Integrated tools help index.",
+        "interaction": "Follow Essentials or Big data/data science links.",
+        "result": "Index documents categories only, no unique installed action."
+      },
+      "nextSameInputCheck": "Use linked concrete tool-window topics for parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "javascript-api-supported-by-http-client.html",
+      "officialTitle": "JavaScript API supported by HTTP Client",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/javascript-api-supported-by-http-client.html",
+      "markdownBodySha256": "2df486da5658b9103052d46738b2dc1958fd10961c6fdba62ade756e6e50db68",
+      "markdownBodyBytes": 11799,
+      "relatedRequirementIds": [
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "http-client-script",
+      "documented": {
+        "entry": "Edit .http pre/post request JavaScript script.",
+        "interaction": "Use console, DOM, URLSearchParams, Base64 and shell APIs for handler logic.",
+        "result": "Request handler computes or validates response data."
+      },
+      "nextSameInputCheck": "Compare script completion, execution sandbox and console result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "javascript-specific-guidelines.html",
+      "officialTitle": "JavaScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/javascript-specific-guidelines.html",
+      "markdownBodySha256": "cf217592d64ffd8564fe6e91ca666923e13f656a0677874d546a6c77e9b90e37",
+      "markdownBodyBytes": 31091,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-071",
+        "IDEA-118"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-project",
+      "documented": {
+        "entry": "Enable JavaScript/TypeScript plugin; File > New Project or Welcome/File > Open/Version Control.",
+        "interaction": "Choose framework/empty project, trust mode and JavaScript language version or scoped overrides.",
+        "result": "Project loads with appropriate language level and safe-mode behavior."
+      },
+      "nextSameInputCheck": "Compare wizard, clone/open trust prompt, Settings language version and editor resolution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jshint.html",
+      "officialTitle": "JSHint",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jshint.html",
+      "markdownBodySha256": "4dfd34d2c9540b3fb7d10580cf5ebc15dfae9c586f950bc8e81c6d2519a29b92",
+      "markdownBodyBytes": 3331,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-linter",
+      "documented": {
+        "entry": "Settings > JavaScript > Code Quality Tools > JSHint.",
+        "interaction": "Enable/configure .jshintrc or package rules and inspect editor/Project Errors.",
+        "result": "JSHint warnings and quick fixes appear."
+      },
+      "nextSameInputCheck": "Compare settings, config discovery, Problems tab and quick fix.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jslint.html",
+      "officialTitle": "JSLint",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jslint.html",
+      "markdownBodySha256": "da5aceeb55a6a89504023849522784d10ba32345650957b84f294b672e36181e",
+      "markdownBodyBytes": 3584,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-linter-optional",
+      "documented": {
+        "entry": "Install JSLint; Settings > JavaScript > Code Quality Tools > JSLint.",
+        "interaction": "Configure linter and inspect editor/Problems diagnostics.",
+        "result": "JSLint warning list is shown when plugin enabled."
+      },
+      "nextSameInputCheck": "Compare plugin gate, settings and Problems tab.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "json.html",
+      "officialTitle": "JSON",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/json.html",
+      "markdownBodySha256": "1d788e7394f1484fef8b5fdcb1c64c39ff21cb9acf45ca9385bcb0a2f99c7854",
+      "markdownBodyBytes": 14595,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "json-editor",
+      "documented": {
+        "entry": "Open JSON file; use status-bar schema widget or Settings > File Types/JSON Schema Mappings.",
+        "interaction": "Enable JSON5 pattern, choose remote/catalog/custom schema mapping or Ignore for file.",
+        "result": "JSON completion/validation follows chosen schema and file type."
+      },
+      "nextSameInputCheck": "Compare status popup, mapping dialog, schema errors and JSON5 parse.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "linters.html",
+      "officialTitle": "JavaScript linters",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/linters.html",
+      "markdownBodySha256": "9381e37af86841093bcd902073a6b7efac00efcf2d854a7211c3ac3061e23e03",
+      "markdownBodyBytes": 6905,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-problems",
+      "documented": {
+        "entry": "Open JS file with linter enabled; click Inspection widget or View > Tool Windows > Problems.",
+        "interaction": "Show/fix current-file problems, use quick-fix menu, filter severity/sort in Project Errors.",
+        "result": "Problems and editor highlights update after fix."
+      },
+      "nextSameInputCheck": "Compare editor intention, Problems tabs, filter and batch fix.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "linting-typescript.html",
+      "officialTitle": "Linting TypeScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/linting-typescript.html",
+      "markdownBodySha256": "57401b0a4b37cc66a18d9217b5f19f1fb6426c3b6870eaa5c6b941a52d7b54e9",
+      "markdownBodyBytes": 20945,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ts-linter",
+      "documented": {
+        "entry": "Open TS file with ESLint configured.",
+        "interaction": "Enable ESLint for TypeScript, suppress if needed, use fix-on-save or quick fixes.",
+        "result": "TypeScript diagnostics and fixes appear."
+      },
+      "nextSameInputCheck": "Compare ESLint settings, TS error list, quick fix and save result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "liquid.html",
+      "officialTitle": "Liquid",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/liquid.html",
+      "markdownBodySha256": "744c11392625aa49710ed24e557502121f64933351b03063692dad71a9dc0bba",
+      "markdownBodyBytes": 6445,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "template-editor",
+      "documented": {
+        "entry": "Install Liquid plugin; File > New > Liquid File or Associate with File Type.",
+        "interaction": "Associate HTML, expand live templates and configure code style/highlighting.",
+        "result": "Liquid file uses template syntax and editor actions."
+      },
+      "nextSameInputCheck": "Compare association dialog, New menu, template expansion and formatting.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "live-editing-in-node-js-applications.html",
+      "officialTitle": "Live Edit in Node.js applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/live-editing-in-node-js-applications.html",
+      "markdownBodySha256": "898c1a374e04253d02016333617904963916a8e4d194a637ef08cdb36249df34",
+      "markdownBodyBytes": 3884,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-live-edit",
+      "documented": {
+        "entry": "Install Live Edit; Settings > Debugger > Live Edit; start Node debug.",
+        "interaction": "Enable live edit and change source during running process.",
+        "result": "Changes are reflected in running Node session under supported conditions."
+      },
+      "nextSameInputCheck": "Compare plugin gate, settings toggle, debug status and runtime result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "live-editing.html",
+      "officialTitle": "Live Edit in HTML, CSS, and JavaScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/live-editing.html",
+      "markdownBodySha256": "06b6d32ef30cfb7a67e5273bb4d7b01a1b9f98240febfd75afa5d9c42bd5e15e",
+      "markdownBodyBytes": 6066,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-108",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-live-edit",
+      "documented": {
+        "entry": "Install Live Edit; Settings > Debugger > Live Edit; start browser debug.",
+        "interaction": "Edit HTML/CSS/JS and choose browser highlight settings.",
+        "result": "Browser preview updates during debug session."
+      },
+      "nextSameInputCheck": "Compare setup, editor changes, browser refresh and highlight.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "minifying-javascript.html",
+      "officialTitle": "Minifying JavaScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/minifying-javascript.html",
+      "markdownBodySha256": "057f622c57a93db560f55c76c7a96aeb8d4b66e16074504869a1703a658ccf6c",
+      "markdownBodyBytes": 8922,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-watcher",
+      "documented": {
+        "entry": "Install File Watchers and terser; Settings > Tools > File Watchers > Add.",
+        "interaction": "Set terser executable, scope/level and output options, then edit source.",
+        "result": "Minified JS file is generated automatically."
+      },
+      "nextSameInputCheck": "Compare watcher dialog, project/global scope, save trigger and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "next.html",
+      "officialTitle": "Next.js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/next.html",
+      "markdownBodySha256": "e3aea1232ba965486064422fd2e08d94b40d6ce2a6a38b1ca5b59684dbb4982e",
+      "markdownBodyBytes": 25592,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "Welcome/File > New Project > React > Project type Next.js.",
+        "interaction": "Choose Node, create-next-app, TypeScript template and project location.",
+        "result": "Next.js project, dependencies and npm run config are generated."
+      },
+      "nextSameInputCheck": "Compare nested wizard selector, template checkbox, generation progress and run config.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "node-debug-server-client.html",
+      "officialTitle": "Debugging the server- and the client-side code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/node-debug-server-client.html",
+      "markdownBodySha256": "9a7b13649db44050f8c7931409f54094b2bd51657531fbde5d95cc1436d4b9cb",
+      "markdownBodyBytes": 6320,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-074"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-debug",
+      "documented": {
+        "entry": "Run widget > Node.js config > More > compound browser debug option.",
+        "interaction": "Pair Node and JavaScript Debug configs and start both.",
+        "result": "Server and client breakpoints work in one debug session."
+      },
+      "nextSameInputCheck": "Compare Run widget menu, paired config dialog and Debug process tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "node-interactive-debugger-console.html",
+      "officialTitle": "Using interactive Debugger Console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/node-interactive-debugger-console.html",
+      "markdownBodySha256": "9a4d0451c5a34fad27a0f388b7a1bd2a37c414ee30d99e00d8a97471923e7b3f",
+      "markdownBodyBytes": 4650,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-debug",
+      "documented": {
+        "entry": "Debug tool window > Console in Node/JS session.",
+        "interaction": "Evaluate expressions, click source links, filter/group severity and apply console CSS formatting.",
+        "result": "Console shows results and navigation to call site."
+      },
+      "nextSameInputCheck": "Compare multiline input, source link, filters and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "node-multiprocess-debugging.html",
+      "officialTitle": "Multiprocess debugging",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/node-multiprocess-debugging.html",
+      "markdownBodySha256": "8b63307ba00914588ad511076b36efc861f18e6c4ddb0146710c3e4680fa78d8",
+      "markdownBodyBytes": 1857,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-075"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-debug",
+      "documented": {
+        "entry": "Start Node debug with child processes.",
+        "interaction": "Select process/thread in Debug window and inspect Variables/Watches per process.",
+        "result": "Debugger switches scope to chosen process."
+      },
+      "nextSameInputCheck": "Compare process list, frame/variable panes and breakpoint hit.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "node-via-ssh.html",
+      "officialTitle": "Node.js via SSH",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/node-via-ssh.html",
+      "markdownBodySha256": "16e2306a9fce338ff30d948864d1a6890c6421c707fe686d00cd2d696d548708",
+      "markdownBodyBytes": 10018,
+      "relatedRequirementIds": [
+        "IDEA-096",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-remote",
+      "documented": {
+        "entry": "Install required Node remote/SFTP plugins; Settings > JavaScript Runtime > Add Remote > SSH.",
+        "interaction": "Choose SSH configuration and remote Node, select interpreter in Run/Debug config.",
+        "result": "Node process executes on SSH host with mapped sources."
+      },
+      "nextSameInputCheck": "Compare plugin gate, SSH picker, runtime list and debug attach.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "node-with-docker-compose.html",
+      "officialTitle": "Node.js with Docker Compose",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/node-with-docker-compose.html",
+      "markdownBodySha256": "5fb1f7b8c96e4929119cccb7d10a098f72a65559da92694c3661dd038f6c9053",
+      "markdownBodyBytes": 10984,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-remote",
+      "documented": {
+        "entry": "Install Node remote/Docker plugins; JavaScript Runtime > Add Remote > Docker Compose.",
+        "interaction": "Select Docker server, compose files, service, package manager and run config.",
+        "result": "Node executes in Compose service."
+      },
+      "nextSameInputCheck": "Compare server/files/service wizard and execution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "node-with-docker.html",
+      "officialTitle": "Node.js with Docker",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/node-with-docker.html",
+      "markdownBodySha256": "8f1587b68dd9c328911c868e16422b77c4d77badb418af51b0e923f15d2e7b3e",
+      "markdownBodyBytes": 21849,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-remote",
+      "documented": {
+        "entry": "Install Node remote/Docker plugins; JavaScript Runtime > Add Remote > Docker.",
+        "interaction": "Select Docker server/image and set Project runtime in run config.",
+        "result": "Node executes in container."
+      },
+      "nextSameInputCheck": "Compare server/image picker, project alias and debug run.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "non-jvm-technologies.html",
+      "officialTitle": "Non-JVM technologies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/non-jvm-technologies.html",
+      "markdownBodySha256": "c82f91025dcb0dc29001443ba222bbe58d8833bd8ea69924d8b90b559b302b92",
+      "markdownBodyBytes": 1563,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "language-overview",
+      "documented": {
+        "entry": "Open Non-JVM technologies help index.",
+        "interaction": "Choose markup/data format or language/framework link.",
+        "result": "Index navigates to concrete feature docs only."
+      },
+      "nextSameInputCheck": "Verify linked feature separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "prettier.html",
+      "officialTitle": "Prettier",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/prettier.html",
+      "markdownBodySha256": "6d0662a34d388a2d9ffb7ba6d1051edccccf30f2c72e67de3fcee3dde518cdf8",
+      "markdownBodyBytes": 20233,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-formatter",
+      "documented": {
+        "entry": "Settings > JavaScript > Prettier or Prettier status widget.",
+        "interaction": "Choose automatic/manual executable, config/ignore and scope; format file or run on save.",
+        "result": "Prettier rewrites supported source and widget shows status."
+      },
+      "nextSameInputCheck": "Compare settings, widget, format action and resulting style.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "supported-node-js-versions.html",
+      "officialTitle": "Supported Node.js versions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/supported-node-js-versions.html",
+      "markdownBodySha256": "8948d89d2c7c82b134d852bc01e2a1132967eb3fd6620b46f95a5a38c6365c91",
+      "markdownBodyBytes": 1508,
+      "relatedRequirementIds": [
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-compatibility",
+      "documented": {
+        "entry": "Open supported Node.js versions help topic.",
+        "interaction": "Check documented version compatibility before selecting runtime.",
+        "result": "Page constrains runtimes, without its own IDE action."
+      },
+      "nextSameInputCheck": "Compare runtime error only when unsupported version is selected.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
