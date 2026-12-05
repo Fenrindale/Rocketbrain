@@ -423,6 +423,19 @@ test('DataGrip SQL Ctrl+Q uses hover first and Documentation on the second press
     command === 'rocketbrain.sql.documentationSource' && /focusedView == rocketbrain\.db\.documentation/u.test(clause)), true);
 });
 
+test('DataGrip Database Explorer Ctrl+Q opens the selected object in Documentation without taking SQL editor focus', () => {
+  const rows = evaluateProfile(false).filter(([key]) => key === 'ctrl+q');
+  const explorer = rows.find(([, command]) => command === 'rocketbrain.sql.documentationFromExplorer')?.[2];
+  assert.match(explorer, /rocketbrain\.workspaceMode == datagrip/u);
+  assert.match(explorer, /listFocus && !editorTextFocus/u);
+  assert.match(explorer, /focusedView == rocketbrain\.databases/u);
+  assert.match(explorer, /rocketbrain\.mysqlConnected && !rocketbrain\.offlineMetadataActive/u);
+  assert.match(explorer, /isWorkspaceTrusted/u);
+  const sqlWindow = rows.find(([, command]) => command === 'rocketbrain.sql.documentationToolWindow')?.[2];
+  assert.match(sqlWindow, /editorTextFocus/u);
+  assert.match(sqlWindow, /editorLangId == sql/u);
+});
+
 test('Desktop uses familiar Windows editing and symbol navigation keys where available', () => {
   const bindings = new Map(evaluateProfile(false).map(([key, command, clause]) => [command, [key, clause]]));
   for (const [key, command] of [

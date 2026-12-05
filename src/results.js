@@ -663,6 +663,12 @@ class ResultsView {
         await this.relatedAction?.(record.id, { modelId:msg.modelId, rowId:msg.rowId });
       } else if (msg.type === 'returnToRelatedSource') {
         await this.relatedReturn?.(record.id);
+      } else if (msg.type === 'documentResultCell') {
+        if (!liveSurface() || !v.workspace.isTrusted || activeRecord() !== record) {
+          throw Error('Select a current result cell in the active grid.');
+        }
+        const cell = this.captureCellDocumentation(record, msg);
+        await v.commands.executeCommand('rocketbrain.sql.documentationFromGrid', cell);
       } else if (msg.type === 'revealResultObject' || msg.type === 'openResultObjectDefinition') {
         const action = msg.type === 'revealResultObject' ? this.revealObject : this.openObjectDefinition;
         if (!action) return;
@@ -1089,6 +1095,30 @@ class ResultsView {
     }
     const values = record.result.rows[row];
     await this.vscode.env.clipboard.writeText(column === undefined ? values.map(tsvField).join('\t') : spreadsheetText(values[column]));
+  }
+  captureCellDocumentation(record, { revision, rowNumber, column, modelId, rowId, windowId } = {}) {
+    const result = record?.result;
+    if (!this.history.includes(record) || record.closing || record.state !== 'done' ||
+        record.hasDraft || record.review || record.editBusy ||
+        !Number.isSafeInteger(revision) || revision !== record.chart?.revision ||
+        !Number.isSafeInteger(rowNumber) || !Number.isSafeInteger(column) ||
+        column < 0 || column >= result?.columns?.length ||
+        modelId !== (result.edit || result.relatedRows)?.modelId ||
+        windowId !== result.browse?.window?.id) {
+      throw Error('The captured result changed. Select the cell again.');
+    }
+    const first = (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) *
+      (result.browse?.pageSize || 0) + 1;
+    const index = rowNumber - first;
+    if (index < 0 || index >= result.rows.length ||
+        rowId !== (result.edit || result.relatedRows)?.rowIds?.[index] ||
+        !Array.isArray(result.rows[index]) || result.rows[index].length <= column) {
+      throw Error('The selected row changed. Select the cell again.');
+    }
+    return { resultId: record.id, revision, rowNumber, column,
+      columnName: result.columns[column],
+      columnType: result.edit?.columns?.[column]?.type || result.fields?.[column]?.type,
+      sourceLabel: record.sourceLabel, value: result.rows[index][column] };
   }
   async returnToQuery(id = this.activeResult()?.id) {
     const record = this.history.find(item => item.id === id && !item.closing);

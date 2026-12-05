@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { registerSqlDocumentation, VIEW_ID, COMMANDS } = require('../src/db/sql-documentation-vscode');
 
-function host() {
+function host(dependencies) {
   const calls = [], commands = new Map(), listeners = {};
   const document = { uri: { scheme: 'file', path: '/project/query.sql', toString: () => 'file:///project/query.sql' },
     languageId: 'sql', version: 1, isClosed: false, getText: () => 'SELECT people.id FROM people;',
@@ -35,7 +35,7 @@ function host() {
   const controller = registerSqlDocumentation(vscode, { documentationAt(doc, position) {
     assert.equal(doc, document); reads.push(position.character);
     return position.character === 14 ? 'id <script>alert(1)</script>' : 'people table';
-  } });
+  } }, dependencies);
   return { controller, vscode, editor, document, view, commands, calls, reads, listeners, message: value => listeners.message(value) };
 }
 
@@ -69,6 +69,51 @@ test('SQL Documentation opens a safe bottom view with history, pinned tab and so
     assert.match(h.view.webview.html, /Place the caret on a SQL symbol/);
     assert.equal(await h.controller.source(), false);
     assert.equal(h.calls.some(call => call[1] === 'workbench.action.closePanel'), false);
+  } finally { h.controller.dispose(); }
+});
+
+test('Database Explorer documentation binds the selected live object and rejects changed metadata', async () => {
+  const table = { name: 'people', kind: 'table', columns: [
+    { name: '<id>', type: 'INT', nullable: false }, { name: 'description', type: 'TEXT', nullable: true }
+  ], indexes: [] };
+  const state = { epoch: 7, table };
+  const selected = { id: 'people-node', kind: 'table', table: { name: 'people', kind: 'table' },
+    catalogConnection: 'connection-1', catalogEpoch: state.epoch, catalogDatabase: 'app',
+    catalogProfileId: 'saved', catalogProfileRevision: 3,
+    catalogTableFingerprint: JSON.stringify(table) };
+  const database = { selectedDatabaseExplorerItem: () => selected,
+    liveCatalogIdentity: () => ({ connection: 'connection-1', epoch: state.epoch, database: 'app' }),
+    liveCatalogSnapshot: () => ({ database: 'app', refresh: { staleObjects: [] } }),
+    activeConnectionProfile: () => ({ id: 'saved' }), schema: () => [structuredClone(state.table)] };
+  const dbConnections = { list: () => [{ id: 'saved', revision: 3, profile: { database: 'app' } }] };
+  const h = host({ database, dbConnections });
+  try {
+    assert.equal(await h.commands.get(COMMANDS.explorer)(), true);
+    assert.match(h.view.webview.html, /&lt;id&gt;/);
+    assert.doesNotMatch(h.view.webview.html, /<id>/);
+    await h.controller.source();
+    assert.ok(h.calls.some(call => call[0] === 'command' && call[1] === 'rocketbrain.db.openObjectSource'));
+    const previous = h.controller.snapshot().history;
+    state.table.columns[0].type = 'BIGINT';
+    assert.equal(await h.commands.get(COMMANDS.explorer)(), false);
+    assert.equal(h.controller.snapshot().history, previous);
+    await assert.rejects(h.controller.source(), /changed/);
+  } finally { h.controller.dispose(); }
+});
+
+test('grid documentation displays captured cell text safely and has no source action', async () => {
+  const h = host();
+  try {
+    const input = { resultId: 11, revision: 4, rowNumber: 3, column: 1,
+      columnName: 'detail', sourceLabel: 'MySQL test', value: '<img src=x onerror=alert(1)>' };
+    assert.equal(await h.commands.get(COMMANDS.grid)(input), true);
+    assert.match(h.view.webview.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+    assert.doesNotMatch(h.view.webview.html, /<img src=x/);
+    assert.match(h.view.webview.html, /data-action="source" disabled aria-label="Edit Source"/);
+    assert.equal(await h.controller.source(), false);
+    assert.equal(h.controller.snapshot().history, 1);
+    assert.equal(await h.commands.get(COMMANDS.grid)({ ...input, column: -1 }), false);
+    assert.equal(h.controller.snapshot().history, 1);
   } finally { h.controller.dispose(); }
 });
 

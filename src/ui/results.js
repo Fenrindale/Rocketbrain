@@ -461,7 +461,7 @@
   }
   function send(type, payload = {}) {
     const record = current(); if (!record) return;
-    if (['copy', 'export', 'closeResult', 'openRelatedRows', 'returnToRelatedSource', 'setResultPin', 'renameResult',
+    if (['copy', 'export', 'closeResult', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
@@ -1927,6 +1927,17 @@
       item.onclick = () => { closeCellMenu(true); action(); };
       menu.append(item);
     }
+    const documentationPosition = cellPositions.get(cell), documentationRecord = current();
+    if (documentationPosition && !documentationPosition.inserted && documentationRecord?.chart?.revision) {
+      const item = document.createElement('button');
+      item.type = 'button'; item.textContent = 'Open in Documentation Tool Window';
+      item.setAttribute('role', 'menuitem'); item.tabIndex = -1;
+      item.onclick = () => { closeCellMenu(true); send('documentResultCell', {
+        revision: documentationRecord.chart.revision, rowNumber: documentationPosition.number,
+        column: documentationPosition.column, modelId: documentationPosition.model,
+        rowId: documentationPosition.rowId, windowId: documentationPosition.window }); };
+      menu.append(item);
+    }
     const expressionTarget = gridExpressionTarget(cell);
     if (expressionTarget) {
       const valueEditor = document.createElement('button');
@@ -2943,7 +2954,7 @@
         const td = tr.insertCell();
         td.tabIndex = -1;
         td.dataset.resultCell = '';
-        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Control+C Alt+Shift+B Shift+Space';
+        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space';
         td.setAttribute('aria-keyshortcuts', canOpenObjectDefinition ? shortcuts + ' Control+Alt+B' : shortcuts);
         registerDataCell(td, active, row, index, 'grid');
         presentDataCell(td, active, row, index, enabled);
@@ -3851,6 +3862,9 @@
         else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); };
         else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); };
       } else {
+        if (key === 'q' && position && !position.inserted) action = () => send('documentResultCell', {
+          revision: record.chart?.revision, rowNumber: position.number, column: position.column,
+          modelId: position.model, rowId: position.rowId, windowId: position.window });
         if (key === 'c' && position && window.getSelection()?.isCollapsed !== false && !$('copy-cell').disabled) {
           action = () => copyCell(cell, true);
         } else if (key === 'f') action = () => openGridFind(record, cell);

@@ -201,6 +201,8 @@ const newBindings = [
     ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
   ['ctrl+q', 'rocketbrain.sql.documentationToolWindow', editor +
     ' && rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted'],
+  ['ctrl+q', 'rocketbrain.sql.documentationFromExplorer', databaseTree +
+    ' && focusedView == rocketbrain.databases && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive'],
   ['ctrl+q', 'rocketbrain.editor.quickDocumentation', editorJava +
     ' && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',

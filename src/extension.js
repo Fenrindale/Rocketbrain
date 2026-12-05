@@ -266,7 +266,8 @@ async function activate(context) {
     onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop});
   if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
-  if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis));
+  if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
+    { database, dbConnections, schemaCatalog }));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
   if (desktop) {
     sqlInlayHints = require('./db/sql-inlay-hints-vscode').registerSqlInlayHints(vscode, {

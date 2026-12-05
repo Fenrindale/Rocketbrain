@@ -1107,6 +1107,17 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('Control+c');
     await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'copySelection'), id);
     assert.equal(clipboard, 'Second');
+    await keyboard.press('Control+q');
+    await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'documentResultCell'), id);
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
+      resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
+      rowNumber: 2, column: 2, columnName: 'note', columnType: 'varchar(40)',
+      sourceLabel: 'Grid shortcuts', value: 'Second' });
+    const selectedCell = host.history.find(item => item.id === id);
+    assert.throws(() => host.captureCellDocumentation(selectedCell, {
+      revision: selectedCell.chart.revision - 1, rowNumber: 2, column: 2,
+      modelId: 'grid-keys', rowId: 'two' }), /changed/);
+    assert.equal(await edited('one', 'note').count(), 1, 'grid remains after Documentation');
     const previousTrust = vscode.workspace.isTrusted;
     vscode.workspace.isTrusted = true;
     try {
@@ -1114,6 +1125,7 @@ test('actual result Webview renders database values as text and routes history/c
       await page.waitForFunction(id => window.__completed.some(message => message.id === id && message.type === 'openResultObjectDefinition'), id);
       assert.deepEqual(openedDefinition, { catalog: catalogIdentity, target: { schema: 'sample', name: 'grid_keys', column: 'note' } });
       assert.ok(!(await forwarded()).some(key => /^Key[BC]\//.test(key)));
+      assert.equal(await edited('one', 'note').count(), 1, 'grid remains after source action');
     } finally { vscode.workspace.isTrusted = previousTrust; }
     await edited('one', 'note').press('Control+Alt+n');
     assert.equal(await edited('one', 'note').textContent(), 'NULL');
@@ -1136,6 +1148,15 @@ test('actual result Webview renders database values as text and routes history/c
     await keyboard.press('ArrowDown');
     assert.notEqual(await focusedMenuItem.textContent(), initialMenuFocus);
     await keyboard.press('Escape');
+
+    await edited('one', 'label').press('Shift+F10');
+    await menu.getByRole('menuitem', { name: 'Open in Documentation Tool Window' }).click();
+    await page.waitForFunction(id => window.__completed.filter(message => message.id === id &&
+      message.type === 'documentResultCell').length === 2, id);
+    assert.deepEqual(statementSelection, { command: 'rocketbrain.sql.documentationFromGrid',
+      resultId: id, revision: host.history.find(item => item.id === id).chart.revision,
+      rowNumber: 1, column: 1, columnName: 'label', columnType: 'varchar(40)',
+      sourceLabel: 'Grid shortcuts', value: 'Apple' });
 
     await edited('one', 'label').press('Control+F12');
     assert.equal(await page.locator('#result-column-picker').isVisible(), true);
