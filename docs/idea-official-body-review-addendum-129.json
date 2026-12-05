@@ -1,0 +1,1028 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json",
+    "docs/idea-official-body-review-addendum-125.json",
+    "docs/idea-official-body-review-addendum-126.json",
+    "docs/idea-official-body-review-addendum-127.json",
+    "docs/idea-official-body-review-addendum-128.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 1185,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 1225,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 50,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 3
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-129-001",
+      "title": "Thymeleaf template and controller bidirectional navigation with preview",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html",
+      "relatedRequirementIds": [
+        "IDEA-065",
+        "IDEA-015",
+        "IDEA-119"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-129-002",
+      "title": "JavaScript framework test run, debug, coverage and result navigation",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/unit-testing-javascript.html",
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-129-003",
+      "title": "WireMock stubs from endpoints/OpenAPI and embedded server",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/wiremock.html",
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-102",
+        "IDEA-114"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "nuxt.html",
+      "officialTitle": "Nuxt",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/nuxt.html",
+      "markdownBodySha256": "9359037d80ce36e5a104d27184ccbdb43625aea9a8bf1f9c97c69f086494a0da",
+      "markdownBodyBytes": 5866,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "Welcome/File > New Project > Nuxt.",
+        "interaction": "Select Node runtime and Nuxt CLI, create project, inspect nuxt.config and type checking.",
+        "result": "Nuxt project and dependencies are generated."
+      },
+      "nextSameInputCheck": "Compare generator wizard and generated config.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "react-native.html",
+      "officialTitle": "React Native",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/react-native.html",
+      "markdownBodySha256": "9f7039328ccf99ecd68b207cc786988e822681dfac8cd137f3050562274cc10a",
+      "markdownBodyBytes": 17903,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "Welcome/File > New Project > React > React Native or Expo.",
+        "interaction": "Choose Node runtime/generator, create/open/clone project and install dependencies.",
+        "result": "React Native files and run configuration appear."
+      },
+      "nextSameInputCheck": "Compare nested wizard, Expo branch, existing-project import and Run widget.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "react.html",
+      "officialTitle": "React",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/react.html",
+      "markdownBodySha256": "8ac33edc4326d03f3168e9bdf1a7bc94f074f17219b47e4e06bb8b85ef3f4df2",
+      "markdownBodyBytes": 33194,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "Welcome/File > New Project > React/Vite.",
+        "interaction": "Choose generator, Node runtime and TypeScript template; create or open existing React project.",
+        "result": "React project/dependencies and npm run configs appear."
+      },
+      "nextSameInputCheck": "Compare wizard, generator list, TS checkbox and generated files.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "refactor-react-applications.html",
+      "officialTitle": "Refactor React applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/refactor-react-applications.html",
+      "markdownBodySha256": "4bb1d6df65ab128887f65ad4bd6ff85e72b6d88f5f6d27c025c37d62bc1b8b50",
+      "markdownBodyBytes": 7250,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-029"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "react-refactor",
+      "documented": {
+        "entry": "Open JSX/TSX component and Refactor context menu.",
+        "interaction": "Rename component/state, extract component to same/separate file or convert function/class.",
+        "result": "References/imports update with transformed component."
+      },
+      "nextSameInputCheck": "Compare extraction dialog, file option, preview and call-site update.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-and-debug-angular-applications.html",
+      "officialTitle": "Run and debug Angular applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-and-debug-angular-applications.html",
+      "markdownBodySha256": "4565d48d4b01bac13eab6d696d60b510602f5e3184c288207b8315770c5d1d0c",
+      "markdownBodyBytes": 18128,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-107",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-debug",
+      "documented": {
+        "entry": "package.json start gutter or Run > Edit Configurations > npm/JavaScript Debug.",
+        "interaction": "Run dev server, open URL and debug browser with paired configuration.",
+        "result": "Run/Debug tool windows show app and browser breakpoints."
+      },
+      "nextSameInputCheck": "Compare gutter run, npm config, URL link and debug launch.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-and-debug-react-applications.html",
+      "officialTitle": "Run and debug React applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-and-debug-react-applications.html",
+      "markdownBodySha256": "f44cd6b418641df783b1687f5648378b9368c07dcd58aba6cc2d65cdf47bcfa7",
+      "markdownBodyBytes": 16243,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-107",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-debug",
+      "documented": {
+        "entry": "package.json start gutter or npm/JavaScript Debug configuration.",
+        "interaction": "Run dev server and attach browser debugger from Run/Terminal or configuration.",
+        "result": "React app opens and breakpoints hit in source."
+      },
+      "nextSameInputCheck": "Compare run link, config browser field, attach control and frames.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-and-debugging-node-js.html",
+      "officialTitle": "Running and debugging Node.js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-and-debugging-node-js.html",
+      "markdownBodySha256": "eb8f5151ec87be311302c48e43fc61bd5fb704e10b60b7e33167ef2fca467f35",
+      "markdownBodyBytes": 19711,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-073",
+        "IDEA-075"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-debug",
+      "documented": {
+        "entry": "Run > Edit Configurations > Node.js.",
+        "interaction": "Choose local/remote runtime, script/args, Before launch/logs; run or attach to process.",
+        "result": "Node process and logs appear in Run/Debug."
+      },
+      "nextSameInputCheck": "Compare runtime picker, log aliases, attach menu and breakpoint.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-and-debugging-typescript.html",
+      "officialTitle": "Running and debugging TypeScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-and-debugging-typescript.html",
+      "markdownBodySha256": "e2249d42506058c826d2a3816f90d30ad4dbf57127d67c73e54c1ad3b7c1a6a5",
+      "markdownBodyBytes": 26421,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ts-debug",
+      "documented": {
+        "entry": "TypeScript editor/Project context > Run or Debug current file; Run widget > Current file.",
+        "interaction": "Launch server-side TypeScript with temporary config and inspect source-mapped debugger.",
+        "result": "TS file runs/debugs with correct source frame."
+      },
+      "nextSameInputCheck": "Compare three entry points, temporary config and breakpoint source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-cucumber-js-unit-tests.html",
+      "officialTitle": "Cucumber.js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-cucumber-js-unit-tests.html",
+      "markdownBodySha256": "6d6bf757407edd8c0a622a03d21d5ce72f28d9ab8d9ebee61c2655f2ad1096b0",
+      "markdownBodyBytes": 12603,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Cucumber.js test file gutter or Run > Edit Configurations > Cucumber.js.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; create undefined step definition via intention.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-tests-on-jstestdriver.html",
+      "officialTitle": "JSTestDriver",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-tests-on-jstestdriver.html",
+      "markdownBodySha256": "81c2be6e79b9593a6c45d8c23487c08dda766fa679d2bc99eb66bb43f9a51ca6",
+      "markdownBodyBytes": 11347,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open JSTestDriver test file gutter or Run > Edit Configurations > JSTestDriver.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; start/stop JSTestDriver Server and capture browser.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-unit-tests-on-jest.html",
+      "officialTitle": "Jest",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-jest.html",
+      "markdownBodySha256": "74ca730c8855c0b01ce3d4165171f5d6bc3f7080821794df2b6e9aaf2883d333",
+      "markdownBodyBytes": 20296,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Jest test file gutter or Run > Edit Configurations > Jest.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; select config file and watch mode.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-unit-tests-on-karma.html",
+      "officialTitle": "Karma",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-karma.html",
+      "markdownBodySha256": "e994890c67f118d2a8c4e0d84f4c6d936f39070f3035dbb9df255c873e99eab1",
+      "markdownBodyBytes": 17235,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Karma test file gutter or Run > Edit Configurations > Karma.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; generate Karma config and navigate Test Subject.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-unit-tests-on-mocha.html",
+      "officialTitle": "Mocha",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-unit-tests-on-mocha.html",
+      "markdownBodySha256": "15f5fa3665798f4cd9f3ded87bf850b2138e5961e4e2d110ced48b02f9ee6f9f",
+      "markdownBodyBytes": 16479,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Mocha test file gutter or Run > Edit Configurations > Mocha.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; debug single test and compare expected/actual.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "test-react-applications.html",
+      "officialTitle": "Test React applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/test-react-applications.html",
+      "markdownBodySha256": "59e583b0ead5bf12f65181eec156e6844fabb777d360380dd17d50bb1134e8fb",
+      "markdownBodyBytes": 4820,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Jest for React test file gutter or Run > Edit Configurations > Jest for React.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; choose component test and Debug.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "testing-typescript.html",
+      "officialTitle": "Testing TypeScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/testing-typescript.html",
+      "markdownBodySha256": "bcddd59631e9b2ffeb59846e5cd6986420991841721d038f2bd8a21063c19659",
+      "markdownBodyBytes": 8712,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Node.js Test Runner test file gutter or Run > Edit Configurations > Node.js Test Runner.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; run TS test and examine/rerun result.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "thymeleaf.html",
+      "officialTitle": "Thymeleaf",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/thymeleaf.html",
+      "markdownBodySha256": "a589b9f071005529204027378bdc1cd1465f629dc0828a5a9af52b8c8bb745f0",
+      "markdownBodyBytes": 10168,
+      "relatedRequirementIds": [
+        "IDEA-065",
+        "IDEA-015",
+        "IDEA-119"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-129-001",
+        "title": "Thymeleaf template and controller bidirectional navigation with preview"
+      },
+      "workGroup": "spring-template",
+      "documented": {
+        "entry": "Enable Thymeleaf plugin; add it to Spring/Jakarta project; open template/controller.",
+        "interaction": "Complete template expressions, Ctrl+click getter/message/template references, use controller gutter to navigate template and preview.",
+        "result": "Template/controller references resolve and browser prototype renders."
+      },
+      "nextSameInputCheck": "Compare plugin gate, Spring add support, Ctrl+click targets, controller gutter and preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "unit-testing-javascript.html",
+      "officialTitle": "Testing JavaScript",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/unit-testing-javascript.html",
+      "markdownBodySha256": "2a7c5a07310072fa94f56a5b1dc358c1516149818ce52cd100ced5dbbab6f8b3",
+      "markdownBodyBytes": 5433,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-129-002",
+        "title": "JavaScript framework test run, debug, coverage and result navigation"
+      },
+      "workGroup": "javascript-test-overview",
+      "documented": {
+        "entry": "Open JS test with framework plugin and gutter Run/Debug.",
+        "interaction": "Select Mocha/Karma/Jest/Vitest config, run with coverage or debug and navigate results.",
+        "result": "Test Runner displays framework result and coverage if chosen."
+      },
+      "nextSameInputCheck": "Compare gutter, framework picker, Test Runner and source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "unit-testing-node-js.html",
+      "officialTitle": "Testing Node.js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/unit-testing-node-js.html",
+      "markdownBodySha256": "e399be4559146a477f78f8097da80bdf87fc00481c147c645a1875e115360553",
+      "markdownBodyBytes": 22351,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "node-test-overview",
+      "documented": {
+        "entry": "Open Node built-in test or Mocha file.",
+        "interaction": "Run selected test, configure runner, rerun failed and Go to Test Subject.",
+        "result": "Node test tree and source links appear."
+      },
+      "nextSameInputCheck": "Compare built-in/Mocha branches and result navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "validating-web-content-files.html",
+      "officialTitle": "Validating web content files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/validating-web-content-files.html",
+      "markdownBodySha256": "7f0bdbc2cd38e55e704bf7e0446a4c799362330dcc543e137f4ce29bcb9e7165",
+      "markdownBodyBytes": 5052,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-validation",
+      "documented": {
+        "entry": "Settings > Schemas and DTDs > Default XML Schemas; open XML/HTML file.",
+        "interaction": "Choose HTML language level/XSD version and run full validation.",
+        "result": "Editor or Problems reports schema errors."
+      },
+      "nextSameInputCheck": "Compare settings and validation action/results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "viewing-actual-html-dom.html",
+      "officialTitle": "View actual HTML DOM",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-actual-html-dom.html",
+      "markdownBodySha256": "3dcb64bb035569b2109984f8f9955ef7cfbfd0ba9db3d9bbb5ceae64105d365c",
+      "markdownBodyBytes": 4637,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-debug-dom",
+      "documented": {
+        "entry": "Start JavaScript Debug browser session; inspect actual HTML DOM.",
+        "interaction": "Choose page element and view source/DOM tree in debugger.",
+        "result": "Live DOM structure appears alongside project source."
+      },
+      "nextSameInputCheck": "Compare debug tool-window DOM tab, selection and source link.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "viewing-javascript-reference.html",
+      "officialTitle": "JavaScript documentation look-up",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-javascript-reference.html",
+      "markdownBodySha256": "113713f926f8146bb05a451a19f1805e57435c2b3ca697846216d34b043d0054",
+      "markdownBodyBytes": 7183,
+      "relatedRequirementIds": [
+        "IDEA-008",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "js-doc",
+      "documented": {
+        "entry": "Caret on JavaScript symbol; View > Quick Documentation or External Documentation.",
+        "interaction": "Open popup/tool window or MDN/third-party/npm documentation.",
+        "result": "Symbol/package docs appear in chosen surface."
+      },
+      "nextSameInputCheck": "Compare popup, pinned Documentation window and external browser.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "vite.html",
+      "officialTitle": "Vite",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/vite.html",
+      "markdownBodySha256": "74c0f2a1d37a2c1700337c4cdd0ded437225973d942b8cfd90321f01e2aaa7b2",
+      "markdownBodyBytes": 28455,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "Welcome/File > New Project > Vite.",
+        "interaction": "Choose Node, create-vite, framework/TypeScript template; create/open project.",
+        "result": "Vite files, dependencies and npm dev config appear."
+      },
+      "nextSameInputCheck": "Compare wizard, template list, install progress and run config.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "vitest.html",
+      "officialTitle": "Vitest",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/vitest.html",
+      "markdownBodySha256": "611c6b32e70c8d4ed984bc50dc48292903140c1b98c91d9d73f8ccf1230c9ac0",
+      "markdownBodyBytes": 15857,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-test",
+      "documented": {
+        "entry": "Open Vitest test file gutter or Run > Edit Configurations > Vitest.",
+        "interaction": "Run/debug selected test or suite, rerun failed tests and jump from result to source; snapshot and coverage/watch controls.",
+        "result": "Test Runner shows pass/fail tree and source links."
+      },
+      "nextSameInputCheck": "Compare test gutter, configuration fields, results, rerun and navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "vue-js.html",
+      "officialTitle": "Vue.js",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/vue-js.html",
+      "markdownBodySha256": "3b4d0137046fd6b07f500c83309cac7dd9a77d88e382112b855d4eaffac01f47",
+      "markdownBodyBytes": 51998,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-framework",
+      "documented": {
+        "entry": "Welcome/File > New Project > Vue.js.",
+        "interaction": "Choose Node/runtime/project setup or open/clone existing Vue app.",
+        "result": "Vue project and dependencies load."
+      },
+      "nextSameInputCheck": "Compare entitlement/plugin gate, wizard, setup checkbox and import.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-application-web-module-structure.html",
+      "officialTitle": "Populate Web modules",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-application-web-module-structure.html",
+      "markdownBodySha256": "35f25b31d1b64ae3d0b67f5fb1e4aac9f16a8252bfb13ef69aa24d99603de32f",
+      "markdownBodyBytes": 1525,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-web",
+      "documented": {
+        "entry": "Enable Web support for module and inspect Project tree.",
+        "interaction": "Add Java classes, static content, application elements and descriptor references.",
+        "result": "web/WEB-INF/web.xml/src structure supports deployable web module."
+      },
+      "nextSameInputCheck": "Compare generated tree and linked New element actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-development.html",
+      "officialTitle": "Web development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-development.html",
+      "markdownBodySha256": "61002b9ea35fe0b822152881c7ccfdc9a9dca84f4f078940b941859b70a5d894",
+      "markdownBodyBytes": 1686,
+      "relatedRequirementIds": [
+        "IDEA-107",
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-index",
+      "documented": {
+        "entry": "Open Web development help index.",
+        "interaction": "Choose Essentials or Other linked workflows.",
+        "result": "Index itself supplies navigation only."
+      },
+      "nextSameInputCheck": "Use concrete linked pages for UI verification.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-facet-page.html",
+      "officialTitle": "Web facet page",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-facet-page.html",
+      "markdownBodySha256": "3b7da796d8f801a9a556b55942f7d2ede23abf149f890db2c9e9456961e34423",
+      "markdownBodyBytes": 3311,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-facet",
+      "documented": {
+        "entry": "File > Project Structure > Modules > Web facet.",
+        "interaction": "Set web resource directory, descriptor and source roots for artifact.",
+        "result": "Deployment artifact receives configured web content."
+      },
+      "nextSameInputCheck": "Compare facet fields and artifact tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-services-client-facet.html",
+      "officialTitle": "Web services client facet page",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-services-client-facet.html",
+      "markdownBodySha256": "2f5b1b0fc7d8526e71832a387bc8bc52bb29372b7dde94a19850ae30b8d17785",
+      "markdownBodyBytes": 802,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-facet",
+      "documented": {
+        "entry": "File > Project Structure > Modules/Facets > Web Services Client.",
+        "interaction": "Select WS engine archive/libraries.",
+        "result": "Client module gains selected web-service engine."
+      },
+      "nextSameInputCheck": "Compare facet page, archive picker and module library result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "web-services-facet-page.html",
+      "officialTitle": "Web services facet page",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/web-services-facet-page.html",
+      "markdownBodySha256": "c39ff741c2300e5415552d8dc66264c765eb4dc3d4a59602e8715e7ea1851ae8",
+      "markdownBodyBytes": 732,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-facet",
+      "documented": {
+        "entry": "File > Project Structure > Modules/Facets > Web Services.",
+        "interaction": "Select WS engine archive/libraries.",
+        "result": "Server module gains selected web-service engine."
+      },
+      "nextSameInputCheck": "Compare facet page, archive picker and module library result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "webassembly-project.html",
+      "officialTitle": "WebAssembly (Wasm)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/webassembly-project.html",
+      "markdownBodySha256": "bfb26260f869f2e1fcb15847d9c97be33036c74263f11ee9a308906bac9735bc",
+      "markdownBodyBytes": 2579,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-wasm",
+      "documented": {
+        "entry": "File > New > Project > Go; Run > Edit Configurations > Go Build.",
+        "interaction": "Configure Go SDK and WASM target environment/run kind.",
+        "result": "Go build produces .wasm output."
+      },
+      "nextSameInputCheck": "Compare wizard, env fields and generated module.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "wiremock.html",
+      "officialTitle": "WireMock",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/wiremock.html",
+      "markdownBodySha256": "460601e61dbbf799003ab77fda7cb94e4c9fe2727af1dc2248d1b0d8c02172f8",
+      "markdownBodyBytes": 7333,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-102",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-129-003",
+        "title": "WireMock stubs from endpoints/OpenAPI and embedded server"
+      },
+      "workGroup": "spring-test-tool",
+      "documented": {
+        "entry": "Install WireMock plugin; Project > New stub or Endpoints/OpenAPI > Create WireMock Stub.",
+        "interaction": "Run WireMock server via configuration, inspect Services and send HTTP request.",
+        "result": "Stub responds to matching request."
+      },
+      "nextSameInputCheck": "Compare New/Endpoints/OpenAPI entries, config, Services node and response.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-xml.html",
+      "officialTitle": "XML",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-xml.html",
+      "markdownBodySha256": "391cd701cf02cb4dc04deb8f3fda5426473fa3be02b00d8b9203cb073280e17e",
+      "markdownBodyBytes": 3924,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-editor",
+      "documented": {
+        "entry": "Open XML file with unresolved namespace.",
+        "interaction": "Use quick fix Create namespace declaration or configure XML color scheme.",
+        "result": "Namespace declaration is inserted and error resolves."
+      },
+      "nextSameInputCheck": "Compare popup choices, inserted xmlns and editor highlight.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xml-java-binding-reference.html",
+      "officialTitle": "XML-Java Binding Reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xml-java-binding-reference.html",
+      "markdownBodySha256": "229d60cdca2981d9121c96e4cc353c33f4e1b3a7829987f2717eac3012117b83",
+      "markdownBodyBytes": 1306,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jaxb-index",
+      "documented": {
+        "entry": "Open XML-Java Binding Reference index.",
+        "interaction": "Follow concept/procedure links.",
+        "result": "No distinct UI operation is described on index."
+      },
+      "nextSameInputCheck": "Use concrete JAXB page for comparison.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xml-java-binding.html",
+      "officialTitle": "XML-Java Binding",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xml-java-binding.html",
+      "markdownBodySha256": "91a8900029737d61ec0996ef5a9bf6bfa86c608bd4974c12f6e5eebab2747f92",
+      "markdownBodyBytes": 1289,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jaxb-setup",
+      "documented": {
+        "entry": "Install JAX-WS plugin; Settings > Tools > Web Services.",
+        "interaction": "Set XMLBeans installation path and web-services engine.",
+        "result": "IDE can generate Java/XML schema bindings under supported project."
+      },
+      "nextSameInputCheck": "Compare plugin gate, tools settings and generated binding action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xml-refactorings.html",
+      "officialTitle": "XML refactorings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xml-refactorings.html",
+      "markdownBodySha256": "b3490d5eabb3fa82187d506193f83f3e44bb2363bd8363948e8f1735d89d3e1e",
+      "markdownBodyBytes": 5125,
+      "relatedRequirementIds": [
+        "IDEA-024",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-refactor",
+      "documented": {
+        "entry": "Caret on XML symbol > Refactor.",
+        "interaction": "Choose project/module/directory/file scope and optional same-DOCTYPE limit.",
+        "result": "XML references/definitions change in selected scope."
+      },
+      "nextSameInputCheck": "Compare refactor dialog, scope branches, preview and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xpath-and-xslt-support.html",
+      "officialTitle": "XPath and XSLT support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xpath-and-xslt-support.html",
+      "markdownBodySha256": "a5b84aa6b5b7d7337728ee9a9e3d773814e5fd51c5d9f0263083c0b839d92e70",
+      "markdownBodyBytes": 2857,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xpath-plugin",
+      "documented": {
+        "entry": "Enable XPathView + XSLT plugin in Settings > Plugins.",
+        "interaction": "Open XML/XSLT editor and linked expression actions.",
+        "result": "XPath completion/evaluation and XSLT actions become available."
+      },
+      "nextSameInputCheck": "Compare entitlement/plugin gate and editor menu.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xpath-expression-evaluation.html",
+      "officialTitle": "XPath expression evaluation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xpath-expression-evaluation.html",
+      "markdownBodySha256": "980723a65fd1a5aacb3fc3f6a2ca74fb4b646fa9d5d6fe23cfa18b9f773079a1",
+      "markdownBodyBytes": 4245,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xpath-evaluate",
+      "documented": {
+        "entry": "With XPathView plugin, open Evaluate XPath Expression on XML file.",
+        "interaction": "Switch Simple/Advanced mode, enter expression, choose Usage View/new tab.",
+        "result": "Matching XML nodes appear in popup or Find Usages."
+      },
+      "nextSameInputCheck": "Compare mode toggle, history/completion and result placement.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xpath-expression-generation.html",
+      "officialTitle": "XPath expression generation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xpath-expression-generation.html",
+      "markdownBodySha256": "2868410a762bfc6f4bdf6614c16b8953f9a01609db2641179b111084ef15ce80",
+      "markdownBodyBytes": 1999,
+      "relatedRequirementIds": [
+        "IDEA-119"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xpath-generate",
+      "documented": {
+        "entry": "Caret on XML node > View > Unique Path or editor Show Unique XPath.",
+        "interaction": "Generate/copy unique path using id/name attribute or sibling index.",
+        "result": "Popup contains XPath selecting selected node."
+      },
+      "nextSameInputCheck": "Compare menu enablement, path popup and clipboard value.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xpath-plugin-settings.html",
+      "officialTitle": "XPathView + XSLT plugin settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xpath-plugin-settings.html",
+      "markdownBodySha256": "e0e4f0db270707f43bab410f95182876c9ffbc770d57dd56406cb506dfe44ae4",
+      "markdownBodyBytes": 2457,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xpath-settings",
+      "documented": {
+        "entry": "Enable XPathView + XSLT plugin; Settings > XPath Viewer.",
+        "interaction": "Set first-hit scrolling, cursor context, match highlight extent, error stripe markers and colors.",
+        "result": "XPath matches render and navigate according to settings."
+      },
+      "nextSameInputCheck": "Compare five controls and editor highlight after evaluation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "xpath-search.html",
+      "officialTitle": "XPath search",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/xpath-search.html",
+      "markdownBodySha256": "6fbaec17fd68cce1f0f379343d66d2c38c03ebc75fc2f64c3e3f05be394dcb33",
+      "markdownBodyBytes": 2058,
+      "relatedRequirementIds": [
+        "IDEA-021",
+        "IDEA-119"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xpath-search",
+      "documented": {
+        "entry": "Edit > Find > Find by XPath.",
+        "interaction": "Enter XPath 3.0 expression and choose project/directory/custom scope with recursion.",
+        "result": "Matches appear in Find tool window."
+      },
+      "nextSameInputCheck": "Compare search dialog, scope picker, syntax feedback and results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
