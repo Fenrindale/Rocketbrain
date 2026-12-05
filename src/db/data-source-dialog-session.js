@@ -2,6 +2,7 @@
 
 const {randomUUID}=require('node:crypto');
 const {normalizeProfile,normalizeProfileComment}=require('./connection-profiles');
+const {sessionControl}=require('./session-control');
 const {providers,providerFor}=require('./data-source-provider-catalog');
 const {postgresJdbcEndpointUrl,parsePostgresJdbcEndpoint}=require('./postgresql-jdbc');
 const {mysqlJdbcEndpointUrl,parseMysqlJdbcEndpoint}=require('./mysql-jdbc-endpoint');
@@ -16,7 +17,7 @@ const {safeJdbcError}=require('./jdbc-safe-error');
 
 const tabs=Object.freeze(['General','Options','SSH/SSL','Schemas','Advanced']);
 const editable=new Set(['name','group','color','comment','host','port','user','database','tls','ssh',
- 'transport','auth','writeProtection','sessionLifecycle','connectionType','jdbcUrl','socketPath','authMode','provider']);
+ 'transport','auth','writeProtection','sessionLifecycle','sessionControl','connectionType','jdbcUrl','socketPath','authMode','provider']);
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
 const sqliteEditable=new Set(['name','file','connectionType']);
@@ -58,7 +59,8 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
  :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'127.0.0.1',port:3050,
    user:'SYSDBA',database:'',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
-   provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null};
+   provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null,
+   sessionControl:'single-shared'};
 const legacyProvider=saved=>{
  if(saved.profile?.provider)return saved.profile.provider;
  if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird','custom-jdbc'].includes(saved.engine))return saved.engine;
@@ -68,6 +70,7 @@ const legacyProvider=saved=>{
 
 function editMysqlProfile(row,patch){
  const values={...patch},profile=clone(row.profile);
+ if(Object.hasOwn(values,'sessionControl'))sessionControl(values.sessionControl);
  if(Object.hasOwn(values,'provider')){
   if(row.engine!=='mysql-family'||!['mysql','mariadb'].includes(values.provider))
    throw dialogFail('Only an unclassified saved source can choose MySQL or MariaDB.');
@@ -218,6 +221,17 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    driverStatus:row.driverStatus,test:null,problems:[]});
   return known.concat([...drafts.values()].filter(row=>row.created&&!removed.has(row.profile.id)));
  }
+ function pendingSessionModeChanges(){
+  const activeId=database?.activeConnectionProfile?.()?.id;
+  return [...drafts.values()].flatMap(row=>{
+   if(!row.dirty||row.created||!['mysql','mariadb','mysql-family'].includes(row.engine))return [];
+   const saved=existing(row.profile.id);
+   if(!saved||saved.profile.sessionControl===row.profile.sessionControl||
+      activeId!==row.profile.id&&!database?.hasProfileConsole?.(row.profile.id))return [];
+   return [{id:row.profile.id,name:row.profile.name,
+    from:saved.profile.sessionControl||'legacy',to:row.profile.sessionControl||'legacy'}];
+  });
+ }
  function assertOpen(){if(closed)throw Error('The data source dialog is closed.');}
  function assertTrusted(){if(!isTrusted())throw Error('Trust this workspace before managing data sources.');}
  function editableEntry(){
@@ -243,7 +257,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   let name=numberedName(number++);
   while(taken.has(name.toLocaleLowerCase()))name=numberedName(number++);
   const id=randomUUID();
-  const row={profile:{...clone(source.profile),id,name},engine:source.engine,created:true,dirty:true,
+  const profile={...clone(source.profile),id,name};
+  if(['mysql','mariadb','mysql-family'].includes(source.engine)&&!profile.sessionControl)
+   profile.sessionControl='single-shared';
+  const row={profile,engine:source.engine,created:true,dirty:true,
    passwordPolicy:'never',hasSavedPassword:false,test:null,problems:[]};
   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
   selected=id;section='Data Sources';tab='General';return snapshot();
@@ -336,6 +353,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     ...(chosen.rebindDriver&&{rebindDriver:true}),
     test:chosen.test?clone(chosen.test):null,problems:clone(chosen.problems)}:null,
    pendingRemovals:[...removed.keys()],pendingTemplateRemovals:[...templateRemovals.keys()],problem:dialogProblem,
+   pendingSessionModeChanges:pendingSessionModeChanges(),
    actions:{test:!!(section==='Drivers'?currentDriver():section==='Data Sources'?chosen:null)&&!busy&&isTrusted(),
     saveTemplate:section==='Data Sources'&&!!chosen&&chosen.engine!=='mysql-family'&&
      !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
@@ -815,6 +833,11 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      }
     }
     for(const draft of schemaDrafts.values())if(schemaDirty(draft))assertSchemaBinding(draft);
+    const sessionModeChanges=pendingSessionModeChanges();
+    const modeDecisions=request.sessionModeApplyById;
+    if(sessionModeChanges.some(change=>!modeDecisions||typeof modeDecisions!=='object'||
+       Array.isArray(modeDecisions)||!['keep','disconnect'].includes(modeDecisions[change.id])))
+     throw dialogFail('Choose No or Yes in Apply Changes before changing a connected data source session mode.');
     for(const [id,removal] of removed){
      const backend=registry.get(removal.engine);
      await backend.remove({id,expectedRevision:removal.revision,disconnect:false});
@@ -835,6 +858,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       rebindDriver:customJdbc&&row.rebindDriver===true,
       rebindProof:customJdbc&&row.rebindDriver===true?row.rebindProof:undefined,
       password:credential.password,openBaoToken:credential.openBaoToken,
+      ...(sessionModeChanges.some(change=>change.id===id)&&{sessionModeApply:modeDecisions[id]}),
       clientIdentityPassphrase:credential.clientIdentityPassphrase,
       trustStorePassphrase:credential.trustStorePassphrase,sshCredential:credential.sshCredential,
       passwordPolicy:row.passwordPolicy,

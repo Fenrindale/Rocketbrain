@@ -58,6 +58,65 @@ function schemaFixture(engine='mysql'){
  return {profile,profiles,active,live,selected,commits,catalog,database,open};
 }
 
+test('central MySQL and MariaDB drafts default to one shared session without changing saved legacy sources',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine});
+  assert.equal(dialog.snapshot().selected.profile.sessionControl,'single-shared');
+  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
+  const tested=await dialog.dispatch({action:'test',password:'temporary'});
+  assert.equal(tested.selected.test.ok,true);
+  assert.equal(profiles.calls[0].profile.sessionControl,'single-shared');
+  assert.equal(profiles.list().length,0);
+  await dialog.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,0);
+
+  const legacy={...base(),provider:engine};
+  const saved=manager([{id:legacy.id,profile:legacy,revision:1,hasSavedPassword:false}]);
+  const existing=createDataSourceDialogSession(saved,{selectedId:legacy.id});
+  assert.equal(existing.snapshot().selected.profile.sessionControl,undefined);
+  assert.deepEqual(existing.snapshot().pendingSessionModeChanges,[]);
+  await existing.dispatch({action:'cancel'});
+  assert.equal(saved.list()[0].profile.sessionControl,undefined);
+ }
+});
+
+test('central Apply Changes requires No or Yes for a connected session mode edit before saving',async()=>{
+ const profile={...base(),provider:'mysql',sessionControl:'single-shared'};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const decisions=[];
+ const originalSave=profiles.save;
+ profiles.save=async request=>{decisions.push(request.sessionModeApply);return originalSave(request);};
+ const database={activeConnectionProfile:()=>({id:profile.id}),hasProfileConsole:()=>false};
+ let dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id,database});
+ let state=await dialog.dispatch({action:'edit',values:{sessionControl:'shared-introspection'}});
+ assert.deepEqual(state.pendingSessionModeChanges,[{id:profile.id,name:profile.name,
+  from:'single-shared',to:'shared-introspection'}]);
+ assert.equal(state.selected.profile.sessionControl,'shared-introspection');
+ state=await dialog.dispatch({action:'test',password:'temporary'});
+ assert.equal(state.selected.test.ok,true);
+ assert.equal(profiles.list()[0].profile.sessionControl,'single-shared');
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.match(state.problem.message,/Choose No or Yes/);
+ assert.deepEqual(decisions,[]);
+ state=await dialog.dispatch({action:'apply',sessionModeApplyById:{[profile.id]:'keep'}});
+ assert.equal(state.lastApply.failed,false);
+ assert.deepEqual(decisions,['keep']);
+ assert.equal(profiles.list()[0].profile.sessionControl,'shared-introspection');
+ await dialog.dispatch({action:'cancel'});
+
+ dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id,database});
+ await dialog.dispatch({action:'edit',values:{sessionControl:'dedicated'}});
+ await dialog.dispatch({action:'cancel'});
+ assert.equal(profiles.list()[0].profile.sessionControl,'shared-introspection');
+ dialog=createDataSourceDialogSession(profiles,{selectedId:profile.id,database});
+ await dialog.dispatch({action:'edit',values:{sessionControl:'dedicated'}});
+ state=await dialog.dispatch({action:'apply',sessionModeApplyById:{[profile.id]:'disconnect'}});
+ assert.equal(state.lastApply.failed,false);
+ assert.deepEqual(decisions,['keep','disconnect']);
+ assert.equal(profiles.list()[0].profile.sessionControl,'dedicated');
+});
+
 test('MySQL and MariaDB Schemas tab stages the same catalog selection until Apply or OK',async()=>{
  for(const engine of ['mysql','mariadb']){
   const f=schemaFixture(engine);
