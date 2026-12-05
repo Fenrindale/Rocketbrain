@@ -18,6 +18,7 @@
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
   const recoverableDrafts = new Map();
   const localFilters = new Map();
+  let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true };
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -755,9 +756,9 @@
     return record.tableLayout?.key || JSON.stringify([record.clientId || '', record.result.edit.table]);
   }
   function rememberFilterBar(record, kind, value) {
-    if (!value.trim()) return;
+    if (!value.trim() || dataEditorPreferences.filterHistorySize === 0) return;
     const key = filterBarKey(record), current = filterBarHistory.get(key) || { where: [], order: [] };
-    current[kind] = [value, ...current[kind].filter(item => item !== value)].slice(0, 20);
+    current[kind] = [value, ...current[kind].filter(item => item !== value)].slice(0, dataEditorPreferences.filterHistorySize);
     filterBarHistory.delete(key);
     filterBarHistory.set(key, current);
     if (filterBarHistory.size > 50) filterBarHistory.delete(filterBarHistory.keys().next().value);
@@ -1390,7 +1391,8 @@
     const signature = JSON.stringify(record.result.columns);
     let state = localFilters.get(record.id);
     if (!state || state.signature !== signature) {
-      state = { signature, enabled: false, rules: new Map(), sortViaOrderBy: true, sort: [] };
+      state = { signature, enabled: dataEditorPreferences.localFilterByDefault, rules: new Map(),
+        sortViaOrderBy: dataEditorPreferences.sortViaOrderBy, sort: [] };
       localFilters.set(record.id, state);
     }
     return state;
@@ -3294,6 +3296,27 @@
       return;
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
+    const requestedPreferences = event.data.dataEditorPreferences;
+    if (requestedPreferences && typeof requestedPreferences === 'object') {
+      const requestedSize = requestedPreferences.filterHistorySize;
+      const nextPreferences = {
+        filterHistorySize: Number.isInteger(requestedSize) && requestedSize >= 0 && requestedSize <= 100
+          ? requestedSize : 20,
+        localFilterByDefault: requestedPreferences.localFilterByDefault === true,
+        sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false
+      };
+      if (nextPreferences.filterHistorySize !== dataEditorPreferences.filterHistorySize ||
+          [...filterBarHistory.values()].some(value => value.where.length > nextPreferences.filterHistorySize ||
+            value.order.length > nextPreferences.filterHistorySize)) {
+        for (const [key, value] of filterBarHistory) {
+          value.where = value.where.slice(0, nextPreferences.filterHistorySize);
+          value.order = value.order.slice(0, nextPreferences.filterHistorySize);
+          if (!value.where.length && !value.order.length) filterBarHistory.delete(key);
+        }
+        persist();
+      }
+      dataEditorPreferences = nextPreferences;
+    }
     if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }
     const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly;
     history = event.data.history;

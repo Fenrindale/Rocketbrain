@@ -427,6 +427,7 @@ test('DataGrip query result setting reuses an unpinned tab per SQL editor and se
     return { get(key, fallback) {
       if (key === 'activateOutputOnlyForSelectedFile') return true;
       if (key === 'showResultsIn') return 'databaseOutput';
+      if (key.startsWith('dataEditor.')) return fallback;
       assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback;
     } };
   } } };

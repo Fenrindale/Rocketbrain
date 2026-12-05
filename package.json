@@ -3306,6 +3306,26 @@
           "scope": "resource",
           "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
         },
+        "rocketbrain.database.dataEditor.filterHistorySize": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 0,
+          "maximum": 100,
+          "scope": "resource",
+          "description": "Database | Data Editor and Viewer: recently used WHERE and ORDER BY conditions retained per table in the current result view. Zero clears the local history."
+        },
+        "rocketbrain.database.dataEditor.localFilterByDefault": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Database | Data Editor and Viewer: enable the local filter for each newly opened result grid. Existing grids keep their chosen state."
+        },
+        "rocketbrain.database.dataEditor.sortViaOrderBy": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Database | Data Editor and Viewer: use server ORDER BY by default for newly opened table grids. When off, header sorting initially uses the loaded rows."
+        },
         "rocketbrain.docker.registryPermissionProfiles": {
           "type": "array",
           "default": [],

@@ -639,7 +639,13 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
 			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
 			options: [25, 50, 100, 200, 500].map(value => ({ value: String(value), label: String(value) })) },
-	], note: 'This page currently controls new MySQL and MariaDB table previews.' },
+		{ key: 'rocketbrain.database.dataEditor.filterHistorySize', label: 'Filter history size', kind: 'number', min: 0, max: 100,
+			description: 'Maximum recently used WHERE and ORDER BY conditions retained per table in this result view. Zero clears its history.' },
+		{ key: 'rocketbrain.database.dataEditor.localFilterByDefault', label: 'Enable local filter by default', kind: 'checkbox',
+			description: 'Turn on the loaded-row filter for each newly opened grid. Already open grids keep their selected state.' },
+		{ key: 'rocketbrain.database.dataEditor.sortViaOrderBy', label: 'Sort via ORDER BY', kind: 'checkbox',
+			description: 'Use server ORDER BY when a new table grid starts. Turn off to sort loaded rows locally until changed in that grid.' },
+	], note: 'These settings govern the current result view and newly opened MySQL and MariaDB table grids.' },
 	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
 		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',
 			description: 'Choose expanded or compact SQL layout.',
@@ -13546,6 +13552,11 @@ class RocketbrainWorkbench {
 				}
 				if (draft.field.kind !== 'number') continue;
 				const number = Number(draft.value);
+				if (draft.field.key === 'rocketbrain.database.dataEditor.filterHistorySize' &&
+					!Number.isInteger(number)) {
+					message = 'Filter history size must be a whole number between 0 and 100.';
+					updateFooter(); return false;
+				}
 				if (!String(draft.value).trim() || !Number.isFinite(number) ||
 					(draft.field.min !== undefined && number < draft.field.min) ||
 					(draft.field.max !== undefined && number > draft.field.max)) {

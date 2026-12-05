@@ -20,7 +20,13 @@ assert(start >= 0, 'The current Data Editor and Viewer settings form was not fou
 const formEnd = source.indexOf('], note:', start);
 assert(formEnd > start, 'The current Data Editor and Viewer settings form could not be bounded.');
 const formKeys = [...source.slice(start, formEnd).matchAll(/\bkey:\s*'([^']+)'/g)].map(match => match[1]);
-assert.deepEqual(formKeys, ['rocketbrain.database.dataEditor.pageSize'], 'Review the source route mapping after changing the settings form.');
+const scopedEntries = new Map([
+  ['Limit page size to', 'rocketbrain.database.dataEditor.pageSize'],
+  ['Filter history size', 'rocketbrain.database.dataEditor.filterHistorySize'],
+  ['Enable local filter by default', 'rocketbrain.database.dataEditor.localFilterByDefault'],
+  ['Sort via ORDER BY', 'rocketbrain.database.dataEditor.sortViaOrderBy']
+]);
+assert.deepEqual(formKeys, [...scopedEntries.values()], 'Review the source route mapping after changing the settings form.');
 
 const gateNames = [
   'entryPoint', 'enabledConditions', 'dialogOrPopup', 'inputAndCancel',
@@ -35,12 +41,12 @@ const rows = page.rows.map((row, index) => ({
   evidenceLevel: 'official-reference-table-label-only',
   controlType: 'unknown',
   behavior: 'unknown-until-original-input',
-  currentSourceEntry: index === 0
+  currentSourceEntry: scopedEntries.has(row.label)
     ? {
         status: 'possible-bounded-correspondence',
         path: sourcePath,
-        setting: formKeys[0],
-        note: 'The local form has a Page size setting; label, options, effects and persistence have not been paired with the original.'
+        setting: scopedEntries.get(row.label),
+        note: 'A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired.'
       }
     : {
         status: 'not-linked-in-current-settings-form',

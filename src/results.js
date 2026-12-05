@@ -97,6 +97,7 @@ class ResultsView {
     const outputSettingChanged = vscode.workspace?.onDidChangeConfiguration?.(event => {
       if (event.affectsConfiguration?.('rocketbrain.database.showTimestampForQueryOutput')) this.sendDatabaseOutput();
       if (event.affectsConfiguration?.('rocketbrain.database.showResultsIn')) this.onResultsLocationChanged();
+      if (event.affectsConfiguration?.('rocketbrain.database.dataEditor')) this.send();
       if (event.affectsConfiguration?.('rocketbrain.database.resultToolWindowViewMode')) {
         void this.onWindowModeChanged();
       }
@@ -124,6 +125,16 @@ class ResultsView {
   windowMode() {
     return this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
       ?.get?.('resultToolWindowViewMode', 'dock-pinned') === 'window';
+  }
+  dataEditorPreferences() {
+    const config = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
+    const requestedHistory = config?.get?.('dataEditor.filterHistorySize', 20);
+    return {
+      filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
+        ? requestedHistory : 20,
+      localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', false) === true,
+      sortViaOrderBy: config?.get?.('dataEditor.sortViaOrderBy', true) !== false
+    };
   }
   moveFocusToWindowAfterQuery() {
     return this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
@@ -1373,10 +1384,12 @@ class ResultsView {
     if (!entry.ready) return;
     const record = this.history.find(item => item.id === entry.id && item.surface === 'table' && !item.closing);
     if (record) entry.panel.webview.postMessage({ type: 'results', history: [this.webviewRecord(record)],
-      selectedResultId: record.id, activeClientId: record.clientId, showResults: true });
+      selectedResultId: record.id, activeClientId: record.clientId, showResults: true,
+      dataEditorPreferences: this.dataEditorPreferences() });
   }
   send(showResults = false) {
     const history = this.history.filter(record => record.surface !== 'table').map(record => this.webviewRecord(record));
+    const dataEditorPreferences = this.dataEditorPreferences();
     const panelVisibleResultIds = this.inlineViews.size ? this.history.filter(record => {
       if (record.surface === 'table' || record.closing) return false;
       const owner = this.queryEditors.get(record);
@@ -1386,16 +1399,19 @@ class ResultsView {
       if (!inlineView.inlineReady) continue;
       inlineView.webview.postMessage({ type: 'results', history, visibleResultIds: [inlineView.inlineResultId],
         selectedResultId: inlineView.inlineResultId, activeClientId: this.activeClientId,
+        dataEditorPreferences,
         ...(showResults && inlineView === this.view && { showResults: true }) });
     }
     if (this.panelView) this.panelView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
+      dataEditorPreferences,
       ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
       outputOnly: this.resultsLocation() === 'editor' && this.inlineViews.size > 0 ||
         this.view === this.windowView,
       ...(showResults && this.panelView === this.view && { showResults: true }) });
     if (this.windowView) this.windowView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
+      dataEditorPreferences,
       ...(showResults && this.windowView === this.view && { showResults: true }) });
     for (const entry of this.tablePanels.values()) this.sendTablePanel(entry);
   }

@@ -31,7 +31,7 @@
         "status": "possible-bounded-correspondence",
         "path": "desktop/workbench/rocketbrainTitlebar.ts",
         "setting": "rocketbrain.database.dataEditor.pageSize",
-        "note": "The local form has a Page size setting; label, options, effects and persistence have not been paired with the original."
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
       },
       "originalInstalledObservation": "not-observed",
       "rocketbrainInstalledObservation": "not-observed",
@@ -82,10 +82,10 @@
       "controlType": "unknown",
       "behavior": "unknown-until-original-input",
       "currentSourceEntry": {
-        "status": "not-linked-in-current-settings-form",
+        "status": "possible-bounded-correspondence",
         "path": "desktop/workbench/rocketbrainTitlebar.ts",
-        "setting": null,
-        "note": "This scoped form check is not a whole-repository implementation verdict."
+        "setting": "rocketbrain.database.dataEditor.filterHistorySize",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
       },
       "originalInstalledObservation": "not-observed",
       "rocketbrainInstalledObservation": "not-observed",
@@ -298,10 +298,10 @@
       "controlType": "unknown",
       "behavior": "unknown-until-original-input",
       "currentSourceEntry": {
-        "status": "not-linked-in-current-settings-form",
+        "status": "possible-bounded-correspondence",
         "path": "desktop/workbench/rocketbrainTitlebar.ts",
-        "setting": null,
-        "note": "This scoped form check is not a whole-repository implementation verdict."
+        "setting": "rocketbrain.database.dataEditor.localFilterByDefault",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
       },
       "originalInstalledObservation": "not-observed",
       "rocketbrainInstalledObservation": "not-observed",
@@ -676,10 +676,10 @@
       "controlType": "unknown",
       "behavior": "unknown-until-original-input",
       "currentSourceEntry": {
-        "status": "not-linked-in-current-settings-form",
+        "status": "possible-bounded-correspondence",
         "path": "desktop/workbench/rocketbrainTitlebar.ts",
-        "setting": null,
-        "note": "This scoped form check is not a whole-repository implementation verdict."
+        "setting": "rocketbrain.database.dataEditor.sortViaOrderBy",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
       },
       "originalInstalledObservation": "not-observed",
       "rocketbrainInstalledObservation": "not-observed",
