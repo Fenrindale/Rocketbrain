@@ -121,6 +121,7 @@ function publicPath(name) {
       name === 'scripts/build-idea-official-body-overlay-131.mjs' ||
       name === 'scripts/build-idea-official-body-digest-backfill-133.mjs' ||
       name === 'scripts/build-datagrip-official-body-addendum-126.mjs' ||
+      name === 'scripts/build-datagrip-official-body-addendum-127.mjs' ||
       name === 'scripts/reconcile-official-candidates-132.mjs' ||
       name === 'scripts/build-idea-official-topic-census-103.mjs' ||
       name === 'scripts/build-datagrip-screen-candidates-104.mjs' ||

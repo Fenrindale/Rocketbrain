@@ -1,0 +1,1494 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "product": "DataGrip 2026.3",
+  "scope": "Second deterministic 25-topic review of new independent UI/settings flows without direct canonical requirement links.",
+  "method": "Re-fetch official 2026.3 HTML article bytes, paraphrase user-visible branches and map to existing triage groups. No installed product input or binary inspection.",
+  "selection": {
+    "sourceOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+    "sourceTriage": "docs/datagrip-p0-topic-triage-20261202.json",
+    "priorAddendum": "docs/datagrip-official-body-addendum-126.json",
+    "order": [
+      "accessibility.html",
+      "add-edit-filter.html",
+      "add-edit-pattern-dialog.html",
+      "code-folding-settings.html",
+      "customizing-profiles.html",
+      "documentation-tool-window.html",
+      "inlay-hints.html",
+      "language-and-region.html",
+      "menus-and-toolbars-appearance-settings.html",
+      "plugins-settings.html",
+      "settings-accessibility.html",
+      "settings-file-colors.html",
+      "settings-required-plugins.html",
+      "settings-scopes.html",
+      "settings-smart-keys-html-css.html",
+      "settings-smart-keys-json.html",
+      "settings-smart-keys-markdown.html",
+      "settings-smart-keys.html",
+      "settings-todo.html",
+      "todo-tool-window.html",
+      "using-todo.html",
+      "update.html",
+      "structural-search-and-replace-examples.html",
+      "troubleshooting-materials.html",
+      "reporting-loading-of-database-objects-takes-too-much-time.html"
+    ],
+    "priorOfficialTopics": 557,
+    "priorWithoutDirectRequirementUrl": 474,
+    "priorAddendumSelected": 25,
+    "independentWithoutDirectRequirementUrl": 75,
+    "independentReviewedAcrossTwoAddenda": 50,
+    "independentRemainingAfterThisAddendum": 25
+  },
+  "counts": {
+    "selected": 25,
+    "liveOfficialBodiesFetched": 25,
+    "currentHashMatchesPrior": 25,
+    "mappedToExistingCandidateGroup": 25,
+    "proposedCanonicalContractGroups": 14,
+    "exactCanonicalRequirementLinksAdded": 0,
+    "originalInstalledInteractions": 0,
+    "rocketbrainInstalledInteractions": 0,
+    "pairedAccepted": 0
+  },
+  "interpretation": "Body-to-candidate evidence is added; no source implementation or installed parity is inferred.",
+  "proposedCanonicalContracts": [
+    {
+      "proposalId": "DG-NEW-ACCESSIBILITY",
+      "reason": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI.",
+      "documentedBy": [
+        "accessibility.html",
+        "settings-accessibility.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
+        "enabledConditions": "Screen reader/keyboard/vision settings chosen for the current OS",
+        "dialogOrPopup": "Enable screen reader prompt and Accessibility settings",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Keyboard focus, sound, contrast and zoom reflect selected accessibility settings",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-TODO",
+      "reason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow.",
+      "documentedBy": [
+        "add-edit-filter.html",
+        "add-edit-pattern-dialog.html",
+        "settings-todo.html",
+        "todo-tool-window.html",
+        "using-todo.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+        "enabledConditions": "Project files contain matching TODO patterns",
+        "dialogOrPopup": "TODO tool window with project/current file/scope/changelist tabs and pattern/filter settings",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-CODE-FOLDING",
+      "reason": "Folding settings change both the gutter controls and initial file-open state.",
+      "documentedBy": [
+        "code-folding-settings.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Editor folding gutters and Settings | Editor | General | Code Folding",
+        "enabledConditions": "Foldable source structure in an editor",
+        "dialogOrPopup": "Code Folding settings page and fold markers",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Chosen regions collapse or expand and default fold rules affect newly opened code",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-INSPECTION-PROFILES",
+      "reason": "Profile creation, sharing, import and export have distinct Settings and file-picker outcomes.",
+      "documentedBy": [
+        "customizing-profiles.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings | Editor | Inspections > profile actions",
+        "enabledConditions": "Project or IDE inspection scheme selected",
+        "dialogOrPopup": "Create/copy/import/export/scope and severity controls",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Selected profile controls enabled inspections and severity for its scope",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-DOCUMENTATION-WINDOW",
+      "reason": "Ctrl+Q switches from a popup to a docked tool window with its own navigation and options.",
+      "documentedBy": [
+        "documentation-tool-window.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Quick Documentation Ctrl+Q twice or popup Open in Documentation Tool Window",
+        "enabledConditions": "Symbol/object with available documentation",
+        "dialogOrPopup": "Quick Documentation popup becomes a dockable Documentation tool window",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Documentation appears in the window and follows configured selection/navigation",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-INLAY-HINTS",
+      "reason": "Hint context actions, global toggle and SQL-only hint contexts require separate input checks.",
+      "documentedBy": [
+        "inlay-hints.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Editor hint context menu or Settings | Editor | Inlay Hints",
+        "enabledConditions": "SQL context that produces a supported hint",
+        "dialogOrPopup": "Hint popup and settings for type, style and color",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Hints display or disappear according to category and language settings",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-CAND-LANGUAGE-REGION",
+      "reason": "First-start region choice and later language/plugin settings form a persistent application flow.",
+      "documentedBy": [
+        "language-and-region.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "First launch region prompt; Settings > Appearance & Behavior > System Settings > Language and Region.",
+        "enabledConditions": "Korean, Chinese and Japanese language packs are bundled/enabled by default; other languages require a separate plugin.",
+        "dialogOrPopup": "OS/UI language mismatch can show a suggestion; Get More Languages opens plugin acquisition.",
+        "inputAndCancel": "Dismiss/hide of the language suggestion is documented; first-run region prompt cancellation is not specified.",
+        "errorOutcome": "Unavailable language pack and marketplace install failure are not specified.",
+        "successOutcome": "Language and region selections affect displayed UI and region-dependent services or routing.",
+        "restartOrPersistence": "The article does not state when language changes take effect; observe immediate versus restart behavior."
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "reason": "Menu/toolbar action trees and Restore Actions alter the actual position of commands.",
+      "documentedBy": [
+        "menus-and-toolbars-appearance-settings.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings | Appearance & Behavior | Menus and Toolbars",
+        "enabledConditions": "Menu/toolbar action tree available",
+        "dialogOrPopup": "Action tree, add/move/remove/icon controls and restore action",
+        "inputAndCancel": "Apply accepts changed layout; Settings Cancel should discard unapplied edits",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Selected menus and toolbar positions contain the configured actions",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-PLUGIN-MANAGEMENT",
+      "reason": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions.",
+      "documentedBy": [
+        "plugins-settings.html",
+        "settings-required-plugins.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings | Plugins",
+        "enabledConditions": "Plugin available in bundled, Marketplace, custom repository or local archive source",
+        "dialogOrPopup": "Plugin details, repository management, install/enable/update and project-required plugin notices",
+        "inputAndCancel": "Install/disable/update action may prompt restart; canceled installation must not enable plugin",
+        "errorOutcome": "Missing/incompatible plugin or repository/network failure must show actionable status",
+        "successOutcome": "Installed/enabled plugin contributes its declared UI commands and project requirements",
+        "restartOrPersistence": "Restart prompt and enabled state must be checked after relaunch"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-FILE-SCOPES-COLORS",
+      "reason": "Scope patterns and file-color associations affect tabs, Files and search results.",
+      "documentedBy": [
+        "settings-file-colors.html",
+        "settings-scopes.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
+        "enabledConditions": "Project or attached files available for scope matching",
+        "dialogOrPopup": "Scope pattern editor, validation and color assignment",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "Invalid scope pattern displays an error rather than silently matching files",
+        "successOutcome": "Local/shared scope include/exclude rules and priority-ordered colors change Files, tabs, search and operations constrained to the selected scope",
+        "restartOrPersistence": "Local rules in IDE configuration and shared rules in project .idea files; installed reopening behavior not tested"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-SMART-KEYS",
+      "reason": "General and language-specific typing options change editor input for several file contexts.",
+      "documentedBy": [
+        "settings-smart-keys-html-css.html",
+        "settings-smart-keys-json.html",
+        "settings-smart-keys-markdown.html",
+        "settings-smart-keys.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings | Editor | General | Smart Keys",
+        "enabledConditions": "Editor focus and relevant file type or context",
+        "dialogOrPopup": "Smart Keys options for pairs, Tab, Home/End, CamelHumps and paste/reformat",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "Typing/navigation follows selected Smart Keys rules",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-UPDATE-UX",
+      "reason": "The standalone top-right update control, choices and policy settings are application-level flow.",
+      "documentedBy": [
+        "update.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Settings | Appearance & Behavior | System Settings | Updates or Help | Check for Updates",
+        "enabledConditions": "Standalone installation and network/update source available",
+        "dialogOrPopup": "Update notification, channel choice and install/postpone/ignore actions",
+        "inputAndCancel": "Postpone or ignore without applying; exact cancellation result needs installed observation",
+        "errorOutcome": "Offline check cannot fetch/apply patch and requires manual installer",
+        "successOutcome": "Chosen update installs and exposes the newer version",
+        "restartOrPersistence": "New version/restart outcome and ignored-update persistence require installed observation"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-NEW-STRUCTURAL-SEARCH",
+      "reason": "Modifier panels and Find/Replace result actions go beyond plain text search.",
+      "documentedBy": [
+        "structural-search-and-replace-examples.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Edit | Find | Search Structurally / Replace Structurally",
+        "enabledConditions": "SQL code and a structural template with optional variables/modifiers",
+        "dialogOrPopup": "Pattern/variable options and results or replacement preview",
+        "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+        "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+        "successOutcome": "SQL syntax-aware matches or selected replacements are applied",
+        "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    },
+    {
+      "proposalId": "DG-CAND-HELP-DIAGNOSTICS",
+      "reason": "SQL logs and per-source introspection diagnostic mode produce different support artifacts.",
+      "documentedBy": [
+        "troubleshooting-materials.html",
+        "reporting-loading-of-database-objects-takes-too-much-time.html"
+      ],
+      "acceptanceCheckpoints": {
+        "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
+        "enabledConditions": "Offline help needs its plugin; AI docs need AI Assistant. Logs can be opened without these optional plugins.",
+        "dialogOrPopup": "Debug Log Settings opens category controls; support entry opens a request form or external destination.",
+        "inputAndCancel": "Support form cancellation and diagnostic settings cancellation are not specified in these articles.",
+        "errorOutcome": "Offline/unavailable help and diagnostic collection failure are not specified; observe installation and failure states directly.",
+        "successOutcome": "Selected log opens, debug categories are configured, or contextual help/support entry opens with appropriate product context.",
+        "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
+      },
+      "status": "proposed; original and Rocketbrain installed input not compared"
+    }
+  ],
+  "rows": [
+    {
+      "slug": "accessibility.html",
+      "title": "Accessibility",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/accessibility.html",
+        "format": "official-html",
+        "utf8Bytes": 57440,
+        "sha256": "ade5b33210a443b829dc6a3ce6c050bbd555d1c501369707e70f41572f3d3db0",
+        "articleTextCharacters": 15084,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "First launch screen-reader suggestion, Settings > Appearance & Behavior > Accessibility, or View > Appearance > Zoom IDE.",
+        "action": "Enable screen-reader support or adjust zoom, contrast, sound, fonts and keyboard focus.",
+        "popupOrSetting": "First-launch enable prompt; Accessibility settings; Zoom IDE popup.",
+        "cancel": null,
+        "error": null,
+        "success": "Selected accessibility controls change UI appearance, focus behavior or event sounds.",
+        "restartOrPersistence": "Settings are saved with OK; individual restart behavior is not specified.",
+        "providerApplicability": "IDE-wide Windows, macOS and Linux UI; screen-reader integrations differ by OS."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-ACCESSIBILITY",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
+          "enabledConditions": "Screen reader/keyboard/vision settings chosen for the current OS",
+          "dialogOrPopup": "Enable screen reader prompt and Accessibility settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Keyboard focus, sound, contrast and zoom reflect selected accessibility settings",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "add-edit-filter.html",
+      "title": "Add / Edit Filter Dialog",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+        "format": "official-html",
+        "utf8Bytes": 7828,
+        "sha256": "c9d0635dd8a170ef21e2779e1e1f57098cb2e757b0c8d0ff179f26a19d1df203",
+        "articleTextCharacters": 498,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > TODO > Filters > Add or Edit.",
+        "action": "Name a filter and select the TODO patterns it includes.",
+        "popupOrSetting": "Add/Edit Filter dialog with Name and pattern checkboxes.",
+        "cancel": null,
+        "error": null,
+        "success": "Accepted filter becomes selectable for TODO results.",
+        "restartOrPersistence": null,
+        "providerApplicability": "Project source comments; no database provider dependency."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+          "enabledConditions": "Project files contain matching TODO patterns",
+          "dialogOrPopup": "TODO tool window with project/current file/scope/changelist tabs and pattern/filter settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "add-edit-pattern-dialog.html",
+      "title": "Add / Edit Pattern Dialog",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+        "format": "official-html",
+        "utf8Bytes": 9110,
+        "sha256": "f3f1857d242c097070613b3d7e11e44fce4320de504bdec1a15891e9d3180ae6",
+        "articleTextCharacters": 1145,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > TODO > Patterns > Add or Edit.",
+        "action": "Enter a TODO regular expression and choose icon, case sensitivity and visual style.",
+        "popupOrSetting": "Add/Edit Pattern dialog with regex, icon, font, colors, error stripe and effects.",
+        "cancel": null,
+        "error": null,
+        "success": "Accepted pattern defines which valid source comments are recognized as TODO items.",
+        "restartOrPersistence": null,
+        "providerApplicability": "Supported file comment syntax; no database provider dependency."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+          "enabledConditions": "Project files contain matching TODO patterns",
+          "dialogOrPopup": "TODO tool window with project/current file/scope/changelist tabs and pattern/filter settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "code-folding-settings.html",
+      "title": "Code Folding",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
+        "format": "official-html",
+        "utf8Bytes": 9266,
+        "sha256": "0a23e066f65014097e8db8e02c8e6a068927f021ce33a76f3b3bbac45009d12f",
+        "articleTextCharacters": 938,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > General > Code Folding.",
+        "action": "Choose arrow visibility and which fragments fold when a file is first opened.",
+        "popupOrSetting": "Code Folding settings page with Show code folding arrows and Fold by default.",
+        "cancel": null,
+        "error": null,
+        "success": "Newly opened editor files use the selected folding and gutter-arrow behavior.",
+        "restartOrPersistence": null,
+        "providerApplicability": "Editor file types with foldable structure; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-CODE-FOLDING",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Editor folding gutters and Settings | Editor | General | Code Folding",
+          "enabledConditions": "Foldable source structure in an editor",
+          "dialogOrPopup": "Code Folding settings page and fold markers",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Chosen regions collapse or expand and default fold rules affect newly opened code",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Folding settings change both the gutter controls and initial file-open state."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "customizing-profiles.html",
+      "title": "Inspection profiles",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/customizing-profiles.html",
+        "format": "official-html",
+        "utf8Bytes": 21943,
+        "sha256": "3d23348f8a4fc4aff80f84b450be2a4b2836e569063d3f15990417694a857571",
+        "articleTextCharacters": 4284,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > Inspections, or Ctrl+Alt+Shift+H > Configure Inspections.",
+        "action": "Duplicate or restore a profile, copy it between IDE/project levels, or import/export it.",
+        "popupOrSetting": "Inspection profile dropdown, actions menu and import/export file picker.",
+        "cancel": null,
+        "error": null,
+        "success": "Editor analysis uses the selected profile; project profile can be shared via VCS.",
+        "restartOrPersistence": "IDE profiles live in configuration; project profiles under .idea/inspectionProfiles.",
+        "providerApplicability": "Supported source inspections; SQL-specific profile effects require separate validation."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-INSPECTION-PROFILES",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Editor | Inspections > profile actions",
+          "enabledConditions": "Project or IDE inspection scheme selected",
+          "dialogOrPopup": "Create/copy/import/export/scope and severity controls",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Selected profile controls enabled inspections and severity for its scope",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Profile creation, sharing, import and export have distinct Settings and file-picker outcomes."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "documentation-tool-window.html",
+      "title": "Documentation tool window",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html",
+        "format": "official-html",
+        "utf8Bytes": 15185,
+        "sha256": "038a464282ea8a7511656a30cd8110aba04e614bc3a5260a2dc7244b54ebc570",
+        "articleTextCharacters": 2149,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Quick Documentation Ctrl+Q twice, popup > Open in Documentation Tool Window, or View > Tool Windows > Documentation.",
+        "action": "Browse documentation history, F4 to source, configure popup-first, mouse hover, font, view mode and docking.",
+        "popupOrSetting": "Quick Documentation popup followed by Documentation tool window and its settings menu.",
+        "cancel": "Close All closes the tool window and its tabs; other cancellation is unspecified.",
+        "error": null,
+        "success": "Documentation for code symbols, database objects or cell values appears in the tool window.",
+        "restartOrPersistence": "Popup-first and hover settings persist through IDE settings; exact restart behavior is unspecified.",
+        "providerApplicability": "Context-sensitive; database object and cell details depend on provider and value."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-DOCUMENTATION-WINDOW",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Quick Documentation Ctrl+Q twice or popup Open in Documentation Tool Window",
+          "enabledConditions": "Symbol/object with available documentation",
+          "dialogOrPopup": "Quick Documentation popup becomes a dockable Documentation tool window",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Documentation appears in the window and follows configured selection/navigation",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Ctrl+Q switches from a popup to a docked tool window with its own navigation and options."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "inlay-hints.html",
+      "title": "Inlay Hints",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
+        "format": "official-html",
+        "utf8Bytes": 19532,
+        "sha256": "291e9a7ef40454758e4b9841fecf5da20c0ceae7324d50d7b17f602096e16258",
+        "articleTextCharacters": 3890,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Right-click a visible hint, Alt+Enter on a hint, Settings > Editor > Inlay Hints, or Find Action > Toggle Inlay Hints Globally.",
+        "action": "Show/hide hint categories and styles; SQL parameter and JOIN cardinality hints vary by context.",
+        "popupOrSetting": "Hint context menu, intention popup, Inlay Hints settings and color-scheme settings.",
+        "cancel": null,
+        "error": null,
+        "success": "Enabled hints appear inline; SQL parameter hints work in query consoles rather than injected SQL.",
+        "restartOrPersistence": "Selected settings persist; exact restart behavior is unspecified.",
+        "providerApplicability": "Language/plugin dependent; SQL context and schema metadata affect available hints."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-INLAY-HINTS",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Editor hint context menu or Settings | Editor | Inlay Hints",
+          "enabledConditions": "SQL context that produces a supported hint",
+          "dialogOrPopup": "Hint popup and settings for type, style and color",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Hints display or disappear according to category and language settings",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-INLAY_HINTS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Hint context actions, global toggle and SQL-only hint contexts require separate input checks."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "language-and-region.html",
+      "title": "Language and region",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/language-and-region.html",
+        "format": "official-html",
+        "utf8Bytes": 11768,
+        "sha256": "feb0a273dca2e4203473eb07fe670715a889b15fcc146057d6fb59b1cce5f7ec",
+        "articleTextCharacters": 2172,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "First-start region prompt or Settings > Appearance & Behavior > System Settings > Language and Region.",
+        "action": "Choose UI language or region; Get More Languages opens a language-pack installation path.",
+        "popupOrSetting": "Initial region prompt and Language/Region settings lists.",
+        "cancel": null,
+        "error": null,
+        "success": "Available language packs change UI language; region changes service/proxy behavior where supported.",
+        "restartOrPersistence": "Language packs are plugins; exact restart requirement is not stated in this article.",
+        "providerApplicability": "IDE-wide; bundled Chinese, Korean and Japanese packs may be disabled."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-CAND-LANGUAGE-REGION",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "First launch region prompt; Settings > Appearance & Behavior > System Settings > Language and Region.",
+          "enabledConditions": "Korean, Chinese and Japanese language packs are bundled/enabled by default; other languages require a separate plugin.",
+          "dialogOrPopup": "OS/UI language mismatch can show a suggestion; Get More Languages opens plugin acquisition.",
+          "inputAndCancel": "Dismiss/hide of the language suggestion is documented; first-run region prompt cancellation is not specified.",
+          "errorOutcome": "Unavailable language pack and marketplace install failure are not specified.",
+          "successOutcome": "Language and region selections affect displayed UI and region-dependent services or routing.",
+          "restartOrPersistence": "The article does not state when language changes take effect; observe immediate versus restart behavior."
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "First-start region choice and later language/plugin settings form a persistent application flow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "menus-and-toolbars-appearance-settings.html",
+      "title": "Menus and Toolbars",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html",
+        "format": "official-html",
+        "utf8Bytes": 11477,
+        "sha256": "0d31e2623207aea597f9e5a153bc4048d4a49b6fa7bbeb0a4b55e8536591c1f6",
+        "articleTextCharacters": 1146,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Appearance & Behavior > Menus and Toolbars.",
+        "action": "Expand an action tree; add, remove, reorder, assign an icon or restore actions.",
+        "popupOrSetting": "Menus and Toolbars settings, Add Action, Choose Action Icon and Restore Actions dialogs.",
+        "cancel": "Restore Actions discards custom changes for selected or all items.",
+        "error": null,
+        "success": "Changed actions occupy the configured menu or toolbar positions after settings are applied.",
+        "restartOrPersistence": "Settings persistence is implied; restart behavior is not specified.",
+        "providerApplicability": "Workbench UI independent of database provider."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Appearance & Behavior | Menus and Toolbars",
+          "enabledConditions": "Menu/toolbar action tree available",
+          "dialogOrPopup": "Action tree, add/move/remove/icon controls and restore action",
+          "inputAndCancel": "Apply accepts changed layout; Settings Cancel should discard unapplied edits",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Selected menus and toolbar positions contain the configured actions",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Menu/toolbar action trees and Restore Actions alter the actual position of commands."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "plugins-settings.html",
+      "title": "Plugins",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+        "format": "official-html",
+        "utf8Bytes": 13126,
+        "sha256": "8851f9ca79e4f6d67fc06148ff515529b571b898cf0fd504b77c3934dd78cebb",
+        "articleTextCharacters": 2186,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Plugins.",
+        "action": "Browse Installed, Bundled, Suggested and Marketplace; install from disk/repository, update, enable or disable.",
+        "popupOrSetting": "Plugins settings, filters, repository, proxy, certificate and local archive dialogs.",
+        "cancel": null,
+        "error": null,
+        "success": "Installed/enabled plugins add their supported capabilities.",
+        "restartOrPersistence": "Some plugin operations require restart; automatic update can apply on restart.",
+        "providerApplicability": "Available providers and editor languages may depend on installed plugins."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Plugins",
+          "enabledConditions": "Plugin available in bundled, Marketplace, custom repository or local archive source",
+          "dialogOrPopup": "Plugin details, repository management, install/enable/update and project-required plugin notices",
+          "inputAndCancel": "Install/disable/update action may prompt restart; canceled installation must not enable plugin",
+          "errorOutcome": "Missing/incompatible plugin or repository/network failure must show actionable status",
+          "successOutcome": "Installed/enabled plugin contributes its declared UI commands and project requirements",
+          "restartOrPersistence": "Restart prompt and enabled state must be checked after relaunch"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-accessibility.html",
+      "title": "Accessibility",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html",
+        "format": "official-html",
+        "utf8Bytes": 17785,
+        "sha256": "5353304a38a592d749503ef1d73d93bda9a5e99e11a6416d73aad4295e94b7f7",
+        "articleTextCharacters": 3780,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Appearance & Behavior > Accessibility.",
+        "action": "Set UI zoom, contrast scrollbars, color adjustment, screen-reader announcements and event sounds.",
+        "popupOrSetting": "Accessibility settings with Vision, Screen reader mode and Sound signals sections.",
+        "cancel": null,
+        "error": null,
+        "success": "Saved settings change displayed UI and audible event behavior.",
+        "restartOrPersistence": null,
+        "providerApplicability": "IDE-wide; announcement modes differ by OS."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-ACCESSIBILITY",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "First-launch screen reader prompt or Settings | Appearance & Behavior | Accessibility",
+          "enabledConditions": "Screen reader/keyboard/vision settings chosen for the current OS",
+          "dialogOrPopup": "Enable screen reader prompt and Accessibility settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Keyboard focus, sound, contrast and zoom reflect selected accessibility settings",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "First-launch screen-reader prompt and Accessibility settings change focus, sound and the whole UI."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-file-colors.html",
+      "title": "File Colors",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+        "format": "official-html",
+        "utf8Bytes": 15875,
+        "sha256": "2a724b2029f6f51c2aadeeb8bbf0345ea48ea58cfc80147edec50bf57c5a64f8",
+        "articleTextCharacters": 1687,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Appearance & Behavior > File Colors.",
+        "action": "Enable file colors in tabs, Files and search; add, remove and reorder scope/color associations.",
+        "popupOrSetting": "File Colors settings with Manage Scopes, color picker and local/shared association list.",
+        "cancel": null,
+        "error": null,
+        "success": "Files in matched scopes show the configured colors in enabled UI areas.",
+        "restartOrPersistence": "Shared associations are stored under .idea/fileColors.xml; local associations stay personal.",
+        "providerApplicability": "Project files and search results; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
+          "enabledConditions": "Project or attached files available for scope matching",
+          "dialogOrPopup": "Scope pattern editor, validation and color assignment",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "Invalid scope pattern displays an error rather than silently matching files",
+          "successOutcome": "Local/shared scope include/exclude rules and priority-ordered colors change Files, tabs, search and operations constrained to the selected scope",
+          "restartOrPersistence": "Local rules in IDE configuration and shared rules in project .idea files; installed reopening behavior not tested"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Scope patterns and file-color associations affect tabs, Files and search results."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-required-plugins.html",
+      "title": "Required Plugins",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+        "format": "official-html",
+        "utf8Bytes": 12629,
+        "sha256": "86593f010d61a62067eead1c114dd1efd36351ddb18abd1007332cdea34dfaf3",
+        "articleTextCharacters": 967,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Appearance & Behavior > Required Plugins.",
+        "action": "Add, edit or remove a required plugin and optional minimum/maximum versions.",
+        "popupOrSetting": "Required Plugins settings and Add/Edit required plugin dialog.",
+        "cancel": null,
+        "error": null,
+        "success": "Project records required-plugin constraints for later availability checks.",
+        "restartOrPersistence": "Required-plugin settings are project scoped; exact restart behavior is unspecified.",
+        "providerApplicability": "Project technologies and provider extensions depend on plugin availability."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-PLUGIN-MANAGEMENT",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Plugins",
+          "enabledConditions": "Plugin available in bundled, Marketplace, custom repository or local archive source",
+          "dialogOrPopup": "Plugin details, repository management, install/enable/update and project-required plugin notices",
+          "inputAndCancel": "Install/disable/update action may prompt restart; canceled installation must not enable plugin",
+          "errorOutcome": "Missing/incompatible plugin or repository/network failure must show actionable status",
+          "successOutcome": "Installed/enabled plugin contributes its declared UI commands and project requirements",
+          "restartOrPersistence": "Restart prompt and enabled state must be checked after relaunch"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Installed, bundled, suggested, disk and required-plugin paths have different results and restart conditions."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-scopes.html",
+      "title": "Scopes",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html",
+        "format": "official-html",
+        "utf8Bytes": 21723,
+        "sha256": "34d82a9032f8637453c08d4915c58d4b5c05d80b646585c40c96a6b9d1899239",
+        "articleTextCharacters": 2996,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Appearance & Behavior > Scopes.",
+        "action": "Add local/shared file scopes, write patterns, include/exclude tree items, copy or reorder scopes.",
+        "popupOrSetting": "Scopes settings with pattern editor, project tree and scope action toolbar.",
+        "cancel": null,
+        "error": "Incorrect or empty patterns show Syntax Error and cannot be stored.",
+        "success": "Valid named scope can restrict supported search and visual file grouping.",
+        "restartOrPersistence": "Local scopes stay personal; shared scopes are kept with project configuration.",
+        "providerApplicability": "Project files and folders; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-FILE-SCOPES-COLORS",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Appearance & Behavior | Scopes / File Colors",
+          "enabledConditions": "Project or attached files available for scope matching",
+          "dialogOrPopup": "Scope pattern editor, validation and color assignment",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "Invalid scope pattern displays an error rather than silently matching files",
+          "successOutcome": "Local/shared scope include/exclude rules and priority-ordered colors change Files, tabs, search and operations constrained to the selected scope",
+          "restartOrPersistence": "Local rules in IDE configuration and shared rules in project .idea files; installed reopening behavior not tested"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SCOPES"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Scope patterns and file-color associations affect tabs, Files and search results."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-smart-keys-html-css.html",
+      "title": "Smart Keys settings: HTML/CSS",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+        "format": "official-html",
+        "utf8Bytes": 12718,
+        "sha256": "2e62e826b1d0a891bafb8dda94906e3b1b71c5271d83bfb92da3534a57316b2c",
+        "articleTextCharacters": 2388,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > General > Smart Keys > HTML/CSS.",
+        "action": "Control closing tags, required attributes, paired-tag edits, quotes and CSS double-click selection.",
+        "popupOrSetting": "HTML/CSS Smart Keys settings page.",
+        "cancel": null,
+        "error": null,
+        "success": "Typing or double-clicking follows selected HTML/XML/CSS options.",
+        "restartOrPersistence": null,
+        "providerApplicability": "HTML/XML files and HTML injected into SQL where supported; plugin/language dependent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Editor | General | Smart Keys",
+          "enabledConditions": "Editor focus and relevant file type or context",
+          "dialogOrPopup": "Smart Keys options for pairs, Tab, Home/End, CamelHumps and paste/reformat",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Typing/navigation follows selected Smart Keys rules",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-smart-keys-json.html",
+      "title": "Smart Keys settings: JSON",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+        "format": "official-html",
+        "utf8Bytes": 20257,
+        "sha256": "07bab50b828da3ae020358b54b156a60f926fa97e718676b4d0f484042071e93",
+        "articleTextCharacters": 819,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > General > Smart Keys > JSON.",
+        "action": "Control comma insertion, pasted-fragment commas/escaping, quoted property names and colon placement.",
+        "popupOrSetting": "JSON Smart Keys settings page.",
+        "cancel": null,
+        "error": null,
+        "success": "Typing and paste in JSON follow enabled assistance options.",
+        "restartOrPersistence": null,
+        "providerApplicability": "JSON files or JSON language contexts; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Editor | General | Smart Keys",
+          "enabledConditions": "Editor focus and relevant file type or context",
+          "dialogOrPopup": "Smart Keys options for pairs, Tab, Home/End, CamelHumps and paste/reformat",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Typing/navigation follows selected Smart Keys rules",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-smart-keys-markdown.html",
+      "title": "Smart Keys settings: Markdown",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+        "format": "official-html",
+        "utf8Bytes": 15121,
+        "sha256": "6c98ce2fdfa35fd571c264bcb1d893e7de1330e8690950e65df40460e08c8af1",
+        "articleTextCharacters": 2745,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Install/enable Markdown plugin, then Settings > Editor > General > Smart Keys > Markdown.",
+        "action": "Control table reformatting, table-cell navigation, list indentation/numbering, drag-and-drop links and emphasis style.",
+        "popupOrSetting": "Markdown Smart Keys settings; Plugins page if Markdown support is absent.",
+        "cancel": null,
+        "error": null,
+        "success": "Markdown typing, Enter, Tab, Shift+Enter and drag/drop follow selected options.",
+        "restartOrPersistence": "Markdown plugin may request IDE restart after installation.",
+        "providerApplicability": "Markdown plugin dependent; no database provider dependency."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Editor | General | Smart Keys",
+          "enabledConditions": "Editor focus and relevant file type or context",
+          "dialogOrPopup": "Smart Keys options for pairs, Tab, Home/End, CamelHumps and paste/reformat",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Typing/navigation follows selected Smart Keys rules",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-smart-keys.html",
+      "title": "Smart Keys",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+        "format": "official-html",
+        "utf8Bytes": 31817,
+        "sha256": "a04a845b1774c3763150acebee46b246a67ba893241ce9de9bbf4972b8fc6312",
+        "articleTextCharacters": 5569,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > General > Smart Keys.",
+        "action": "Set Home/End, pair insertion, CamelHumps, surround selection, multicaret, Enter, Backspace and paste/reformat behavior.",
+        "popupOrSetting": "Smart Keys settings; second reformat can show a confirmation dialog.",
+        "cancel": "The second reformat confirmation can be controlled with Do not ask again; explicit cancel outcome is unspecified.",
+        "error": null,
+        "success": "Editor input follows each selected smart-key rule.",
+        "restartOrPersistence": "Settings persistence after restart is not stated in this article.",
+        "providerApplicability": "Editor language and code-style dependent; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-SMART-KEYS",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Editor | General | Smart Keys",
+          "enabledConditions": "Editor focus and relevant file type or context",
+          "dialogOrPopup": "Smart Keys options for pairs, Tab, Home/End, CamelHumps and paste/reformat",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Typing/navigation follows selected Smart Keys rules",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "General and language-specific typing options change editor input for several file contexts."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "settings-todo.html",
+      "title": "TODO",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+        "format": "official-html",
+        "utf8Bytes": 15512,
+        "sha256": "de456490d4f8df2a0074122cf42311e06fe2614adfc114a911676ecd0a8cc19d",
+        "articleTextCharacters": 1370,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Settings > Editor > TODO.",
+        "action": "Enable multiline TODO comments; add, edit, remove regex patterns and filters with keyboard or buttons.",
+        "popupOrSetting": "TODO settings with Patterns, Filters and Add/Edit dialogs.",
+        "cancel": null,
+        "error": null,
+        "success": "Saved patterns and filters change recognized TODO items and tool-window filtering.",
+        "restartOrPersistence": "Settings retention after restart is not specified.",
+        "providerApplicability": "Supported source comment syntax; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+          "enabledConditions": "Project files contain matching TODO patterns",
+          "dialogOrPopup": "TODO tool window with project/current file/scope/changelist tabs and pattern/filter settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-SETTINGS_TODO"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "todo-tool-window.html",
+      "title": "TODO tool window",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+        "format": "official-html",
+        "utf8Bytes": 17918,
+        "sha256": "fa0573e0bc3d5e8fd2fe3d60d89c4dd585d1356bb61fee6469efde8360c811e4",
+        "articleTextCharacters": 1859,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "View > Tool Windows > TODO.",
+        "action": "Switch Project, Current File, Scope Based or Default Changelist tabs; filter, preview, navigate and group TODO results.",
+        "popupOrSetting": "TODO tool window with tabs, toolbar, source preview and item context menu.",
+        "cancel": "Navigation with Single Click can be disabled; other cancellation is unspecified.",
+        "error": null,
+        "success": "Click/double-click/F4 opens the selected TODO comment in the editor.",
+        "restartOrPersistence": "Default Changelist tab requires VCS integration; stored toolbar state is unspecified.",
+        "providerApplicability": "Project files and VCS; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+          "enabledConditions": "Project files contain matching TODO patterns",
+          "dialogOrPopup": "TODO tool window with project/current file/scope/changelist tabs and pattern/filter settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [
+          "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW"
+        ],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "using-todo.html",
+      "title": "TODO comments",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-todo.html",
+        "format": "official-html",
+        "utf8Bytes": 16229,
+        "sha256": "53e7123d1ce0d249061764f11d3735d9e7c514a70a853531b7b282f6a78f175f",
+        "articleTextCharacters": 3511,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Write TODO/FIXME comments in supported files, then View > Tool Windows > TODO or Settings > Editor > TODO.",
+        "action": "Create multiline comments, custom regex patterns and filters; select filter in TODO tool window.",
+        "popupOrSetting": "Editor highlighting, TODO settings and TODO tool window.",
+        "cancel": null,
+        "error": null,
+        "success": "Matching comments are indexed and shown in the selected TODO scope/filter.",
+        "restartOrPersistence": "Settings retain custom patterns; exact restart behavior is not stated.",
+        "providerApplicability": "Supported file comment syntax; provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-TODO",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "View | Tool Windows | TODO and Settings | Editor | TODO",
+          "enabledConditions": "Project files contain matching TODO patterns",
+          "dialogOrPopup": "TODO tool window with project/current file/scope/changelist tabs and pattern/filter settings",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "Matching TODO comments are grouped and navigable by selected scope",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "TODO patterns, filters and the four-tab tool window form one independent editor workflow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "update.html",
+      "title": "Update DataGrip",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/update.html",
+        "format": "official-html",
+        "utf8Bytes": 15032,
+        "sha256": "c92f661dc8999c127ee64c487bcc94d614234c2250c61778015a2e62a1841ad8",
+        "articleTextCharacters": 3803,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Standalone release: top-right Update DataGrip button; Settings > System Settings > Updates; Help > What is New in DataGrip.",
+        "action": "Check, install, postpone or ignore an update; choose plugin update and What is New options.",
+        "popupOrSetting": "Toolbar update button and update choices, Updates settings page, What is New editor tab.",
+        "cancel": "Postpone or Ignore defers an offered update.",
+        "error": "Offline IDE cannot check or apply a patch through the network.",
+        "success": "Successful patch update normally replaces current installation after restart; separate install can be chosen.",
+        "restartOrPersistence": "Update policy depends on standalone versus Toolbox or Snap installation.",
+        "providerApplicability": "Standalone application workflow; database provider independent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-UPDATE-UX",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Settings | Appearance & Behavior | System Settings | Updates or Help | Check for Updates",
+          "enabledConditions": "Standalone installation and network/update source available",
+          "dialogOrPopup": "Update notification, channel choice and install/postpone/ignore actions",
+          "inputAndCancel": "Postpone or ignore without applying; exact cancellation result needs installed observation",
+          "errorOutcome": "Offline check cannot fetch/apply patch and requires manual installer",
+          "successOutcome": "Chosen update installs and exposes the newer version",
+          "restartOrPersistence": "New version/restart outcome and ignored-update persistence require installed observation"
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "The standalone top-right update control, choices and policy settings are application-level flow."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "structural-search-and-replace-examples.html",
+      "title": "Structural search and replace examples",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace-examples.html",
+        "format": "official-html",
+        "utf8Bytes": 17775,
+        "sha256": "88c2a364d69c4d29006bac70e41518f36b84ce449881629d95d1dd309564d176",
+        "articleTextCharacters": 4103,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Edit > Find > Search Structurally or Replace Structurally.",
+        "action": "Choose language/template, variable modifiers, target and scripted constraints; preview then replace results.",
+        "popupOrSetting": "Structural Search/Replace dialog, modifier panel and Find tool window.",
+        "cancel": null,
+        "error": null,
+        "success": "Template matches are found; selected replacement changes matching source.",
+        "restartOrPersistence": null,
+        "providerApplicability": "Article examples are HTML/XML, not proof of equivalent SQL behavior."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-NEW-STRUCTURAL-SEARCH",
+        "existingCandidatePriority": "P2",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Edit | Find | Search Structurally / Replace Structurally",
+          "enabledConditions": "SQL code and a structural template with optional variables/modifiers",
+          "dialogOrPopup": "Pattern/variable options and results or replacement preview",
+          "inputAndCancel": "unknown in current audit; inspect original UI or CLI result",
+          "errorOutcome": "unknown in current audit; inspect original UI or CLI result",
+          "successOutcome": "SQL syntax-aware matches or selected replacements are applied",
+          "restartOrPersistence": "unknown in current audit; inspect original UI or CLI result"
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "Modifier panels and Find/Replace result actions go beyond plain text search."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "troubleshooting-materials.html",
+      "title": "Troubleshooting materials",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/troubleshooting-materials.html",
+        "format": "official-html",
+        "utf8Bytes": 15862,
+        "sha256": "16b0660565744d4c5c37cbb2353de5ef0916a5b7157d108072c883fafc0897da",
+        "articleTextCharacters": 2781,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Help > About, Show Log, Show SQL Log or Diagnostic Tools > Debug Log Settings.",
+        "action": "Copy product info, locate IDE/SQL logs, and set diagnostic log categories.",
+        "popupOrSetting": "About dialog, OS log directory, SQL log and Custom Debug Log Configuration dialog.",
+        "cancel": null,
+        "error": null,
+        "success": "Diagnostic files and settings become available for troubleshooting.",
+        "restartOrPersistence": "SQL logs remain on disk until deleted/overwritten and rotate at a size threshold.",
+        "providerApplicability": "Logs can contain JDBC URLs and query text; privacy-sensitive, provider dependent."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
+          "enabledConditions": "Offline help needs its plugin; AI docs need AI Assistant. Logs can be opened without these optional plugins.",
+          "dialogOrPopup": "Debug Log Settings opens category controls; support entry opens a request form or external destination.",
+          "inputAndCancel": "Support form cancellation and diagnostic settings cancellation are not specified in these articles.",
+          "errorOutcome": "Offline/unavailable help and diagnostic collection failure are not specified; observe installation and failure states directly.",
+          "successOutcome": "Selected log opens, debug categories are configured, or contextual help/support entry opens with appropriate product context.",
+          "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "SQL logs and per-source introspection diagnostic mode produce different support artifacts."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    },
+    {
+      "slug": "reporting-loading-of-database-objects-takes-too-much-time.html",
+      "title": "Loading of database objects takes too much time",
+      "source": {
+        "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-loading-of-database-objects-takes-too-much-time.html",
+        "format": "official-html",
+        "utf8Bytes": 10561,
+        "sha256": "40c59042e07f18969fe518d9bb359f26f8690ef3f54c18883aa1fb077f9d6a9e",
+        "articleTextCharacters": 1826,
+        "matchesPriorRecordedSha256": true
+      },
+      "documented": {
+        "entry": "Data source context menu > Diagnostics > Diagnostic Mode.",
+        "action": "Enable diagnostic mode, rerun introspection, disable it and open the resulting log from notification.",
+        "popupOrSetting": "Data source Diagnostics menu and Diagnostic log stopped notification.",
+        "cancel": "Diagnostic Mode is disabled manually after the run; cancellation of introspection is unspecified.",
+        "error": null,
+        "success": "Detailed timestamped introspection log is written for support review.",
+        "restartOrPersistence": "Log remains on disk until removed; exact retention is unspecified.",
+        "providerApplicability": "Introspected providers; collected metadata and log content depend on data source."
+      },
+      "mapping": {
+        "directRequirementIds": [],
+        "existingCandidateGroupId": "DG-CAND-HELP-DIAGNOSTICS",
+        "existingCandidatePriority": "P1",
+        "existingCandidateCheckpoints": {
+          "entryPoint": "Help > Help/F1, Help > Show SQL Log/Show Log, Help > Diagnostic Tools > Debug Log Settings; Help also exposes support/feedback actions.",
+          "enabledConditions": "Offline help needs its plugin; AI docs need AI Assistant. Logs can be opened without these optional plugins.",
+          "dialogOrPopup": "Debug Log Settings opens category controls; support entry opens a request form or external destination.",
+          "inputAndCancel": "Support form cancellation and diagnostic settings cancellation are not specified in these articles.",
+          "errorOutcome": "Offline/unavailable help and diagnostic collection failure are not specified; observe installation and failure states directly.",
+          "successOutcome": "Selected log opens, debug categories are configured, or contextual help/support entry opens with appropriate product context.",
+          "restartOrPersistence": "Not specified for log-view and support actions; setting persistence after restart needs verification."
+        },
+        "existingScreenCandidateIds": [],
+        "canonicalDisposition": "proposed-contract-not-yet-adopted",
+        "proposedContractReason": "SQL logs and per-source introspection diagnostic mode produce different support artifacts."
+      },
+      "gaps": {
+        "exactOfficialUrlInCanonicalRequirement": "absent",
+        "sourceImplementationAuditThisTranche": "not-performed",
+        "originalInstalledInteraction": "not-observed",
+        "rocketbrainInstalledInteraction": "not-observed",
+        "pairedAcceptance": "not-accepted"
+      }
+    }
+  ]
+}
