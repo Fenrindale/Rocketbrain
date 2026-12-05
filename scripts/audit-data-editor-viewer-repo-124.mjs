@@ -132,7 +132,7 @@ const rows = baseline.rows.map((row, index) => {
 const counts = Object.fromEntries([...new Set(rows.map(row => row.sourceAssessment))].sort()
   .map(status => [status, rows.filter(row => row.sourceAssessment === status).length]));
 const report = {
-  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedBaseRevision: 'ea3809889a1dfebc9fd922750b18c6bd62e5bbe6',
+  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: '36757809d1bfd872ac9155eeb5d889c53d74bda3',
   officialReference: baseline.referenceUrl, referenceLedger: 'docs/datagrip-data-editor-viewer-control-requirements-20261205.json',
   reviewedRepositoryPaths: ['desktop/workbench/rocketbrainTitlebar.ts', 'package.json',
     'src/database-workbench.js', 'src/results.js', 'src/ui/results.js', 'src/ui/results.css',

@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-06",
   "product": "DataGrip 2026.3",
-  "reviewedBaseRevision": "ea3809889a1dfebc9fd922750b18c6bd62e5bbe6",
+  "reviewedIntegrationRevision": "36757809d1bfd872ac9155eeb5d889c53d74bda3",
   "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
   "referenceLedger": "docs/datagrip-data-editor-viewer-control-requirements-20261205.json",
   "reviewedRepositoryPaths": [

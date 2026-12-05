@@ -1,8 +1,56 @@
 {
-  "version": "0.274.0",
+  "version": "0.275.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01240SourceRound": {
+    "date": "2026-12-06",
+    "status": "source-enterprise-cli-login-sql-type-info-workspace-data-source-isolated-package-verified-installed-input-unverified",
+    "desktopVersion": "0.124.0",
+    "extensionVersion": "0.275.0",
+    "scope": [
+      "GitHub Enterprise Clone blank-token Log In uses the existing CLI session",
+      "DataGrip SQL Type Info popup has bounded source inference and stale-context rejection",
+      "Database Explorer Workspace Data Source opens a default console and runs bounded MySQL/MariaDB references",
+      "Selected 400-key installed package source audit and 34-row Data Editor settings source audit"
+    ],
+    "fullOfflineTests": { "total": 3990, "passed": 3668, "skipped": 322, "failed": 0 },
+    "focusedSqlTypeInfoTests": { "total": 49, "passed": 49, "failed": 0 },
+    "focusedWorkspaceTests": { "total": 58, "passed": 58, "failed": 0 },
+    "ownedMariaDbWorkspaceQueryPassed": true,
+    "ownedMySqlWorkspaceQueryPassed": true,
+    "ownedDatabaseRowCountsUnchanged": true,
+    "workspaceUsesOriginalDuckDbEngine": false,
+    "dataEditor34SourceAssessment": { "boundedSettings": 4, "relatedRuntimeOnly": 6, "noMatchedRouteInReviewedPaths": 24 },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "dataEditorCandidatePairedGates": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "557549004011ac3cecb26accde2b1e57984c5666898969311030440ebccabbb5",
+      "installerSha256": "cac52437e6756fa38c1b920f0617396cc3050e57536be75499bbdad466674ec2",
+      "workbenchSha256": "ff35d2d813eb65182073e9895f24ffca507b08e9629ccd5594c7838a88c635d2",
+      "installedManifestSha256": "d1c907ade0ad99413ab3cb3bccf9866c7af68afbf86fac13478d012c74e5559c",
+      "installedBundleSha256": "d513098bf72b2591114b863092337333872fcf28641ea47af3a62f8d3bfb3bcc",
+      "installedResultsBundleSha256": "42a753289793c8afaa18b80b82892a820fefaa0c48049ceff9b6a7a0a0ec352a",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "evidence": [
+      "docs/desktop-01240-source-status-20261206.md",
+      "docs/desktop-01240-package-candidate-20261206.md",
+      "docs/enterprise-clone-cli-login-124.md",
+      "docs/datagrip-sql-type-info-source-124.md",
+      "docs/workspace-data-source-124.md",
+      "docs/keymap-installed-01230-source-audit.md",
+      "docs/datagrip-data-editor-viewer-repo-audit-124.md"
+    ]
+  },
   "desktop01230SourceRound": {
     "date": "2026-12-06",
     "status": "source-duckdb-bounded-modes-and-database-trust-isolated-package-hash-verified-installed-input-unverified",
