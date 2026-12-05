@@ -8,4 +8,4 @@ Rocketbrain DataGrip 모드의 `View > Tool Windows > TODO`와 왼쪽 아래 TOD
 
 남은 범위는 명명된 파일 Scopes, 활성 변경 목록 탭, 소스 전체 미리보기와 그룹·확장/축소, Local History 메뉴, 패턴 글꼴·색상·효과 편집, 다양한 언어별 주석 형식이다. `P0` 기존 46화면·322관문 분모는 바꾸지 않는다. 이 후보 4개(설정, 패턴, 필터, 도구창)는 소스 연결을 시작한 상태이며 원본·설치본 동일 입력 수락은 **0/4**다. UI 위치·팝업 흐름·재시작 결과는 잠금 해제 알림 뒤 같은 파일과 프로필로 확인해야 한다.
 
-소스 시험: `test/datagrip-todo-model.test.js` 6건, `test/datagrip-todo-vscode.test.js` 2건, `test/desktop-workbench.test.js` 286건, `test/desktop-extension-profile.test.js` 3건이 통과했다. 확장 빌드도 통과했다. 전체 오프라인 시험과 설치본 입력 검증은 이 커밋에서 수행하지 않았다.
+소스 시험: `test/datagrip-todo-model.test.js` 6건, `test/datagrip-todo-vscode.test.js` 2건, `test/desktop-workbench.test.js` 287건, `test/desktop-extension-profile.test.js` 3건이 통과했다. 확장 빌드도 통과했다. 전체 오프라인 시험과 설치본 입력 검증은 이 커밋에서 수행하지 않았다.

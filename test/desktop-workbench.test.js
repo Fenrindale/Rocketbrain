@@ -7771,6 +7771,59 @@ test('DataGrip TODO Settings keeps pattern and filter child edits staged until A
   button(dialog(), 'Cancel').click();
 });
 
+test('DataGrip TODO Settings restores both user settings after a partial filter write', async () => {
+  const defaults = [
+    { id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false },
+    { id: 'fixme', pattern: '\\bFIXME\\b.*', icon: 'warning', caseSensitive: false },
+  ];
+  const originalFilters = [{ name: 'Fixes', patterns: ['fixme'] }];
+  const values = new Map([
+    ['rocketbrain.database.todoPatterns', defaults],
+    ['rocketbrain.database.todoFilters', originalFilters],
+    ['rocketbrain.database.todoMultiline', true],
+  ]);
+  const writes = [];
+  let failFilterOnce = true;
+  const configurationService = {
+    keys: () => ({ default: [...values.keys()] }),
+    getValue: key => values.get(key),
+    inspect: key => ({ defaultValue: values.get(key), userValue: values.get(key) }),
+    async updateValue(key, value) {
+      writes.push(key);
+      values.set(key, value);
+      if (key === 'rocketbrain.database.todoFilters' && failFilterOnce) {
+        failFilterOnce = false;
+        throw new Error('simulated write failure after mutation');
+      }
+    },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const child = () => workbench.root.querySelector('.rb-todo-child-backdrop')?.children[0];
+  const button = (container, label) => descendants(container).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const field = (container, label) => descendants(container).find(element =>
+    element.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
+  button(dialog(), 'Add').click();
+  field(child(), 'Pattern').value = '\\bOPTIMIZE\\b.*';
+  button(child(), 'OK').click();
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.deepEqual(writes, [
+    'rocketbrain.database.todoPatterns', 'rocketbrain.database.todoFilters',
+    'rocketbrain.database.todoFilters', 'rocketbrain.database.todoPatterns',
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(values.get('rocketbrain.database.todoPatterns'))), defaults);
+  assert.deepEqual(JSON.parse(JSON.stringify(values.get('rocketbrain.database.todoFilters'))), originalFilters);
+  assert.equal(button(dialog(), 'Apply').disabled, false, 'failed change remains available for retry');
+  assert.ok(descendants(dialog()).some(element =>
+    element.textContent?.includes('Previous settings restored.')));
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.equal(values.get('rocketbrain.database.todoPatterns').length, 3);
+  button(dialog(), 'Cancel').click();
+});
+
 test('DataGrip TODO button opens the bottom panel and appears in View Tool Windows', async () => {
   const workbench = createWorkbench('datagrip');
   await flush();

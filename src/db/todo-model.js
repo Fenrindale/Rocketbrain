@@ -23,7 +23,7 @@ function safePattern(value) {
   // Repeated groups, alternation, lookarounds and backreferences can hide exponential matches.
   if (/[()|{}]/.test(value) || /\\[1-9]/.test(value)) return false;
   const leading = value.endsWith('.*') ? value.slice(0, -2) : value;
-  if ((leading.match(/[+*]/g) || []).length > 1) return false;
+  if ((leading.match(/[+*?]/g) || []).length > 1) return false;
   try { new RegExp(value); return true; } catch { return false; }
 }
 

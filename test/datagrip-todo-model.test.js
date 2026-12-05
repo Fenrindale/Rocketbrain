@@ -33,6 +33,8 @@ test('TODO pattern and named filter settings reject duplicates, stale ids and un
   assert.throws(() => normalizeFilters([{ name: 'Optimization', patterns: ['missing'] }], patterns));
   assert.throws(() => normalizePatterns([patterns[0], patterns[0]]));
   assert.equal(safePattern('(a+)+$'), false);
+  assert.equal(safePattern('a?a?a?a?b'), false, 'adjacent optional atoms must be bounded');
+  assert.equal(safePattern('a?b'), true, 'one optional atom remains available');
   assert.equal(safePattern('('), false);
 });
 

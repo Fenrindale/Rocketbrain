@@ -13038,7 +13038,7 @@ class RocketbrainWorkbench {
 			if (!value.trim() || value.length > 256 || /[\x00-\x1f\x7f]/u.test(value) || /[()|{}]/u.test(value) ||
 				/\\[1-9]/u.test(value)) return false;
 			const leading = value.endsWith('.*') ? value.slice(0, -2) : value;
-			if ((leading.match(/[+*]/gu) || []).length > 1) return false;
+			if ((leading.match(/[+*?]/gu) || []).length > 1) return false;
 			try { new RegExp(value); return true; } catch { return false; }
 		};
 		const validateTodo = (state: TodoSettingsDraft): string | undefined => {
@@ -14659,11 +14659,25 @@ class RocketbrainWorkbench {
 				} catch (error) { failed++; message = `Quick Lists: ${String(error)}`; }
 			}
 			if (todoDraft) {
+				const patternsKey = 'rocketbrain.database.todoPatterns';
+				const filtersKey = 'rocketbrain.database.todoFilters';
+				const oldPatterns = configuration.inspect<TodoPatternSetting[]>(patternsKey)?.userValue;
+				const oldFilters = configuration.inspect<TodoFilterSetting[]>(filtersKey)?.userValue;
 				try {
-					await configuration.updateValue('rocketbrain.database.todoPatterns', todoDraft.patterns, ConfigurationTarget.USER);
-					await configuration.updateValue('rocketbrain.database.todoFilters', todoDraft.filters, ConfigurationTarget.USER);
+					await configuration.updateValue(patternsKey, todoDraft.patterns, ConfigurationTarget.USER);
+					await configuration.updateValue(filtersKey, todoDraft.filters, ConfigurationTarget.USER);
 					todoDraft = undefined; applied++;
-				} catch (error) { failed++; message = `TODO: ${String(error)}`; }
+				} catch (error) {
+					const restorationErrors: string[] = [];
+					for (const [key, value] of [[filtersKey, oldFilters], [patternsKey, oldPatterns]] as const) {
+						try { await configuration.updateValue(key, value, ConfigurationTarget.USER); }
+						catch (restoreError) { restorationErrors.push(`${key}: ${String(restoreError)}`); }
+					}
+					failed++;
+					message = `TODO: ${String(error)}` + (restorationErrors.length
+						? `. Previous settings could not be fully restored: ${restorationErrors.join('; ')}`
+						: '. Previous settings restored.');
+				}
 			}
 			if (ideaMappingDraft) {
 				try {
