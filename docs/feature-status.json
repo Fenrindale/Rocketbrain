@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01040SourceRound": {
     "date": "2026-12-05",
-    "status": "integrated-source-focused-tests-passed-installed-input-unverified",
+    "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",
     "desktopVersion": "0.104.0",
     "extensionVersion": "0.255.0",
     "ideaRecentProjects": "selected remote authority opens exactly; relocated local folder uses Locate Recent Project and cancel preserves history; installed inputs unpaired",
@@ -20,14 +20,28 @@
     "datagripCandidateSourceAssessmentAfter": { "presentBounded": 9, "partial": 9, "noDedicatedRouteFoundInScopedInspection": 7 },
     "javaCtrlClick": "registered 0.59 lacks Java-specific gesture patch; 0.103 isolated install includes it; user-wide failure cause and installed operation unresolved",
     "postIntegrationFocusedTests": { "total": 358, "passed": 358, "failed": 0 },
-    "wholeOfflineSuiteThisRound": "running; no passing result claimed",
-    "isolatedPackage": "not yet built for this source candidate",
-    "publicCi": "not yet run for this source candidate",
+    "wholeOfflineSuiteThisRound": { "total": 3822, "passed": 3505, "skipped": 317, "failed": 0 },
+    "isolatedPackage": {
+      "vsixSha256": "6f580a8a6bf0c8f046f577d7e870e28d1bfb941040854a8f646af3599363ec05",
+      "installerSha256": "1834183eec28d82d34f4dbf0d73220a892596fe87c1260b7a08c512c3f119666",
+      "workbenchSha256": "dbab8a5bb64e50eddd378237dcf23c6099bd06255b6f50950eec20014e45b58e",
+      "installedManifestSha256": "2eea4b07c4905988167dfa430c0723d608891408ad92d9fdce30fa54660d0ace",
+      "installedBundleMatchesVsix": true,
+      "installedInputVerified": false
+    },
+    "publicCi": {
+      "sourceCommit": "2a0089535ed197ccd6ec115fd46df971420d65a9",
+      "checksPassed": 10,
+      "checksTotal": 10,
+      "windowsOfflineTests": { "total": 3791, "passed": 3445, "skipped": 346, "failed": 0 },
+      "windowsRun": "https://github.com/Fenrindale/Rocketbrain/actions/runs/47480420168"
+    },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01040-source-status-20261205.md",
+      "docs/desktop-01040-package-candidate-20261205.md",
       "docs/datagrip-ui-reference-source-delta-104.json",
       "docs/datagrip-todo-source-104.md",
       "docs/datagrip-sql-documentation-source-104.md",
