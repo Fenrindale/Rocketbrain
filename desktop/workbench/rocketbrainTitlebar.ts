@@ -11488,11 +11488,12 @@ class RocketbrainWorkbench {
 		let loading = true, actionLoading = false, actionRevision = 0, closed = false, opening = false;
 		const actionSessionId = `desktop:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
 		const closeSelf = () => close(true);
-		const close = (restoreFocus: boolean) => {
+		const close = (restoreFocus: boolean, preserveActionSession = false) => {
 			if (closed) return;
 			closed = true; backdrop.remove();
 			if (this.closeDialog === closeSelf) this.closeDialog = undefined;
-			void this.commands.executeCommand('rocketbrain.searchEverywhere.closeSession', actionSessionId).catch(() => {});
+			if (!preserveActionSession)
+				void this.commands.executeCommand('rocketbrain.searchEverywhere.closeSession', actionSessionId).catch(() => {});
 			if (restoreFocus) previous?.focus?.();
 		};
 		this.closeDialog = closeSelf;
@@ -11574,7 +11575,7 @@ class RocketbrainWorkbench {
 				message = 'Run Anything suggestions are unavailable. Open the popup again.'; updateFooter(); return;
 			}
 			opening = true;
-			if (selected.kind !== 'action') close(false);
+			close(false, selected.kind === 'action');
 			try {
 				if (selected.kind === 'recent' && selected.recent) {
 					await (selected.recent.remoteAuthority
@@ -11585,7 +11586,6 @@ class RocketbrainWorkbench {
 				} else if (selected.kind === 'action') {
 					await this.commands.executeCommand('rocketbrain.searchEverywhere.openResult',
 						{ sessionId: actionSessionId, id: selected.id });
-					close(false);
 				}
 				else if (catalog) await this.commands.executeCommand('rocketbrain.java.workbench.runAnythingExecute', {
 					sessionId: catalog.sessionId, ...(selected.id === undefined
@@ -11593,8 +11593,10 @@ class RocketbrainWorkbench {
 					debug, currentFileDirectory, selectedDirectory
 				});
 			} catch (error) {
-				if (selected.kind === 'action') { opening = false; message = `Command could not run: ${String(error)}`; updateFooter(); }
-				else this.notifications.error(error);
+				this.notifications.error(error);
+			} finally {
+				if (selected.kind === 'action')
+					void this.commands.executeCommand('rocketbrain.searchEverywhere.closeSession', actionSessionId).catch(() => {});
 			}
 		};
 		const collectActions = async (revision: number, query: string) => {

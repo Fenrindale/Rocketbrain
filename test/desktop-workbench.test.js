@@ -2402,6 +2402,32 @@ test('IntelliJ Run Anything completes a suggestion with Space and lists IDE comm
   assert.equal(actions[0].id, '1:0');
 });
 
+test('Run Anything command actions release the popup before opening Settings and keep the action session until dispatch', async () => {
+  const sequence = [];
+  let workbench;
+  workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.workbench.runAnythingCatalog': () => ({ sessionId: 'action-session', directories: [], rows: [] }),
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [
+      { id: `${request.revision}:0`, type: 'action', label: 'Settings', description: 'IDE' },
+    ] }),
+    'rocketbrain.searchEverywhere.openResult': async () => {
+      sequence.push('dispatch');
+      assert.equal(workbench.root.querySelector('.rb-run-anything-backdrop'), undefined);
+      await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'appearance' });
+      assert.ok(workbench.root.querySelector('.rb-settings-backdrop'), 'the selected native Settings dialog opens');
+    },
+    'rocketbrain.searchEverywhere.closeSession': () => sequence.push('close-session'),
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  const popup = workbench.root.querySelector('.rb-run-anything-backdrop');
+  const input = popup.children[0].children.find(element => element.attributes.get('aria-label') === 'Run Anything query');
+  input.value = '?settings'; input.listeners.get('input')(); await flush(); await flush();
+  popup.children[0].listeners.get('keydown')({ key: 'Enter', shiftKey: false, altKey: false,
+    preventDefault() {}, stopPropagation() {} });
+  await flush();
+  assert.deepEqual(sequence, ['dispatch', 'close-session']);
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;
