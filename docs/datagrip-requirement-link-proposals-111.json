@@ -1,0 +1,825 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json",
+    "docs/datagrip-requirement-link-proposals-110.json"
+  ],
+  "sourceMethod": "A sixth bounded review of official help page bodies without direct requirement URLs, concentrated on cloud accounts, SQL editing, formatting, templates and inspections. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 147,
+    "remainingBeforeThisBatch": 327,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 287,
+    "existingRequirementGapOrCandidateLinksProposed": 55,
+    "newRequirementCandidates": 2,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "clouds-aws.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/clouds-aws.html",
+      "title": "AWS | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-CLOUD-CATALOG-001",
+      "recordedOfficialHtmlSha256": "68c60cb8dd262f1b024ed23e72c217aeb229be3c52fc5eb1469af0a580afb06f",
+      "proposedRequirementIds": [
+        "DG-GAP-CLOUD-CATALOG-001",
+        "DG-012"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > New > Data Source from Cloud Provider > AWS",
+      "documentedInput": "Choose regions and credential-chain/profile/explicit-key auth, test account, select a listed database, then enter DB credentials and test again.",
+      "documentedResult": "A database data source is prefilled and appears in Explorer after confirmation.",
+      "reviewFinding": "Cloud account authentication and database login are separate stages; the cloud catalog gap already specifies AWS.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "clouds-azure.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/clouds-azure.html",
+      "title": "Azure | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-CLOUD-CATALOG-001",
+      "recordedOfficialHtmlSha256": "2fffb4c3ac41008f9593a8a07cf2d94ed3b211fd848f197100a7af52da18ca30",
+      "proposedRequirementIds": [
+        "DG-GAP-CLOUD-CATALOG-001",
+        "DG-012"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > New > Data Source from Cloud Provider > Azure",
+      "documentedInput": "Install Azure Cloud Explorer; authenticate by CLI, browser OAuth2 or device code, test account, then select a database and test DB credentials.",
+      "documentedResult": "A data source is created from the chosen catalog entry.",
+      "reviewFinding": "The catalog gap already covers Azure and retains its separate plugin condition.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "clouds-google-cloud.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/clouds-google-cloud.html",
+      "title": "Google Cloud | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-GAP-CLOUD-CATALOG-001",
+      "recordedOfficialHtmlSha256": "8e70079a461de464e1e529dfa1bd22c7a2ce654ca850fc2423b9942fa0fa9ecf",
+      "proposedRequirementIds": [
+        "DG-GAP-CLOUD-CATALOG-001",
+        "DG-012"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > New > Data Source from Cloud Provider > Google Cloud",
+      "documentedInput": "Sign in through browser or choose credential JSON, select Project ID, test account, choose a database, then test DB credentials.",
+      "documentedResult": "A data source is prefilled and shown in Explorer.",
+      "reviewFinding": "The generic cloud catalog gap covers this provider, but its provider-specific acceptance currently lists only AWS and Azure and should be expanded.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "oauth-2-0-authorization.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/oauth-2-0-authorization.html",
+      "title": "OAuth 2.0 authorization | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "cc47bd930acf80006709e2c801611ec99f4aca66880f2b61b887bbc196d9d6bf",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [
+        "DG-REQ-CAND-111-HTTP-CLIENT-OAUTH"
+      ],
+      "documentedEntry": ".http file > Run with environment > Auth Configuration",
+      "documentedInput": "Set OAuth grant/token details in the HTTP Client environment file, reference the auth token in a request and run it.",
+      "documentedResult": "The HTTP Client browser authenticates and the Services/Auth Log shows tokens and refresh state.",
+      "reviewFinding": "This is HTTP Client OAuth, not database or cloud-source authentication; the prior triage target was ambiguous.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-http-proxy.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-http-proxy.html",
+      "title": "HTTP Proxy | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings page, named DBMS/connector, or optional plugin scope",
+      "recordedOfficialHtmlSha256": "95f0de473a4174a67d70c5a24650804b3e170ed15a847636f3f8a4e9fa4a12d0",
+      "proposedRequirementIds": [
+        "DG-008"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-111-IDE-PROXY"
+      ],
+      "documentedEntry": "Settings > Appearance & Behavior > System Settings > HTTP Proxy",
+      "documentedInput": "Choose system/PAC/manual HTTP or SOCKS proxy, exclusions and authentication; test with a URL.",
+      "documentedResult": "IDE network operations use the chosen proxy.",
+      "reviewFinding": "The page explicitly separates IDE driver/plugin downloads from driver-specific DB connection proxy; DG-008 is only the boundary, so add an IDE proxy candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "advanced-code-completion.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/advanced-code-completion.html",
+      "title": "Advanced completion | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-027,DG-030",
+      "recordedOfficialHtmlSha256": "50c65919253d3393895d4a47202b4182fbc07da29ec1199800ce1f0d1c2664a5",
+      "proposedRequirementIds": [
+        "DG-027",
+        "DG-030"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "SQL editor > Ctrl+Shift+Space, Ctrl+Shift+Enter or Alt+/",
+      "documentedInput": "Invoke type-matching, statement or cyclic word completion in the current context.",
+      "documentedResult": "Suggestions narrow by type, a statement is syntactically closed, or a nearby word expands.",
+      "reviewFinding": "The existing completion rows cover names, contexts and cursor placement.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-editing.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-editing.html",
+      "title": "Code Editing | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034",
+      "recordedOfficialHtmlSha256": "5ecea680b4177e9c6fd9fbf1f7ad511d26b34ff17faa717c847a35113a138cab",
+      "proposedRequirementIds": [
+        "DG-034",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > General > Code Editing",
+      "documentedInput": "Choose in-place versus modal SQL refactoring, caret highlighting, reparse and tooltip delays.",
+      "documentedResult": "Rename/refactor and editor diagnostics follow the selected UI and timing options.",
+      "reviewFinding": "DG-034 covers editor diagnostics; DG-095 covers the settings and popup presentation.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-inspection.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-inspection.html",
+      "title": "Code inspections | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034",
+      "recordedOfficialHtmlSha256": "7edc933a546b5226bdccf081f9ac22c035552ed3e0318339ebb44cca7906f617",
+      "proposedRequirementIds": [
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Inspections or editor warning",
+      "documentedInput": "Select profile and scope; inspect an unused subquery or UPDATE/DELETE without WHERE.",
+      "documentedResult": "The editor highlights issues, and destructive DML presents a warning before execution.",
+      "reviewFinding": "DG-034 covers SQL static analysis; the warning is a distinct runtime gate to retain in acceptance review.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-structure.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-structure.html",
+      "title": "Code structure | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-STRUCTURE-WINDOW",
+      "recordedOfficialHtmlSha256": "d66de46ad2784f5d7d2b0e1d54f9990cc32db9bf94a24448a7f7c8ab5828b37e",
+      "proposedRequirementIds": [
+        "DG-NEW-STRUCTURE-WINDOW",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "SQL editor Ctrl+F12 or View > Tool Windows > Structure Alt+7",
+      "documentedInput": "Filter SQL statements by DDL/DML/SELECT, sort/group them and choose an item or Execute.",
+      "documentedResult": "The popup navigates to the statement or the tool window executes it.",
+      "reviewFinding": "The existing Structure-window candidate covers this screen, and DG-095 covers its placement.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-case.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-case.html",
+      "title": "Case | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "439a0bcc7847b40e0d63e5ac3d999f8982bd95913407ef9f8a858b0e9dc67a2e",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Case",
+      "documentedInput": "Choose keyword/identifier casing, original declaration case and identifier quotation.",
+      "documentedResult": "Preview and subsequent formatting use the chosen case and quoting.",
+      "reviewFinding": "DG-040 covers dialect SQL formatting and style options.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-code-generation.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-code-generation.html",
+      "title": "Code generation | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "29675860a9cde9c02e0809f5015e377361e477af7f0095ba057c62b108384b41",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Code generation",
+      "documentedInput": "Set PK, FK and index name templates using table, column and uniqueness variables.",
+      "documentedResult": "Create/Modify Table proposes generated constraint and index names.",
+      "reviewFinding": "DG-040 covers code generation naming templates as SQL style behavior.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-code.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-code.html",
+      "title": "Code | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "e2142325a43494b1e32a12af6caa99c94da8d85d6c2d88a1e02f75abd5ec0805",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Code",
+      "documentedInput": "Set wrapping and alignment for variables, routine arguments, BEGIN/END, IF and LOOP.",
+      "documentedResult": "Preview and formatter apply the routine-code layout.",
+      "reviewFinding": "The code style row includes stored routine formatting, not just SELECT queries.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-ddl.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-ddl.html",
+      "title": "DDL | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "74eb9fd26da363cfa8d09b51636ae59b36af8832325327d9de66f5b48d5eda96",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > DDL",
+      "documentedInput": "Choose CREATE/ALTER/constraint wrapping, indentation, alignment and view-query placement.",
+      "documentedResult": "Preview and formatter apply those DDL rules.",
+      "reviewFinding": "DG-040 covers DDL formatting rules by dialect.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-expressions.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-expressions.html",
+      "title": "Expressions | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "802612d547b50e315acacf1041986e34d6bb348796221e57a68a789d9c93ca12",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Expressions",
+      "documentedInput": "Choose operator/parenthesis spacing, CASE wrapping and THEN/ELSE alignment.",
+      "documentedResult": "Preview and formatter change expression layout.",
+      "reviewFinding": "DG-040 covers expression style options.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-queries.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-queries.html",
+      "title": "Queries | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "e9470b6d1f9a52423db6376aefc5b9e2e324dc18128b57f50496d20ac3c9dd17",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Queries",
+      "documentedInput": "Set SELECT/FROM/JOIN/WHERE/INSERT/UPDATE/CTE wrapping, comma placement and alias alignment.",
+      "documentedResult": "Preview and formatter change query layout without changing the SQL structure.",
+      "reviewFinding": "DG-040 explicitly covers query formatting and option comparison.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-tabs-and-indents.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-tabs-and-indents.html",
+      "title": "Tabs and Indents | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "d7d430c12fa22fbb050649adced8ebca422742a64f449d586dda3cbba7072197",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Tabs and Indents",
+      "documentedInput": "Choose tabs/spaces, smart tabs, tab width, indent and continuation indent.",
+      "documentedResult": "Editor indentation and formatting use the selected widths.",
+      "reviewFinding": "DG-040 covers SQL indentation within formatting.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-sql-wrapping.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-sql-wrapping.html",
+      "title": "Wrapping | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "e08a34f9d3fa8daeacc1f5299d5dd0941aec8a9059a1accd7a531ca117bfbdc5",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > SQL > Wrapping",
+      "documentedInput": "Choose line-break preservation and first-column comment handling.",
+      "documentedResult": "Reformat preserves or changes line breaks according to settings.",
+      "reviewFinding": "DG-040 includes comment and style-option preservation.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reformat-and-rearrange-code.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reformat-and-rearrange-code.html",
+      "title": "Reformat and rearrange code | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "2017e383f97beea6e377fa32bf382834195f5d4272c275d9873ab6eb4fc85038",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Code > Reformat Code Ctrl+Alt+L or file > Reformat",
+      "documentedInput": "Select fragment/file/scope, optional cleanup and exclusions; configure on-save or on-commit execution.",
+      "documentedResult": "The selected SQL/text is reformatted using applicable style settings.",
+      "reviewFinding": "DG-040 covers formatting; the separate EditorConfig page limits SQL support despite this general article mentioning EditorConfig.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "indentation.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/indentation.html",
+      "title": "Indentation | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "529c04b7904ebe00295754edcda90f3a6cc560ab0c8a7279e42475b369a4f729",
+      "proposedRequirementIds": [
+        "DG-040",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Editor status bar > Indentation widget",
+      "documentedInput": "Open dialect indent settings, inspect nearest EditorConfig file where applicable or enable file-indent detection.",
+      "documentedResult": "The current editor displays and uses the chosen/detected indent mode.",
+      "reviewFinding": "DG-040 covers style; DG-095 covers the status widget, with EditorConfig SQL limitation retained.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configuring-code-style.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-code-style.html",
+      "title": "Code style | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-040",
+      "recordedOfficialHtmlSha256": "ba169d47a552c3339f8374f56954908c9ec3d36b0378ede2d727e3459e673b3e",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Code Style > Scheme",
+      "documentedInput": "Duplicate a default/IDE scheme, choose Project or IDE scope, edit a language and preview changes.",
+      "documentedResult": "Project style can be shared with the project; IDE style applies across selected projects.",
+      "reviewFinding": "DG-040 covers style options; this page supplies scheme scope and preview flow.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "context-live-templates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/context-live-templates.html",
+      "title": "Context live templates | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-041",
+      "recordedOfficialHtmlSha256": "82219a22f31911f7b5975ed26dd571214decb54174d68af5a314be716f108093",
+      "proposedRequirementIds": [
+        "DG-041"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Database Explorer > object > SQL Scripts",
+      "documentedInput": "Choose a context template using dbObjectName or dbColumns.",
+      "documentedResult": "A dialect-aware query is generated for the selected object.",
+      "reviewFinding": "DG-041 already names table/column-aware template expansion.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "creating-and-editing-live-templates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-and-editing-live-templates.html",
+      "title": "Create live templates | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-041",
+      "recordedOfficialHtmlSha256": "75e2744df454104bbf67ccce995f747e88c8fad4a6ffc35dd62b1ac06a91e49f",
+      "proposedRequirementIds": [
+        "DG-041"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Live Templates > Add",
+      "documentedInput": "Set abbreviation, SQL context, body and variable expressions, then expand with Tab.",
+      "documentedResult": "The editor inserts the template and moves between variable fields.",
+      "reviewFinding": "DG-041 covers custom template creation and tab navigation.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "template-variables.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/template-variables.html",
+      "title": "Live template variables | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-041",
+      "recordedOfficialHtmlSha256": "c742994c17c479266240ed107a7fdf9dd0ad69bf9dab22882d2c7a98146491ae",
+      "proposedRequirementIds": [
+        "DG-041"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Live Templates > Edit Variables",
+      "documentedInput": "Set expression/default/skip rules and use dbColumns, dbObjectName, selection or caret variables.",
+      "documentedResult": "Expansion calculates values or prompts for unresolved variables.",
+      "reviewFinding": "DG-041 explicitly covers dynamic context variables.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "postfix-code-completion.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/postfix-code-completion.html",
+      "title": "Postfix completion | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-030",
+      "recordedOfficialHtmlSha256": "24896f5a9a132886d8b1b52a92a2f629f299c007c66f20e96a47bccd72da21a6",
+      "proposedRequirementIds": [
+        "DG-030"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "SQL editor > type expression.postfix and Tab",
+      "documentedInput": "Choose built-in .from/.join or define a dialect-specific postfix template.",
+      "documentedResult": "The existing expression transforms into a query construct.",
+      "reviewFinding": "DG-030 completion scope includes syntax transformation; retain custom postfix editing as acceptance detail.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-postfix-completion.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-postfix-completion.html",
+      "title": "Postfix Completion | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-030",
+      "recordedOfficialHtmlSha256": "0d31a987b0a48504882b6e73e8df9c1974015f9a16a050e46ae3e6e0523189be",
+      "proposedRequirementIds": [
+        "DG-030"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > General > Postfix Completion",
+      "documentedInput": "Enable/disable individual templates, add a custom one and choose Tab/Enter/Space expansion.",
+      "documentedResult": "The completion list and expansion key follow those settings.",
+      "reviewFinding": "DG-030 covers completion; this page defines its settings control.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-code-completion.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-completion.html",
+      "title": "Code Completion | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-027,DG-030",
+      "recordedOfficialHtmlSha256": "d33859dc4ee9173f7c9a2e4b1cff4ce50eceee04901db08e84852f967d17ca12",
+      "proposedRequirementIds": [
+        "DG-027",
+        "DG-030"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > General > Code Completion",
+      "documentedInput": "Choose suggestion scope, object qualification, alias/JOIN generation, sorting, triggers and popup delays.",
+      "documentedResult": "SQL completion candidates and inserted syntax change accordingly.",
+      "reviewFinding": "DG-027/DG-030 cover schema-aware and alias completion; these are their user controls.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configuring-inspection-severities.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-inspection-severities.html",
+      "title": "Change inspection severity | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034",
+      "recordedOfficialHtmlSha256": "93a7476134f313a46bc94b6e81e35dd9f123ff206b1b001eeb58d4a5f54dce73",
+      "proposedRequirementIds": [
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Inspections > profile > inspection",
+      "documentedInput": "Set global or scoped severity and highlighting, or create a custom severity.",
+      "documentedResult": "The editor/problem list displays the chosen severity without changing query execution.",
+      "reviewFinding": "DG-034 includes scoped SQL diagnostics.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "disabling-and-enabling-inspections.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/disabling-and-enabling-inspections.html",
+      "title": "Disabling and enabling inspections | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034",
+      "recordedOfficialHtmlSha256": "7bb03173943dde8b4f2c89bfa6d8fefe8aed7ca0b25bcf2f1170f83967c57edf",
+      "proposedRequirementIds": [
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Inspections or editor Alt+Enter",
+      "documentedInput": "Disable a profile inspection, suppress a statement with noinspection or keep fix without highlighting.",
+      "documentedResult": "The diagnostic disappears for the selected profile/scope while syntax errors remain.",
+      "reviewFinding": "DG-034 covers inspection controls and scoped results.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "creating-custom-inspections.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/creating-custom-inspections.html",
+      "title": "Create custom inspections | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-CUSTOM-INSPECTIONS",
+      "recordedOfficialHtmlSha256": "e22812f655c8348e2b6a5bac667f88d730885f683b45b0ce5d80047c5794a60a",
+      "proposedRequirementIds": [
+        "DG-NEW-CUSTOM-INSPECTIONS",
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Inspections > Add Custom Inspection",
+      "documentedInput": "Create structural search or replace template, name it and set tooltip, severity and scope.",
+      "documentedResult": "Matching SQL is highlighted and optional replacement appears as a fix.",
+      "reviewFinding": "The existing custom-inspection candidate is a distinct authoring flow; DG-034 covers execution/results.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "problems-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/problems-tool-window.html",
+      "title": "Problems tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034",
+      "recordedOfficialHtmlSha256": "ebad8e6305b9dfb3353dec06f6cde1c538efa5ae08843d40b68ba3a27087faa6",
+      "proposedRequirementIds": [
+        "DG-034",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "View > Tool Windows > Problems Alt+6",
+      "documentedInput": "Switch Current File, Project Errors and Inspection Results; filter, preview, jump F4, fix Alt+Enter or export.",
+      "documentedResult": "The selected diagnostic and source context appear in the corresponding tab.",
+      "reviewFinding": "DG-034 owns diagnostics; DG-095 owns window placement.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "intention-actions.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/intention-actions.html",
+      "title": "Intention actions | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-036",
+      "recordedOfficialHtmlSha256": "62777967b0360d1ea1ccd6d45fe7d0b0e0d196c8e63a7553372f889fba2c523f",
+      "proposedRequirementIds": [
+        "DG-036",
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "SQL editor > light bulb or Alt+Enter",
+      "documentedInput": "Preview and apply alias/SQL transformation or quick-fix; optionally assign shortcut or disable an intention.",
+      "documentedResult": "The selected code changes and the popup closes.",
+      "reviewFinding": "DG-036 covers intentions, while DG-034 covers fixes triggered by inspections.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "intentions-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/intentions-settings.html",
+      "title": "Intentions | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-036",
+      "recordedOfficialHtmlSha256": "7619167b1f8720ac179c3075be59f880f75cae2405ef2c9469eca63c5d9c5903",
+      "proposedRequirementIds": [
+        "DG-036"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Intentions",
+      "documentedInput": "Search actions, inspect before/after examples and enable or disable one.",
+      "documentedResult": "The action appears or disappears from Alt+Enter suggestions.",
+      "reviewFinding": "DG-036 covers SQL context actions and their availability.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-macros-in-the-editor.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-macros-in-the-editor.html",
+      "title": "Macros | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-EDITOR-MACROS",
+      "recordedOfficialHtmlSha256": "db9072f3740dabff393fe2f15a0a102667c72d8ab8956c992bbfe70acf28cca1",
+      "proposedRequirementIds": [
+        "DG-NEW-EDITOR-MACROS"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Find Action Ctrl+Shift+A > Start Macro Recording",
+      "documentedInput": "Record editor actions, stop, name, edit, bind a key and play back.",
+      "documentedResult": "The recorded editor sequence replays; UI clicks, dialogs and tool windows are not recordable.",
+      "reviewFinding": "The existing editor-macro candidate covers this separate automation scope.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "editorconfig.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/editorconfig.html",
+      "title": "EditorConfig | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "EditorConfig configuration",
+      "recordedOfficialHtmlSha256": "4f7494d7c4304b60a6c9545099fc494fbe73cf6fc4110672ef81a70522029beb",
+      "proposedRequirementIds": [
+        "DG-040"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > New > EditorConfig",
+      "documentedInput": "Install plugin, create hierarchical .editorconfig, preview an affected file and reformat.",
+      "documentedResult": "Supported non-SQL files use nearest settings over project style.",
+      "reviewFinding": "The official page explicitly says EditorConfig is unsupported for SQL files; do not count it as SQL formatting parity.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "structural-search-and-replace.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/structural-search-and-replace.html",
+      "title": "Structural search and replace | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-STRUCTURAL-SEARCH",
+      "recordedOfficialHtmlSha256": "8a0615623613c5c44ea51ecaf2e30921e475260706e83113596d8855f66531c5",
+      "proposedRequirementIds": [
+        "DG-NEW-STRUCTURAL-SEARCH",
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Edit > Find > Search Structurally or Replace Structurally",
+      "documentedInput": "Set SQL syntax pattern, variables, context, filters and file scope; inspect matches or replacement preview.",
+      "documentedResult": "Matching SQL syntax nodes are found/replaced, unlike plain regex text search.",
+      "reviewFinding": "The existing structural-search candidate covers this SQL-aware flow.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "search-templates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/search-templates.html",
+      "title": "Search templates, modifiers, and script constraints | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-STRUCTURAL-SEARCH",
+      "recordedOfficialHtmlSha256": "59fef2ad1ee683269312ab7d523fb762fcfb783c90d68d644bf6cf2e592e4e39",
+      "proposedRequirementIds": [
+        "DG-NEW-STRUCTURAL-SEARCH"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Structural Search > Existing Templates or variable filters",
+      "documentedInput": "Set occurrence count, reference, type, text or script constraints on template variables.",
+      "documentedResult": "The result list narrows to SQL constructs satisfying the constraints.",
+      "reviewFinding": "The structural-search candidate already owns templates and modifier behavior.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-code-editor.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-code-editor.html",
+      "title": "Editor basics | DataGrip Documentation",
+      "priorWorkGroup": "sql-editor",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "4660d675cb468e5d7b7c02192aa68510945d157f867ee9e9da6c22958a7919dd",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-096"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Open a SQL file or console in the editor",
+      "documentedInput": "Use gutter, tabs, breadcrumbs, scrollbar, window switcher and maximize/restore controls.",
+      "documentedResult": "Focus, file tabs and editor/tool-window layout change according to the chosen action.",
+      "reviewFinding": "DG-095/096 cover editor surface and navigation; this broad article does not alone prove installed parity.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-editor-general.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-editor-general.html",
+      "title": "General | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-095",
+      "recordedOfficialHtmlSha256": "0bf1fc19d14a4370b1fb8ed352d6ecd8de34ec5016533438962c601a36dc255c",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-096"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > General",
+      "documentedInput": "Choose soft wraps, virtual space, Ctrl+wheel zoom, scroll offsets and caret word stops.",
+      "documentedResult": "Editor scrolling, focus and caret movement follow the selected preferences.",
+      "reviewFinding": "DG-095/096 cover general editor appearance and interaction.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "regex-search-and-replace-inspections.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/regex-search-and-replace-inspections.html",
+      "title": "Regex search and replace inspections | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034",
+      "recordedOfficialHtmlSha256": "2bc4f49b14a4787398f45c604ee4b4eb62d52f110fdd1f007a622144d7d5a681",
+      "proposedRequirementIds": [
+        "DG-NEW-CUSTOM-INSPECTIONS",
+        "DG-034"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Editor > Inspections > Add RegExp Search Inspection",
+      "documentedInput": "Choose language, regex, replacement and highlighting.",
+      "documentedResult": "Matching code is marked and Alt+Enter offers replacement.",
+      "reviewFinding": "Regex inspection authoring is another mode under the existing custom-inspection candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "resolving-problems.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/resolving-problems.html",
+      "title": "Get results and fix problems | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-034,DG-036",
+      "recordedOfficialHtmlSha256": "4c01b2239cd78131bf357885410d754436fc7f63bffeefaa04fe5db14640831b",
+      "proposedRequirementIds": [
+        "DG-034",
+        "DG-036"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Editor diagnostic > Alt+Enter or Problems > Inspection Results",
+      "documentedInput": "Apply a fix, Fix all in file, run Code Cleanup on scope or export HTML/XML results.",
+      "documentedResult": "The selected issue is corrected or a report is written.",
+      "reviewFinding": "DG-034/DG-036 cover analysis and fixes; cleanup/export are documented result branches.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-111-HTTP-CLIENT-OAUTH",
+      "sourceSlug": "oauth-2-0-authorization.html",
+      "entry": ".http editor > Run with environment > Auth Configuration.",
+      "input": "Configure OAuth 2.0 grant and token settings, reference an auth token in an HTTP request and run.",
+      "result": "The HTTP Client obtains/refreshes a token through its browser and shows authentication details in Services/Auth Log.",
+      "boundary": "This is the optional HTTP Client workflow, separate from database, cloud-provider and GitHub authentication.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/oauth-2-0-authorization.html"
+    },
+    {
+      "id": "DG-REQ-CAND-111-IDE-PROXY",
+      "sourceSlug": "settings-http-proxy.html",
+      "entry": "Settings > Appearance & Behavior > System Settings > HTTP Proxy.",
+      "input": "Choose system/PAC/manual HTTP or SOCKS proxy, exclusions and credentials, then Check Connection.",
+      "result": "IDE network operations such as driver/plugin downloads use the chosen proxy.",
+      "boundary": "Database connections use driver-specific Advanced properties; DG-008 covers DB connection options, not the IDE proxy preference.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-http-proxy.html"
+    }
+  ]
+}
