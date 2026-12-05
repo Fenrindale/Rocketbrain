@@ -69,6 +69,8 @@ function publicPath(name) {
   if (name === 'scripts/audit-desktop-feature-status-099.mjs' ||
       name === 'scripts/check-appearance-tabs-control-ledger-099.mjs' ||
       name === 'scripts/check-data-editor-viewer-control-ledger-099.mjs' ||
+      name === 'scripts/check-datagrip-ui-reference-index-099.mjs' ||
+      name === 'scripts/check-idea-provisional-depth-triage-099.mjs' ||
       name === 'scripts/check-keymap-menu-control-ledger-099.mjs' ||
       name === 'scripts/audit-feature-evidence-092.mjs' ||
       name === 'scripts/build-requirements-coverage-ledger.mjs' ||
