@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-05",
+  "asOf": "2026-12-06",
   "source": {
     "codeOssCommit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
     "codeOssVersion": "1.143.1",
@@ -36,10 +36,11 @@
     ]
   },
   "method": "Read exact pinned Code OSS git blobs, compare each source primary key with the unpatched distribution Workbench numeric registration, and run the Rocketbrain default filter with a synthetic native item. No physical key was pressed.",
-  "precedenceLimit": "No Rocketbrain same-key injection is present for these rows. Other Code OSS/extension context precedence and installed input outcomes remain unverified.",
+  "precedenceLimit": "Rocketbrain injects one editor-scoped, product-scoped override for each of four word keys; the pinned native defaults remain for other inputs. Final installed resolution, user bindings, and original-product behavior remain unverified.",
   "summary": {
     "nativeDefaultDeclared": 40,
     "expectedCommandKeyMismatch": 4,
+    "rocketbrainWordOverrideKeys": 4,
     "originalAndInstalledPairedOutcomes": 0
   },
   "rows": [
@@ -83,7 +84,7 @@
       "compiledNativePrimary": 2063,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "D041",
@@ -101,7 +102,7 @@
       "compiledNativePrimary": 2065,
       "nativeWordNavigationType": "WordEnd",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "D042",
@@ -227,7 +228,7 @@
       "compiledNativePrimary": 3087,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "D059",
@@ -245,7 +246,7 @@
       "compiledNativePrimary": 3089,
       "nativeWordNavigationType": "WordEnd",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "D060",
@@ -403,7 +404,7 @@
       "compiledNativePrimary": 2063,
       "nativeWordNavigationType": "WordStartFast",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "I044",
@@ -417,7 +418,7 @@
       "compiledNativePrimary": 2065,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "I045",
@@ -547,7 +548,7 @@
       "compiledNativePrimary": 3087,
       "nativeWordNavigationType": "WordStartFast",
       "nativeCondition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "I062",
@@ -561,7 +562,7 @@
       "compiledNativePrimary": 3089,
       "nativeWeight1": 100,
       "condition": "textInputFocus && !(accessibilityModeEnabled && isWindows)",
-      "rocketbrainSameKeyInjected": 0
+      "rocketbrainSameKeyInjected": 1
     },
     {
       "id": "I063",

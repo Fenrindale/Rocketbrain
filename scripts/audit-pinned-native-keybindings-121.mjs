@@ -84,6 +84,7 @@ const mismatches = {
   D041: { native: 'cursorWordEndRight', expectedType: 'WordEnd', nativeType: 'WordEnd' },
   D059: { native: 'cursorWordEndRightSelect', expectedType: 'WordEnd', nativeType: 'WordEnd' }
 };
+const wordOverrideKeys = new Set(['ctrl+left', 'ctrl+shift+left', 'ctrl+right', 'ctrl+shift+right']);
 
 function commandRegistration(kind, command) {
   const content = sources[kind].content;
@@ -165,6 +166,7 @@ for (const row of rows) {
   const registration = commandRegistration(kind || 'word', expected);
   const key = ledgerKey(row.key);
   const route = rocketbrainRoute(key, expected);
+  const expectedInjected = wordOverrideKeys.has(key) ? 1 : 0;
   assert.equal(route.retained, true, `${row.id}: Rocketbrain filtered the native candidate`);
   if (mismatch) {
     const actualRegistration = commandRegistration('word', mismatch.native);
@@ -178,8 +180,8 @@ for (const row of rows) {
     assert.equal(compiledPrimary(expected), null,
       `${row.id}: expected command gained a compiled package primary key`);
     assert.equal(actualRegistration.windowsAccessibilityExcluded, true);
-    assert.equal(route.rocketbrainSameKeyInjected, 0,
-      `${row.id}: Rocketbrain now contributes this key; recheck mismatch`);
+    assert.equal(route.rocketbrainSameKeyInjected, expectedInjected,
+      `${row.id}: Rocketbrain word-key override changed`);
     evidence.push({ id: row.id, product: row.product, key: row.key,
       expectedCommand: expected, state: 'pinned-native-registration-key-mismatch',
       expectedSourcePath: registration.sourcePath, expectedSourceLine: registration.sourceLine,
@@ -189,7 +191,7 @@ for (const row of rows) {
       compiledNativePrimary: compiledPrimary(mismatch.native),
       nativeWordNavigationType: actualRegistration.wordNavigationType,
       nativeCondition: 'textInputFocus && !(accessibilityModeEnabled && isWindows)',
-      rocketbrainSameKeyInjected: 0 });
+      rocketbrainSameKeyInjected: route.rocketbrainSameKeyInjected });
     continue;
   }
   assert.equal(normalizedKey(registration.primary), key,
@@ -200,8 +202,8 @@ for (const row of rows) {
     `${row.id}: unrecognized native weight`);
   assert.ok(registration.textInputFocus || registration.editorTextFocus,
     `${row.id}: editor focus condition missing`);
-  assert.equal(route.rocketbrainSameKeyInjected, 0,
-    `${row.id}: Rocketbrain contributes a same-key route; precedence needs review`);
+  assert.equal(route.rocketbrainSameKeyInjected, expectedInjected,
+    `${row.id}: Rocketbrain word-key override changed`);
   evidence.push({ id: row.id, product: row.product, key: row.key,
     expectedCommand: expected, state: 'pinned-native-default-declared',
     sourcePath: registration.sourcePath, sourceLine: registration.sourceLine,
@@ -209,20 +211,20 @@ for (const row of rows) {
     nativeWeight1: registration.weight1,
     condition: registration.tabDoesNotMoveFocus ? 'editorTextFocus && tabDoesNotMoveFocus && writable' :
       registration.windowsAccessibilityExcluded ? 'textInputFocus && !(accessibilityModeEnabled && isWindows)' :
-        'textInputFocus', rocketbrainSameKeyInjected: 0 });
+        'textInputFocus', rocketbrainSameKeyInjected: route.rocketbrainSameKeyInjected });
 }
 evidence.sort((a, b) => a.product.localeCompare(b.product) || a.id.localeCompare(b.id));
 assert.equal(evidence.filter(row => row.state === 'pinned-native-default-declared').length, 40);
 assert.equal(evidence.filter(row => row.state === 'pinned-native-registration-key-mismatch').length, 4);
 const report = {
-  asOf: '2026-12-05',
+  asOf: '2026-12-06',
   source: { codeOssCommit: commit, codeOssVersion: lock.source.codeOssTag,
     vscodiumArchiveSha256: archiveHash, pinnedArchiveMatched: true,
     unpatchedWorkbenchBundleSha256: bundleHash, pinnedBundleMatched: true,
     files: Object.values(sources).map(({ filename, blob, sha256 }) => ({ path: filename, blob, sha256 })) },
   method: 'Read exact pinned Code OSS git blobs, compare each source primary key with the unpatched distribution Workbench numeric registration, and run the Rocketbrain default filter with a synthetic native item. No physical key was pressed.',
-  precedenceLimit: 'No Rocketbrain same-key injection is present for these rows. Other Code OSS/extension context precedence and installed input outcomes remain unverified.',
-  summary: { nativeDefaultDeclared: 40, expectedCommandKeyMismatch: 4,
+  precedenceLimit: 'Rocketbrain injects one editor-scoped, product-scoped override for each of four word keys; the pinned native defaults remain for other inputs. Final installed resolution, user bindings, and original-product behavior remain unverified.',
+  summary: { nativeDefaultDeclared: 40, expectedCommandKeyMismatch: 4, rocketbrainWordOverrideKeys: 4,
     originalAndInstalledPairedOutcomes: 0 },
   rows: evidence
 };

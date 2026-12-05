@@ -70,6 +70,7 @@ const outsideResults = 'webviewId != rocketbrain.results';
 const editorFocus = `editorTextFocus && !listFocus && ${outsideResults}`;
 const editorInput = editorFocus + ' && !inQuickOpen && !inQuickInput && !renameInputVisible';
 const editor = editorInput + ' && !suggestWidgetVisible';
+const wordNavigationEditor = editorInput + ' && isWindows && !accessibilityModeEnabled';
 const editable = editor + ' && !editorReadonly';
 const javaWorkspace = workspace + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0';
 const javaContextInput = 'editorTextFocus && !listFocus && editorLangId == java && resourceScheme == file && !renameInputVisible';
@@ -105,6 +106,8 @@ const workspaceSearch = '!inQuickOpen && !inQuickInput && !terminalFocus && ' + 
   ' && searchViewletVisible && (!inputFocus || editorTextFocus || searchInputBoxFocus)';
 
 // Use familiar Windows IDE chords only for actions the Desktop build already implements.
+// The four word-navigation overrides below need weight 101 to outrank Code OSS EditorContrib (100)
+// in their product's editor while preserving native text-field shortcuts elsewhere.
 const newBindings = [
   ['ctrl+s', 'workbench.action.files.saveAll', workspace],
   ['ctrl+shift+z', 'redo', editor],
@@ -155,6 +158,10 @@ const newBindings = [
   ['ctrl+pagedown', 'cursorMove', editor, { to: 'viewPortBottom' }],
   ['ctrl+shift+pageup', 'cursorMove', editor, { to: 'viewPortTop', select: true }],
   ['ctrl+shift+pagedown', 'cursorMove', editor, { to: 'viewPortBottom', select: true }],
+  ['ctrl+left', 'cursorWordStartLeft', wordNavigationEditor + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+shift+left', 'cursorWordStartLeftSelect', wordNavigationEditor + ' && rocketbrain.workspaceMode == intellij'],
+  ['ctrl+right', 'cursorWordRight', wordNavigationEditor + ' && rocketbrain.workspaceMode == datagrip'],
+  ['ctrl+shift+right', 'cursorWordRightSelect', wordNavigationEditor + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+numpad_add', 'editor.unfold', editor],
   ['ctrl+numpad_subtract', 'editor.fold', editor],
   ['ctrl+alt+numpad_add', 'editor.unfoldRecursively', editor],
@@ -418,6 +425,8 @@ function expression(registry, parser, conditions) {
     const nativeCommands = new Set(${JSON.stringify(sharedNativeCommands)});
     const nativeInputPatterns = ${JSON.stringify(sharedInputCommandPatterns)}.map(pattern => new RegExp(pattern));
     const extensionCommands = new Set(${JSON.stringify(sharedExtensionCommands)});
+    const wordNavigationOverrides = new Set(['cursorWordStartLeft', 'cursorWordStartLeftSelect',
+      'cursorWordRight', 'cursorWordRightSelect']);
     const completionAlias = ${parser}('ctrl+i');
     const desktopBindings = ${registry}.filter(item => {
       const command = item.command;
@@ -434,7 +443,8 @@ function expression(registry, parser, conditions) {
       const keybinding = ${parser}(key);
       if (keybinding) desktopBindings.push({
         keybinding, command, when: ${conditions}(when), commandArgs,
-        extensionId: null, isBuiltinExtension: false, weight1: 0, weight2: 0
+        extensionId: null, isBuiltinExtension: false,
+        weight1: wordNavigationOverrides.has(command) ? 101 : 0, weight2: 0
       });
     }
     return desktopBindings;

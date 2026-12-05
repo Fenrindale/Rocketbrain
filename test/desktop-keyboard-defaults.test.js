@@ -7,13 +7,21 @@ const { patchKeyboardDefaults } = require('../desktop/keyboard-defaults.cjs');
 
 const extension = 'rocketbrain-local.rocketbrain';
 const key = label => ({ label, equals: other => label === other?.label });
-const rule = (keybinding, command, extensionId = null, clause = undefined) => ({
+const rule = (keybinding, command, extensionId = null, clause = undefined, weight1 = undefined) => ({
   keybinding: key(keybinding), command, extensionId,
-  ...(clause && { when: { serialize: () => clause } })
+  ...(clause && { when: { serialize: () => clause } }),
+  ...(weight1 !== undefined && { weight1 })
 });
 const incoming = [
   rule('ctrl+c', 'editor.action.clipboardCopyAction'),
-  rule('ctrl+right', 'cursorWordRight'),
+  rule('ctrl+left', 'cursorWordLeft', null,
+    'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
+  rule('ctrl+shift+left', 'cursorWordLeftSelect', null,
+    'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
+  rule('ctrl+right', 'cursorWordEndRight', null,
+    'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
+  rule('ctrl+shift+right', 'cursorWordEndRightSelect', null,
+    'textInputFocus && !(accessibilityModeEnabled && isWindows)', 100),
   rule('down', 'list.focusDown'),
   rule('ctrl+f', 'list.find', null, 'listFocus'),
   rule('enter', 'quickInput.accept'),
@@ -50,7 +58,7 @@ const incoming = [
   rule('ctrl+enter', 'rocketbrain.runQuery', 'different.extension')
 ];
 
-function evaluateProfile(compiled) {
+function evaluateProfile(compiled, raw = false) {
   const call = compiled
     ? 'this._resolveKeybindingItems(Ut.getDefaultKeybindings(),!0)'
     : 'this._resolveKeybindingItems(KeybindingsRegistry.getDefaultKeybindings(), true)';
@@ -81,6 +89,7 @@ function evaluateProfile(compiled) {
     KeybindingsRegistry: registry, KeybindingParser: parser, ContextKeyExpr: conditions
   });
   assert.equal(result.user, userBindings);
+  if (raw) return result.defaults;
   return Array.from(result.defaults, binding => [
     binding.keybinding.label, binding.command, binding.when?.serialize(), JSON.stringify(binding.commandArgs)
   ]);
@@ -312,6 +321,35 @@ test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable 
       'editorLangId == java', '!editorReadonly', 'isWorkspaceTrusted', 'editorHasSelection',
       '!editorHasMultipleSelections', 'workspaceFolderCount > 0']) {
       assert.ok(rows[0][2].includes(clause), `Extract Constant lacks ${clause}`);
+    }
+  }
+});
+
+test('word navigation overrides the pinned native binding only in its product editor', () => {
+  const cases = [
+    ['ctrl+left', 'cursorWordStartLeft', 'cursorWordLeft', 'intellij'],
+    ['ctrl+shift+left', 'cursorWordStartLeftSelect', 'cursorWordLeftSelect', 'intellij'],
+    ['ctrl+right', 'cursorWordRight', 'cursorWordEndRight', 'datagrip'],
+    ['ctrl+shift+right', 'cursorWordRightSelect', 'cursorWordEndRightSelect', 'datagrip'],
+  ];
+  for (const compiled of [false, true]) {
+    const defaults = evaluateProfile(compiled, true);
+    for (const [keybinding, expected, native, mode] of cases) {
+      const sameKey = defaults.filter(item => item.keybinding.label === keybinding);
+      const override = sameKey.find(item => item.command === expected);
+      const retained = sameKey.find(item => item.command === native);
+      assert.ok(override, `${keybinding} is missing ${expected}`);
+      assert.ok(retained, `${keybinding} removed ${native} from other inputs`);
+      assert.equal(override.weight1, 101, `${keybinding} must outrank EditorContrib`);
+      assert.equal(retained.weight1, 100, `${keybinding} native priority changed`);
+      for (const clause of ['editorTextFocus', '!listFocus', '!inQuickInput', '!renameInputVisible',
+        'isWindows && !accessibilityModeEnabled', `rocketbrain.workspaceMode == ${mode}`]) {
+        assert.ok(override.when.serialize().includes(clause), `${keybinding} lacks ${clause}`);
+      }
+      assert.equal(sameKey.filter(item => item.command === expected).length, 1);
+      assert.equal(sameKey.filter(item => item.command === native).length, 1);
+      const otherMode = mode === 'intellij' ? 'datagrip' : 'intellij';
+      assert.equal(override.when.serialize().includes(`rocketbrain.workspaceMode == ${otherMode}`), false);
     }
   }
 });

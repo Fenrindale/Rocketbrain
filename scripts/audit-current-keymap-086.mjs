@@ -26,6 +26,7 @@ const { patchKeyboardDefaults } = patchModule.exports;
 const ledger = JSON.parse(read('docs/windows-keymap-audit.json'));
 const pinnedNative = baseline ? [] : JSON.parse(read('docs/pinned-native-keybindings-121.json')).rows;
 const pinnedNativeById = new Map(pinnedNative.map(row => [`${row.product}:${row.id}`, row]));
+const boundedNativeOverrides = new Set(['I043', 'I061', 'D041', 'D059']);
 if (pinnedNativeById.size !== pinnedNative.length) {
   throw Error('The pinned native keybinding evidence has duplicate row IDs.');
 }
@@ -107,6 +108,7 @@ function effectiveDefaults(incoming) {
 }
 const desktop = effectiveDefaults([]).map(item => ({
   key: item.keybinding.label, command: item.command, when: item.when?.serialize() || '',
+  weight1: item.weight1,
   ...(item.commandArgs !== undefined && { commandArgs: item.commandArgs }), source: 'desktop'
 }));
 const extensionIncoming = (manifest.contributes.keybindings || []).map(item => ({
@@ -169,22 +171,30 @@ const resultRows = rows.map(row => {
   } else state = route.found.length ? 'partial-command-route' : 'source-route-unlocated';
   const nativeEvidence = pinnedNativeById.get(`${row.product}:${row.id}`);
   if (nativeEvidence) {
-    if (state !== 'native-command-retained-key-unverified' ||
+    const override = !baseline && boundedNativeOverrides.has(row.id);
+    const validOverride = override && nativeEvidence.state === 'pinned-native-registration-key-mismatch' &&
+      state === 'desktop-binding-declared' && route.found.length === 1 &&
+      route.found[0].source === 'desktop' && route.found[0].weight1 > nativeEvidence.nativeWeight1 &&
+      route.found[0].when.includes(`rocketbrain.workspaceMode == ${productMode[row.product]}`) &&
+      route.found[0].when.includes('isWindows && !accessibilityModeEnabled');
+    if ((!validOverride && (state !== 'native-command-retained-key-unverified' || override)) ||
         nativeEvidence.key !== row.key || nativeEvidence.expectedCommand !== route.expected[0] ||
         route.expected.length !== 1 ||
         !['pinned-native-default-declared', 'pinned-native-registration-key-mismatch'].includes(nativeEvidence.state)) {
       throw Error(`Pinned native evidence needs review: ${row.product}:${row.id}`);
     }
-    state = nativeEvidence.state;
+    if (!validOverride) state = nativeEvidence.state;
   }
   return {
     id: row.id, product: row.product, key: row.key, action: row.action,
     ledgerCommand: row.command, expectedCurrentCommands: route.expected,
     ...((commandDrift[row.id] || (!baseline && currentOnlyDrift[row.id])) && { commandDrift: true }),
     state,
+    ...(!baseline && boundedNativeOverrides.has(row.id) && { nativeRegistrationMismatchOverridden: true }),
     ...(nativeEvidence && { pinnedNativeSource: `${nativeEvidence.sourcePath || nativeEvidence.nativeSourcePath}:` +
       (nativeEvidence.sourceLine || nativeEvidence.nativeSourceLine) }),
     matchedRoutes: route.found.map(item => ({ source: item.source, key: item.key, command: item.command,
+      ...(item.weight1 > 0 && { weight1: item.weight1 }),
       ...(item.commandArgs !== undefined && { commandArgs: item.commandArgs }), when: item.when })),
     ...(route.missing.length && { missingCommands: route.missing }),
     ...(route.available.length && { sameKeyRoutes: route.available.length }),
@@ -194,8 +204,9 @@ const resultRows = rows.map(row => {
 const stateCounts = Object.fromEntries([...new Set(resultRows.map(row => row.state))].sort().map(state =>
   [state, resultRows.filter(row => row.state === state).length]));
 if (!baseline && (stateCounts['pinned-native-default-declared'] !== 40 ||
-    stateCounts['pinned-native-registration-key-mismatch'] !== 4)) {
-  throw Error('Pinned native binding evidence was not applied to exactly 44 selected rows.');
+    (stateCounts['pinned-native-registration-key-mismatch'] || 0) !== 0 ||
+    resultRows.filter(row => row.nativeRegistrationMismatchOverridden).length !== 4)) {
+  throw Error('Pinned native evidence and four bounded word-key overrides need review.');
 }
 const summary = {
   denominator: resultRows.length,
@@ -234,7 +245,7 @@ const report = {
   method: baseline ? 'Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; probe native-command retention with synthetic entries only.' :
     'Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; supplement 44 native rows with pinned Code OSS 1.143.1 source registration evidence.',
   limits: baseline ? 'A source route is not a pressed key, opened screen, correct action, or original-product parity. Synthetic native entries do not prove key presence or precedence in Code OSS. The old ledger linked/windowsVerified flags are historical only.' :
-    'A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove only conditional default registration and no Rocketbrain same-key injection; other host/extension precedence remains unverified. The old ledger linked/windowsVerified flags are historical only.',
+    'A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove conditional default registration; four editor-only Rocketbrain overrides have a higher declared weight in their product mode. Other host/extension/user precedence and installed input remain unverified. The old ledger linked/windowsVerified flags are historical only.',
   summary, rows: baseline ? resultRows.map(row => ({
     id: row.id, product: row.product, key: row.key, state: row.state,
     ...(row.commandDrift && { commandDrift: true }),
