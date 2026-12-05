@@ -4,17 +4,17 @@
 
 2026-11-30에 확인한 JetBrains 2026.3 공식 Windows 기본 키맵 표를 기준으로 삼는다. IntelliJ IDEA의 표 234행에서 중복 28행을, DataGrip의 표 220행에서 중복 25행과 기본 키 미지정 1행을 제외했다. 제품별로 동작과 입력 조합을 한 항목으로 센다. 여러 기본 키가 있는 동작은 키마다 세고, 서로 다른 화면에서 같은 키를 사용하는 동작은 각각 센다. 마우스 조합과 키를 두 번 누르는 입력도 공식 표에 포함되면 집계한다. [IntelliJ IDEA Windows 기본 키맵](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html?keymap=primary_default_for_windows) · [DataGrip Windows 기본 키맵](https://www.jetbrains.com/help/datagrip/reference-keymap-win-default.html?keymap=primary_default_for_windows)
 
-| 공식 Windows 기본 키맵 | 전체 | 연결 | 설치본 검증 | 연결 후 설치 검증 대기 | 부분 | 미연결 | 미확인 | 보류 | 연결·판정 남음 |
+| 공식 Windows 기본 키맵 | 전체 | 과거 연결 기록 | 0.24까지 누적 설치 기록 | 과거 연결 후 설치 검증 대기 | 부분 | 미연결 | 미확인 | 보류 | 연결·판정 남음 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | IntelliJ IDEA | 206 | 206 (100.0%) | 206 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 |
 | DataGrip | 194 | 194 (100.0%) | 194 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 |
 | 합계 | 400 | 400 (100.0%) | 400 (100.0%) | 0 | 0 | 0 | 0 | 0 | 0 |
 
-연결은 Desktop 0.24.0의 기본 입력이 해당 동작에 도달하는지 코드와 배포 구성에서 확인한 수다. 설치본 검증은 Windows 설치본에서 같은 입력과 화면의 동작을 확인한 기록이 있는 연결 항목이다. **400개는 링크한 두 기본 키맵 표를 정리한 집합이며 제품에서 사용할 수 있는 모든 단축키의 수가 아니다.** 예를 들어 배치 기본값을 복원하는 `Shift+F12`는 도구창 설명에 나오지만 이 집합에는 없다. 새 작업 화면에서는 메뉴와 결과까지 다시 대조한다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 검증 기록](desktop-keymap-0240-verification.json) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
+위 연결과 설치 기록은 Desktop 0.24.0까지의 누적 이력이다. 현재 원본과 설치본에서 같은 조건으로 입력·화면·결과를 대조해 수락한 선택 항목은 **0/400**이다. 이력의 `windowsVerified`는 현행 설치본 또는 원본 제품 동등성을 뜻하지 않는다. **400개는 링크한 두 기본 키맵 표를 정리한 집합이며 제품에서 사용할 수 있는 모든 단축키의 수가 아니다.** 예를 들어 배치 기본값을 복원하는 `Shift+F12`는 도구창 설명에 나오지만 이 집합에는 없다. 새 작업 화면에서는 메뉴와 결과까지 다시 대조한다. [항목별 키·판정·코드 근거](windows-keymap-audit.json) · [설치본 누적 기록](desktop-keymap-0240-verification.json) · [현재 수락 경계](keymap-parity-census-053.md) · [DataGrip 디버거 사용 범위](https://www.jetbrains.com/help/datagrip/debugging-code.html)
 
-## 설치본 검증 범위
+## 과거 설치본 검증 범위
 
-Windows 설치본 0.24.0에서 MySQL과 MariaDB 전용 읽기 전용 콘솔의 타입 자동완성을 검증했다. 전체 400개의 설치본 검증 수는 릴리스별 입력·동작 기록을 합산한 값이다. [설치 검증](desktop-keymap-0240-verification.json)
+Windows 설치본 0.24.0에서 MySQL과 MariaDB 전용 읽기 전용 콘솔의 타입 자동완성을 검증했다. 표의 설치 기록 400개는 이전 릴리스별 입력·동작 기록을 합산한 값이다. [과거 설치 기록](desktop-keymap-0240-verification.json)
 
 다른 공식 안내에 있는 화면별 검증 33개는 부록에 있다. 그리드 Ctrl+Alt+B로 선택 결과의 테이블·뷰 정의를 여는 입력을 추가했다. I176에서 변수와 생성자, 확정된 인스턴스 메서드 호출을 다루고 여러 클래스에 걸친 인라인 범위를 넓히고 있다. [항목별 대조표](windows-keymap-audit.json)
 

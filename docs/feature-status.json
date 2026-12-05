@@ -2598,7 +2598,9 @@
       "label": "구현",
       "delivery": "rocketbrain",
       "scope": "한 검색 화면에서 파일·언어 기호·실행 가능한 명령·설정 키·로컬 Git 리비전을 비교해 탐색한다. 활성 MySQL/MariaDB 스키마 객체를 별도 검색 모드에서 연다.",
-      "remaining": [],
+      "remaining": [
+        "Search Everywhere 팝업의 탭·필터·범위 전환, 결과 선택과 Find in Files 이동 흐름을 원본과 현행 설치본에서 같은 입력·화면·결과로 대조해야 한다."
+      ],
       "verification": {
         "state": "v0.90-installed-coverage",
         "scopeProvenance": {
@@ -2758,7 +2760,10 @@
       "label": "구현",
       "delivery": "owned-client-and-jdt",
       "scope": "Java·Kotlin의 빠른 문서와 호출 오버로드를 읽기 전용 패널에서 보여 준다. 활성 매개변수와 해당 설명을 표시하며, 바이너리 라이브러리는 실제 서버가 공급한 항목을 사용한다.",
-      "remaining": [],
+      "remaining": [
+        "원본 Ctrl+Q 팝업의 도구창 전환 버튼·링크·소스 이동·고정/기록·자동 표시·완성 후보 문서 흐름은 현재 경로에 연결되지 않았다.",
+        "Ctrl+P 매개변수 팝업과 Ctrl+Q 빠른 문서의 위치·초점·Esc·크기 조절을 원본과 현행 설치본에서 같은 조건으로 검증해야 한다."
+      ],
       "verification": {
         "state": "v0.74-installed-coverage",
         "scopeProvenance": {
