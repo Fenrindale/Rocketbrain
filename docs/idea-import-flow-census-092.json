@@ -661,7 +661,7 @@
         "desktop/workbench/rocketbrainTitlebar.ts",
         "package.json"
         ],
-      "finding": "Gradle first-import dialog reviews wrapper or physical local distribution and Gradle JVM, then projects choices to JDT. Wrapper task distribution, reload policies and installed dialog parity remain unverified or absent"
+      "finding": "Gradle first-import dialog reviews wrapper or physical local distribution, Gradle JVM and Gradle user home, then projects choices to JDT. A cancelled new-window folder opening restores previous settings. Wrapper task distribution, reload policies, project-scoped choices and installed dialog parity remain unverified or absent"
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"

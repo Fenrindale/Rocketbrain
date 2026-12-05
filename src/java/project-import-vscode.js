@@ -830,7 +830,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
             userSettings: config?.get('maven.userSettings', ''),
             distribution: config?.get('gradleDistribution', 'wrapper'),
             gradleHome: config?.get('gradleImportHome', '') || config?.get('gradleHome', ''),
-            javaHome: config?.get('gradleJavaHome', '')
+            javaHome: config?.get('gradleJavaHome', ''),
+            userHome: config?.get('gradleUserHome', '')
           });
         } catch (error) {
           if (!/command .* not found|not a registered command/i.test(String(error?.message || error))) throw error;
@@ -887,7 +888,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         : 'Maven/Gradle import may execute project build scripts. This review does not run scripts.',
       buildImportSettings ? `Build import settings staged: ${selectedModel.model === 'gradle'
         ? `${buildImportSettings.gradleDistribution === 'local' ? 'local Gradle' : 'wrapper'}, ${
-          buildImportSettings.gradleJavaHome ? 'selected Gradle JVM' : 'automatic Gradle JVM'}`
+          buildImportSettings.gradleJavaHome ? 'selected Gradle JVM' : 'automatic Gradle JVM'}, ${
+          buildImportSettings.gradleUserHome ? 'selected Gradle user home' : 'default Gradle user home'}`
         : buildImportSettings['maven.userSettings'] ? 'selected Maven user settings' : 'default Maven user settings'}.` : '',
       review.ambiguous && selectedModel.model !== 'eclipse' && !existingSources
         ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
@@ -904,13 +906,21 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
     }
     verifyReviewedProject(review, pending, selectedModel);
     const applyBuildImportSettings = async () => {
-      if (!buildImportSettings) return;
+      if (!buildImportSettings) return null;
       const config = vscode.workspace?.getConfiguration?.('rocketbrain.java');
-      const defaults = { gradleDistribution: 'wrapper', gradleImportHome: '', gradleJavaHome: '', 'maven.userSettings': '' };
+      const defaults = { gradleDistribution: 'wrapper', gradleImportHome: '', gradleJavaHome: '',
+        gradleUserHome: '', 'maven.userSettings': '' };
       if (Object.entries(buildImportSettings).some(([key, value]) => config?.get(key, defaults[key]) !== value)) {
         if (!java.configureImportSettings) throw Error('The Java engine cannot apply build import settings.');
+        const previous = Object.fromEntries(Object.keys(buildImportSettings).map(key => {
+          const inspected = config?.inspect?.(key);
+          return [key, inspected && 'globalValue' in inspected ? inspected.globalValue :
+            config?.get(key, defaults[key])];
+        }));
         await java.configureImportSettings(buildImportSettings);
+        return previous;
       }
+      return null;
     };
 
     const roots = workspaceRoots();
@@ -921,25 +931,32 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       verifyReviewedProject(review, pending, selectedModel);
       projectWorkspaceRoot(argument, review.root);
       if (!pendingState) throw Error('Import continuation storage is unavailable. The project was not opened.');
-      await applyBuildImportSettings();
-      await pendingState.update(pendingKey(openRoot), {
-        version: 1, root: openRoot,
-         ...(origin === 'clone' && { origin: 'clone' }),
-        ...(!same(openRoot, review.root) && { projectRoot: review.root }),
-        selected: review.selected, reviewId: review.reviewId,
-        model: { model: selectedModel.model, file: selectedModel.file, digest: selectedModel.digest },
-        createdAt: now(), state: 'open-requested'
-      });
-      try {
-        const opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(openRoot),
-          { forceNewWindow: windowChoice.newWindow });
-        if (opened === false) {
-          await clearPending(openRoot);
-          return { status: 'cancelled', step: 'open-folder', root: openRoot };
+      const previousBuildSettings = await applyBuildImportSettings();
+      const rollbackOpening = async () => {
+        try { await clearPending(openRoot); }
+        finally {
+          if (previousBuildSettings) await java.configureImportSettings(previousBuildSettings);
         }
+      };
+      let opened;
+      try {
+        await pendingState.update(pendingKey(openRoot), {
+          version: 1, root: openRoot,
+          ...(origin === 'clone' && { origin: 'clone' }),
+          ...(!same(openRoot, review.root) && { projectRoot: review.root }),
+          selected: review.selected, reviewId: review.reviewId,
+          model: { model: selectedModel.model, file: selectedModel.file, digest: selectedModel.digest },
+          createdAt: now(), state: 'open-requested'
+        });
+        opened = await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(openRoot),
+          { forceNewWindow: windowChoice.newWindow });
       } catch (error) {
-        await clearPending(openRoot);
+        await rollbackOpening();
         throw error;
+      }
+      if (opened === false) {
+        await rollbackOpening();
+        return { status: 'cancelled', step: 'open-folder', root: openRoot };
       }
       return { status: 'opened', root: openRoot,
         ...(!same(openRoot, review.root) && { projectRoot: review.root }), requiresContinuation: true };

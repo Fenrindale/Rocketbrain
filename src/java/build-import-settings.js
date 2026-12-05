@@ -28,6 +28,8 @@ async function reviewBuildImportSettings(model, choice) {
     const javaHome = String(choice.javaHome || '').trim();
     const selectedJdk = javaHome ? physicalPath(javaHome, 'directory', 'Gradle JVM') : '';
     if (selectedJdk) await inspectJdk(selectedJdk);
+    const userHome = String(choice.userHome || '').trim();
+    const selectedUserHome = userHome ? physicalPath(userHome, 'directory', 'Gradle user home') : '';
     const gradleHome = distribution === 'local'
       ? physicalPath(String(choice.gradleHome || '').trim(), 'directory', 'Gradle distribution') : '';
     if (gradleHome) {
@@ -35,7 +37,8 @@ async function reviewBuildImportSettings(model, choice) {
       const launchers = fs.readdirSync(lib).filter(name => /^gradle-launcher-[\d.]+\.jar$/.test(name));
       if (launchers.length !== 1) throw Error('The Gradle distribution needs one launcher JAR in lib.');
     }
-    return { gradleDistribution: distribution, gradleImportHome: gradleHome, gradleJavaHome: selectedJdk };
+    return { gradleDistribution: distribution, gradleImportHome: gradleHome,
+      gradleJavaHome: selectedJdk, gradleUserHome: selectedUserHome };
   }
   throw Error('Build import settings are available for Maven and Gradle projects.');
 }

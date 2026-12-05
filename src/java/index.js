@@ -282,16 +282,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         serverPath,javaHome,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
         lombokJar:config.get('annotationProcessing.lombokJar',''),gradleAnnotationProcessing,
+        gradleUserHome:config.get('gradleUserHome',''),
         cacheContext:{projectJdks:config.get('projectJdks',[]),
           gradleHome:config.get('gradleDistribution','wrapper') === 'local'
             ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
           gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome:gradleJavaHome || '',
+          gradleUserHome:config.get('gradleUserHome',''),
           mavenUserSettings:config.get('maven.userSettings','')}
       });
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
         gradleImportHome:config.get('gradleImportHome',''),
         gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
+        gradleUserHome:config.get('gradleUserHome',''),
         mavenUserSettings:config.get('maven.userSettings',''),extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
       if (sourceFallbackRecord) {
@@ -512,7 +515,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return startNow();
     }),
     configureImportSettings: async values => {
-      const allowed = new Set(['gradleDistribution', 'gradleImportHome', 'gradleJavaHome', 'maven.userSettings']);
+      const allowed = new Set(['gradleDistribution', 'gradleImportHome', 'gradleJavaHome',
+        'gradleUserHome', 'maven.userSettings']);
       if (!values || Object.keys(values).some(key => !allowed.has(key))) {
         throw Error('Unexpected build import setting.');
       }
@@ -946,7 +950,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'maven.userSettings',
+    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings',
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
     if (configuring || !restartSettings.some(key => event.affectsConfiguration(`rocketbrain.java.${key}`))) return;
     setup?.refresh();

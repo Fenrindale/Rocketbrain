@@ -729,6 +729,8 @@ const settingsPages: SettingsPage[] = [
 			description: 'Absolute path to the installed Gradle distribution when specified location is selected.' },
 		{ key: 'rocketbrain.java.gradleJavaHome', label: 'Gradle JVM', kind: 'text',
 			description: 'Absolute JDK path for Gradle import. Leave blank for automatic compatible JDK selection.' },
+		{ key: 'rocketbrain.java.gradleUserHome', label: 'Gradle user home', kind: 'text',
+				description: 'Existing absolute directory for Gradle import caches and configuration. Leave blank for GRADLE_USER_HOME or the Gradle default.' },
 	], note: 'Wrapper task distribution and automatic external project reload are not available in this import flow.' },
 	{ id: 'database', path: ['Database', 'Query Execution'], fields: [
 		{ key: 'rocketbrain.database.openResultsInNewTab', label: 'Open results in a new tab', kind: 'checkbox',
@@ -4205,8 +4207,8 @@ class RocketbrainWorkbench {
 	}
 
 	private buildImportSettingsDialog(request: { path: string; model: 'maven' | 'gradle'; userSettings?: string;
-		distribution?: string; gradleHome?: string; javaHome?: string }): Promise<
-		{ status: 'continue'; userSettings?: string; distribution?: string; gradleHome?: string; javaHome?: string } |
+		distribution?: string; gradleHome?: string; javaHome?: string; userHome?: string }): Promise<
+		{ status: 'continue'; userSettings?: string; distribution?: string; gradleHome?: string; javaHome?: string; userHome?: string } |
 		{ status: 'back' | 'cancelled' }> {
 		if (!request || typeof request.path !== 'string' || request.path.length > 4096 ||
 			!['maven', 'gradle'].includes(request.model) ||
@@ -4241,6 +4243,7 @@ class RocketbrainWorkbench {
 		let distribution: HTMLSelectElement | undefined;
 		let gradleHome: HTMLInputElement | undefined;
 		let javaHome: HTMLInputElement | undefined;
+		let userHome: HTMLInputElement | undefined;
 		if (request.model === 'maven') {
 			userSettings = addText('User settings file', request.userSettings || '',
 				'Optional absolute path to settings.xml. Leave blank for Maven defaults.');
@@ -4264,6 +4267,8 @@ class RocketbrainWorkbench {
 				'Absolute path to a local Gradle distribution when Specified location is selected.');
 			javaHome = addText('Gradle JVM', request.javaHome || '',
 				'Absolute path to a JDK. Leave blank for automatic compatible JDK selection.');
+			userHome = addText('Gradle user home', request.userHome || '',
+				'Existing absolute directory for Gradle caches and configuration. Leave blank for GRADLE_USER_HOME or the Gradle default.');
 			const sync = () => { gradleHome!.disabled = distribution!.value !== 'local'; };
 			distribution.addEventListener('change', sync); sync();
 		}
@@ -4278,7 +4283,7 @@ class RocketbrainWorkbench {
 		return new Promise(resolve => {
 			let done = false;
 			const finish = (result: { status: 'continue'; userSettings?: string; distribution?: string;
-				gradleHome?: string; javaHome?: string } | { status: 'back' | 'cancelled' }) => {
+				gradleHome?: string; javaHome?: string; userHome?: string } | { status: 'back' | 'cancelled' }) => {
 				if (done) return;
 				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
 			};
@@ -4288,7 +4293,7 @@ class RocketbrainWorkbench {
 			next.addEventListener('click', () => finish(request.model === 'maven'
 				? { status: 'continue', userSettings: userSettings!.value }
 				: { status: 'continue', distribution: distribution!.value,
-					gradleHome: gradleHome!.value, javaHome: javaHome!.value }));
+					gradleHome: gradleHome!.value, javaHome: javaHome!.value, userHome: userHome!.value }));
 			dialog.addEventListener('keydown', event => {
 				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish({ status: 'cancelled' }); }
 				if (event.key === 'Enter' && document.activeElement !== back && document.activeElement !== cancel) {

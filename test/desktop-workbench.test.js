@@ -9151,6 +9151,14 @@ test('Maven and Gradle first-import settings keep Back, Cancel, and selected val
   await flush();
   button('Cancel').click();
   assert.deepEqual(JSON.parse(JSON.stringify(await pending)), { status: 'cancelled' });
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', gradle);
+  await flush();
+  field('Gradle user home').value = 'C:\\Gradle\\cache';
+  button('Continue').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), {
+    status: 'continue', distribution: 'wrapper', gradleHome: '', javaHome: '',
+    userHome: 'C:\\Gradle\\cache'
+  });
   const maven = { path: 'C:\\Projects\\service', model: 'maven', userSettings: '' };
   pending = workbench.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', maven);
   await flush();
@@ -9165,10 +9173,12 @@ test('Maven and Gradle first-import settings keep Back, Cancel, and selected val
 test('Build Tools settings stages Maven preference and Gradle distribution at their expected routes', async () => {
   const mavenToggle = 'rocketbrain.java.maven.showSettingsDialogForNewProjects';
   const gradleDistribution = 'rocketbrain.java.gradleDistribution';
+  const gradleUserHome = 'rocketbrain.java.gradleUserHome';
   const writes = [];
   const configurationService = {
-    keys: () => ({ default: [mavenToggle, gradleDistribution] }),
-    inspect: key => ({ defaultValue: key === mavenToggle ? false : 'wrapper',
+    keys: () => ({ default: [mavenToggle, gradleDistribution, gradleUserHome] }),
+    inspect: key => ({ defaultValue: key === mavenToggle ? false :
+      key === gradleDistribution ? 'wrapper' : '',
       userValue: undefined, workspaceValue: undefined }),
     async updateValue(key, value, target) { writes.push([key, value, target]); },
   };
@@ -9189,6 +9199,11 @@ test('Build Tools settings stages Maven preference and Gradle distribution at th
   all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
   await flush();
   assert.deepEqual(writes.at(-1), [gradleDistribution, 'local', 2]);
+  const userHome = all().find(item => item.attributes.get('aria-label') === 'Gradle user home');
+  userHome.value = 'C:\\Gradle\\cache'; userHome.listeners.get('input')();
+  all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes.at(-1), [gradleUserHome, 'C:\\Gradle\\cache', 2]);
 });
 
 test('Settings for New Projects keeps a separate application scope and initializes later Java projects', async () => {

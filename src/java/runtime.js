@@ -52,6 +52,8 @@ function resolveLaunch(options) {
   const {serverPath, plugins, launcher, configName, template} = inspectServerPath(options.serverPath, platform, arch);
   if (!path.isAbsolute(options.storagePath || '')) throw new Error('Java storagePath must be absolute.');
   const gradleAnnotationProcessing = options.gradleAnnotationProcessing === true;
+  const configuredGradleUserHome = options.gradleUserHome
+    ? absoluteDirectory(options.gradleUserHome, 'rocketbrain.java.gradleUserHome') : '';
   if ((options.lombokJar || gradleAnnotationProcessing) && options.trustedWorkspace !== true) {
     throw new Error('Trust the workspace before enabling Java editor annotation processing.');
   }
@@ -69,7 +71,8 @@ function resolveLaunch(options) {
     launcher: { name: launcher, sha256: fileHash(path.join(plugins, launcher)) },
     core: core.map(name => ({ name, sha256: fileHash(path.join(plugins, name)) })),
     bundles: debugBundle ? [{ path: debugBundle.path, sha256: debugBundle.sha256 }] : [],
-    gradleUserHome: process.env.GRADLE_USER_HOME || '', importRuntime: options.cacheContext || null,
+    gradleUserHome: configuredGradleUserHome || process.env.GRADLE_USER_HOME || '',
+    importRuntime: options.cacheContext || null,
     processors: {gradle:gradleAnnotationProcessing,lombok:lombok?.sha256 || null}
   })).digest('hex').slice(0, 20);
   const configuration = path.join(options.storagePath, 'configuration', identity);
@@ -78,6 +81,7 @@ function resolveLaunch(options) {
   fs.cpSync(template, configuration, { recursive: true, force: false, errorOnExist: false });
   fs.mkdirSync(data, { recursive: true });
   const env = { ...process.env, JAVA_HOME: javaHome };
+  if (configuredGradleUserHome) env.GRADLE_USER_HOME = configuredGradleUserHome;
   // JDT LS interprets these variables as requests to use a socket or named pipe.
   for (const key of ['CLIENT_PORT', 'CLIENT_HOST', 'CLIENT_PIPE', 'SERVER_PORT', 'SERVER_HOST']) delete env[key];
   return {
@@ -105,6 +109,8 @@ function serverSettings(projectJdks = [], options = {}) {
     annotationProcessing: {enabled:options.gradleAnnotationProcessing === true} };
   if (gradleHome) gradle.home = absoluteDirectory(gradleHome, 'rocketbrain.java.gradleImportHome');
   if (options.gradleJavaHome) gradle.java = { home: absoluteDirectory(options.gradleJavaHome, 'rocketbrain.java.gradleJavaHome') };
+  if (options.gradleUserHome) gradle.user = { home: absoluteDirectory(options.gradleUserHome,
+    'rocketbrain.java.gradleUserHome') };
   let mavenUserSettings;
   if (options.mavenUserSettings) {
     if (typeof options.mavenUserSettings !== 'string' || !path.isAbsolute(options.mavenUserSettings)) {

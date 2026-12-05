@@ -3960,6 +3960,12 @@
           "scope": "machine",
           "description": "Optional standalone JDK path for importing Gradle projects."
         },
+        "rocketbrain.java.gradleUserHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Optional absolute Gradle user home for JDT project import. Leave blank to use GRADLE_USER_HOME or the Gradle default."
+        },
         "rocketbrain.java.groovyConsoleJar": {
           "type": "string",
           "default": "",

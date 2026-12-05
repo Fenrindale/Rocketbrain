@@ -220,6 +220,8 @@ test('Gradle first-import distribution and JVM are applied before JDT synchroniz
   const root = fixture(t, ['build.gradle']);
   const gradleHome = path.join(root, 'tools', 'gradle-8.14');
   const javaHome = path.join(root, 'tools', 'jdk-21');
+  const userHome = path.join(root, 'tools', 'gradle-cache');
+  fs.mkdirSync(userHome, { recursive: true });
   fs.mkdirSync(path.join(gradleHome, 'lib'), { recursive: true });
   fs.writeFileSync(path.join(gradleHome, 'lib', 'gradle-launcher-8.14.jar'), 'fixture');
   fs.mkdirSync(path.join(javaHome, 'bin'), { recursive: true });
@@ -229,7 +231,7 @@ test('Gradle first-import distribution and JVM are applied before JDT synchroniz
   const selected = fakeVscode(root, { executeCommand: id => {
     if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
     if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
-      return { status: 'continue', distribution: 'local', gradleHome, javaHome };
+      return { status: 'continue', distribution: 'local', gradleHome, javaHome, userHome };
     }
   } });
   selected.project.tool = 'gradle';
@@ -248,6 +250,7 @@ test('Gradle first-import distribution and JVM are applied before JDT synchroniz
       assert.equal(settings.get('gradleDistribution'), 'local');
       assert.equal(settings.get('gradleImportHome'), gradleHome);
       assert.equal(settings.get('gradleJavaHome'), javaHome);
+      assert.equal(settings.get('gradleUserHome'), userHome);
       assert.equal(options.expectedModel, 'gradle');
       return { projects: [selected.project] };
     }, chooseProject: async () => selected.project,
@@ -257,6 +260,63 @@ test('Gradle first-import distribution and JVM are applied before JDT synchroniz
   const result = await api.importProject({ uri: root });
   assert.equal(result.status, 'imported');
   assert.deepEqual(sequence, ['configure', 'sync']);
+});
+
+test('Gradle user home is saved before a new-window import continuation', async t => {
+  const root = fixture(t, ['build.gradle']), outside = fixture(t);
+  const userHome = path.join(root, 'gradle-cache'); fs.mkdirSync(userHome);
+  const state = pendingState(), settings = new Map(), sequence = [];
+  const selected = fakeVscode(root, { executeCommand: id => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      return { status: 'continue', distribution: 'wrapper', gradleHome: '', javaHome: '', userHome };
+    }
+    if (id === 'vscode.openFolder') { sequence.push('open-folder'); return true; }
+  } });
+  selected.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) =>
+    settings.has(key) ? settings.get(key) : fallback });
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'stopped' }), configureImportSettings: async values => {
+      sequence.push('configure');
+      for (const [key, value] of Object.entries(values)) settings.set(key, value);
+    } },
+    workspaceRoots: () => [outside], configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root, openInNewWindow: true });
+  assert.equal(result.status, 'opened');
+  assert.deepEqual(sequence, ['configure', 'open-folder']);
+  assert.equal(settings.get('gradleUserHome'), userHome);
+  assert.equal(state.values.size, 1, 'the approved model remains queued for the new window');
+});
+
+test('cancelling new-window opening restores Gradle import settings and clears continuation', async t => {
+  const root = fixture(t, ['build.gradle']), outside = fixture(t);
+  const userHome = path.join(root, 'gradle-cache'); fs.mkdirSync(userHome);
+  const state = pendingState(), settings = new Map(), sequence = [];
+  const selected = fakeVscode(root, { executeCommand: id => {
+    if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+    if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
+      return { status: 'continue', distribution: 'wrapper', gradleHome: '', javaHome: '', userHome };
+    }
+    if (id === 'vscode.openFolder') { sequence.push('open-folder'); return false; }
+  } });
+  selected.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) =>
+    settings.has(key) ? settings.get(key) : fallback });
+  const api = registerProjectImport(selected.vscode, {
+    java: { getState: () => ({ state: 'stopped' }), configureImportSettings: async values => {
+      sequence.push('configure');
+      for (const [key, value] of Object.entries(values)) settings.set(key, value);
+    } },
+    workspaceRoots: () => [outside], configuredJdks: () => [], pendingState: state, autoResume: false
+  });
+  t.after(() => api.dispose());
+  const result = await api.importProject({ uri: root, openInNewWindow: true });
+  assert.deepEqual({ status: result.status, step: result.step },
+    { status: 'cancelled', step: 'open-folder' });
+  assert.deepEqual(sequence, ['configure', 'open-folder', 'configure']);
+  assert.equal(settings.get('gradleUserHome'), '');
+  assert.equal(state.values.size, 0);
 });
 
 test('Invalid Gradle distribution path returns to settings without changing the Java engine', async t => {
