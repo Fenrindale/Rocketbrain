@@ -1207,7 +1207,7 @@
     $('submit-commit').disabled = !enabled || cellOpen || (!dirty && !session?.inTransaction);
     $('commit').hidden = $('rollback').hidden = session?.autocommit !== false;
     $('revert-selected').disabled = !enabled || !dirty || cellOpen;
-    $('revert-selected').title = 'Revert the selected cell or row; use Discard Draft to revert all local edits.';
+    $('revert-selected').title = 'Revert selected cells or row; use Discard Draft to revert all local edits.';
     $('add-row').disabled = !enabled || cellOpen || model.insertable === false || count(item) >= 500;
     $('add-row').title = model.insertable === false ? 'A required column cannot be inserted safely.' : 'Stage a new row';
     $('paste-cells').disabled = !enabled || cellOpen || Boolean(record.review);
@@ -1602,30 +1602,47 @@
     cell.parentElement.setAttribute('aria-selected', 'true');
   }
 
-  function revertGridChange(record, position) {
-    if (!position || $('edit-tools').hidden || $('review').disabled) return;
-    const item = draft(record);
+  function removeGridDraftChange(item, record, position, wholeRow) {
     const name = record.result.edit.columns[position.column]?.name;
-    const wholeRow = sameCellRow(position, selectedRows.get(record.id));
+    if (!name) return false;
     if (position.inserted) {
       const row = item.inserts.find(row => row.id === position.rowId);
-      if (!row) return;
+      if (!row) return false;
       if (wholeRow) item.inserts = item.inserts.filter(value => value !== row);
       else {
-        if (!Object.hasOwn(row.values, name)) return;
+        if (!Object.hasOwn(row.values, name)) return false;
         delete row.values[name];
       }
     } else {
       const pending = item.updates.get(position.rowId);
       if (wholeRow) {
         const deleted = item.deletes.delete(position.rowId);
-        if (!item.updates.delete(position.rowId) && !deleted) return;
+        if (!item.updates.delete(position.rowId) && !deleted) return false;
       } else {
-        if (item.deletes.has(position.rowId) || !pending || !Object.hasOwn(pending, name)) return;
+        if (item.deletes.has(position.rowId) || !pending || !Object.hasOwn(pending, name)) return false;
         delete pending[name];
         if (!Object.keys(pending).length) item.updates.delete(position.rowId);
       }
     }
+    return true;
+  }
+  function revertGridChange(record, position) {
+    if (!position || $('edit-tools').hidden || $('review').disabled) return;
+    const item = draft(record), modelId = record.result.edit.modelId;
+    if (position.result !== record.id || position.model !== modelId) return;
+    const range = selectedGridRange.filter(cell => cell.isConnected &&
+      cell.classList.contains('result-cell-range-selected')).map(cell => cellPositions.get(cell)).filter(candidate =>
+      candidate?.result === record.id && candidate.model === modelId);
+    if (range.length > 1 && range.some(candidate => candidate.rowId === position.rowId &&
+        candidate.column === position.column && candidate.inserted === position.inserted)) {
+      let reverted = false;
+      for (const candidate of range) {
+        reverted = removeGridDraftChange(item, record, candidate, false) || reverted;
+      }
+      if (!reverted) return;
+      clearGridRange();
+    } else if (!removeGridDraftChange(item, record, position,
+      sameCellRow(position, selectedRows.get(record.id)))) return;
     changed(record, position);
   }
 
@@ -1820,8 +1837,6 @@
         first.mode !== 'grid' || last.mode !== 'grid' || !record?.result?.edit) return;
     const firstRow = anchor.parentElement.sectionRowIndex, lastRow = cell.parentElement.sectionRowIndex;
     const startColumn = Math.min(first.column, last.column), endColumn = Math.max(first.column, last.column);
-    const type = record.result.edit.columns[first.column]?.type;
-    if (!type || record.result.edit.columns[last.column]?.type !== type) return;
     const rows = [...$('grid').querySelectorAll('tbody tr')]
       .slice(Math.min(firstRow, lastRow), Math.max(firstRow, lastRow) + 1).filter(row => !row.hidden);
     const cells = rows.flatMap(row => [...row.querySelectorAll('[data-result-cell]')]
@@ -1829,15 +1844,17 @@
         const position = cellPositions.get(item);
         return position?.column >= startColumn && position.column <= endColumn;
       }));
-    if (!cells.length || cells.some(item => !item.classList.contains('editable') ||
-        record.result.edit.columns[cellPositions.get(item).column]?.type !== type)) return;
+    if (!cells.length || cells.some(item => !item.classList.contains('editable'))) return;
     selectedGridRange = cells;
     for (const item of cells) item.classList.add('result-cell-range-selected');
   }
 
   function selectedExpressionCells(cell) {
     const live = selectedGridRange.filter(item => item.isConnected && item.classList.contains('editable'));
-    return live.includes(cell) ? live : [cell];
+    const columns = current()?.result?.edit?.columns;
+    const type = columns?.[cellPositions.get(cell)?.column]?.type;
+    return type && live.includes(cell) && live.every(item =>
+      columns[cellPositions.get(item)?.column]?.type === type) ? live : [cell];
   }
 
   function gridExpressionTarget(cell) {
