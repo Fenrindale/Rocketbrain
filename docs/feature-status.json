@@ -1,8 +1,43 @@
 {
-  "version": "0.260.0",
+  "version": "0.261.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01100SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.110.0",
+    "extensionVersion": "0.261.0",
+    "runAnythingPointerModifiers": "Shift/Alt suggestion clicks follow the keyboard selection path for debug, HTTP environment review and current-file working directory",
+    "mainToolbarQuickAdd": "Header context menu offers a mode-specific Add Action to Main Toolbar submenu; eligible actions appear immediately and restore after reopening",
+    "officialCandidateReconciliation": { "sourceCandidateIds": 175, "existingContractSameFlow": 69, "sameBehaviorCandidate": 1, "specificContractDeltasProposed": 105, "promotedBaselineRows": 0, "installedAccepted": 0 },
+    "ideaOfficialUniqueBodyTopicsReviewedCumulative": 1275,
+    "datagripPreviouslyUnlinkedOfficialTopicsReviewedCumulative": 474,
+    "integratedDesktopSyntheticTests": { "total": 304, "passed": 304, "failed": 0 },
+    "extensionBuildPassed": true,
+    "javaCtrlClickReadOnlyAudit": "No new source defect reproduced; installed gesture/provider/engine phase remains unassigned",
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "isolatedPackage": {
+      "vsixSha256": "bec8035455b49a511692c776603b03e21f0882317524d74b4f2d363422d1d8a6",
+      "installerSha256": "559fe222ca6e98b8b04e875bf6c68bb4894241ca6aadace1ea5eb577a800b352",
+      "workbenchSha256": "f7684ae65d5ce50d9dcd2c0f56e3be159396b604ae23c6a9829c32ce509f60c4",
+      "installedManifestSha256": "7f255a9c033a8bf13fe7946fdb4ac48d99d91a15dc8cf112c3fdd804219c63cf",
+      "installedBundleSha256": "c29993c62f61a5d072c0491f849ae90844887c1fc63403861a914b6094c275ef",
+      "installedBundleMatchesSource": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01100-source-status-20261205.md",
+      "docs/desktop-01100-package-candidate-20261205.md",
+      "docs/idea-run-anything-pointer-modifiers-source-110.md",
+      "docs/official-candidate-reconciliation-132.json",
+      "docs/java-enterprise-user-blockers-readonly-audit-107.md"
+    ]
+  },
   "desktop01090SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",
@@ -1342,9 +1377,10 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.103.0",
-    "extensionVersion": "0.254.0",
+    "desktopVersion": "0.110.0",
+    "extensionVersion": "0.261.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "historicalCarryForwardFieldsNotRecheckedIn110": true,
     "historicalCarryForwardFieldsNotRecheckedIn103": true,
     "historicalCarryForwardFieldsNotRecheckedIn098": true,
     "historicalCarryForwardFieldsNotRecheckedIn097": true,
@@ -1499,7 +1535,9 @@
       "docs/idea-import-flow-census-092.json",
       "docs/idea-pom-open-as-project-source-092.md",
       "docs/view-popup-route-census-092.md",
-      "docs/datagrip-in-editor-results-source-099.md"
+      "docs/datagrip-in-editor-results-source-099.md",
+      "docs/desktop-01100-source-status-20261205.md",
+      "docs/desktop-01100-package-candidate-20261205.md"
     ],
     "ideaProjectOptionsTenOfElevenRowsSourceTested": true,
     "ideaProjectEditScopesSourceTested": true,
