@@ -290,6 +290,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   return {
    section,tab,selectedId:selected,driverId,selectedDriverId,selectedTemplateId,
    restricted:!isTrusted(),busy,appliedChanges,
+   customJdbcRouteAvailable:Boolean(driverAdapter&&customJdbcAdapter),
    lastApply:lastApply?clone(lastApply):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,

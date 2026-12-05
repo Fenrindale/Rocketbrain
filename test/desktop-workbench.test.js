@@ -10890,6 +10890,11 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
   button('Drivers').click(); await flush();
   assert.equal(labeled('Add driver').length, 1);
+  button('Amazon Athena').click(); await flush();
+  assert.equal(button('Create Custom JDBC Driver').disabled, true,
+    'a Basic row must not offer a source path when the custom source adapter is absent');
+  assert.equal(descendants(dialog()).some(child =>
+    String(child.textContent || '').includes('generic JDBC source route is unavailable')), true);
   dialog().listeners.get('keydown')({ key: 'Insert', altKey: true, ctrlKey: false, shiftKey: false,
     preventDefault() {}, stopPropagation() {} });
   await flush();
@@ -10917,6 +10922,111 @@ test('Drivers tab edits and tests a custom JDBC driver before Apply and opens th
   button('Open Connection').click(); await flush(); await flush();
   assert.equal(dialog(), undefined);
   assert.deepEqual(calls.find(call => call[0] === 'open'), ['open', id]);
+});
+
+test('Basic Support driver row leads to a generic JDBC draft without claiming named provider support', async () => {
+  const drivers = new Map(), sources = new Map();
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const driverAdapter = {
+    list: () => [...drivers.values()].map(row => structuredClone(row)),
+    normalize(profile) {
+      if (!profile.name || !profile.jar || !profile.driverClass || !profile.urlTemplate.startsWith('jdbc:'))
+        throw Object.assign(Error('Incomplete driver.'), { code: 'ROCKETBRAIN_JDBC_DRIVER_DIALOG' });
+      return structuredClone(profile);
+    },
+    async save({ profile }) {
+      const row = { id: profile.id, profile: structuredClone(profile), revision: 'd1' };
+      drivers.set(row.id, row); return structuredClone(row);
+    },
+    async remove({ id }) { drivers.delete(id); }
+  };
+  const customJdbcAdapter = {
+    list: () => [...sources.values()].map(row => structuredClone(row)),
+    normalize(profile) {
+      if (!profile.jdbcUrl.startsWith('jdbc:') || profile.jdbcUrl.includes('{'))
+        throw Object.assign(Error('Complete the JDBC URL.'), { code: 'ROCKETBRAIN_JDBC_SOURCE' });
+      return structuredClone(profile);
+    },
+    async test({ profile, password }) {
+      assert.equal(profile.jdbcUrl, 'jdbc:fixture:reports');
+      assert.equal(password, 'attempt-secret');
+      return { database: 'reports', serverVersion: '1' };
+    },
+    async save({ profile }) {
+      const row = { id: profile.id, profile: structuredClone(profile), revision: 's1',
+        engine: 'custom-jdbc', driverStatus: 'ready', hasSavedPassword: false };
+      sources.set(row.id, row); return structuredClone(row);
+    },
+    async remove({ id }) { sources.delete(id); }
+  };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'() {
+      session = createDataSourceDialogSession(manager, { driverAdapter, customJdbcAdapter });
+      return { sessionId: 'basic-jdbc-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); },
+    'rocketbrain.jdbc.dialogPickCustomDriverJars'() { return ['C:\\drivers\\fixture.jar']; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  const openBasic = async () => {
+    await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog'); await flush();
+    button('Drivers').click(); await flush();
+    button('Amazon Athena').click(); await flush();
+    assert.equal(session.snapshot().driverId, 'DG-VENDOR-30');
+    assert.equal(session.snapshot().customJdbcRouteAvailable, true);
+    assert.equal(button('Create Custom JDBC Driver').disabled, false);
+    assert.equal(descendants(dialog()).some(child => String(child.textContent || '').includes('generic JDBC source')), true);
+  };
+
+  await openBasic();
+  button('Create Custom JDBC Driver').click(); await flush();
+  assert.equal(session.snapshot().selectedDriver.created, true);
+  assert.equal(session.snapshot().selectedDriver.profile.name, 'New JDBC Driver');
+  assert.equal(session.snapshot().dataSources.length, 0);
+  const cancelledName = input('Name'); cancelledName.value = 'Discard this driver';
+  cancelledName.listeners.get('input')();
+  button('Cancel').click(); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(drivers.size, 0);
+
+  await openBasic();
+  button('Create Custom JDBC Driver').click(); await flush();
+  const name = input('Name'); name.value = 'Approved fixture'; name.listeners.get('input')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(session.snapshot().lastApply.failed, true);
+  assert.match(session.snapshot().problem.message, /Review the custom driver fields/);
+  assert.equal(input('Name').value, 'Approved fixture');
+  assert.equal(drivers.size, 0);
+  const driverClass = input('Class'); driverClass.value = 'fixture.sql.Driver'; driverClass.listeners.get('input')();
+  const template = input('URL template'); template.value = 'jdbc:fixture:{database}';
+  template.listeners.get('input')();
+  button('Choose JARs…').click(); await flush(); await flush();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(drivers.size, 1);
+  assert.equal(session.snapshot().selectedDriver.created, false);
+  assert.ok(button('Create Data Source'));
+  button('Create Data Source').click(); await flush();
+  assert.equal(session.snapshot().selected.engine, 'custom-jdbc');
+  assert.equal(session.snapshot().selected.profile.name, 'New Approved fixture Data Source');
+  const url = input('URL'); url.value = 'jdbc:fixture:reports'; url.listeners.get('input')();
+  const password = input('Password'); password.value = 'attempt-secret'; password.listeners.get('input')();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.ok, true);
+  assert.equal(JSON.stringify(session.snapshot()).includes('attempt-secret'), false);
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(sources.size, 1);
+  assert.equal(JSON.stringify([...sources.values()]).includes('attempt-secret'), false);
+  button('Close').click(); await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog'); await flush();
+  assert.equal(session.snapshot().dataSources.length, 1);
+  assert.equal(session.snapshot().customDrivers.length, 1);
+  assert.equal(session.snapshot().dataSources[0].engine, 'custom-jdbc');
+  assert.equal(session.snapshot().drivers.find(item => item.name === 'Amazon Athena').dialogAdapter, null);
+  button('Cancel').click(); await flush();
 });
 
 test('a saved custom driver creates a central read-only data source with Test and Apply', async () => {
@@ -10958,7 +11068,7 @@ test('a saved custom driver creates a central read-only data source with Test an
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog');
   button('Drivers').click(); await flush();
   input('Fixture JDBC custom driver').click(); await flush();
-  button('Add Data Source').click(); await flush();
+  button('Create Data Source').click(); await flush();
   assert.equal(session.snapshot().selected.engine, 'custom-jdbc');
   assert.equal(input('Driver').value, driverId);
   assert.equal(input('Save').value, 'never');

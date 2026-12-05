@@ -427,6 +427,7 @@ interface DataSourceDialogState {
 	selectedId: string | null; driverId: string | null; selectedTemplateId?: string | null;
 	selectedDriverId?: string | null;
 	restricted: boolean; busy: boolean; appliedChanges: number;
+	customJdbcRouteAvailable?: boolean;
 	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
 		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
@@ -3445,7 +3446,7 @@ class RocketbrainWorkbench {
 						fields.append(note);
 					}
 					content.append(fields);
-					if (!driver.created) content.append(makeButton('Add Data Source', () => { void (async () => {
+					if (!driver.created) content.append(makeButton('Create Data Source', () => { void (async () => {
 						if (!await flush()) return;
 						if (state?.actions.apply) { localError = 'Apply pending driver changes before adding a data source.'; render(); return; }
 						await command('addCustomSource', { driverId: state?.selectedDriverId });
@@ -3467,12 +3468,18 @@ class RocketbrainWorkbench {
 					description.textContent = provider ? provider.dialogAdapter ?
 						'Connection settings are available for this provider.' : separateCommand(provider) ?
 						'This provider opens a separate setup. Test, Apply, and Cancel are not shared with this dialog.' :
+						provider.referenceTier === 'basic' ? state.customJdbcRouteAvailable ?
+						'This Basic Support provider has no named Rocketbrain connection. A generic JDBC source can use a local JAR, driver Class, and JDBC URL for read-only queries.' :
+						'This Basic Support provider has no named Rocketbrain connection. The generic JDBC source route is unavailable in this workspace.' :
 						'This provider has no central dialog connection adapter yet.' :
 						'Select a driver to inspect its connection availability.';
 					content.append(description);
 					if (provider?.dialogAdapter) content.append(makeButton('Add Data Source', () => { void command('add', { provider: provider.name }); }));
 					else if (provider && separateCommand(provider)) content.append(makeButton('Open ' + provider.name + ' setup',
 						() => { void openSeparateSetup(provider); }, false, state.restricted || busy));
+					else if (provider?.referenceTier === 'basic') content.append(makeButton('Create Custom JDBC Driver',
+						() => { void command('driverAdd'); }, false,
+						state.restricted || busy || !state.customJdbcRouteAvailable));
 				}
 			} else if (state.section === 'Data Source Templates') {
 				const template = state.selectedTemplate;
