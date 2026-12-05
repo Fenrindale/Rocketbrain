@@ -3491,7 +3491,13 @@
           "default": "gridBottom",
           "enum": ["gridBottom", "gridBottomLeft", "gridBottomRight", "toolbar"],
           "scope": "window",
-          "description": "Database | Data Editor and Viewer | Controls Customization: place the table grid pagination control at the floating grid bottom, bottom left, bottom right, or Data Editor toolbar."
+          "description": "Database | Data Editor and Viewer | Controls Customization: place table and query-result grid pagination at the floating grid bottom, bottom left, bottom right, or Data Editor toolbar. Query results page through rows already captured by the current execution."
+        },
+        "rocketbrain.database.dataEditor.inEditorPagingByDefault": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Controls Customization: show pagination by default for each newly opened in-editor query result grid. Existing results keep their own paging choice."
         },
         "rocketbrain.database.todoPatterns": {
           "type": "array",

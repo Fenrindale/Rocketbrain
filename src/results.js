@@ -136,6 +136,7 @@ class ResultsView {
       localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', false) === true,
       sortViaOrderBy: config?.get?.('dataEditor.sortViaOrderBy', true) !== false,
       submitChangesImmediately: config?.get?.('dataEditor.submitChangesImmediately', false) === true,
+      inEditorPagingByDefault: config?.get?.('dataEditor.inEditorPagingByDefault', false) === true,
       paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar'].includes(requestedPagination)
         ? requestedPagination : 'gridBottom'
     };

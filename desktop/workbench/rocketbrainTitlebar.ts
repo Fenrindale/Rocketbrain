@@ -827,8 +827,10 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
 			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
 			options: [25, 50, 100, 200, 500].map(value => ({ value: String(value), label: String(value) })) },
+		{ key: 'rocketbrain.database.dataEditor.inEditorPagingByDefault', label: 'Enable paging in in-editor results by default',
+			kind: 'checkbox', description: 'Show captured-row page controls on each newly opened in-editor query result grid. Existing results retain their paging choice.' },
 		{ key: 'rocketbrain.database.dataEditor.paginationPosition', label: 'Position of the grid pagination control',
-			kind: 'select', description: 'Place the table grid page controls in the selected location.',
+			kind: 'select', description: 'Place table and query result page controls in the selected location.',
 			options: [
 				{ value: 'gridBottom', label: 'Grid bottom (floating)' },
 				{ value: 'gridBottomLeft', label: 'Grid bottom left (floating)' },
@@ -843,7 +845,7 @@ const settingsPages: SettingsPage[] = [
 			description: 'Use server ORDER BY when a new table grid starts. Turn off to sort loaded rows locally until changed in that grid.' },
 		{ key: 'rocketbrain.database.dataEditor.submitChangesImmediately', label: 'Submit changes immediately', kind: 'checkbox',
 			description: 'Submit a completed single-cell edit when no other local changes are pending. Manual Tx still needs Commit.' },
-	], note: 'These settings govern the current result view and newly opened MySQL and MariaDB table grids.' },
+	], note: 'Table grids use server paging. Query result grids page through rows captured by the current execution.' },
 	{ id: 'sql-format', path: ['Database', 'SQL Formatting'], fields: [
 		{ key: 'rocketbrain.sql.formatting.style', label: 'Layout', kind: 'select',
 			description: 'Choose expanded or compact SQL layout.',

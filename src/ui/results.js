@@ -3,6 +3,7 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   const centralTable = document.body.dataset.resultSurface === 'table';
+  const inEditorResult = document.body.dataset.resultSurface === 'inline';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   let showOutputTimestamp = false;
@@ -16,10 +17,11 @@
   let columnPicker, rowPicker, resultFind, headerColumn;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
+  const queryPages = new Map();
   const recoverableDrafts = new Map();
   const localFilters = new Map();
   let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true,
-    paginationPosition: 'gridBottom', submitChangesImmediately: false };
+    paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false };
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -37,6 +39,13 @@
   const savedLayouts = new Map(vscode.getState?.()?.layouts || []);
   for (const [id, item] of vscode.getState?.()?.drafts || []) drafts.set(id, { ...item, updates: new Map(item.updates), deletes: new Set(item.deletes) });
   const $ = id => document.getElementById(id);
+  const queryPageToggle = document.createElement('button');
+  queryPageToggle.id = 'query-page-toggle';
+  queryPageToggle.type = 'button';
+  queryPageToggle.textContent = 'Enable Paging';
+  queryPageToggle.hidden = true;
+  queryPageToggle.setAttribute('aria-pressed', 'false');
+  $('result-local-filter-toggle').before(queryPageToggle);
   const browseQueryBar = document.createElement('section');
   browseQueryBar.id = 'browse-query-bar';
   browseQueryBar.setAttribute('aria-label', 'Table filter and sort');
@@ -975,6 +984,36 @@
       : session?.inTransaction ? 'Commit or roll back the current transaction before changing pages, sorting or filters.'
       : !browse.pageable ? 'First page only: this table has no primary key.' : 'Server-side results. Concurrent data changes may move rows between pages.';
   }
+  function queryPageState(record) {
+    let state = queryPages.get(record.id);
+    if (!state) {
+      state = { enabled: inEditorResult ? dataEditorPreferences.inEditorPagingByDefault : true,
+        page: 0, pageSize: 200 };
+      queryPages.set(record.id, state);
+    }
+    return state;
+  }
+  function renderQueryPaging(record, result, layout, rows) {
+    const eligible = !centralTable && !result.browse && result.columns.length > 0 && layout.mode === 'grid';
+    queryPageToggle.hidden = !eligible;
+    if (!eligible) return null;
+    const state = queryPageState(record);
+    queryPageToggle.setAttribute('aria-pressed', String(state.enabled));
+    queryPageToggle.textContent = state.enabled ? 'Disable Paging' : 'Enable Paging';
+    if (!state.enabled) return null;
+    const loaded = rows.filter(row => localFilterVisible(record, row));
+    const pages = Math.max(1, Math.ceil(loaded.length / state.pageSize));
+    state.page = Math.max(0, Math.min(state.page, pages - 1));
+    $('browse-pagination').hidden = false;
+    document.body.dataset.paginationVisible = 'true';
+    $('page-previous').disabled = state.page === 0;
+    $('page-next').disabled = state.page >= pages - 1;
+    $('continuous-scroll-choice').hidden = true;
+    $('page-size').disabled = false;
+    $('page-size').value = String(state.pageSize);
+    $('page-label').textContent = `Page ${state.page + 1} of ${pages} · ${loaded.length} captured rows`;
+    return new Set(loaded.slice(state.page * state.pageSize, (state.page + 1) * state.pageSize));
+  }
   function renderSortRules(sortOptions, scalar, form, blocked, select, remove) {
     const columns = sortOptions?.columns || scalar;
     const used = new Set(form.sort.map(rule => rule.column));
@@ -1911,7 +1950,23 @@
       if (column !== undefined && index >= 0 && index < record.result.rows.length) {
         const row = $('grid').querySelector(`[data-result-row-index="${index}"]`);
         const target = row?.cells[visible.indexOf(column) + 1];
-        if (target && cellPositions.has(target)) return closeRowPicker(target);
+        if (target && cellPositions.has(target)) {
+          if (row.hidden && !record.result.browse) {
+            const state = queryPages.get(record.id);
+            const loaded = resultRows(record).filter(item => localFilterVisible(record, item));
+            const position = loaded.findIndex(item => item.number === Number(match[2]));
+            if (state?.enabled && position >= 0) {
+              state.page = Math.floor(position / state.pageSize);
+              rowPicker = undefined;
+              $('result-row-picker').close();
+              render();
+              const next = $('grid').querySelector(`[data-result-row-index="${index}"]`)
+                ?.cells[visible.indexOf(column) + 1];
+              if (next) focusGridCell(next);
+              return;
+            }
+          } else return closeRowPicker(target);
+        }
       }
     }
     input.setCustomValidity('Enter a loaded row or a visible column number and row, such as 2:4.');
@@ -3071,7 +3126,7 @@
     return visible;
   }
 
-  function renderGrid(active, result, rows, enabled, layout, columns) {
+  function renderGrid(active, result, rows, enabled, layout, columns, pageRows) {
     const table = document.createElement('table'), head = table.createTHead().insertRow();
     const corner = document.createElement('th');
     corner.textContent = '#';
@@ -3145,7 +3200,7 @@
     for (const [rowIndex, row] of rows.entries()) {
       const tr = body.insertRow();
       tr.dataset.resultRowIndex = rowIndex;
-      tr.hidden = !localFilterVisible(active, row);
+      tr.hidden = !localFilterVisible(active, row) || Boolean(pageRows && !pageRows.has(row));
       if (result.browse?.window) tr.dataset.snapshotRow = row.number;
       tr.onpointerdown = () => { layout.row = rowIndex; };
       if (row.deleted) tr.className = 'deleted';
@@ -3347,9 +3402,10 @@
     const columns = renderResultLayout(active, layout, rows, { busy, needsDraftView });
     renderLocalFilterToolbar(active, rows, layout);
     renderBrowse(active, result);
+    const queryPageRows = renderQueryPaging(active, result, layout, rows);
     renderBulk(active);
     if (layout.mode === 'grid') {
-      renderGrid(active, result, rows, enabled, layout, columns);
+      renderGrid(active, result, rows, enabled, layout, columns, queryPageRows);
       renderGridFind();
       $('result-cell-tools').hidden = !gridTabCell;
       if (windowId) {
@@ -3526,6 +3582,7 @@
         localFilterByDefault: requestedPreferences.localFilterByDefault === true,
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
         submitChangesImmediately: requestedPreferences.submitChangesImmediately === true,
+        inEditorPagingByDefault: requestedPreferences.inEditorPagingByDefault === true,
         paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar']
           .includes(requestedPreferences.paginationPosition) ? requestedPreferences.paginationPosition : 'gridBottom'
       };
@@ -3568,6 +3625,7 @@
     for (const id of drafts.keys()) if (!history.some(record => record.id === id)) drafts.delete(id);
     for (const id of recoverableDrafts.keys()) if (!history.some(record => record.id === id)) recoverableDrafts.delete(id);
     for (const id of browseForms.keys()) if (!history.some(record => record.id === id)) browseForms.delete(id);
+    for (const id of queryPages.keys()) if (!history.some(record => record.id === id)) queryPages.delete(id);
     for(const id of bulkForms.keys())if(!history.some(record=>record.id===id))bulkForms.delete(id);
     for (const id of layouts.keys()) if (!history.some(record => record.id === id)) layouts.delete(id);
     for (const id of localFilters.keys()) if (!history.some(record => record.id === id)) localFilters.delete(id);
@@ -4051,7 +4109,14 @@
   };
   function browse(page, size) { const record = current(), query = record?.result?.edit?.query; if (query) send('browseTable', { query: { ...query, page, pageSize: size ?? query.pageSize } }); }
   const movePage = direction => {
-    const view = current().result.browse;
+    const record = current(), view = record?.result?.browse;
+    if (!view) {
+      const state = record && queryPages.get(record.id);
+      if (!state?.enabled) return;
+      state.page += direction === 'next' ? 1 : -1;
+      render();
+      return;
+    }
     if (view.window) {
       if (renderedWindow === view.window.id) moveScroll(direction);
       else send('scrollTable', { direction, modelId: current().result.edit.modelId });
@@ -4164,8 +4229,8 @@
         else if (key === 'b' && canOpenObjectDefinition) action = () => vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
           revision: record.chart?.revision, column: position?.column });
         else if (key === 'n' || key === 'd') action = () => stageGridValue(record, cell, position, key === 'n' ? 'null' : 'default');
-        else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); };
-        else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); };
+        else if (key === 'arrowup') action = () => { if (!$('browse-pagination').hidden) $('page-previous').click(); };
+        else if (key === 'arrowdown') action = () => { if (!$('browse-pagination').hidden) $('page-next').click(); };
       } else {
         if (key === 'q' && position && !position.inserted) action = () => send('documentResultCell', {
           revision: record.chart?.revision, rowNumber: position.number, column: position.column,
@@ -4261,7 +4326,19 @@
       event.stopPropagation();
     }
   });
-  $('page-size').onchange = () => browse(0, Number($('page-size').value));
+  $('page-size').onchange = () => {
+    const record = current(), state = record && queryPages.get(record.id);
+    if (record?.result?.browse) browse(0, Number($('page-size').value));
+    else if (state?.enabled) { state.pageSize = Number($('page-size').value); state.page = 0; render(); }
+  };
+  queryPageToggle.onclick = () => {
+    const record = current();
+    if (!record || centralTable || record.result?.browse) return;
+    const state = queryPageState(record);
+    state.enabled = !state.enabled;
+    state.page = 0;
+    render();
+  };
   const applyBrowseQueryBar = () => {
     const record = current(), form = browseForms.get(record?.id), browse = record?.result?.browse;
     if (!record || !form || !browse || $('browse-query-apply').disabled) return;
