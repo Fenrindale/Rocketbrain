@@ -129,6 +129,7 @@ function publicPath(name) {
       name === 'scripts/check-keymap-menu-control-ledger-099.mjs' ||
       name === 'scripts/audit-feature-evidence-092.mjs' ||
       name === 'scripts/build-requirements-coverage-ledger.mjs' ||
+      name === 'scripts/build-requirements-successor-121.mjs' ||
       name === 'scripts/check-requirements-coverage-census.mjs' ||
       name === 'scripts/build-idea-ui-settings-controls.mjs' ||
       name === 'scripts/build-datagrip-ui-reference-controls.mjs' ||

@@ -1,8 +1,53 @@
 {
-  "version": "0.271.0",
+  "version": "0.272.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01210SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-real-jdt-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.121.0",
+    "extensionVersion": "0.272.0",
+    "scope": [
+      "Maven first-import local repository choice reaches a real JDT classpath and dependency declaration",
+      "DataGrip 2026.3 Manage Columns popup, Ctrl+F12 and column-header actions",
+      "Pinned Code OSS native-key audit and deduplicated official requirement candidate census"
+    ],
+    "focusedResultsTests": { "total": 46, "passed": 46, "failed": 0 },
+    "focusedMavenAndLocalCloneTests": { "total": 8, "passed": 8, "failed": 0 },
+    "selectedMavenRepositoryRealJdtTests": { "total": 1, "passed": 1, "failed": 0 },
+    "mavenLocalRepositorySourceMerged": true,
+    "fullOfflineSuiteCompleted": false,
+    "nativeKeyAudit": { "selectedKeys": 400, "auditedNativeRows": 62,
+      "conditionalDefaultDeclared": 40, "ledgerCommandMismatch": 4, "retentionOnly": 18 },
+    "successorDocumentationCandidates": { "deduplicatedGroups": 137,
+      "isFeatureCompletionDenominator": false, "additional20263Subflows": 4 },
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "4e830c9461ddf0214ed37f109746ae5be5b649fb9bcd2afa7ea53ff0355130fe",
+      "installerSha256": "cc311354cfc444e86680c6d7b9dcf846fc4c15c77cc51176b4933549d4f5e956",
+      "workbenchSha256": "e26c600942a6e4a94391409e47596052c474342e498a568c86e8b19ed891467e",
+      "installedManifestSha256": "2420bd5975f68e44f5f78267c2b4223f30eedae394d83064a1f5cfc8209926d3",
+      "installedBundleSha256": "ffeafb933a2491f679606d22c9292b78050052b7077466f1fac9e1db2274a98e",
+      "installedResultsBundleSha256": "42a753289793c8afaa18b80b82892a820fefaa0c48049ceff9b6a7a0a0ec352a",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "evidence": [
+      "docs/desktop-01210-source-status-20261205.md",
+      "docs/desktop-01210-package-candidate-20261205.md",
+      "docs/requirements-successor-121.md",
+      "docs/pinned-native-keybindings-121.md",
+      "docs/idea-maven-import-contract-120.md"
+    ]
+  },
   "desktop01200SourceRound": {
     "date": "2026-12-05",
     "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1848,9 +1893,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.120.0",
-    "extensionVersion": "0.271.0",
-    "scope": "internal-session-visibility-enterprise-partial-import-notice-ledger-keymap-audit-and-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.121.0",
+    "extensionVersion": "0.272.0",
+    "scope": "maven-local-repository-manage-columns-native-key-audit-requirements-successor-and-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn120": true,
@@ -8618,7 +8663,7 @@
       "status": "implemented",
       "label": "구현",
       "delivery": "rocketbrain",
-      "scope": "열 고정·숨김·순서·너비를 연결·스키마·테이블 단위로 저장한다. 이름이 유지된 열의 배치를 새 결과에서 복원하며 저장 프로필은 논리적인 연결 식별값을 사용한다.",
+      "scope": "열 고정·숨김·순서·너비를 연결·스키마·테이블 단위로 저장한다. 이름이 유지된 열의 배치를 새 결과에서 복원하며 저장 프로필은 논리적인 연결 식별값을 사용한다. 0.121 소스는 DataGrip 2026.3 Manage Columns 팝업과 Ctrl+F12·열 헤더 메뉴를 연결한다.",
       "remaining": [],
       "verification": {
         "state": "v0.30-installed-coverage",
@@ -8636,6 +8681,7 @@
           "test/query-history-host.js",
           "src/results.js"
         ],
+        "currentSourceReview": "0.121.0 결과 그리드 팝업 46/46 통과; 원본과 격리 설치본 동일 입력은 미확인",
         "originalProductParityVerified": false
       }
     },
