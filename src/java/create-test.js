@@ -37,10 +37,12 @@ function importedTestProject(projects, moduleRoot, mainRoot, testRoot) {
   return tools.size === 1 ? matches[0].tool : null;
 }
 
-function directJUnit5GradleDependency(text) {
+function directGradleTestLibraries(text) {
   const { tokens, issues } = lexJava(text);
-  if (issues.length) return false;
-  const literal = /^(?:org\.junit\.jupiter):(junit-jupiter|junit-jupiter-api)(?::[A-Za-z0-9_.-]+)?$/;
+  const libraries = new Set();
+  if (issues.length) return libraries;
+  const junit5 = /^org\.junit\.jupiter:(?:junit-jupiter|junit-jupiter-api)(?::[A-Za-z0-9_.-]+)?$/;
+  const testng = /^org\.testng:testng(?::[A-Za-z0-9_.-]+)?$/;
   let depth = 0;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
@@ -50,7 +52,7 @@ function directJUnit5GradleDependency(text) {
         if (tokens[end].text === '{') nesting++;
         else if (tokens[end].text === '}') nesting--;
       }
-      if (nesting) return false;
+      if (nesting) return new Set();
       const statements = gradleStatements(text, tokens.slice(index + 2, end - 1), tokens[end - 1].start);
       for (const statement of statements) {
         if (statement[0]?.text !== 'testImplementation') continue;
@@ -58,28 +60,35 @@ function directJUnit5GradleDependency(text) {
           ? statement[1].value : statement.length === 4 && statement[1].text === '(' &&
             ['string', 'char'].includes(statement[2].kind) && statement[3].text === ')'
             ? statement[2].value : null;
-        if (typeof dependency === 'string' && literal.test(dependency)) return true;
+        if (typeof dependency === 'string') {
+          if (junit5.test(dependency)) libraries.add('JUnit 5');
+          else if (testng.test(dependency)) libraries.add('TestNG');
+        }
       }
       index = end - 1;
       continue;
     }
     if (token.text === '{') depth++;
     else if (token.text === '}') depth--;
-    if (depth < 0) return false;
+    if (depth < 0) return new Set();
   }
-  return false;
+  return libraries;
 }
 
-async function junit5Build(moduleRoot, tool) {
+async function testLibrariesBuild(moduleRoot, tool) {
   if (tool === 'maven') {
     const buildPath = path.join(moduleRoot, 'pom.xml');
     const text = await regularFile(buildPath, 'Maven POM');
     const pom = pomFacts({ path: buildPath, text });
-    if (!pom.dependencies.some(dependency => dependency.group === 'org.junit.jupiter' &&
+    const libraries = [];
+    if (pom.dependencies.some(dependency => dependency.group === 'org.junit.jupiter' &&
         ['junit-jupiter', 'junit-jupiter-api'].includes(dependency.artifact) &&
-        dependency.scope === 'test'))
-      throw fail('Add a direct JUnit 5 test dependency to this Maven module before creating a test.');
-    return { buildPath, buildHash: digest(text) };
+        dependency.scope === 'test')) libraries.push('JUnit 5');
+    if (pom.dependencies.some(dependency => dependency.group === 'org.testng' &&
+        dependency.artifact === 'testng' && dependency.scope === 'test')) libraries.push('TestNG');
+    if (!libraries.length)
+      throw fail('Add a direct JUnit 5 or TestNG test dependency to this Maven module before creating a test.');
+    return { buildPath, buildHash: digest(text), testingLibraries: libraries };
   }
   const candidates = ['build.gradle', 'build.gradle.kts'];
   const present = [];
@@ -93,9 +102,11 @@ async function junit5Build(moduleRoot, tool) {
   if (present.length !== 1) throw fail('Use one ordinary Gradle build file in this module before creating a test.');
   const buildPath = present[0];
   const text = await regularFile(buildPath, 'Gradle build file');
-  if (!directJUnit5GradleDependency(text))
-    throw fail('Add a direct literal JUnit 5 testImplementation dependency to this Gradle module before creating a test.');
-  return { buildPath, buildHash: digest(text) };
+  const found = directGradleTestLibraries(text);
+  const libraries = ['JUnit 5', 'TestNG'].filter(library => found.has(library));
+  if (!libraries.length)
+    throw fail('Add a direct literal JUnit 5 or TestNG testImplementation dependency to this Gradle module before creating a test.');
+  return { buildPath, buildHash: digest(text), testingLibraries: libraries };
 }
 
 async function regularFile(file, label) {
@@ -144,7 +155,7 @@ async function prepareTestModel({ workspaceRoot, sourceFile, sourceText, sourceV
   if (sourceParts.length !== actualParts.length ||
       sourceParts.some((part, index) => part !== actualParts[index]))
     throw fail('The Java package must match the main source directory.');
-  const build = await junit5Build(moduleRoot, tool);
+  const build = await testLibrariesBuild(moduleRoot, tool);
   const methods = (type.methods || []).filter(method => !method.constructor &&
     method.modifiers.includes('public') && validName(method.name));
   if (!methods.length || methods.length > MAX_METHODS ||
@@ -159,6 +170,9 @@ async function prepareTestModel({ workspaceRoot, sourceFile, sourceText, sourceV
 }
 
 function renderTest(model, selection) {
+  const library = selection?.library;
+  if (!model.testingLibraries?.includes(library))
+    throw fail('Choose a testing library available in the imported build.');
   const className = selection?.className;
   if (!validName(className) || className.length > 128)
     throw fail('Enter a valid Java test class name.');
@@ -173,16 +187,17 @@ function renderTest(model, selection) {
   if (new Set(names).size !== names.length || names.some(name => !validName(name)))
     throw fail('The selected methods need distinct Java test names.');
   const setUp = selection.setUp === true, tearDown = selection.tearDown === true;
-  const imports = ['import org.junit.jupiter.api.Test;'];
-  if (setUp) imports.push('import org.junit.jupiter.api.BeforeEach;');
-  if (tearDown) imports.push('import org.junit.jupiter.api.AfterEach;');
-  imports.push('import static org.junit.jupiter.api.Assertions.fail;');
+  const testng = library === 'TestNG';
+  const imports = [testng ? 'import org.testng.annotations.Test;' : 'import org.junit.jupiter.api.Test;'];
+  if (setUp) imports.push(testng ? 'import org.testng.annotations.BeforeMethod;' : 'import org.junit.jupiter.api.BeforeEach;');
+  if (tearDown) imports.push(testng ? 'import org.testng.annotations.AfterMethod;' : 'import org.junit.jupiter.api.AfterEach;');
+  imports.push(testng ? 'import static org.testng.Assert.fail;' : 'import static org.junit.jupiter.api.Assertions.fail;');
   const members = [];
-  if (setUp) members.push('    @BeforeEach\n    void setUp() {\n    }');
-  if (tearDown) members.push('    @AfterEach\n    void tearDown() {\n    }');
+  if (setUp) members.push(`    @${testng ? 'BeforeMethod' : 'BeforeEach'}\n    ${testng ? 'public ' : ''}void setUp() {\n    }`);
+  if (tearDown) members.push(`    @${testng ? 'AfterMethod' : 'AfterEach'}\n    ${testng ? 'public ' : ''}void tearDown() {\n    }`);
   for (const name of names)
-    members.push(`    @Test\n    void ${name}() {\n        fail("Not yet implemented");\n    }`);
-  const content = `${destinationPackage ? `package ${destinationPackage};\n\n` : ''}${imports.join('\n')}\n\nclass ${className} {\n${members.join('\n\n')}\n}\n`;
+    members.push(`    @Test\n    ${testng ? 'public ' : ''}void ${name}() {\n        fail("Not yet implemented");\n    }`);
+  const content = `${destinationPackage ? `package ${destinationPackage};\n\n` : ''}${imports.join('\n')}\n\n${testng ? 'public ' : ''}class ${className} {\n${members.join('\n\n')}\n}\n`;
   const target = path.join(model.testRoot, ...parts, `${className}.java`);
   if (!inside(model.testRoot, target)) throw fail('The test destination must stay in Test Sources Root.');
   return { content, target, destinationPackage, className };

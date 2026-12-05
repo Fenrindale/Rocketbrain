@@ -4306,11 +4306,16 @@ class RocketbrainWorkbench {
 	}
 
 	private createTestDialog(request: { session: string; sourceClass: string; sourcePackage: string;
-		className: string; destinationPackage: string; library: string; methods: { id: string; label: string }[] }):
+		className: string; destinationPackage: string; library: string; libraries: string[];
+		methods: { id: string; label: string }[] }):
 		Promise<{ status: 'created'; target: string } | { status: 'cancelled' }> {
 		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before creating a test.');
 		if (!request || typeof request.session !== 'string' || !/^[a-f0-9-]{36}$/i.test(request.session) ||
-			request.library !== 'JUnit 5' || typeof request.sourceClass !== 'string' || request.sourceClass.length > 128 ||
+			!Array.isArray(request.libraries) || request.libraries.length < 1 || request.libraries.length > 2 ||
+			request.libraries.some(library => !['JUnit 5', 'TestNG'].includes(library)) ||
+			new Set(request.libraries).size !== request.libraries.length ||
+			!request.libraries.includes(request.library) ||
+			typeof request.sourceClass !== 'string' || request.sourceClass.length > 128 ||
 			typeof request.className !== 'string' || request.className.length > 128 ||
 			typeof request.destinationPackage !== 'string' || request.destinationPackage.length > 255 ||
 			!Array.isArray(request.methods) || request.methods.length < 1 || request.methods.length > 40 ||
@@ -4328,10 +4333,16 @@ class RocketbrainWorkbench {
 		dialog.setAttribute('aria-label', 'Create Test');
 		const title = this.element('h2', 'rb-create-test-title'); title.textContent = 'Create Test';
 		const body = this.element('div', 'rb-create-test-body');
-		const library = this.element('div', 'rb-create-test-row');
+		const library = this.element('label', 'rb-create-test-row');
 		const libraryLabel = this.element('span', ''); libraryLabel.textContent = 'Testing library';
-		const libraryValue = this.element('strong', ''); libraryValue.textContent = 'JUnit 5';
-		library.append(libraryLabel, libraryValue);
+		const librarySelect = this.element('select', 'rb-create-test-library') as HTMLSelectElement;
+		librarySelect.setAttribute('aria-label', 'Testing library');
+		for (const name of request.libraries) {
+			const option = this.element('option', '') as HTMLOptionElement;
+			option.value = name; option.textContent = name; librarySelect.append(option);
+		}
+		librarySelect.value = request.library;
+		library.append(libraryLabel, librarySelect);
 		const makeField = (caption: string, value: string) => {
 			const label = this.element('label', 'rb-create-test-field');
 			const text = this.element('span', ''); text.textContent = caption;
@@ -4370,6 +4381,7 @@ class RocketbrainWorkbench {
 			let done = false, busy = false, generation = 0, previewValid = false;
 			const selection = () => ({
 				className: classField.input.value, destinationPackage: packageField.input.value,
+				library: librarySelect.value,
 				setUp: setUp.input.checked, tearDown: tearDown.input.checked,
 				methods: methods.filter(method => method.input.checked).map(method => method.id)
 			});
@@ -4401,7 +4413,7 @@ class RocketbrainWorkbench {
 					status.textContent = error instanceof Error ? error.message : String(error);
 				}
 			};
-			[classField.input, packageField.input, setUp.input, tearDown.input,
+			[librarySelect, classField.input, packageField.input, setUp.input, tearDown.input,
 				...methods.map(method => method.input)].forEach(input => {
 				input.addEventListener('input', () => { void updatePreview(); });
 				input.addEventListener('change', () => { void updatePreview(); });
@@ -4424,7 +4436,7 @@ class RocketbrainWorkbench {
 			dialog.addEventListener('keydown', event => {
 				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); abandon(); }
 				if (event.key === 'Tab') {
-					const focusable = [classField.input, packageField.input, setUp.input, tearDown.input,
+					const focusable = [librarySelect, classField.input, packageField.input, setUp.input, tearDown.input,
 						...methods.map(method => method.input), create, cancel];
 					const first = focusable[0], last = focusable.at(-1);
 					if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }

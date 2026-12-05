@@ -35,7 +35,7 @@ async function fixture(t, options = {}) {
     sourceVersion: 1, projects, ...override
   });
   const current = () => ({ sourceText: options.source ?? sourceText, sourceVersion: 1, projects });
-  const selection = (override = {}) => ({ className: 'WorkerTest', destinationPackage: 'demo',
+  const selection = (override = {}) => ({ library: 'JUnit 5', className: 'WorkerTest', destinationPackage: 'demo',
     methods: ['work'], setUp: false, tearDown: false, ...override });
   return { root, source, testRoot, projects, buildName, buildText, prepare, current, selection };
 }
@@ -91,17 +91,55 @@ test('Create Test accepts imported Gradle modules with a direct JUnit 5 dependen
   }
 });
 
+test('Create Test selects an imported TestNG library and creates the chosen class with TestNG fixtures', async t => {
+  for (const options of [
+    { tool: 'maven', pom: '<project><dependencies><dependency><groupId>org.testng</groupId><artifactId>testng</artifactId><version>7.11.0</version><scope>test</scope></dependency></dependencies></project>' },
+    { tool: 'gradle', build: 'plugins { java }\ndependencies { testImplementation("org.testng:testng:7.11.0") }' }
+  ]) {
+    const env = await fixture(t, options);
+    const model = await env.prepare();
+    assert.deepEqual(model.testingLibraries, ['TestNG']);
+    const choice = env.selection({ library: 'TestNG', className: 'WorkerChecks',
+      destinationPackage: 'demo.suite', methods: ['count'], setUp: true, tearDown: true });
+    const preview = renderTest(model, choice);
+    assert.match(preview.content, /import org\.testng\.annotations\.Test;/);
+    assert.match(preview.content, /@BeforeMethod\n    public void setUp/);
+    assert.match(preview.content, /@AfterMethod\n    public void tearDown/);
+    assert.match(preview.content, /@Test\n    public void testCount/);
+    assert.match(preview.content, /class WorkerChecks/);
+    assert.match(preview.content, /package demo\.suite;/);
+    await assert.rejects(fs.stat(preview.target), { code: 'ENOENT' });
+    assert.throws(() => renderTest(model, { ...choice, library: 'JUnit 5' }), /testing library available/i);
+    const published = await publishTest(model, choice, env.current());
+    assert.equal(published.target, path.join(env.testRoot, 'demo/suite/WorkerChecks.java'));
+    assert.equal(await fs.readFile(published.target, 'utf8'), preview.content);
+    assert.equal(await fs.readFile(path.join(env.root, env.buildName), 'utf8'), env.buildText);
+  }
+});
+
+test('Create Test keeps both observed frameworks selectable without changing the reviewed build', async t => {
+  const env = await fixture(t, { tool: 'gradle', build: 'dependencies {\n' +
+    'testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")\n' +
+    'testImplementation("org.testng:testng:7.11.0")\n}' });
+  const model = await env.prepare();
+  assert.deepEqual(model.testingLibraries, ['JUnit 5', 'TestNG']);
+  assert.match(renderTest(model, env.selection()).content, /org\.junit\.jupiter\.api\.Test/);
+  assert.match(renderTest(model, env.selection({ library: 'TestNG' })).content, /org\.testng\.annotations\.Test/);
+  await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
+});
+
 test('Gradle Create Test refuses comments, computed declarations, changed builds and ambiguous descriptors', async t => {
   for (const build of [
-    '// dependencies { testImplementation("org.junit.jupiter:junit-jupiter") }\ndependencies { testImplementation("org.testng:testng:7.11.0") }',
+    '// dependencies { testImplementation("org.junit.jupiter:junit-jupiter") }\ndependencies { testImplementation("org.assertj:assertj-core:3.27.3") }',
     'dependencies { testImplementation(libs.junit.jupiter) }',
     'dependencies { testCompileOnly("org.junit.jupiter:junit-jupiter:5.11.4") }',
+    'dependencies { testCompileOnly("org.testng:testng:7.11.0") }',
     'dependencies { if (useJUnit) { testImplementation("org.junit.jupiter:junit-jupiter") } }',
     'dependencies { testImplementation(platform("org.junit:junit-bom:5.11.4")) }',
     'dependencies { testImplementation("org.junit.jupiter:junit-jupiter:${junitVersion}") }'
   ]) {
     const env = await fixture(t, { tool: 'gradle', build });
-    await assert.rejects(env.prepare(), /direct literal JUnit 5/i);
+    await assert.rejects(env.prepare(), /direct literal JUnit 5 or TestNG/i);
   }
   const changed = await fixture(t, { tool: 'gradle' });
   const model = await changed.prepare();
@@ -139,8 +177,31 @@ test('Gradle Java class reaches the existing Create Test dialog and Cancel write
   try {
     await commands.get(COMMAND)();
     assert.equal(dialogRequest.library, 'JUnit 5');
+    assert.deepEqual(dialogRequest.libraries, ['JUnit 5']);
     assert.equal(dialogRequest.className, 'WorkerTest');
     assert.deepEqual(dialogRequest.methods.map(method => method.id), ['work', 'count']);
+    await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
+  } finally { adapter.dispose(); }
+});
+
+test('TestNG-only project opens Create Test with its observed library selected', async t => {
+  const env = await fixture(t, { tool: 'gradle', build: 'dependencies { testImplementation("org.testng:testng:7.11.0") }' });
+  const uri = fsPath => ({ scheme: 'file', fsPath });
+  const document = { uri: uri(env.source), languageId: 'java', version: 1,
+    getText: () => sourceText, isDirty: false, isClosed: false };
+  const vscode = { workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: uri(env.root) }) },
+    window: { activeTextEditor: { document } },
+    CodeActionKind: { QuickFix: 'quickfix' },
+    languages: { registerCodeActionsProvider: () => ({ dispose() {} }) },
+    commands: { registerCommand: () => ({ dispose() {} }) } };
+  const adapter = registerCreateTest(vscode, { workbench: { getSnapshot: () => ({ projects: env.projects }) } });
+  try {
+    const request = await adapter.prepare();
+    assert.equal(request.library, 'TestNG');
+    assert.deepEqual(request.libraries, ['TestNG']);
+    adapter.cancel(request);
+    await assert.rejects(adapter.preview({ session: request.session,
+      selection: env.selection({ library: 'TestNG' }) }), /no longer open/i);
     await assert.rejects(fs.stat(path.join(env.testRoot, 'demo/WorkerTest.java')), { code: 'ENOENT' });
   } finally { adapter.dispose(); }
 });
@@ -151,7 +212,7 @@ test('Create Test fails closed when source, POM, roots or methods are outside th
   await assert.rejects(publishTest(model, env.selection(), { ...env.current(), sourceVersion: 2 }), /changed/i);
   await fs.writeFile(path.join(env.root, 'pom.xml'), '<project/>');
   await assert.rejects(publishTest(model, env.selection(), env.current()), /changed/i);
-  await assert.rejects(env.prepare(), /direct JUnit 5/i);
+  await assert.rejects(env.prepare(), /direct JUnit 5 or TestNG/i);
   assert.throws(() => renderTest(model, env.selection({ methods: ['missing'] })), /Choose at least one/);
   assert.throws(() => renderTest(model, env.selection({ className: '../Other' })), /valid Java/);
   const missingRoot = await fixture(t, { noTestRoot: true });

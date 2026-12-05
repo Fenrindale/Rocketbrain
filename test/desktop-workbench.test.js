@@ -179,6 +179,7 @@ const exclusiveNativeCommands = [
 
 test('Create Test modal previews selections and cancels without apply before a fresh creation', async () => {
   const calls = [];
+  let failApply = true;
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
     'rocketbrain.java.createTest.preview': value => {
       calls.push(['preview', value.selection]);
@@ -186,12 +187,14 @@ test('Create Test modal previews selections and cancels without apply before a f
     },
     'rocketbrain.java.createTest.apply': value => {
       calls.push(['apply', value.selection]);
+      if (failApply) throw Error('The imported test project changed.');
       return { target: 'C:\\project\\src\\test\\java\\WorkerTest.java' };
     },
     'rocketbrain.java.createTest.cancel': value => calls.push(['cancel', value.session]),
   } });
   const request = { session: '00000000-0000-4000-8000-000000000001', sourceClass: 'Worker',
     sourcePackage: 'demo', className: 'WorkerTest', destinationPackage: 'demo', library: 'JUnit 5',
+    libraries: ['JUnit 5', 'TestNG'],
     methods: [{ id: 'work', label: 'work' }, { id: 'count', label: 'count' }] };
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-create-test-backdrop')?.children[0];
@@ -206,6 +209,10 @@ test('Create Test modal previews selections and cancels without apply before a f
   assert.equal(calls.filter(call => call[0] === 'cancel').length, 1);
   pending = workbench.commands.executeCommand('rocketbrain.desktop.createTestDialog', request);
   await flush();
+  const library = find(element => element.attributes.get('aria-label') === 'Testing library');
+  assert.equal(library.value, 'JUnit 5');
+  library.value = 'TestNG'; library.listeners.get('change')();
+  await flush();
   const inputs = descendants(dialog()).filter(element => element.tag === 'input');
   assert.equal(inputs.length, 6);
   inputs[4].checked = false;
@@ -213,8 +220,15 @@ test('Create Test modal previews selections and cancels without apply before a f
   await flush();
   assert.equal(find(element => element.className === 'rb-create-test-preview').textContent, 'count');
   find(element => element.tag === 'button' && element.textContent === 'OK').click();
+  await flush();
+  assert.match(find(element => element.className === 'rb-create-test-status').textContent,
+    /The imported test project changed\./);
+  assert.ok(dialog(), 'an apply error keeps the dialog open for review or cancellation');
+  failApply = false;
+  find(element => element.tag === 'button' && element.textContent === 'OK').click();
   assert.equal((await pending).status, 'created');
   assert.deepEqual(calls.filter(call => call[0] === 'apply')[0][1].methods, ['count']);
+  assert.equal(calls.filter(call => call[0] === 'apply')[0][1].library, 'TestNG');
   assert.equal(dialog(), undefined);
 });
 

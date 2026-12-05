@@ -1698,6 +1698,7 @@
 .monaco-workbench.rb-workbench .rb-create-test-title { margin: 0 0 12px; font-size: 16px; }
 .monaco-workbench.rb-workbench .rb-create-test-body { min-height: 0; overflow: auto; display: grid; gap: 10px; }
 .monaco-workbench.rb-workbench .rb-create-test-row { display: grid; grid-template-columns: 130px 1fr; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-create-test-library { min-width: 0; padding: 5px 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--rb-border)); font: inherit; }
 .monaco-workbench.rb-workbench .rb-create-test-field { display: grid; grid-template-columns: 130px 1fr; align-items: center; font-size: 12px; }
 .monaco-workbench.rb-workbench .rb-create-test-field input {
 	min-width: 0; padding: 5px 6px; color: var(--vscode-input-foreground);

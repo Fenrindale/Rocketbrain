@@ -38,7 +38,7 @@ function registerCreateTest(vscode, java) {
     sessions.set(id, { model, document });
     return { session: id, sourceClass: model.sourceClass, sourcePackage: model.sourcePackage,
       className: model.defaultClassName, destinationPackage: model.sourcePackage,
-      library: 'JUnit 5', methods: model.methods };
+      library: model.testingLibraries[0], libraries: model.testingLibraries, methods: model.methods };
   }
   async function preview(input) {
     const value = session(input?.session);
