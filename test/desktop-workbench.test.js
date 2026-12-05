@@ -4247,9 +4247,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     {
       onDidChangeViewVisibility(fn) { viewListener = fn; },
       onDidChangeViewContainerVisibility(fn) { containerListener = fn; },
-      async openViewContainer(id) {
+      async openViewContainer(id, focus) {
         events.push(['open-container', id]);
-        await settings.beforeOpenViewContainer?.(id);
+        await settings.beforeOpenViewContainer?.(id, focus);
         showTool(id);
         containerListener({ id, visible: true });
       },
@@ -5010,6 +5010,52 @@ test('IDEA and DataGrip remember their own side tool bar state across mode switc
     [[0, 'workbench.view.extension.rocketbrain-database']], { profileStorage });
   await flush();
   assert.equal(restored.activityBarVisible, true);
+});
+
+test('IDEA right Database Explorer opens its tree, closes, and restores independently of DataGrip', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+  const explorerView = manifest.contributes.views['rocketbrain-database']
+    .find(view => view.id === 'rocketbrain.databases');
+  assert.equal(explorerView.when, undefined, 'the shared tree must be available in IDEA mode');
+
+  const opened = [];
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    beforeOpenViewContainer(id, focus) { if (id === 'workbench.view.extension.rocketbrain-database') opened.push(focus); },
+  });
+  await flush();
+  const explorer = workbench.javaRightTools.children.find(child =>
+    child.attributes.get('aria-label') === 'Database Explorer');
+  assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
+    ['Database Explorer', 'Maven', 'Gradle']);
+  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
+  assert.equal(workbench.visible.has(2), false);
+  explorer.click(); await flush();
+  assert.equal(opened.at(-1), true, 'the button focuses the actual view container');
+  assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.equal(explorer.attributes.get('aria-pressed'), 'true');
+  explorer.click(); await flush();
+  assert.equal(workbench.visible.has(2), false);
+  assert.equal(explorer.attributes.get('aria-pressed'), 'false');
+  explorer.click(); await flush();
+
+  workbench.button('Database Mode').click(); await flush();
+  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 0);
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database-files');
+  assert.equal(workbench.javaRightTools.hidden, true);
+  workbench.button('Java Mode').click(); await flush();
+  assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
+  assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
+  assert.equal(explorer.attributes.get('aria-pressed'), 'true');
+
+  const restarted = createWorkbench('intellij', false, 1,
+    [[0, 'workbench.view.extension.rocketbrain']], { profileStorage: workbench.profileStorage });
+  await flush();
+  assert.equal(restarted.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
+  assert.equal(restarted.visible.get(2), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(restarted.visible.get(0), 'workbench.view.extension.rocketbrain');
 });
 
 test('fresh DataGrip opens Files on the right and keeps a user-hidden Files layout across modes and restart', async () => {
@@ -6108,6 +6154,11 @@ test('Database Explorer detached mode is independent of Java while switching wor
   assert.equal(workbench.databaseTree.node.parentElement, workbench.nativeDatabaseTreeContainer);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseDetachedOpen.v1'), 'true');
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.projectToolWindowViewMode.v1'), undefined);
+  const javaExplorer = workbench.javaRightTools.children.find(child =>
+    child.attributes.get('aria-label') === 'Database Explorer');
+  javaExplorer.click(); await flush();
+  assert.equal(workbench.visible.get(2), 'workbench.view.extension.rocketbrain-database');
+  assert.equal(workbench.auxiliaryWindows.length, 1, 'the Java button uses its right dock');
   workbench.button('Database Mode').click();
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 2);
@@ -6637,7 +6688,7 @@ test('View and Window menus use the active mode, preserve hidden bars, and resto
     .map(({ item }) => item);
   await flush();
   assert.ok(toolMenu().some(item => item.command.title === 'Project'));
-  assert.equal(toolMenu().some(item => item.command.title === 'Database Explorer'), false);
+  assert.ok(toolMenu().some(item => item.command.title === 'Database Explorer'));
   assert.ok(menus.some(({ item }) => item.command?.id === 'rocketbrain.desktop.toggleToolWindowBars'));
   assert.ok(menus.some(({ item }) => item.command?.id === 'rocketbrain.desktop.resetToolWindowLayout'));
 
@@ -6678,7 +6729,7 @@ test('View tool window choices switch with the mode before layout restoration fi
   updateContext('rocketbrain.workspaceMode', 'intellij');
   assert.equal(root.dataset.rocketbrainMode, 'java');
   assert.ok(toolChoices().includes('Project'));
-  assert.equal(toolChoices().includes('Database Explorer'), false);
+  assert.ok(toolChoices().includes('Database Explorer'));
 });
 
 test('View keeps its mode-specific tool window submenu without duplicate native tool lists', () => {
@@ -13179,7 +13230,7 @@ test('the side rail connects each tool button directly to its native view or com
 
   await click('More Tools');
   assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
-    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Maven', 'Gradle', 'Infrastructure']]);
+    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Database Explorer', 'Maven', 'Gradle', 'Infrastructure']]);
   assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);

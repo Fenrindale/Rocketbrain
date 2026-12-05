@@ -2020,6 +2020,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Output', 'output', 'workbench.panel.output', Parts.PANEL_PART),
 			this.toolWindow('Services', 'server', 'rocketbrain.java.servicesTool', Parts.PANEL_PART),
 			this.toolWindow('Java Tools', 'symbol-class', javaToolsContainer, Parts.SIDEBAR_PART, 'container'),
+			this.toolWindow('Database Explorer', 'database', databaseContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			this.toolWindow('Maven', 'package', mavenContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			this.toolWindow('Gradle', 'tools', gradleContainer, Parts.AUXILIARYBAR_PART, 'container'),
 			infrastructure,
@@ -2036,7 +2037,8 @@ class RocketbrainWorkbench {
 		this.javaTools.append(...this.javaToolActions.slice(0, 3).map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => action.label === 'Maven' || action.label === 'Gradle').map(action => this.button(action)));
+			.filter(action => action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.map(action => this.button(action)));
 		this.javaBottomTools = this.group('Java lower tool windows', 'rb-workbench-tool-group rb-java-bottom-tools');
 		this.javaBottomTools.append(this.button(this.javaActions.find(action => action.label === 'Build')!),
 			...this.javaToolActions.slice(3).map(action => this.button(action)));
@@ -10513,7 +10515,7 @@ class RocketbrainWorkbench {
 			&& (this.defaultSideBarWidths.get(mode) === undefined ||
 				Math.abs(this.layout.getSize(Parts.SIDEBAR_PART).width - this.defaultSideBarWidths.get(mode)!) <= 2)
 			&& location(projectContainer) === ViewContainerLocation.Sidebar
-			&& location(databaseContainer) === ViewContainerLocation.Sidebar
+			&& location(databaseContainer) === (database ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
 			&& location(filesContainer) === ViewContainerLocation.AuxiliaryBar
 			&& location(debugContainer) === ViewContainerLocation.Panel
 			&& location(resultsContainer) === ViewContainerLocation.Panel
@@ -10587,7 +10589,7 @@ class RocketbrainWorkbench {
 			this.dockPanelAtBottom();
 		}
 		this.moveContainer(projectContainer, ViewContainerLocation.Sidebar);
-		this.moveContainer(databaseContainer, ViewContainerLocation.Sidebar);
+		this.moveContainer(databaseContainer, database ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(filesContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(mavenContainer, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
@@ -17255,7 +17257,7 @@ class RocketbrainWorkbench {
 				await this.openProjectDetachedHost();
 				return;
 			}
-			if (id === databaseContainer && this.isDatabaseDetachedMode()) {
+			if (id === databaseContainer && this.currentMode() === 'database' && this.isDatabaseDetachedMode()) {
 				await this.openDatabaseDetachedHost();
 				return;
 			}

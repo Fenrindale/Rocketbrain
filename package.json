@@ -2108,8 +2108,7 @@
       "rocketbrain-database": [
         {
           "id": "rocketbrain.databases",
-          "name": "Database Explorer",
-          "when": "rocketbrain.workspaceMode != intellij"
+          "name": "Database Explorer"
         },
         {
           "id": "rocketbrain.schemaCatalog",
