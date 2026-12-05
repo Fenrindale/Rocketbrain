@@ -1,8 +1,50 @@
 {
-  "version": "0.267.0",
+  "version": "0.268.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01170SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.117.0",
+    "extensionVersion": "0.268.0",
+    "scope": [
+      "Appearance popup toggle option in custom and pinned native checked menubar items",
+      "SQLite query console pinned to the source snapshot session",
+      "Bounded 31-module Maven and Gradle Java import with 64-project ceiling"
+    ],
+    "integratedWorkbenchAndNativeMenuTests": { "total": 317, "passed": 317, "failed": 0 },
+    "focusedSqliteAndImportTests": { "total": 191, "passed": 190, "skipped": 1, "failed": 0 },
+    "extensionBuildPassed": true,
+    "largeProjectSourceCeiling": { "reviewedProjectsMaximum": 64, "syntheticGradleModulesTested": 31, "syntheticMavenMembersTested": 31, "realJdtAt31Verified": false },
+    "sqliteCrossSourceExecutionRejected": true,
+    "isolatedPackage": {
+      "vsixSha256": "2a1e49e9fe5cec6a76a56aafdf22b8c7d0a8f4ba6eb554ab3b6f3cd3df6c6f4a",
+      "installerSha256": "ca3773d0793cf6572397f8e133c98f5c964b94ba83cbd294b705b5550de48b7b",
+      "workbenchSha256": "328f9d10685e41229b5d426b835db59abf60d87b1ff40558e02e0c5497b86978",
+      "installedManifestSha256": "c24fe80a0a5634c2dcacb42c9ab1a1db6fdbfa2e5e2a0337081bb4e89199fdc8",
+      "installedBundleSha256": "ccee4419e57f6bde3a915b9b3178e28b391bd3f55878e6ee3b7e02ba3b4dc841",
+      "installedBundleMatchesSource": true,
+      "nativeMenuPatchPresentInInstalledBundle": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01170-source-status-20261205.md",
+      "docs/desktop-01170-package-candidate-20261205.md",
+      "docs/idea-popup-toggle-source-117.md",
+      "docs/datagrip-sqlite-console-binding-117.md",
+      "docs/idea-large-maven-gradle-project-ceiling-117.md"
+    ]
+  },
   "desktop01160SourceRound": {
     "date": "2026-12-05",
     "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1654,11 +1696,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.116.0",
-    "extensionVersion": "0.267.0",
-    "scope": "navigation-bar-members-basic-custom-jdbc-entry-safe-clone-import-source-and-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.117.0",
+    "extensionVersion": "0.268.0",
+    "scope": "popup-toggle-native-menu-sqlite-console-binding-large-maven-gradle-source-and-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn117": true,
     "historicalCarryForwardFieldsNotRecheckedIn116": true,
     "historicalCarryForwardFieldsNotRecheckedIn115": true,
     "historicalCarryForwardFieldsNotRecheckedIn114": true,
