@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01260SourceRound": {
     "date": "2026-12-06",
-    "status": "source-settings-git-maven-cell-actions-official-body-audit-installed-input-unverified",
+    "status": "source-settings-git-maven-cell-actions-official-body-audit-isolated-package-verified-installed-input-unverified",
     "desktopVersion": "0.126.0",
     "extensionVersion": "0.277.0",
     "scope": [
@@ -23,6 +23,17 @@
     "sameInputPairedSelectedKeymapPairs": 0,
     "sameInputPairedSeparatePopupGates": 0,
     "dataEditorCandidatePairedGates": 0,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "9c397f94f16dcb2ae7ed59284caf0baf38942147163c727639451be4a2a20d35",
+      "installerSha256": "b2d80e100fab28512b8bc82906fda708bc66fe5dfb43546bdc60ba112649f59b",
+      "workbenchSha256": "6d884fb2f95a23142e540f4f0cba0af4d078f11eb3a0c31d95b5eec2f79831ed",
+      "installedManifestSha256": "cbd20760e821c4baafdd4d6048c9a3314fe3b48c4b9e7a51127ce55615d9ea2d",
+      "installedBundleSha256": "89698c3ae852845c812c24f90890be8436aeb3c668aa4f38af8cde0de65b61c6",
+      "installedResultsBundleSha256": "cca9bebce793c6b2a3376f94553d77aa1076ef87d7ddea06e028a1136ff3e29b",
+      "registeredAppVersionUnchanged": "0.59.0",
+      "installedGuiAccepted": false
+    },
     "evidence": [
       "docs/idea-git-executable-source-126.md",
       "docs/idea-maven-runner-jre-source-126.md",
@@ -31,7 +42,9 @@
       "docs/datagrip-cell-quick-toolbar-source-127.md",
       "docs/datagrip-data-editor-viewer-repo-audit-124.md",
       "docs/idea-official-body-digest-backfill-133.md",
-      "docs/datagrip-official-body-addendum-126.md"
+      "docs/datagrip-official-body-addendum-126.md",
+      "docs/java-ctrl-click-source-audit-126.md",
+      "docs/desktop-01260-package-candidate-20261206.md"
     ]
   },
   "desktop01250SourceRound": {
@@ -2115,7 +2128,7 @@
     "desktopVersion": "0.126.0",
     "extensionVersion": "0.277.0",
     "scope": "git-executable-maven-runner-query-paging-immediate-cell-submit-quick-cell-actions-source-awaiting-installed-input-comparison",
-    "currentRoundIsolatedPackageProduced": false,
+    "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
     "historicalCarryForwardFieldsNotRecheckedIn121": true,
