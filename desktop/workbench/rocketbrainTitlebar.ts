@@ -15876,6 +15876,8 @@ class RocketbrainWorkbench {
 			}
 			const fields = page.fields.filter(fieldAvailable);
 			if (!fields.length) return;
+			let gitTestRevision = 0;
+			let gitTestResult: HTMLElement | undefined;
 			const scope = this.element('label', 'rb-settings-scope');
 			const caption = this.element('span', ''); caption.textContent = 'Settings for';
 			if (forNewProjects) {
@@ -15931,6 +15933,10 @@ class RocketbrainWorkbench {
 				const saveDraft = () => {
 					const next = field.kind === 'checkbox' ? (control as HTMLInputElement).checked : control.value;
 					drafts.set(draftKey, { field, value: next, target: fieldTarget }); message = ''; updateFooter();
+					if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
+						gitTestRevision++;
+						if (gitTestResult) gitTestResult.textContent = '';
+					}
 				};
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', saveDraft);
 				const description = this.element('small', 'rb-settings-field-description');
@@ -15952,17 +15958,23 @@ class RocketbrainWorkbench {
 			if (page.id === 'git') {
 				const test = this.element('button', 'rb-clone-button'); test.type = 'button'; test.textContent = 'Test';
 				const result = this.element('p', 'rb-settings-note'); result.setAttribute('role', 'status');
+				gitTestResult = result;
 				test.addEventListener('click', () => { void (async () => {
 					const key = 'rocketbrain.git.executablePath';
 					const value = drafts.get(`${ConfigurationTarget.USER}:${key}`)?.value ??
 						configuration.getValue<string>(key) ?? '';
+					const revision = gitTestRevision;
+					const stillCurrent = () => !closed && selectedPage === 'git' &&
+						gitTestRevision === revision &&
+						(drafts.get(`${ConfigurationTarget.USER}:${key}`)?.value ??
+							configuration.getValue<string>(key) ?? '') === value;
 					test.disabled = true; result.textContent = 'Testing Git…';
 					try {
 						const checked = await this.commands.executeCommand<{ status: string; version?: string; message?: string }>(
 							'rocketbrain.git.testExecutable', { path: value });
-						if (!closed && selectedPage === 'git') result.textContent = checked?.status === 'available'
+						if (stillCurrent()) result.textContent = checked?.status === 'available'
 							? checked.version || 'Git is available.' : checked?.message || 'Git executable test failed.';
-					} catch { if (!closed && selectedPage === 'git') result.textContent = 'Git executable test failed.'; }
+					} catch { if (stillCurrent()) result.textContent = 'Git executable test failed.'; }
 					finally { test.disabled = false; }
 				})().catch(() => { result.textContent = 'Git executable test failed.'; test.disabled = false; }); });
 				content.append(test, result);

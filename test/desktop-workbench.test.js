@@ -7498,6 +7498,47 @@ test('Git Settings Browse and Test use the selected executable while Apply persi
   button('Cancel').click();
 });
 
+test('Git Settings ignores a delayed Test result after the executable path changes', async () => {
+  const key = 'rocketbrain.git.executablePath', calls = [], writes = [];
+  let finishFirst;
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    configurationService: {
+      keys: () => ({ default: [key] }),
+      inspect: () => ({ defaultValue: '', userValue: undefined }),
+      getValue: () => '',
+      async updateValue(setting, value, target) {
+        if (setting === key) writes.push([setting, value, target]);
+      }
+    },
+    externalCommands: { 'rocketbrain.git.testExecutable': input => {
+      calls.push(input.path);
+      return calls.length === 1 ? new Promise(resolve => { finishFirst = resolve; }) :
+        { status: 'available', version: 'git version second path' };
+    } }
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = () => descendants(dialog()).find(element => element.attributes.get('aria-label') ===
+    'Path to Git executable');
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' &&
+    element.textContent === label);
+  const status = () => descendants(dialog()).find(element => element.attributes.get('role') === 'status');
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'git' });
+  field().value = String.raw`C:\Tools\GitA\git.exe`; field().listeners.get('input')();
+  button('Test').click(); await flush();
+  assert.deepEqual(calls, [String.raw`C:\Tools\GitA\git.exe`]);
+  assert.equal(status().textContent, 'Testing Git…');
+  field().value = String.raw`C:\Tools\GitB\git.exe`; field().listeners.get('input')();
+  assert.equal(status().textContent, '');
+  finishFirst({ status: 'available', version: 'git version first path' }); await flush();
+  assert.equal(status().textContent, '', 'a previous path must not appear tested');
+  button('Test').click(); await flush();
+  assert.deepEqual(calls, [String.raw`C:\Tools\GitA\git.exe`, String.raw`C:\Tools\GitB\git.exe`]);
+  assert.equal(status().textContent, 'git version second path');
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+});
+
 test('Repository URL route clones Enterprise HTTPS with Git Credential Manager without account login', async () => {
   const clones = [], logins = [], listings = [];
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
