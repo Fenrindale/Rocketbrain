@@ -110,7 +110,7 @@ test('Explorer Tools > Scripted Extensions creates one reviewed POJO and preserv
     const created = await f.actions.generatePojos(f.tableNode);
     assert.equal(created.state, 'created');
     assert.equal(created.file, path.join(await fs.realpath(directory), 'Orders.java'));
-    assert.match(await fs.readFile(created.file, 'utf8'), /private Integer id;/u);
+    assert.match(await fs.readFile(created.file, 'utf8'), /private java\.lang\.Integer id;/u);
     await assert.rejects(f.actions.generatePojos(f.tableNode), /already exists/u);
     assert.equal((await fs.readdir(directory)).length, 1);
 

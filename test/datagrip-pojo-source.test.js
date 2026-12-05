@@ -15,21 +15,21 @@ test('observed table columns become one compilable POJO with fields and accessor
   ] });
   assert.equal(result.fileName, 'ActorRecord.java');
   assert.match(result.source, /^public class ActorRecord \{\n/u);
-  assert.match(result.source, /private Long actorId;/u);
-  assert.match(result.source, /private String firstName;/u);
+  assert.match(result.source, /private java\.lang\.Long actorId;/u);
+  assert.match(result.source, /private java\.lang\.String firstName;/u);
   assert.match(result.source, /private java\.sql\.Timestamp lastUpdate;/u);
   assert.match(result.source, /public void setLastUpdate\(java\.sql\.Timestamp lastUpdate\)/u);
 });
 
 test('type mapping stays conservative for large unsigned, binary, spatial and unknown types', () => {
   assert.equal(javaType('BIGINT UNSIGNED'), 'java.math.BigInteger');
-  assert.equal(javaType('INT UNSIGNED'), 'Long');
-  assert.equal(javaType('SMALLINT UNSIGNED'), 'Integer');
-  assert.equal(javaType('TINYINT UNSIGNED'), 'Short');
+  assert.equal(javaType('INT UNSIGNED'), 'java.lang.Long');
+  assert.equal(javaType('SMALLINT UNSIGNED'), 'java.lang.Integer');
+  assert.equal(javaType('TINYINT UNSIGNED'), 'java.lang.Short');
   assert.equal(javaType('DECIMAL(20,4)'), 'java.math.BigDecimal');
   assert.equal(javaType('BLOB'), 'byte[]');
-  assert.equal(javaType('GEOMETRY'), 'Object');
-  assert.equal(javaType('vendor_extension'), 'Object');
+  assert.equal(javaType('GEOMETRY'), 'java.lang.Object');
+  assert.equal(javaType('vendor_extension'), 'java.lang.Object');
 });
 
 test('untrusted catalog names cannot inject Java syntax or escape the selected output folder', () => {
@@ -40,7 +40,7 @@ test('untrusted catalog names cannot inject Java syntax or escape the selected o
   assert.match(result.fileName, /^[\p{L}\p{N}_]+\.java$/u);
   assert.ok(!result.source.includes('System.exit(1)'));
   assert.ok(!result.source.includes('import java.lang.Runtime;'));
-  assert.match(result.source, /private String class_;/u);
+  assert.match(result.source, /private java\.lang\.String class_;/u);
   assert.match(result.source, /getClass_\(\)/u);
 });
 
@@ -51,6 +51,29 @@ test('invalid and colliding catalog fields fail instead of silently losing colum
   ] }), /same Java field/u);
   assert.throws(() => generatePojoSource({ name: 't', kind: 'procedure', columns: [{ name: 'id', type: 'INT' }] }), /table or view/u);
   assert.throws(() => generatePojoSource({ name: 't', kind: 'table', columns: [{ name: 'id', type: '' }] }), /SQL type/u);
+});
+
+test('Java core type names in table names cannot shadow generated field types', () => {
+  const stringTable = generatePojoSource({ name: 'string', kind: 'table', columns: [
+    { name: 'value', type: 'VARCHAR(20)' }, { name: 'count', type: 'INT' }, { name: 'shape', type: 'GEOMETRY' }
+  ] });
+  assert.equal(stringTable.fileName, 'String.java');
+  assert.match(stringTable.source, /private java\.lang\.String value;/u);
+  assert.match(stringTable.source, /private java\.lang\.Integer count;/u);
+  assert.match(stringTable.source, /private java\.lang\.Object shape;/u);
+  const integerTable = generatePojoSource({ name: 'integer', kind: 'view', columns: [
+    { name: 'number', type: 'INT' }
+  ] });
+  assert.equal(integerTable.fileName, 'Integer.java');
+  assert.match(integerTable.source, /private java\.lang\.Integer number;/u);
+});
+
+test('Windows device basenames remain writable Java class filenames', () => {
+  for (const name of ['con', 'prn', 'aux', 'nul', 'com1', 'com9', 'lpt1', 'lpt9']) {
+    const result = generatePojoSource({ name, kind: 'table', columns: [{ name: 'value', type: 'INT' }] });
+    assert.match(result.fileName, /_\.java$/u);
+    assert.doesNotMatch(result.fileName, /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\.java$/iu);
+  }
 });
 
 test('reviewed POJO save creates one Java file exclusively and leaves an existing file untouched', async () => {

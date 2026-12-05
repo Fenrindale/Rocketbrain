@@ -187,11 +187,6 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
   async function generateFromCodeMenu() {
     const frame = editorFrame();
     if (frame?.document.languageId !== 'sql') throw Error('Open a SQL editor to use Code > Generate.');
-    const origin = database.captureSqlConsoleOrigin(frame.document);
-    const retained = objectSources.captureNavigationTarget(frame.document);
-    if (!origin?.revealCatalog && !retained) {
-      throw Error('Choose a connected SQL console or database object source to generate code.');
-    }
     frame.assertCurrent();
     return generate('editor');
   }

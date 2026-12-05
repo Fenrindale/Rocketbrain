@@ -167,7 +167,7 @@ test('Generate offers connection setup without a selected source and scoped enti
   app.dispose();
 });
 
-test('DataGrip Code Generate uses the current connected SQL editor and explains missing context', async () => {
+test('DataGrip Code Generate matches Alt+Insert in SQL editors and explains non-SQL context', async () => {
   const h = harness();
   const app = startActions(h, { database: {
     captureSqlConsoleOrigin: () => ({ schema: defaultCatalog.database, profileId, revealCatalog() {}, assertCurrent() {} })
@@ -182,12 +182,17 @@ test('DataGrip Code Generate uses the current connected SQL editor and explains 
 
   const withoutSource = harness();
   const next = startActions(withoutSource);
+  const choices = [];
+  withoutSource.choose(items => { choices.push(items.map(item => item.label)); return undefined; });
+  await withoutSource.run('rocketbrain.database.generate', 'editor');
   await withoutSource.run('rocketbrain.database.generateFromCodeMenu');
+  assert.ok(choices[0].length > 0);
+  assert.deepEqual(choices[1], choices[0]);
   assert.equal(withoutSource.calls.length, 0);
-  assert.match(withoutSource.errors[0], /Choose a connected SQL console/u);
+  assert.deepEqual(withoutSource.errors, []);
   withoutSource.editor.document.languageId = 'java';
   await withoutSource.run('rocketbrain.database.generateFromCodeMenu');
-  assert.match(withoutSource.errors[1], /Open a SQL editor/u);
+  assert.match(withoutSource.errors[0], /Open a SQL editor/u);
   next.dispose();
 });
 

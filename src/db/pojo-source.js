@@ -23,6 +23,7 @@ function javaName(value, className) {
     ? parts.map(title).join('')
     : parts[0][0].toLowerCase() + parts[0].slice(1) + parts.slice(1).map(title).join('');
   const valid = /^[$_\p{L}][$_\p{L}\p{N}]*$/u.test(name) ? name : (className ? 'Table' : 'field') + name;
+  if (className && /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/iu.test(valid)) return valid + '_';
   return JAVA_KEYWORDS.has(valid) ? valid + '_' : valid;
 }
 
@@ -30,23 +31,23 @@ function javaType(sqlType) {
   if (typeof sqlType !== 'string' || !sqlType.trim() || sqlType.length > 128) throw Error('Every catalog column needs a SQL type.');
   const normalized = sqlType.trim().toLowerCase();
   const base = /^([a-z]+)\b/u.exec(normalized)?.[1];
-  if (!base) return 'Object';
-  if (base === 'bigint') return /\bunsigned\b/u.test(normalized) ? 'java.math.BigInteger' : 'Long';
-  if (['int', 'integer'].includes(base)) return /\bunsigned\b/u.test(normalized) ? 'Long' : 'Integer';
-  if (base === 'mediumint' || base === 'year') return 'Integer';
-  if (base === 'smallint') return /\bunsigned\b/u.test(normalized) ? 'Integer' : 'Short';
-  if (base === 'tinyint') return /\bunsigned\b/u.test(normalized) ? 'Short' : 'Byte';
+  if (!base) return 'java.lang.Object';
+  if (base === 'bigint') return /\bunsigned\b/u.test(normalized) ? 'java.math.BigInteger' : 'java.lang.Long';
+  if (['int', 'integer'].includes(base)) return /\bunsigned\b/u.test(normalized) ? 'java.lang.Long' : 'java.lang.Integer';
+  if (base === 'mediumint' || base === 'year') return 'java.lang.Integer';
+  if (base === 'smallint') return /\bunsigned\b/u.test(normalized) ? 'java.lang.Integer' : 'java.lang.Short';
+  if (base === 'tinyint') return /\bunsigned\b/u.test(normalized) ? 'java.lang.Short' : 'java.lang.Byte';
   if (['decimal', 'numeric', 'dec', 'fixed'].includes(base)) return 'java.math.BigDecimal';
-  if (base === 'float') return 'Float';
-  if (['double', 'real'].includes(base)) return 'Double';
-  if (['bool', 'boolean'].includes(base)) return 'Boolean';
+  if (base === 'float') return 'java.lang.Float';
+  if (['double', 'real'].includes(base)) return 'java.lang.Double';
+  if (['bool', 'boolean'].includes(base)) return 'java.lang.Boolean';
   if (base === 'bit') return 'byte[]';
   if (base === 'date') return 'java.time.LocalDate';
   if (base === 'time') return 'java.time.LocalTime';
   if (['datetime', 'timestamp'].includes(base)) return 'java.sql.Timestamp';
   if (['binary', 'varbinary', 'blob', 'tinyblob', 'mediumblob', 'longblob'].includes(base)) return 'byte[]';
-  if (['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'enum', 'set', 'json'].includes(base)) return 'String';
-  return 'Object';
+  if (['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'enum', 'set', 'json'].includes(base)) return 'java.lang.String';
+  return 'java.lang.Object';
 }
 
 function generatePojoSource(table) {
