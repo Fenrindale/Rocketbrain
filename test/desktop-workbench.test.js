@@ -2289,6 +2289,119 @@ test('Editor results stack independent grids beneath two SQL statements and reta
   assert.equal(zoneMap.size, 1);
 });
 
+test('IntelliJ Run Anything opens a focused central popup and dispatches only a selected debug configuration', async () => {
+  const executed = [];
+  let workbench;
+  const catalog = { sessionId: 'run-session', defaultDirectory: '/workspace/demo', directories: [
+    { label: 'demo', description: 'Project', detail: '/workspace/demo', contextRoot: '/workspace/demo' },
+  ], rows: [
+    { id: 'run', kind: 'configuration', label: 'Run fixture', description: 'demo.Main', detail: '' },
+    { id: 'task', kind: 'task', label: 'mvn compile', description: 'demo', detail: '/workspace/demo' },
+  ] };
+  const externalCommands = {
+    'rocketbrain.java.workbench.runAnything': () => workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'),
+    'rocketbrain.java.workbench.runAnythingCatalog': () => catalog,
+    'rocketbrain.java.workbench.runAnythingExecute': request => executed.push(request),
+  };
+  workbench = createWorkbench('intellij', false, 1, [], { externalCommands });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-run-anything-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const key = (value, options = {}) => dialog().listeners.get('keydown')({ key: value,
+    shiftKey: false, altKey: false, preventDefault() {}, stopPropagation() {}, ...options });
+  await workbench.commands.executeCommand('rocketbrain.java.workbench.runAnything'); await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Run Anything');
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  assert.equal(workbench.activeElement, find(element => element.attributes.get('aria-label') === 'Run Anything query'));
+  assert.equal(find(element => element.attributes.get('aria-label') === 'Choose working directory').textContent, 'demo ▾');
+  assert.ok(find(element => element.tag === 'strong' && element.textContent === 'Run fixture'));
+  assert.ok(workbench.events.some(event => event[0] === 'activate' &&
+    event[1] === 'onCommand:rocketbrain.java.workbench.runAnything'));
+  key('ArrowDown'); key('Enter', { shiftKey: true }); await flush();
+  assert.equal(executed.length, 0, 'a task is not a debug configuration');
+  assert.ok(dialog(), 'invalid debug selection leaves the popup open');
+  key('ArrowUp'); key('Enter', { shiftKey: true }); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(executed)), [{ sessionId: 'run-session', rowId: 'run', debug: true,
+    currentFileDirectory: false }]);
+  assert.equal(dialog(), undefined);
+});
+
+test('IntelliJ Run Anything keeps the query through directory choice and cancels without execution', async () => {
+  const executed = [], opened = [];
+  const recent = { folderUri: { fsPath: '/workspace/recent', path: '/workspace/recent',
+    toString: () => 'file:///workspace/recent' }, label: 'Recent project' };
+  const catalog = { sessionId: 'run-session', defaultDirectory: '/workspace/demo', directories: [
+    { label: 'demo', description: 'Project', detail: '/workspace/demo', contextRoot: '/workspace/demo' },
+    { label: 'other', description: 'Workspace', detail: '/workspace/other', contextRoot: '/workspace/other' },
+  ], rows: [] };
+  const workbench = createWorkbench('intellij', false, 1, [], { recentProjects: [recent], externalCommands: {
+    'rocketbrain.java.workbench.runAnythingCatalog': () => catalog,
+    'rocketbrain.java.workbench.runAnythingExecute': request => executed.push(request),
+    'rocketbrain.java.openProject': request => opened.push(request),
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-run-anything-backdrop')?.children[0];
+  const find = predicate => descendants(dialog()).find(predicate);
+  const key = (value, options = {}) => dialog().listeners.get('keydown')({ key: value,
+    shiftKey: false, altKey: false, preventDefault() {}, stopPropagation() {}, ...options });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  const input = find(element => element.attributes.get('aria-label') === 'Run Anything query');
+  input.value = 'echo fixture'; input.listeners.get('input')();
+  find(element => element.attributes.get('aria-label') === 'Choose working directory').click();
+  assert.ok(find(element => element.tag === 'strong' && element.textContent === 'other'));
+  key('ArrowDown'); key('Enter');
+  assert.equal(input.value, 'echo fixture');
+  key('Escape');
+  assert.equal(dialog(), undefined);
+  assert.equal(executed.length, 0, 'Escape never dispatches the terminal command');
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  const secondInput = find(element => element.attributes.get('aria-label') === 'Run Anything query');
+  secondInput.value = 'echo fixture'; secondInput.listeners.get('input')();
+  find(element => element.attributes.get('aria-label') === 'Choose working directory').click();
+  key('ArrowDown'); key('Enter'); key('Enter', { altKey: true }); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(executed)), [{ sessionId: 'run-session', commandLine: 'echo fixture', debug: false,
+    currentFileDirectory: true, selectedDirectory: '/workspace/other' }]);
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  const thirdInput = find(element => element.attributes.get('aria-label') === 'Run Anything query');
+  thirdInput.value = 'open'; thirdInput.listeners.get('input')();
+  assert.ok(find(element => element.tag === 'strong' && element.textContent === 'Recent project'));
+  key('Enter'); await flush();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].uri, recent.folderUri);
+});
+
+test('IntelliJ Run Anything completes a suggestion with Space and lists IDE commands from question mark', async () => {
+  const selected = [], actions = [];
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.java.workbench.runAnythingCatalog': () => ({ sessionId: 'completion', directories: [],
+      rows: [{ id: 'compile', kind: 'task', label: 'mvn compile', description: 'demo', detail: '' }] }),
+    'rocketbrain.java.workbench.runAnythingExecute': request => selected.push(request),
+    'rocketbrain.searchEverywhere.collect': request => ({ revision: request.revision, items: [
+      { id: `${request.revision}:0`, type: 'action', label: 'Build Project', description: 'Build' },
+    ] }),
+    'rocketbrain.searchEverywhere.openResult': request => actions.push(request),
+    'rocketbrain.searchEverywhere.closeSession': () => {},
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-run-anything-backdrop')?.children[0];
+  const input = () => descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Run Anything query');
+  const key = value => dialog().listeners.get('keydown')({ key: value, shiftKey: false, altKey: false,
+    preventDefault() {}, stopPropagation() {} });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  input().value = 'mvn'; input().listeners.get('input')(); key(' ');
+  assert.equal(input().value, 'mvn compile ');
+  key('Enter'); await flush();
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].rowId, 'compile');
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  input().value = '?'; input().listeners.get('input')(); await flush(); await flush();
+  assert.ok(descendants(dialog()).some(element => element.tag === 'strong' && element.textContent === 'Build Project'));
+  key('Enter'); await flush();
+  assert.equal(dialog(), undefined);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].id, '1:0');
+});
+
 test('Search Everywhere header and Navigate entry open one central popup with tabs, scope, filters and Find transfer', async () => {
   const queries = [], opened = [], closed = [];
   let workbench;

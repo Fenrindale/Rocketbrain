@@ -1,12 +1,13 @@
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { PHASES } = require('./workbench-tasks');
 
 const visibleContext = 'rocketbrain.java.runAnythingVisible';
 
 function createRunAnything(vscode, { configurations, projects, listTasks, discoverTasks, runTask, start, configure }) {
-  let active, disposed = false;
+  let active, desktopSession, catalogGeneration = 0, disposed = false;
 
   function directories() {
     const result = [], seen = new Set();
@@ -83,6 +84,88 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     result.push(...buildItems);
     if (!result.some(item => item.configurationId)) result.push({ label: 'Add Java Run Configuration', configure: true });
     return result;
+  }
+
+  async function namedRequests() {
+    let rows;
+    try { rows = await vscode.commands.executeCommand('rocketbrain.http.listNamedRequests'); }
+    catch { return []; }
+    if (!Array.isArray(rows)) return [];
+    return rows.slice(0, 500).filter(row => row && typeof row.label === 'string' &&
+      typeof row.name === 'string' && typeof row.uri === 'string' &&
+      typeof row.method === 'string' && /^[0-9a-f]{64}$/.test(row.digest || '') &&
+      Number.isSafeInteger(row.offset) && row.offset >= 0).map(row => ({
+      label: row.label, description: 'HTTP ' + row.method, detail: row.uri, httpRequest: row
+    }));
+  }
+
+  async function catalog() {
+    if (disposed) throw Error('Run Anything is unavailable.');
+    const generation = ++catalogGeneration;
+    const selected = [...items().filter(item => !item.kind), ...await namedRequests()].slice(0, 1000);
+    if (disposed || generation !== catalogGeneration) throw Error('Run Anything changed. Open it again.');
+    const sessionId = randomUUID(), rows = new Map();
+    const choices = selected.map((item, index) => {
+      const id = String(index);
+      rows.set(id, item);
+      return { id, label: item.label, description: item.description || '',
+        detail: item.detail || '', kind: item.configurationId ? 'configuration'
+          : item.httpRequest ? 'http' : item.configure ? 'configure'
+            : item.taskName || item.taskId ? 'task' : 'discover' };
+    });
+    desktopSession = { sessionId, rows, expires: Date.now() + 5 * 60 * 1000 };
+    return { sessionId, rows: choices,
+      directories: directories().map(item => ({ label: item.label, detail: item.detail,
+        description: item.description, contextRoot: item.contextRoot })),
+      defaultDirectory: defaultDirectory() };
+  }
+
+  async function dispatch(item, { debug = false, currentFileDirectory = false, selectedDirectory } = {}) {
+    if (item.configurationId) return start({ configurationId: item.configurationId, debug });
+    if (item.configure) return configure();
+    if (item.httpRequest) return vscode.commands.executeCommand('rocketbrain.http.runNamedRequest',
+      { ...item.httpRequest, approved: true, chooseEnvironment: debug });
+    if (item.route === 'commands') return vscode.commands.executeCommand('workbench.action.showCommands');
+    if (item.route === 'recent') return vscode.commands.executeCommand('workbench.action.openRecent');
+    if (item.route === 'terminal') {
+      if (!vscode.workspace?.isTrusted) throw Error('Trust the workspace before running a command.');
+      const cwd = currentFileDirectory && fileDirectory() || selectedDirectory || defaultDirectory();
+      const terminal = vscode.window.createTerminal({ name: 'Run Anything', ...(cwd && { cwd }) });
+      terminal.show();
+      terminal.sendText(item.commandLine);
+      return;
+    }
+    const context = { projectUri: item.projectUri, allowProjectExecution: true };
+    if (item.taskId) return runTask({ ...context, taskId: item.taskId });
+    const loaded = await discoverTasks(context);
+    if (!item.taskName) return undefined;
+    const taskId = loaded.find(task => task.name === item.taskName)?.id;
+    if (!taskId) throw Error('That build task is no longer available.');
+    return runTask({ ...context, taskId });
+  }
+
+  async function executeDesktop(request) {
+    if (disposed || !desktopSession || request?.sessionId !== desktopSession.sessionId ||
+      desktopSession.expires < Date.now()) throw Error('Run Anything changed. Open it again.');
+    const item = request.rowId === undefined ? undefined : desktopSession.rows.get(String(request.rowId));
+    if (request.rowId !== undefined && !item) throw Error('The selected Run Anything action changed.');
+    let commandLine;
+    if (request.rowId === undefined) {
+      commandLine = request.commandLine;
+      if (typeof commandLine !== 'string' || !commandLine.trim() || commandLine.length > 2000 ||
+        /[\x00-\x1f\x7f]/u.test(commandLine)) throw Error('Enter one command without control characters.');
+    }
+    const debug = request.debug === true;
+    if (debug && !item?.configurationId && !item?.httpRequest)
+      throw Error('Choose a run configuration or HTTP request for Shift+Enter.');
+    const root = request.selectedDirectory;
+    const selectedDirectory = root === undefined ? undefined : directories().find(item =>
+      item.contextRoot === root)?.contextRoot;
+    if (root !== undefined && !selectedDirectory) throw Error('The working directory changed. Choose it again.');
+    desktopSession = undefined;
+    return dispatch(item || { route: 'terminal', commandLine }, {
+      debug, currentFileDirectory: request.currentFileDirectory === true, selectedDirectory
+    });
   }
 
   async function show() {
@@ -170,16 +253,9 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
       if (!dismissed) {
         picker.show();
         picker.busy = true;
-        void Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.http.listNamedRequests'))
-          .then(rows => {
-            if (closedPicker || dismissed || selection || !Array.isArray(rows) || !rows.length) return;
-            const named = rows.slice(0, 500).filter(row => row && typeof row.label === 'string' &&
-              typeof row.name === 'string' && typeof row.uri === 'string' &&
-              typeof row.method === 'string' && /^[0-9a-f]{64}$/.test(row.digest || '') &&
-              Number.isSafeInteger(row.offset) && row.offset >= 0).map(row => ({
-              label: row.label, description: 'HTTP ' + row.method, detail: row.uri, httpRequest: row
-            }));
-            if (!named.length) return;
+        void Promise.resolve().then(namedRequests)
+          .then(named => {
+            if (closedPicker || dismissed || selection || !named.length) return;
             choices = [...baseChoices,
               { label: 'HTTP Requests', kind: vscode.QuickPickItemKind.Separator }, ...named];
             updateSuggestions(picker.value);
@@ -197,31 +273,16 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
 
     if (!selection || dismissed) return;
     const { item, debug, currentFileDirectory } = selection;
-    if (item.configurationId) return start({ configurationId: item.configurationId, debug });
-    if (item.configure) return configure();
-    if (item.httpRequest) return vscode.commands.executeCommand('rocketbrain.http.runNamedRequest',
-      { ...item.httpRequest, approved: true, chooseEnvironment: debug });
-    if (item.route === 'commands') return vscode.commands.executeCommand('workbench.action.showCommands');
-    if (item.route === 'recent') return vscode.commands.executeCommand('workbench.action.openRecent');
-    if (item.route === 'terminal') {
-      if (!vscode.workspace?.isTrusted) throw Error('Trust the workspace before running a command.');
-      const cwd = currentFileDirectory && fileDirectory() || selection.selectedDirectory || defaultDirectory();
-      const terminal = vscode.window.createTerminal({ name: 'Run Anything', ...(cwd && { cwd }) });
-      terminal.show();
-      terminal.sendText(item.commandLine);
-      return;
+    if (!item.taskName && !item.taskId && item.projectUri && projects().some(project => project.uri === item.projectUri)) {
+      await dispatch(item, { debug, currentFileDirectory, selectedDirectory: selection.selectedDirectory });
+      return show();
     }
-    const context = { projectUri: item.projectUri, allowProjectExecution: true };
-    if (item.taskId) return runTask({ ...context, taskId: item.taskId });
-    const loaded = await discoverTasks(context);
-    if (!item.taskName) return projects().some(project => project.uri === item.projectUri) ? show() : undefined;
-    const taskId = loaded.find(task => task.name === item.taskName)?.id;
-    if (!taskId) throw Error('That build task is no longer available.');
-    return runTask({ ...context, taskId });
+    return dispatch(item, { debug, currentFileDirectory, selectedDirectory: selection.selectedDirectory });
   }
 
-  return { show, debug: () => active?.accept(true), alt: () => active?.alt(), close: () => active?.close(),
-    dispose() { disposed = true; active?.close(); } };
+  return { show, catalog, executeDesktop, debug: () => active?.accept(true), alt: () => active?.alt(),
+    close() { catalogGeneration++; desktopSession = undefined; active?.close(); },
+    dispose() { disposed = true; catalogGeneration++; desktopSession = undefined; active?.close(); } };
 }
 
 module.exports = { createRunAnything };

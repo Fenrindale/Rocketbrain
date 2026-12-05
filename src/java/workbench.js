@@ -657,8 +657,11 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    catch (error) { output.appendLine('Run Anything project discovery: ' + error.message); }
   }
   trusted();
-  if (ticket === generation) return runAnything.show();
+  if (ticket === generation) return desktopRunTools
+   ? vscode.commands.executeCommand('rocketbrain.desktop.runAnythingDialog') : runAnything.show();
  };
+ handlers.runAnythingCatalog = runAnything.catalog;
+ handlers.runAnythingExecute = runAnything.executeDesktop;
  handlers.runAnythingDebug = runAnything.debug;
  handlers.runAnythingCurrentFile = runAnything.alt;
  for(const [name,handler]of Object.entries(handlers))subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.workbench.'+name,arg=>track(async()=>{try{trusted();return await handler(arg);}catch(error){output.appendLine('Java Projects: '+error.message);await vscode.window.showErrorMessage('Rocketbrain Java Projects: '+error.message);return null;}})));

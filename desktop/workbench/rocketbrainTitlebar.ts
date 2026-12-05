@@ -498,6 +498,16 @@ interface SearchEverywhereResponse {
 	revision: number; stale?: boolean; recent?: boolean; items: SearchEverywhereRow[];
 }
 
+interface RunAnythingCatalogRow {
+	id: string; label: string; description: string; detail: string;
+	kind: 'configuration' | 'task' | 'discover' | 'configure' | 'http';
+}
+interface RunAnythingCatalog {
+	sessionId: string; rows: RunAnythingCatalogRow[];
+	directories: { label: string; detail: string; description: string; contextRoot: string }[];
+	defaultDirectory?: string;
+}
+
 interface FindPreviewRow { resource: URI; line: number; column: number; text: string; }
 type FindPreviewFolderQuery = ITextQuery['folderQueries'][number];
 function findPreviewFolderQuery(folder: URI, config: ISearchConfiguration | undefined): FindPreviewFolderQuery {
@@ -2102,6 +2112,8 @@ class RocketbrainWorkbench {
 			this.openVcsOperationsPopup()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.searchEverywhereDialog',
 			(_, options?: { tab?: SearchEverywhereTab }) => this.openSearchEverywhereDialog(options)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.runAnythingDialog', () =>
+			this.openRunAnythingDialog()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.findInFilesDialog', () =>
 			this.openFindFilesDialog(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.replaceInFilesDialog', () =>
@@ -11524,6 +11536,219 @@ class RocketbrainWorkbench {
 		});
 		render();
 		(list.firstElementChild as HTMLElement | null)?.focus?.();
+	}
+
+	private openRunAnythingDialog(): void {
+		if (this.closeDialog || this.disposed || this.currentMode() !== 'java' ||
+			this.context.getContextKeyValue('isWorkspaceTrusted') !== true) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-run-anything-backdrop');
+		const dialog = this.element('div', 'rb-run-anything-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Run Anything');
+		const heading = this.element('div', 'rb-run-anything-heading');
+		const title = this.element('strong', ''); title.textContent = 'Run Anything';
+		const contextButton = this.element('button', 'rb-run-anything-context'); contextButton.type = 'button';
+		contextButton.setAttribute('aria-label', 'Choose working directory');
+		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
+		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close Run Anything');
+		heading.append(title, contextButton, closeButton);
+		const input = this.element('input', 'rb-run-anything-input'); input.type = 'search';
+		input.placeholder = 'Run configuration, task, command or project';
+		input.setAttribute('aria-label', 'Run Anything query');
+		const results = this.element('div', 'rb-run-anything-results'); results.setAttribute('role', 'listbox');
+		results.setAttribute('aria-label', 'Run Anything suggestions');
+		const footer = this.element('div', 'rb-run-anything-footer'); footer.setAttribute('role', 'status');
+		dialog.append(heading, input, results, footer); backdrop.append(dialog); this.root.append(backdrop);
+		type Row = { kind: 'catalog' | 'recent' | 'terminal' | 'action' | 'context'; label: string;
+			description?: string; detail?: string; id?: string; catalogKind?: RunAnythingCatalogRow['kind']; contextRoot?: string;
+			recent?: { uri: URI; remoteAuthority?: string; workspaceFile: boolean } };
+		let catalog: RunAnythingCatalog | undefined;
+		let recents: Row[] = [], actions: Row[] = [], rows: Row[] = [], selectedIndex = 0;
+		let contextMode = false, selectedDirectory: string | undefined, message = '';
+		let loading = true, actionLoading = false, actionRevision = 0, closed = false, opening = false;
+		const actionSessionId = `desktop:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
+		const closeSelf = () => close(true);
+		const close = (restoreFocus: boolean) => {
+			if (closed) return;
+			closed = true; backdrop.remove();
+			if (this.closeDialog === closeSelf) this.closeDialog = undefined;
+			void this.commands.executeCommand('rocketbrain.searchEverywhere.closeSession', actionSessionId).catch(() => {});
+			if (restoreFocus) previous?.focus?.();
+		};
+		this.closeDialog = closeSelf;
+		const contextLabel = () => {
+			const chosen = catalog?.directories.find(item => item.contextRoot === selectedDirectory);
+			return chosen?.label || catalog?.directories.find(item => item.contextRoot === catalog?.defaultDirectory)?.label ||
+				'Current Project';
+		};
+		const updateContext = () => {
+			contextButton.textContent = contextLabel() + ' ▾';
+			contextButton.title = 'Working directory: ' + (selectedDirectory || catalog?.defaultDirectory || 'current project');
+		};
+		const updateFooter = () => {
+			footer.textContent = message || (actionLoading ? 'Loading commands…' : loading ? 'Loading suggestions…' : contextMode
+				? 'Choose a working directory. Escape returns to suggestions.'
+				: rows.length ? 'Enter to run · Shift+Enter to debug · Alt+Enter for current file directory'
+					: 'No matching suggestions.');
+		};
+		const selectIndex = (index: number) => {
+			if (!rows.length) return;
+			selectedIndex = Math.max(0, Math.min(rows.length - 1, index));
+			for (const [position, row] of Array.from(results.children).entries()) {
+				row.setAttribute('aria-selected', String(position === selectedIndex));
+				row.classList.toggle('rb-run-anything-selected', position === selectedIndex);
+			}
+			(results.children[selectedIndex] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
+		};
+		const render = () => {
+			const query = input.value.trim().toLocaleLowerCase();
+			if (contextMode) rows = (catalog?.directories || []).map(item => ({
+				kind: 'context', label: item.label, description: item.description,
+				detail: item.detail, contextRoot: item.contextRoot }));
+			else if (query.startsWith('?')) rows = actions;
+			else {
+				const projectQuery = query === 'open' ? '' : query.startsWith('open ') ? query.slice(5) : query;
+				const projectRows = recents.filter(row => !projectQuery ||
+					`${row.label} ${row.detail || ''}`.toLocaleLowerCase().includes(projectQuery)).slice(0, 20);
+				const candidates = (query === 'open' || query.startsWith('open ') ? [] : catalog?.rows || [])
+					.filter(item => !query || `${item.label} ${item.description} ${item.detail}`.toLocaleLowerCase().includes(query))
+					.slice(0, 60).map(item => ({ kind: 'catalog' as const, id: item.id,
+						catalogKind: item.kind, label: item.label, description: item.description, detail: item.detail }));
+				rows = [...candidates, ...projectRows,
+					...(catalog && query && query !== 'open' && !query.startsWith('open ') ?
+						[{ kind: 'terminal' as const, label: input.value.trim(),
+							description: 'Run command in Terminal' }] : [])];
+			}
+			selectedIndex = Math.min(selectedIndex, Math.max(0, rows.length - 1));
+			results.replaceChildren();
+			for (const [index, item] of rows.entries()) {
+				const row = this.element('button', 'rb-run-anything-row'); row.type = 'button';
+				row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(index === selectedIndex));
+				row.classList.toggle('rb-run-anything-selected', index === selectedIndex);
+				const kind = this.element('span', 'rb-run-anything-kind');
+				kind.textContent = item.kind === 'recent' ? 'Project' : item.kind === 'context' ? 'Directory'
+					: item.kind === 'terminal' || item.kind === 'action' ? 'Command' : 'Run';
+				const main = this.element('span', 'rb-run-anything-main');
+				const name = this.element('strong', ''); name.textContent = item.label;
+				const detail = this.element('small', ''); detail.textContent = item.description || item.detail || '';
+				main.append(name, detail); row.append(kind, main);
+				row.addEventListener('click', () => { selectedIndex = index; void openSelected(false, false); });
+				results.append(row);
+			}
+			updateContext(); updateFooter();
+		};
+		const openSelected = async (debug: boolean, currentFileDirectory: boolean) => {
+			const selected = rows[selectedIndex];
+			if (!selected || closed || opening) return;
+			if (selected.kind === 'context') {
+				selectedDirectory = selected.contextRoot; contextMode = false; selectedIndex = 0;
+				render(); input.focus(); return;
+			}
+			if (this.context.getContextKeyValue('isWorkspaceTrusted') !== true) {
+				message = 'Trust the workspace before running a command.'; updateFooter(); return;
+			}
+			if (debug && selected.catalogKind !== 'configuration' && selected.catalogKind !== 'http') {
+				message = 'Choose a run configuration or HTTP request for Shift+Enter.'; updateFooter(); return;
+			}
+			if ((selected.kind === 'catalog' || selected.kind === 'terminal') && !catalog) {
+				message = 'Run Anything suggestions are unavailable. Open the popup again.'; updateFooter(); return;
+			}
+			opening = true;
+			if (selected.kind !== 'action') close(false);
+			try {
+				if (selected.kind === 'recent' && selected.recent) {
+					await (selected.recent.remoteAuthority
+						? this.commands.executeCommand('workbench.action.openRecent')
+						: selected.recent.workspaceFile
+							? this.commands.executeCommand('vscode.openFolder', selected.recent.uri)
+							: this.commands.executeCommand('rocketbrain.java.openProject', { uri: selected.recent.uri }));
+				} else if (selected.kind === 'action') {
+					await this.commands.executeCommand('rocketbrain.searchEverywhere.openResult',
+						{ sessionId: actionSessionId, id: selected.id });
+					close(false);
+				}
+				else if (catalog) await this.commands.executeCommand('rocketbrain.java.workbench.runAnythingExecute', {
+					sessionId: catalog.sessionId, ...(selected.id === undefined
+						? { commandLine: selected.label } : { rowId: selected.id }),
+					debug, currentFileDirectory, selectedDirectory
+				});
+			} catch (error) {
+				if (selected.kind === 'action') { opening = false; message = `Command could not run: ${String(error)}`; updateFooter(); }
+				else this.notifications.error(error);
+			}
+		};
+		const collectActions = async (revision: number, query: string) => {
+			try {
+				await this.extensions.activateByEvent('onCommand:rocketbrain.searchEverywhere');
+				if (closed || revision !== actionRevision) return;
+				const response = await this.commands.executeCommand<SearchEverywhereResponse>(
+					'rocketbrain.searchEverywhere.collect', { sessionId: actionSessionId, revision,
+						query, tab: 'actions', scope: 'project', fileTypes: [], symbolKinds: [], textOptions: {} });
+				if (closed || revision !== actionRevision || response?.stale) return;
+				actions = (response?.items || []).filter(item => item.type === 'action').map(item => ({
+					kind: 'action', id: item.id, label: item.label, description: item.description }));
+				message = '';
+			} catch (error) {
+				if (closed || revision !== actionRevision) return;
+				actions = []; message = `Commands could not load: ${String(error)}`;
+			} finally {
+				if (!closed && revision === actionRevision) { actionLoading = false; selectedIndex = 0; render(); }
+			}
+		};
+		input.addEventListener('input', () => {
+			selectedIndex = 0; message = '';
+			const query = input.value.trim();
+			const revision = ++actionRevision;
+			actions = [];
+			actionLoading = query.startsWith('?');
+			render();
+			if (actionLoading) void collectActions(revision, query.slice(1).trim());
+		});
+		contextButton.addEventListener('click', () => { contextMode = !contextMode; selectedIndex = 0; render(); input.focus(); });
+		closeButton.addEventListener('click', closeSelf);
+		backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) closeSelf(); });
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') {
+				event.preventDefault(); event.stopPropagation();
+				if (contextMode) { contextMode = false; selectedIndex = 0; render(); input.focus(); }
+				else closeSelf();
+			} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault(); event.stopPropagation();
+				selectIndex(selectedIndex + (event.key === 'ArrowDown' ? 1 : -1));
+			} else if (event.key === 'Enter') {
+				event.preventDefault(); event.stopPropagation();
+				void openSelected(event.shiftKey, event.altKey);
+			} else if (event.key === ' ' && document.activeElement === input && !contextMode &&
+				rows[selectedIndex]?.kind === 'catalog' && input.value.trim() &&
+				rows[selectedIndex].label.toLocaleLowerCase().startsWith(input.value.trim().toLocaleLowerCase())) {
+				event.preventDefault(); event.stopPropagation();
+				input.value = rows[selectedIndex].label + ' '; render();
+			}
+		});
+		void Promise.allSettled([
+			this.extensions.activateByEvent('onCommand:rocketbrain.java.workbench.runAnything')
+				.then(() => this.commands.executeCommand<RunAnythingCatalog>('rocketbrain.java.workbench.runAnythingCatalog')),
+			this.workspaces.getRecentlyOpened()
+		]).then(([loaded, opened]) => {
+			if (closed || this.currentMode() !== 'java') return;
+			catalog = loaded.status === 'fulfilled' ? loaded.value : undefined;
+			const recentProjects = opened.status === 'fulfilled' ? opened.value.workspaces : [];
+			recents = recentProjects.slice(0, 50).map(recent => {
+				const uri = 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath;
+				const path = uri.fsPath || uri.path;
+				return { kind: 'recent' as const,
+					label: 'label' in recent && typeof recent.label === 'string' && recent.label
+						? recent.label : path.split(/[\\/]/).filter(Boolean).at(-1) || uri.toString(),
+					detail: path, recent: { uri, remoteAuthority: recent.remoteAuthority,
+						workspaceFile: 'workspace' in recent } };
+			});
+			loading = false;
+			if (!catalog && !recents.length) message = 'Run Anything suggestions could not load.';
+			selectedIndex = 0; render();
+		});
+		updateContext(); updateFooter(); input.focus();
 	}
 
 	private openFindFilesDialog(replace: boolean): void {

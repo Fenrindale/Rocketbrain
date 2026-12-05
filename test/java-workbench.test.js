@@ -420,6 +420,47 @@ test('Run Anything lists named HTTP requests and Shift chooses an environment be
  assert.deepEqual(picker.httpRuns[1], { ...named, approved: true, chooseEnvironment: true });
 });
 
+test('desktop Run Anything catalog dispatches exact rows, validates directories, and rejects stale sessions', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),picker=runAnythingPicker(s.vscode);
+ const workbench=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});
+ t.after(()=>workbench.dispose());
+ await workbench.refresh();
+ const saved=await workbench.saveRunConfiguration({projectUri:f.uri,name:'Run fixture',mainClass:'demo.Main'});
+ const show=s.commands.get('rocketbrain.java.workbench.runAnything');
+ const catalog=s.commands.get('rocketbrain.java.workbench.runAnythingCatalog');
+ const execute=s.commands.get('rocketbrain.java.workbench.runAnythingExecute');
+ const originalExecute=s.vscode.commands.executeCommand;
+ s.vscode.commands.executeCommand=async(command,...args)=>
+  command==='rocketbrain.desktop.runAnythingDialog'?'opened':originalExecute(command,...args);
+ assert.equal(await show(),'opened','standalone command routes to the desktop popup');
+ const first=await catalog(),run=first.rows.find(row=>row.kind==='configuration'&&row.label==='Run fixture');
+ const build=first.rows.find(row=>row.kind==='task');
+ assert.ok(run&&build);
+ assert.equal(first.defaultDirectory,f.root);
+ assert.ok(first.directories.some(row=>row.contextRoot===f.root));
+ assert.equal(await execute({sessionId:first.sessionId,rowId:build.id,debug:true}),null);
+ assert.equal(s.specs.length+s.starts.length,0,'Shift is unavailable for build tasks');
+ assert.equal(await execute({sessionId:first.sessionId,rowId:run.id,
+  selectedDirectory:path.join(f.parent,'outside'),debug:false}),null);
+ assert.equal(s.starts.length,0,'the selected directory must still belong to the listed workspace');
+ await execute({sessionId:first.sessionId,rowId:run.id,debug:true});
+ assert.equal(s.starts.length,1);
+ assert.equal(s.starts[0].configuration.noDebug,false);
+ assert.equal(s.starts[0].configuration.name,'Run fixture');
+ await workbench.stop();
+ assert.equal(await execute({sessionId:first.sessionId,rowId:run.id}),null,'a session is single use');
+ const second=await catalog();
+ await execute({sessionId:second.sessionId,commandLine:'echo desktop-fixture',selectedDirectory:f.root});
+ assert.equal(picker.terminals.length,1);
+ assert.equal(picker.terminals[0].text,'echo desktop-fixture');
+ assert.equal(picker.terminals[0].options.cwd,f.root);
+ const stale=await catalog();
+ s.foldersChanged.fire([]);
+ assert.equal(await execute({sessionId:stale.sessionId,commandLine:'echo stale'}),null);
+ assert.equal(picker.terminals.length,1,'a workspace change invalidates the catalog');
+ assert.ok(saved.id);
+});
+
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{
  const f=F.fixture(t),file=path.join(f.root,'pom.xml'),alias=path.join(f.parent,'WORKSP~1');
  const native=fs.realpathSync.native;
