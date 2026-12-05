@@ -150,7 +150,7 @@ function credentials(value) {
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
 
-function response(output, operation) {
+function response(output, operation, onDriverLog) {
   const isPlan = planOperations.has(operation);
   const lines = output.trimEnd().split(/\r?\n/);
   const columns = [], rows = [], objects = [];
@@ -159,6 +159,11 @@ function response(output, operation) {
     const [marker, type, ...encoded] = line.split('\t');
     if (marker !== protocol) throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
     const fields = encoded.map(item => item === '-' ? null : Buffer.from(item, 'base64').toString('utf8'));
+    if (type === 'L' && fields.length === 2 && ['mariadb', 'postgresql', 'mysql'].includes(fields[0]) &&
+        ['SEVERE', 'WARNING', 'INFO', 'CONFIG', 'FINE', 'FINER', 'FINEST'].includes(fields[1])) {
+      try { onDriverLog?.({ provider: fields[0], level: fields[1] }); } catch { }
+      continue;
+    }
     if (type === 'E' && fields.length === 1 && /^[A-Z0-9]{5}$/.test(fields[0])) {
       if (fields[0] === 'RB001') throw fail('LIMIT', 'The JDBC result has a column or value above the supported limit.');
       if (fields[0] === 'RB002') throw fail('JAR', 'The JDBC driver bytes changed after approval.');
@@ -171,6 +176,7 @@ function response(output, operation) {
       if (fields[0] === 'RB009') throw fail('PLAN_STALE', 'The reviewed PostgreSQL relation, query identity or server changed. Prepare a new measurement review.');
       if (fields[0] === 'RB010') throw fail('PLAN_LOCK', 'Measured PostgreSQL plans require scoped MAINTAIN permission, table ownership or equivalent lock privileges.');
       if (fields[0] === 'RB011') throw fail('PLAN_BUSY', 'The PostgreSQL table has a conflicting schema or maintenance lock. Prepare another review when the table is available.');
+      if (fields[0] === 'RB012') throw fail('LOG_UNSUPPORTED', 'This JDBC driver logging configuration is unavailable.');
       if (fields[0] === 'JDBC0') throw fail('DRIVER', 'The JDBC driver could not be initialized. Check its class and separate dependencies.');
       throw fail('SERVER', 'The JDBC operation failed (SQLSTATE ' + fields[0] + ').');
     }
@@ -227,7 +233,7 @@ function response(output, operation) {
   return operation === 'query' ? { columns, rows, truncated } : { columns, truncated };
 }
 
-function execute(java, operation, directory, args, signal) {
+function execute(java, operation, directory, args, signal, onDriverLog) {
   if (signal?.aborted) return Promise.reject(fail('CANCELLED', 'JDBC operation cancelled.'));
   const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
@@ -258,7 +264,7 @@ function execute(java, operation, directory, args, signal) {
     child.once('close', code => {
       if (interrupted) return reject(interrupted);
       try {
-        const result = response(Buffer.concat(parts).toString('utf8'), operation);
+        const result = response(Buffer.concat(parts).toString('utf8'), operation, onDriverLog);
         if (code) throw fail('DRIVER', 'The JDBC JVM did not complete this operation.');
         resolve(result);
       } catch (cause) { reject(cause); }
@@ -277,7 +283,8 @@ async function awaitSessionExit(child, termination, graceMs = 5000) {
   } finally { clearTimeout(killTimer); clearTimeout(limitTimer); }
 }
 
-async function runJdbc({ javaHome, profile, credential, operation, sql = '', object = {}, grid, planApproval, maxRows = 200, signal }) {
+async function runJdbc({ javaHome, profile, credential, operation, sql = '', object = {}, grid, planApproval,
+  maxRows = 200, signal, logLevel = '', onDriverLog }) {
   const isPlan = planOperations.has(operation);
   if (!isPlan && !['catalog', 'describe', 'query', 'grid-read', 'grid-update'].includes(operation)) {
     throw fail('OPERATION', 'Select a supported JDBC operation.');
@@ -285,7 +292,18 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
   if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 500) throw fail('LIMIT', 'Choose a JDBC result size between one and 500 rows.');
   if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');
   const driver = driverClass(profile.driverClass);
+  if (logLevel && (!['INFO', 'FINE', 'FINEST'].includes(logLevel) ||
+      !['org.mariadb.jdbc.Driver', 'org.postgresql.Driver', 'com.mysql.cj.jdbc.Driver'].includes(driver))) {
+    throw fail('LOG_UNSUPPORTED', 'Select a supported JDBC driver and log level.');
+  }
+  if (logLevel && driver === 'org.mariadb.jdbc.Driver' && profile.libraries?.length) {
+    throw fail('LOG_UNSUPPORTED', 'MariaDB JUL capture requires the approved driver without extra logging libraries.');
+  }
   const auth = credentials(profile.postgresql ? { ...credential, url: postgresJdbcUrl(profile.postgresql) } : credential);
+  if (logLevel && driver === 'com.mysql.cj.jdbc.Driver' &&
+      /(?:[?;&])(?:logger|profileSQL|traceProtocol)=/iu.test(auth.url)) {
+    throw fail('LOG_UNSUPPORTED', 'Remove conflicting JDBC URL logging properties before enabling managed driver logging.');
+  }
   if (operation === 'query') {
     if (/^jdbc:postgresql:/i.test(auth.url)) validatePostgreSqlQuery(sql);
     else validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
@@ -317,7 +335,7 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
     const result = await execute(java, operation, paths.folder, [profile.sha256, driver, auth.url, auth.user, auth.password, operation,
       payload, ...names,
       maxRows, approved.length - 1, ...approved.slice(1).map(item => item.sha256),
-      profile.postgresql?.database || '', profile.postgresql?.schema || ''], signal);
+      profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel], signal, onDriverLog);
     return request ? normalizePostgreSqlPlan({ ...result, database: profile.postgresql.database, request, measured }) : result;
   });
 }

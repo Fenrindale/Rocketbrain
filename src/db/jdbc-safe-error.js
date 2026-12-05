@@ -5,6 +5,7 @@ function safeJdbcError(cause) {
   if (code === 'ROCKETBRAIN_JDBC_JAR') return 'The JDBC driver JAR is unavailable, invalid, or changed after approval.';
   if (code === 'ROCKETBRAIN_JDBC_CLASS') return 'Check the JDBC driver class in the selected JAR.';
   if (code === 'ROCKETBRAIN_JDBC_JAVA') return 'Configure an independent JDK 25 or newer for JDBC.';
+  if (code === 'ROCKETBRAIN_JDBC_LOG_UNSUPPORTED') return 'This driver logging configuration is unavailable. Review the driver and logging fields.';
   if (code === 'ROCKETBRAIN_JDBC_READ_ONLY') return 'This JDBC operation requires a read-only connection.';
   if (code === 'ROCKETBRAIN_JDBC_LIMIT') return 'The JDBC result exceeds its configured limit.';
   if (code === 'ROCKETBRAIN_JDBC_DRIVER_DIALOG') return 'Review the custom driver fields and JAR approval.';

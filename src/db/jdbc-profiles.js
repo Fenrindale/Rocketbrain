@@ -355,13 +355,14 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome }) {
           credential, operation: 'catalog', signal: cancellation });
       }, signal);
     },
-    open(id, input, { signal } = {}) {
+    open(id, input, { signal, logLevel, onDriverLog } = {}) {
       return run(async cancellation => {
         const item = profiles().find(candidate => candidate.id === id);
         if (!item) throw fail('Select a current approved JDBC profile.');
         const profile = view(item);
         const credential = credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input);
-        const catalog = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal: cancellation });
+        const catalog = await runJdbc({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
+          signal: cancellation, logLevel, onDriverLog });
         trusted();
         if (cancellation.aborted) throw fail('The JDBC operation was cancelled.');
         active = { profile, credential, catalog, connectionId: randomUUID() };

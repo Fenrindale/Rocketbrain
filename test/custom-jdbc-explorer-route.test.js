@@ -9,9 +9,9 @@ const manifest = require('../package.json');
 
 test('saved custom JDBC source is the explorer node and its query result uses the source identity', async () => {
   const driverId = randomUUID(), versionId = randomUUID(), hash = 'a'.repeat(64);
-  const version = { id: versionId, name: 'Initial driver', driverClass: 'fixture.sql.Driver',
+  const version = { id: versionId, name: 'Initial driver', driverClass: 'org.mariadb.jdbc.Driver',
     jar: 'C:\\drivers\\fixture.jar', sha256: hash, size: 1024, libraries: [],
-    classpathFingerprint: classpathFingerprint('fixture.sql.Driver', [{ sha256: hash }]) };
+    classpathFingerprint: classpathFingerprint('org.mariadb.jdbc.Driver', [{ sha256: hash }]) };
   const stateValues = new Map([['rocketbrain.jdbc.profiles.v1', { version: 2, profiles: [{
     id: driverId, name: 'Approved Fixture Driver', selectedVersion: versionId, versions: [version],
     user: 'reader', urlTemplate: 'jdbc:fixture://{host}/{database}'
@@ -72,16 +72,23 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   assert.deepEqual(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]),
     { driverLogging: false, captureSummary: true });
   assert.deepEqual(modalRequests[1].fields.slice(0, 4).map(field => field.disabled),
-    [true, true, true, true]);
-  assert.match(modalRequests[1].description, /not supported/u);
+    [false, false, true, true]);
+  assert.match(modalRequests[1].description, /JUL event metadata/u);
+  modalQueue.push({ action: 'ok', values: { enabled: true, level: 'FINE', captureSummary: true } });
+  assert.deepEqual(await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]),
+    { driverLogging: true, level: 'FINE', captureSummary: true });
+  modalQueue.push({ action: 'cancel', values: { enabled: false, captureSummary: false } });
+  await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);
   let live = null;
   const catalog = { connection: { product: 'Fixture SQL', catalog: 'reports', version: '1' },
     objects: [{ name: 'BOOKS', schema: 'PUBLIC', kind: 'TABLE' }] };
-  api.open = async (id, credential) => {
+  api.open = async (id, credential, options) => {
     assert.equal(id, driverId);
     assert.equal(credential.url, 'jdbc:fixture://localhost/reports');
     assert.equal(credential.user, 'reader');
     assert.equal(credential.password, 'fixture-secret');
+    assert.equal(options.logLevel, 'FINE');
+    options.onDriverLog({ provider: 'mariadb', level: 'FINE' });
     live = randomUUID(); return catalog;
   };
   api.connectionId = () => live;
@@ -97,6 +104,7 @@ test('saved custom JDBC source is the explorer node and its query result uses th
   const attempt = await vscode.commands.executeCommand('rocketbrain.jdbc.showLogSettings', roots[0]);
   assert.equal(attempt.outcome, 'connected');
   assert.match(virtualText, /not a JDBC driver log/u);
+  assert.match(virtualText, /Provider: mariadb[\s\S]*Records: 1/u);
   assert.doesNotMatch(virtualText, /fixture-secret|jdbc:fixture/u);
   const openRoot = explorer.getChildren()[0];
   assert.equal(openRoot.collapsibleState, 1);

@@ -77,4 +77,10 @@ test('JDBC profile consent, workspace trust and SQL policy are checked before JV
     credential: { url: 'jdbc:fixture:', user: 'readonly', password: '' }, operation: 'query' };
   await assert.rejects(runJdbc({ ...options, sql: 'SELECT 1; DELETE FROM people' }), /one statement/);
   await assert.rejects(runJdbc({ ...options, sql: 'SELECT 1', maxRows: 501 }), { code: 'ROCKETBRAIN_JDBC_LIMIT' });
+  await assert.rejects(runJdbc({ ...options, operation: 'catalog', logLevel: 'FINEST' }),
+    { code: 'ROCKETBRAIN_JDBC_LOG_UNSUPPORTED' });
+  await assert.rejects(runJdbc({ ...options, operation: 'catalog',
+    profile: { ...options.profile, driverClass: 'com.mysql.cj.jdbc.Driver' },
+    credential: { ...options.credential, url: 'jdbc:mysql://localhost/db?logger=StandardLogger' },
+    logLevel: 'INFO' }), { code: 'ROCKETBRAIN_JDBC_LOG_UNSUPPORTED' });
 });

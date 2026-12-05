@@ -199,14 +199,15 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       product: result.connection.product, objects: result.objects.length,
       ...(rebinding && { rebindProof: issueRebindProof(normalized, source.revision, after) }) };
   };
-  const open = async ({ id, password, signal } = {}) => {
+  const open = async ({ id, password, signal, logLevel, onDriverLog } = {}) => {
     trusted();
     const row = stored().find(item => item.id === id);
     if (!row) throw fail('Choose a saved custom JDBC data source.');
     resolveDriver(row);
     let catalog;
     try {
-      catalog = await driverApi.open(row.driverId, credentials(row, password), { signal });
+      catalog = await driverApi.open(row.driverId, credentials(row, password), { signal,
+        ...(logLevel && { logLevel }), ...(onDriverLog && { onDriverLog }) });
     } catch (error) {
       if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
       throw fail('The JDBC source connection failed. Review the driver, URL, user, and password.');
