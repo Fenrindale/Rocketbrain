@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "basis": "Official IntelliJ IDEA 2026.3 article bodies reviewed for entry, choice, cancellation and resulting project state. No installed input was sent in this pass.",
+  "previousTopicIndex": "docs/idea-official-topic-census-20261205.json",
+  "previousImportFlowLedger": "docs/idea-import-flow-census-092.json",
+  "reviewedPreviouslyUnreviewedTopics": 7,
+  "previouslyUnreviewedTopics": 992,
+  "remainingWithoutRecordedBodyReviewAfterThisPass": 985,
+  "sameInputOriginalAndRocketbrainAccepted": 0,
+  "topics": [
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "relatedFlowIds": ["IMP-005", "IMP-006", "IMP-012", "IMP-013", "IMP-014", "IMP-015"],
+      "furtherScreenChecks": ["External-model branch and create-from-sources branch", "Name, location and project format", "Existing .idea/.iml replacement decision", "Source roots, library and module merge/split", "SDK and framework selection"]
+    },
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/importing-process.html",
+      "relatedFlowIds": ["IMP-023", "IMP-024"],
+      "furtherScreenChecks": ["Trusted build-tool JVM and executed model", "Gradle source-set modules and dependency graph", "Clone, local, WSL and add/link entry", "Changed build script, single reload and reload-all results"]
+    },
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+      "relatedFlowIds": ["IMP-002", "IMP-007"],
+      "furtherScreenChecks": ["Home project groups and context menu", "Recent project icon and search", "Next/previous project window and Window menu", "Close all and close other projects", "Default project directory and reopen policy"]
+    },
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-from-eclipse-page-1.html",
+      "relatedFlowIds": ["IMP-012"],
+      "furtherScreenChecks": ["Workspace location and selected Eclipse projects", "Module metadata placement and link choice", "Detected test sources, code style, user libraries and SDK", "Project import versus module import result"]
+    },
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+      "relatedFlowIds": ["IMP-017", "IMP-020", "IMP-021", "IMP-022"],
+      "furtherScreenChecks": ["Home, Git/VCS and File clone entry", "URL, service selection and repository completion", "Shallow depth and later unshallow", "Submodule roots, trust and model choice after clone"]
+    },
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html",
+      "relatedFlowIds": ["IMP-019"],
+      "furtherScreenChecks": ["Bare Enterprise host, full server URL and token Generate", "Expired token recovery", "Multiple accounts on one server and per-project default"]
+    },
+    {
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-security.html",
+      "relatedFlowIds": ["IMP-009"],
+      "furtherScreenChecks": ["Trust, Safe Mode and Don't Open choices", "Trust all projects in folder and later upgrade", "Safe Mode disables build import, startup tasks, VCS and DB connections", "Trusted location persistence and reopen"]
+    }
+  ],
+  "status": "official-body-reviewed-original-installed-unpaired"
+}
