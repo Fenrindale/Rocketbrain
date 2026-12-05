@@ -1,8 +1,50 @@
 {
-  "version": "0.279.0",
+  "version": "0.280.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01290SourceRound": {
+    "date": "2026-12-06",
+    "status": "project-external-library-class-open-source-tested-installed-input-unverified",
+    "desktopVersion": "0.129.0",
+    "extensionVersion": "0.280.0",
+    "scope": [
+      "Imported JAR class nodes open the selected JDT class document with archive identity and path guards",
+      "Class directory Java sources open directly; Open in Right Split uses the clicked library node",
+      "Valid Java identifiers beginning with underscore are accepted in JDT library paths",
+      "Independent Maven importer JDK remains unimplemented after architecture review"
+    ],
+    "focusedSourceTests": { "total": 35, "passed": 34, "skipped": 1, "failed": 0 },
+    "actualLocalJdtIntegrationTests": { "total": 2, "passed": 2, "failed": 0 },
+    "workbenchRegressionTests": { "total": 336, "passed": 336, "failed": 0 },
+    "previous01280CodeAndPackageCi": { "commit": "16aadc8010fc2f1bf584ddf96e16c0eb21e39233", "workflowsPassed": 10, "workflowsTotal": 10 },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "dataEditorCandidatePairedGates": 0,
+    "currentRoundIsolatedPackageProduced": true,
+    "currentRoundInstalledInputVerified": false,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "01394cd06028e0b927ab9b14f8f3419211fb85c750351d1afffec6f078f3d942",
+      "installerSha256": "aa1a1d9cde0d03cb2c80af0ba2824f84c42704b82c20aff7798e7ad69d12a3d0",
+      "workbenchSha256": "8c06086fe17bb9acc750699c8bc096f2fc039bb5c918df5beb3fbc6f01609637",
+      "installedManifestSha256": "0e3bb784744a57f6e2f07319f043b930db44bd9e7a7424f86196d016542584f5",
+      "installedBundleSha256": "8d9b8123a941d0a19482d10291e6aba96091324ea39a3b0f714695559ece63e4",
+      "installedResultsBundleSha256": "8c59e86008c893c6111a185822fe645534a95fb78828850a7cd84d129523d6b6",
+      "registeredAppVersionUnchanged": "0.59.0",
+      "installedGuiAccepted": false
+    },
+    "evidence": [
+      "docs/desktop-01290-source-status-20261206.md",
+      "docs/desktop-01290-package-candidate-20261206.md",
+      "docs/project-library-entry-open-source-129.md",
+      "docs/idea-maven-importer-jdk-architecture-129.md",
+      "docs/ui-paired-next-input-plan-129.md"
+    ]
+  },
   "desktop01280SourceRound": {
     "date": "2026-12-06",
     "status": "result-editor-tab-project-appearance-jdbc-provider-tool-window-controls-source-tested-installed-input-unverified",
@@ -2220,9 +2262,9 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.128.0",
-    "extensionVersion": "0.279.0",
-    "scope": "result-editor-tab-project-appearance-jdbc-provider-tool-window-controls-source-awaiting-installed-input-comparison",
+    "desktopVersion": "0.129.0",
+    "extensionVersion": "0.280.0",
+    "scope": "project-external-library-class-open-source-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
