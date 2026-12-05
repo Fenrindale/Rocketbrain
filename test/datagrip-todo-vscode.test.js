@@ -9,7 +9,7 @@ const { registerDataGripTodo } = require('../src/db/todo-vscode');
 
 function mockVscode(root, values = {}) {
   const commands = new Map(), calls = [], messages = [];
-  let provider, onMessage, activeDocument, shown = [];
+  let provider, onMessage, onVisibility, activeDocument, shown = [];
   class Uri {
     constructor(fsPath) { this.scheme = 'file'; this.fsPath = fsPath; }
     toString() { return 'file:///' + this.fsPath.replaceAll('\\', '/'); }
@@ -58,6 +58,7 @@ function mockVscode(root, values = {}) {
   const view = {
     visible: true, show() {},
     onDidDispose: on,
+    onDidChangeVisibility(callback) { onVisibility = callback; return on(); },
     webview: {
       cspSource: 'vscode-resource:', options: {}, html: '',
       onDidReceiveMessage(callback) { onMessage = callback; return on(); },
@@ -67,6 +68,7 @@ function mockVscode(root, values = {}) {
   return { vscode, view, commands, calls, messages, shown,
     resolve() { provider.resolveWebviewView(view); },
     send(message) { onMessage(message); },
+    setVisible(value) { view.visible = value; onVisibility?.(); },
     setActive(uri, text) { activeDocument = { uri, fileName: uri.fsPath, getText: () => text }; },
     last() { return messages.filter(message => message.type === 'results').at(-1); },
   };
@@ -189,5 +191,59 @@ test('DataGrip TODO Scope Based uses a saved named file scope across project roo
     setup.send({ type: 'tab', value: 'scope' });
     await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && setup.last()?.status.startsWith('2 TODO'));
     second.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('named Scope Based scan counts only matching files before the result limit', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-scope-limit-'));
+  try {
+    const project = path.join(root, 'project');
+    await fs.mkdir(path.join(project, 'z'), { recursive: true });
+    await fs.writeFile(path.join(project, 'z', 'target.sql'), '-- TODO in selected scope\n');
+    const setup = mockVscode(project);
+    const readDirectory = setup.vscode.workspace.fs.readDirectory;
+    setup.vscode.workspace.fs.readDirectory = async uri => uri.fsPath === project
+      ? [...Array.from({ length: 1500 }, (_, index) => [`a${index}.java`, 1]), ['z', 2]]
+      : readDirectory(uri);
+    const fileScopes = { snapshot: () => ({ scopes: [{ id: 'scope:z', name: 'Z', pattern: 'file:z//*' }] }) };
+    const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
+      { fileScopes, getMode: () => 'datagrip' });
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('0 TODO'));
+    setup.send({ type: 'tab', value: 'scope' });
+    await waitUntil(() => setup.last()?.tab === 'scope');
+    setup.send({ type: 'scope', value: 'scope:z' });
+    await waitUntil(() => setup.last()?.scopeId === 'scope:z' && setup.last()?.status.startsWith('1 TODO'));
+    assert.deepEqual(setup.last().items.map(item => item.text), ['TODO in selected scope']);
+    result.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('a hidden TODO view reloads a changed named scope when reopened from its tool button', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-scope-show-'));
+  try {
+    const project = path.join(root, 'project');
+    await fs.mkdir(project);
+    await fs.writeFile(path.join(project, 'query.sql'), '-- TODO before scope change\n');
+    const setup = mockVscode(project);
+    let onScopeChange;
+    const scope = { id: 'scope:review', name: 'Review', pattern: 'file:*.sql' };
+    const fileScopes = { snapshot: () => ({ scopes: [scope] }),
+      onDidChange(callback) { onScopeChange = callback; return { dispose() {} }; } };
+    const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
+      { fileScopes, getMode: () => 'datagrip' });
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('1 TODO'));
+    setup.send({ type: 'tab', value: 'scope' });
+    await waitUntil(() => setup.last()?.tab === 'scope');
+    setup.send({ type: 'scope', value: scope.id });
+    await waitUntil(() => setup.last()?.scopeId === scope.id && setup.last()?.status.startsWith('1 TODO'));
+    setup.setVisible(false);
+    scope.pattern = 'file:missing//*'; onScopeChange();
+    assert.equal(setup.last().items.length, 1, 'hidden retained view has not yet reloaded');
+    setup.setVisible(true);
+    await waitUntil(() => setup.last()?.status.startsWith('0 TODO'));
+    assert.deepEqual(setup.last().items, []);
+    result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

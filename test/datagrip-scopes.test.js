@@ -83,3 +83,31 @@ test('workspace file scopes save atomically and keep a revision across reopen', 
   await assert.rejects(unavailable.save([row('Review', 'file:*.sql')], 0), /storage is unavailable/);
   unavailable.dispose();
 });
+
+test('concurrent file scope saves cannot both accept the same revision', async () => {
+  const stored = new Map(), registered = new Map(), writes = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  class Emitter {
+    constructor() { this.event = () => ({ dispose() {} }); }
+    fire() {}
+    dispose() {}
+  }
+  const vscode = { EventEmitter: Emitter, workspace: { isTrusted: true },
+    commands: { registerCommand(id, run) { registered.set(id, run); return { dispose() {} }; } } };
+  const context = { subscriptions: [], workspaceState: {
+    get: key => stored.get(key),
+    async update(key, value) { writes.push(value); await gate; stored.set(key, value); }
+  } };
+  const scopes = registerDataGripFileScopes(context, vscode);
+  const first = scopes.save([row('First', 'file:*.sql', 'scope:first')], 0);
+  const second = scopes.save([row('Second', 'file:*.java', 'scope:second')], 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes.length, 1, 'the second write must wait for the first revision');
+  release();
+  assert.equal((await first).revision, 1);
+  await assert.rejects(second, /changed/);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(scopes.snapshot().scopes.map(item => item.name), ['First']);
+  scopes.dispose();
+});

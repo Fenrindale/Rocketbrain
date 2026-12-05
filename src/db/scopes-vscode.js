@@ -17,10 +17,11 @@ function registerDataGripFileScopes(context, vscode, { getMode = () => 'datagrip
   let revision = Number.isSafeInteger(value?.revision) && value.revision >= 0 ? value.revision : 0;
   let scopes = [];
   let problem = '';
+  let writeTail = Promise.resolve();
   try { scopes = normalizeScopes(value?.scopes || []); }
   catch { problem = 'Saved file scopes are invalid. Review Appearance & Behavior > Scopes.'; }
   const snapshot = () => ({ revision, scopes: scopes.map(row => ({ ...row })), problem });
-  const save = async (next, expectedRevision) => {
+  const saveNow = async (next, expectedRevision) => {
     if (disposed || getMode() !== 'datagrip' || !vscode.workspace.isTrusted) throw Error('Open a trusted DataGrip project to edit file scopes.');
     if (!context.workspaceState?.update) throw Error('Project-local storage is unavailable.');
     if (expectedRevision !== revision) throw Error('File scopes changed. Reopen Settings and review the current scopes.');
@@ -30,6 +31,12 @@ function registerDataGripFileScopes(context, vscode, { getMode = () => 'datagrip
     scopes = normalized; revision = nextRevision; problem = '';
     changes.fire(snapshot());
     return snapshot();
+  };
+  const save = async (next, expectedRevision) => {
+    const requested = normalizeScopes(next);
+    const pending = writeTail.then(() => saveNow(requested, expectedRevision));
+    writeTail = pending.then(() => undefined, () => undefined);
+    return pending;
   };
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.state, snapshot));
   subscriptions.push(vscode.commands.registerCommand(COMMANDS.save, save));

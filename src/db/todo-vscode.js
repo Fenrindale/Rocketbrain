@@ -8,6 +8,7 @@ const { matchesScope } = require('./scopes-model');
 const VIEW_ID = 'rocketbrain.todo.view';
 const CONTAINER_ID = 'rocketbrain-db-todo';
 const MAX_FILES = 1500;
+const MAX_SCANNED_FILES = 50000;
 const MAX_DIRECTORIES = 2500;
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_RESULTS = 2000;
@@ -48,10 +49,11 @@ async function projectRoots(vscode, defaultProject) {
   return roots;
 }
 
-async function collectFiles(vscode, roots, { maxFiles = MAX_FILES } = {}) {
+async function collectFiles(vscode, roots, { maxFiles = MAX_FILES,
+  includeFile, maxScannedFiles = MAX_SCANNED_FILES } = {}) {
   const files = [], queue = roots.map(root => ({ uri: root.uri, rootId: root.id, depth: 0 }));
   const visited = new Set();
-  let truncated = false;
+  let truncated = false, scannedFiles = 0;
   for (let cursor = 0; cursor < queue.length; cursor++) {
     const entry = queue[cursor];
     const directoryId = entry.uri.fsPath.toLocaleLowerCase();
@@ -68,9 +70,12 @@ async function collectFiles(vscode, roots, { maxFiles = MAX_FILES } = {}) {
           if (queue.length >= MAX_DIRECTORIES) { truncated = true; break; }
           queue.push({ uri, rootId: entry.rootId, depth: entry.depth + 1 });
         }
-      } else if (kind & vscode.FileType.File && languageForFile(name)) {
-        files.push({ uri, rootId: entry.rootId });
-        if (files.length >= maxFiles) { truncated = true; break; }
+      } else if (kind & vscode.FileType.File) {
+        if (++scannedFiles > maxScannedFiles) { truncated = true; break; }
+        if (languageForFile(name) && (!includeFile || includeFile(uri, entry.rootId))) {
+          files.push({ uri, rootId: entry.rootId });
+          if (files.length >= maxFiles) { truncated = true; break; }
+        }
       }
     }
     if (truncated) break;
@@ -193,13 +198,16 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
         }
         const chosenRoots = state.tab === 'scope' && !selectedFileScope
           ? roots.filter(root => root.id === state.scopeId) : roots;
-        const result = await collectFiles(vscode, chosenRoots);
+        const rootById = new Map(roots.map(root => [root.id, root]));
+        const result = await collectFiles(vscode, chosenRoots, {
+          includeFile: selectedFileScope ? (uri, rootId) => {
+            const root = rootById.get(rootId);
+            return Boolean(root && matchesScope(selectedFileScope, path.relative(root.uri.fsPath, uri.fsPath)));
+          } : undefined
+        });
         if (revision !== generation || disposed) return;
         truncated = result.truncated;
-        candidates = selectedFileScope ? result.files.filter(candidate => {
-          const root = roots.find(item => item.id === candidate.rootId);
-          return root && matchesScope(selectedFileScope, path.relative(root.uri.fsPath, candidate.uri.fsPath));
-        }) : result.files;
+        candidates = result.files;
       }
       const next = [];
       for (const candidate of candidates) {
@@ -228,7 +236,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
         a.line - b.line || a.column - b.column);
       state.selected = rows.length ? Math.min(Math.max(state.selected, 0), rows.length - 1) : -1;
       state.status = `${rows.length} TODO item${rows.length === 1 ? '' : 's'}` +
-        (truncated ? ` · Scanning limited to ${MAX_FILES} files or ${MAX_RESULTS} items` : '') +
+        (truncated ? ' · Scanning limited by file, directory or result budget' : '') +
         (settings.problem ? ` · ${settings.problem}` : '');
       send();
     } catch {
@@ -294,6 +302,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
       resolved.webview.html = webviewHtml(resolved.webview);
       subscriptions.push(resolved.webview.onDidReceiveMessage(message => { void handleMessage(message); }));
       subscriptions.push(resolved.onDidDispose?.(() => { if (view === resolved) view = undefined; }) || { dispose() {} });
+      subscriptions.push(resolved.onDidChangeVisibility?.(() => {
+        if (view === resolved && resolved.visible) void load();
+      }) || { dispose() {} });
     }
   }, { webviewOptions: { retainContextWhenHidden: true } }));
   const register = (name, run) => subscriptions.push(vscode.commands.registerCommand('rocketbrain.todo.' + name, run));
