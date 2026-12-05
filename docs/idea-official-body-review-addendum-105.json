@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json"
+  ],
+  "method": "Read each official 2026.3 topic body and hash the exact UTF-8 bytes of its .html.md representation. Summaries paraphrase documented actions. Requirement links identify existing rows or workflows, not a claim that they already cover every branch.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 308,
+    "newUniqueBodyReviewed": 17,
+    "currentUniqueBodyReviewed": 325,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 950,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0
+  },
+  "entries": [
+    {
+      "slug": "manage-projects-hosted-on-github.html",
+      "officialTitle": "Manage projects hosted on GitHub",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/manage-projects-hosted-on-github.html",
+      "markdownBodySha256": "041d9f7f7ca029f0279e7f39bf8efaf4f76c8c45b4c350b54853f121f60dcfcd",
+      "markdownBodyBytes": 5576,
+      "relatedRequirementIds": ["IMP-018", "IDEA-WF-VCS-CLONE-001"],
+      "documented": {
+        "entry": "Git or VCS clone opens Get from Version Control; choose GitHub.",
+        "flow": "Authenticate in browser or with a token, choose an account or organization repository, choose destination and optional shallow history, then clone.",
+        "result": "A follow-up prompt can open the cloned sources as a project; Git root mapping is established."
+      },
+      "reviewTarget": "Provider list, authentication cancel/error, shallow setting, clone completion, and open prompt need paired input."
+    },
+    {
+      "slug": "clone-gitlab-project.html",
+      "officialTitle": "Manage projects hosted on GitLab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/clone-gitlab-project.html",
+      "markdownBodySha256": "ab8be6fdddd4e3f71c44847c831b73b90424d746eeeda1e8185206b6428a6526",
+      "markdownBodyBytes": 3354,
+      "relatedRequirementIds": ["IDEA-WF-VCS-CLONE-001", "IDEA-095"],
+      "documented": {
+        "entry": "Git Clone, File New Project from Version Control, or Home Clone Repository opens the clone dialog.",
+        "flow": "Enter a URL or choose GitLab and an account or organization repository; choose destination and optional shallow history.",
+        "result": "Clone creates a local project; the page also describes a separate share-to-GitLab dialog."
+      },
+      "reviewTarget": "GitLab provider and share paths require distinct requirement gates beyond generic URL clone."
+    },
+    {
+      "slug": "set-up-a-gitlab-account.html",
+      "officialTitle": "Set up a GitLab account",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-gitlab-account.html",
+      "markdownBodySha256": "6c11032eea14d6786be73c088b5ab549758f800f9c56afe7839fe779b17927c4",
+      "markdownBodyBytes": 3206,
+      "relatedRequirementIds": ["IDEA-WF-VCS-CLONE-001", "IDEA-095"],
+      "documented": {
+        "entry": "Settings > Version Control > GitLab > Add Account.",
+        "flow": "Supply or generate a token; the page identifies api and read_user scopes, multiple accounts, and a per-project default.",
+        "result": "The configured account supplies GitLab project data; an expired token produces a warning and renewal path."
+      },
+      "reviewTarget": "Account dialog, token expiry, multiple accounts, and default selection have no dedicated acceptance record here."
+    },
+    {
+      "slug": "non-project-files-access-dialog.html",
+      "officialTitle": "Non-project files protection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/non-project-files-access-dialog.html",
+      "markdownBodySha256": "b751a591fa9cc080d221045e68063ef1b7dcba7da0b8c85400118bc41637f4ca",
+      "markdownBodyBytes": 1996,
+      "relatedRequirementIds": ["IDEA-118", "IDEA-071"],
+      "documented": {
+        "entry": "Editing a library or other file outside project content opens a protection dialog.",
+        "flow": "Choose permission for one file, its directory, or all non-project files; adding the file to a content root is a separate path.",
+        "result": "The selected permission lasts for the current IDE session and is reset after restart."
+      },
+      "reviewTarget": "This per-file write protection is adjacent to, but distinct from, project trust and needs its own dialog and restart gates."
+    },
+    {
+      "slug": "files-without-project.html",
+      "officialTitle": "Work with files outside a project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/files-without-project.html",
+      "markdownBodySha256": "0cc58c6636f84fcae948cc8155a12556885813ae308a23e9057bc6af502e5852",
+      "markdownBodyBytes": 6179,
+      "relatedRequirementIds": ["BOTH-WF-FIRST-RUN-001", "IDEA-118", "IDEA-049"],
+      "documented": {
+        "entry": "Home Open can choose an individual file, including via file-manager drag and drop.",
+        "flow": "The first open asks for trust; Home New creates text or Markdown tabs, tab context changes language, and Ctrl+S saves a new file.",
+        "result": "A new unsaved file survives a normal quit; a projectless file has only a subset of project features."
+      },
+      "reviewTarget": "Projectless file tabs, trust, language picker, save dialog, and relaunch need an independent workflow."
+    },
+    {
+      "slug": "add-items-to-project.html",
+      "officialTitle": "Add items to your project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/add-items-to-project.html",
+      "markdownBodySha256": "feb9af497e7a9354fcefc1940cc85bb4fbfe09334a92a51ac9c107f568fdc09f",
+      "markdownBodyBytes": 11252,
+      "relatedRequirementIds": ["IDEA-002", "IDEA-014", "IDEA-071", "IDEA-WF-MODEL-IMPORT-001"],
+      "documented": {
+        "entry": "Project tool window context New, toolbar New, and Alt+Insert create directories, packages, files, classes, or modules.",
+        "flow": "Module creation chooses language, build system, and JDK; file import supports drag/paste; File New Module from Existing Sources accepts an iml file.",
+        "result": "A newly attached module may remain at its old path or be moved into the current project."
+      },
+      "reviewTarget": "Node-sensitive New menu, module wizard, clipboard/drop import, and attach-versus-move must be separately paired."
+    },
+    {
+      "slug": "configure-project-settings.html",
+      "officialTitle": "Project settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configure-project-settings.html",
+      "markdownBodySha256": "249f8f759e1f5fc6b1ac08ff902e5e2419d9e725ce5286b4545adaf76974cb3e",
+      "markdownBodyBytes": 6948,
+      "relatedRequirementIds": ["IDEA-112", "IDEA-071"],
+      "documented": {
+        "entry": "File Settings or Ctrl+Alt+S opens current-project settings; File New Projects Setup opens future-project defaults.",
+        "flow": "Project-only settings have an icon and are stored with project configuration; a VCS notification asks how to add new configuration files.",
+        "result": "Project and global choices have different scope; the VCS prompt retains its pending choice until acted on."
+      },
+      "reviewTarget": "Project/global/default scope and configuration-file notification require state and restart comparison."
+    },
+    {
+      "slug": "library.html",
+      "officialTitle": "Libraries",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/library.html",
+      "markdownBodySha256": "afc7c625f77b0fc8cf2b252222d247003fa55e3e046e93cb863579764633a57a",
+      "markdownBodyBytes": 16728,
+      "relatedRequirementIds": ["IDEA-071", "IDEA-008", "IDEA-015"],
+      "documented": {
+        "entry": "File Project Structure opens global, project, and module library levels; project JAR context Add as Library is another entry.",
+        "flow": "Add files or a Maven artifact, assign modules, edit classes/sources/documentation/native roots, and change library level.",
+        "result": "A global or project library only becomes available to a module after its dependency is added; configured documentation feeds Quick Documentation."
+      },
+      "reviewTarget": "Native-builder library UI and Maven/Gradle build-file ownership must not be treated as one implementation path."
+    },
+    {
+      "slug": "remote-development-overview.html",
+      "officialTitle": "Remote development overview",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-development-overview.html",
+      "markdownBodySha256": "c91c821aa8b713873b1dfd61adda62442746dbab1ea8a9da525774097c2673e3",
+      "markdownBodyBytes": 6161,
+      "relatedRequirementIds": ["IDEA-096", "IDEA-097", "IDEA-098"],
+      "documented": {
+        "entry": "Home remote development offers SSH, container, WSL, and provider-driven connections.",
+        "flow": "A remote backend hosts the code analysis and execution; a client displays the IDE session.",
+        "result": "The chosen backend and connection determine where project files and execution live."
+      },
+      "reviewTarget": "Connection types must have separate setup, reconnect, and failure outcomes."
+    },
+    {
+      "slug": "work-inside-remote-project.html",
+      "officialTitle": "Work inside remote project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-inside-remote-project.html",
+      "markdownBodySha256": "26d95fd186d06b293541952c02a6d08c6c0d15c999f5f13577c42eb02a07526d",
+      "markdownBodyBytes": 16432,
+      "relatedRequirementIds": ["IDEA-096", "IDEA-111"],
+      "documented": {
+        "entry": "A remote session opens in a client with a main-toolbar backend control.",
+        "flow": "Project Structure can configure a remote SDK; the client supports backend status, port views, file transfers, plugin placement, and host-only settings.",
+        "result": "Closing the client leaves the remote project running; the recent remote session can reconnect."
+      },
+      "reviewTarget": "Close versus stop, SDK download, transfer, backend control, and reconnect are independent gates."
+    },
+    {
+      "slug": "open-project-with-dev-container-natively.html",
+      "officialTitle": "Open a project with Dev Container natively",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/open-project-with-dev-container-natively.html",
+      "markdownBodySha256": "8aa8896abaa4c89c2e4d4db5ecdea0af07c6c684fd2f88874c6e06a031db1922",
+      "markdownBodyBytes": 1371,
+      "relatedRequirementIds": ["IDEA-098"],
+      "documented": {
+        "entry": "Advanced Settings > Dev Containers controls native opening.",
+        "flow": "A local Docker-backed Dev Container can open its project in the building window; the native option is selected by default.",
+        "result": "The page excludes remote-project native container launch and other container engines."
+      },
+      "reviewTarget": "Container engine and local-versus-remote conditions need distinct acceptance gates."
+    },
+    {
+      "slug": "sync-with-a-remote-repository.html",
+      "officialTitle": "Sync with a remote Git repository (fetch, pull, update)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sync-with-a-remote-repository.html",
+      "markdownBodySha256": "bdfb91a564be34c4e387fa795ad8509703fe8d804c05288bbbe0c79a5e686ffe",
+      "markdownBodyBytes": 10793,
+      "relatedRequirementIds": ["IDEA-090", "IDEA-093", "IDEA-WF-LOCAL-OPEN-001"],
+      "documented": {
+        "entry": "Git Fetch, Git Pull, VCS widget Update, and Ctrl+T Update Project are separate entries.",
+        "flow": "Fetch leaves the working copy unchanged; Pull chooses a remote and branch; Update uses merge, rebase, or reset policy.",
+        "result": "Update Info appears after sync; Home recent-project menu can update a project without opening its editor."
+      },
+      "reviewTarget": "Home recent-project Update and its progress/error result need a separate UI path."
+    },
+    {
+      "slug": "convert-a-regular-project-into-a-maven-project.html",
+      "officialTitle": "Add Maven support to an existing Java project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/convert-a-regular-project-into-a-maven-project.html",
+      "markdownBodySha256": "792907ad6e102429a59d4e2cc9db728eaf1c1b172f275ff11caac98f27cb49c2",
+      "markdownBodyBytes": 9945,
+      "relatedRequirementIds": ["IDEA-070", "IDEA-071", "IDEA-WF-MODEL-IMPORT-001"],
+      "documented": {
+        "entry": "In an existing Java project, create pom.xml under the selected project or module in Project.",
+        "flow": "The IDE offers Load Maven Project, then a Sync Maven Changes action after the POM changes.",
+        "result": "Project and Maven tool windows gain the imported Maven structure; later changes should be made in the POM."
+      },
+      "reviewTarget": "This in-place model conversion has a notification and resync path separate from opening an existing Maven project."
+    },
+    {
+      "slug": "spring-projects.html",
+      "officialTitle": "Add Spring support to existing project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-projects.html",
+      "markdownBodySha256": "1909444368d184a1633886ca73047ddc2b1bd4d573bca34fdc3dd9474b141857",
+      "markdownBodyBytes": 10430,
+      "relatedRequirementIds": ["IDEA-055", "IDEA-071"],
+      "documented": {
+        "entry": "A Spring project may be detected automatically; Project Structure Modules adds a Spring facet when context mapping is needed.",
+        "flow": "Map XML or annotated configuration to application contexts, check unmapped files, define context parents, and choose IDE analysis profiles by project, module, or context.",
+        "result": "The active context changes editor analysis and gutter resolution; IDE profile choice does not change the application's run profile."
+      },
+      "reviewTarget": "Imported Spring project detection, unmapped-context warning, facet editor, profile popup and run-profile distinction need separate same-input checks."
+    },
+    {
+      "slug": "find-highlight-usages.html",
+      "officialTitle": "Search for usages",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/find-highlight-usages.html",
+      "markdownBodySha256": "d0563eb1ba91c76b7c6c72b2e2c728e2d2457d62771489c461e6a943f168b5fd",
+      "markdownBodyBytes": 11659,
+      "relatedRequirementIds": ["IDEA-016", "IDEA-017"],
+      "documented": {
+        "entry": "Alt+F7 opens project usages in Find; Ctrl+Alt+F7 opens a compact usages window; Ctrl+Alt+Shift+F7 opens scope options.",
+        "flow": "Results can be grouped, previewed, scoped, revisited, and advanced in increments when numerous.",
+        "result": "A no-results state offers a route back to expanded search options."
+      },
+      "reviewTarget": "Find tool window, compact popup, scope dialog, and empty result are distinct UI contracts."
+    },
+    {
+      "slug": "viewing-reference-information.html",
+      "officialTitle": "Code reference information",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-reference-information.html",
+      "markdownBodySha256": "8e3ac466e93da105a42bca53e1fa77ef781073f7c4724ec1a4095abf42402671",
+      "markdownBodyBytes": 12276,
+      "relatedRequirementIds": ["IDEA-008", "IDEA-015"],
+      "documented": {
+        "entry": "Ctrl+P opens parameter info; Ctrl+Q opens Quick Documentation popup, then its tool window on another press.",
+        "flow": "Hover and caret settings control automatic documentation; popup options switch to tool-window-first, and pinned documentation remains visible.",
+        "result": "The documentation window can auto-update from hover or caret and offers source, external documentation, and text search actions."
+      },
+      "reviewTarget": "Popup-first versus tool-window-first settings and exact focus/placement need paired visual and input checks."
+    },
+    {
+      "slug": "viewing-definition.html",
+      "officialTitle": "Definition and type definition",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-definition.html",
+      "markdownBodySha256": "4b6f94c2b575e607c124a474b9e899509a18042b69f2f080fba00b21a9730ed6",
+      "markdownBodyBytes": 3587,
+      "relatedRequirementIds": ["IDEA-015"],
+      "documented": {
+        "entry": "Ctrl+Shift+I or View Quick Definition opens a popup; Ctrl-held hover changes a resolvable symbol to a link and shows its definition tooltip.",
+        "flow": "Click the Ctrl-hover link to navigate to its definition; popup options can open Find or edit source with F4.",
+        "result": "The click navigates to the target; Quick Type Definition is a separate popup with no default key."
+      },
+      "sameInputSteps": [
+        "Hold Ctrl and move the pointer over an already resolvable Java symbol.",
+        "Observe the link affordance and definition tooltip without clicking.",
+        "Click while holding Ctrl and record the destination and navigation history."
+      ],
+      "reviewTarget": "For the reported all-file failure, pair the same Java symbol at Ctrl-hover, tooltip, pointer link, click, and destination in original and installed Rocketbrain."
+    }
+  ]
+}
