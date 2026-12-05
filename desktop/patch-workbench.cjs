@@ -32,6 +32,7 @@ const actionList = 'src/vs/platform/actionWidget/browser/actionList.ts';
 const actionListSha256 = 'd81669a0c31ba2961019db56209388e6eadd97cde50752ad762512da06a0c4d0';
 const titlebarHeight = 42;
 const titlebarAboveHeight = 84;
+const navigationBarTopHeight = 26;
 const windowControlsHeight = 42;
 
 const base = Object.freeze({
@@ -221,7 +222,7 @@ function installSourcePatch(checkout) {
   verify(javaDefinitionPreviewPath, digest(javaDefinition), javaDefinitionPreviewSha256);
   verify(javaLinkGesturePath, digest(javaLinkGesture), javaLinkGestureSha256);
   const browserPatched = insertBefore(browser, '\t\treturn value / (this.preventZoom',
-    `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}; }\n`);
+    `\t\tif (isNative && !isMacintosh && !this.isAuxiliary) { value = (this.element?.closest('.rb-main-menu-above') ? ${titlebarAboveHeight} : ${titlebarHeight}) + (this.element?.closest('.rb-navigation-top') ? ${navigationBarTopHeight} : 0); }\n`);
   const nativePatched = replaceOriginal(native, 'Math.round(height * getZoomFactor(getWindow(this.element)))',
     `Math.round((this.getId() === Parts.TITLEBAR_PART ? Math.min(height, ${windowControlsHeight}) : height) * getZoomFactor(getWindow(this.element)))`);
   const keyboardPatched = patchCaretKeys(patchKeyboardDefaults(keyboard));
@@ -277,7 +278,7 @@ function patchCompiledWorkbench(appRoot) {
   }
   const registration = insertBefore(original, 'var MDo="0_leading",jL=class extends j{', compiledRegistration());
   const browserPatched = replaceOriginal(registration, 'return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),t/(this.preventZoom',
-    `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight}),t/(this.preventZoom`);
+    `return e&&(t=Math.max(t,j$o(xe(this.element))?.height??0)),this.isAuxiliary||(t=(this.element?.closest(".rb-main-menu-above")?${titlebarAboveHeight}:${titlebarHeight})+(this.element?.closest(".rb-navigation-top")?${navigationBarTopHeight}:0)),t/(this.preventZoom`);
   const titlebarPatched = replaceOriginal(browserPatched, 'let i=Math.round(t*nf(xe(this.element)));i!==this.cachedWindowControlHeight',
     `let i=Math.round((this.getId()==="workbench.parts.titlebar"?Math.min(t,${windowControlsHeight}):t)*nf(xe(this.element)));i!==this.cachedWindowControlHeight`);
   const listPatched = patchInitialPersistentHover(patchListContextMenu(titlebarPatched, true), true);

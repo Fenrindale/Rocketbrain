@@ -444,6 +444,66 @@
 	color: var(--vscode-titleBar-activeForeground);
 }
 
+.monaco-workbench.rb-workbench.rb-navigation-top .part.titlebar > .titlebar-container {
+	grid-template-rows: 42px 26px;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above.rb-navigation-top .part.titlebar > .titlebar-container {
+	grid-template-rows: 42px 42px 26px;
+}
+
+.monaco-workbench.rb-workbench .rb-navigation-bar {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: 12px;
+}
+
+.monaco-workbench.rb-workbench .rb-navigation-bar[hidden] { display: none !important; }
+
+.monaco-workbench.rb-workbench.rb-navigation-top .part.titlebar > .titlebar-container > .rb-navigation-bar {
+	grid-column: 1 / 4;
+	grid-row: 2;
+	padding: 0 10px;
+	border-top: 1px solid var(--rb-border);
+	background: var(--vscode-titleBar-activeBackground);
+	-webkit-app-region: no-drag;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above.rb-navigation-top .part.titlebar > .titlebar-container > .rb-navigation-bar {
+	grid-row: 3;
+}
+
+.monaco-workbench.rb-workbench.rb-main-menu-above.rb-navigation-top .part.titlebar > .titlebar-container > .titlebar-drag-region {
+	height: 110px;
+}
+
+.monaco-workbench.rb-workbench .part.statusbar .rb-navigation-bar { height: 100%; padding: 0 5px; }
+
+.monaco-workbench.rb-workbench .rb-navigation-segment {
+	min-width: 0;
+	max-width: 230px;
+	border: 0;
+	padding: 1px 5px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-overflow: ellipsis;
+	overflow: hidden;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.monaco-workbench.rb-workbench .rb-navigation-segment:hover,
+.monaco-workbench.rb-workbench .rb-navigation-segment:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground);
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+.monaco-workbench.rb-workbench .rb-navigation-separator { opacity: .6; }
+
 /* An open menu must stay above Code OSS's 35-level split sashes, including
    the reveal sash left behind when the primary side bar is hidden. */
 .monaco-workbench.rb-workbench .part.titlebar:has(.menubar-menu-button.open) {

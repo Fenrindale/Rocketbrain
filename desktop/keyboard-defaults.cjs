@@ -121,6 +121,7 @@ const newBindings = [
   ['ctrl+shift+n', 'rocketbrain.desktop.searchEverywhereDialog', workspace, { tab: 'files' }],
   ['ctrl+e', 'rocketbrain.recentFiles', workspace + ' && !inQuickInput'],
   ['ctrl+tab', 'rocketbrain.desktop.switchEditorOrTool', workspace + ' && !inQuickInput'],
+  ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && rocketbrain.workspaceMode == intellij && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput'],
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],
   ['ctrl+n', 'rocketbrain.goToClass', javaWorkspace],

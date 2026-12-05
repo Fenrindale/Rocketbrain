@@ -65,6 +65,13 @@ type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
 type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
 type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
+type NavigationBarPlacement = 'top' | 'status' | 'hidden';
+interface NavigationBarSymbol {
+	name: string;
+	range: { start: { line: number; character: number }; end: { line: number; character: number } };
+	selectionRange?: { start: { line: number; character: number } };
+	children?: NavigationBarSymbol[];
+}
 interface RocketbrainQuickListItem { command?: string; separator?: true }
 interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
 const quickListsSetting = 'rocketbrain.workbench.quickLists';
@@ -95,6 +102,7 @@ function readQuickLists(value: unknown): RocketbrainQuickList[] {
 	return lists;
 }
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
+const navigationBarPlacementStorageKey = 'rocketbrain.workbench.navigationBarPlacement.v1';
 const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
@@ -737,6 +745,7 @@ const activeToolWindowMenu = MenuId.for('RocketbrainActiveToolWindowMenu');
 const layoutsMenu = MenuId.for('RocketbrainLayoutsMenu');
 const quickSwitchSchemeMenu = MenuId.for('RocketbrainQuickSwitchSchemeMenu');
 const mainMenuPlacementMenu = MenuId.for('RocketbrainMainMenuPlacementMenu');
+const navigationBarPlacementMenu = MenuId.for('RocketbrainNavigationBarPlacementMenu');
 const toolWindowParts = [Parts.SIDEBAR_PART, Parts.AUXILIARYBAR_PART, Parts.PANEL_PART] as const;
 const toolWindowLocations = {
 	[Parts.SIDEBAR_PART]: ViewContainerLocation.Sidebar,
@@ -1149,7 +1158,18 @@ MenuRegistry.appendMenuItems([
 	{ id: mainMenuPlacementMenu, item: { group: 'placement', order: 2,
 		command: { id: 'rocketbrain.desktop.showMainMenuAbove', title: 'Show above Main Toolbar',
 			toggled: ContextKeyExpr.equals('rocketbrain.mainMenuPlacement', 'above') } } },
-	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 5, command: { id: 'breadcrumbs.toggle', title: 'Navigation Bar' } } },
+	{ id: MenuId.MenubarAppearanceMenu, item: { group: '1_appearance', order: 5,
+		submenu: navigationBarPlacementMenu, title: 'Navigation Bar',
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij') } },
+	{ id: navigationBarPlacementMenu, item: { group: 'placement', order: 0, command: {
+		id: 'rocketbrain.desktop.navigationBar.top', title: 'Top',
+		toggled: ContextKeyExpr.equals('rocketbrain.navigationBarPlacement', 'top') } } },
+	{ id: navigationBarPlacementMenu, item: { group: 'placement', order: 1, command: {
+		id: 'rocketbrain.desktop.navigationBar.status', title: 'In Status Bar',
+		toggled: ContextKeyExpr.equals('rocketbrain.navigationBarPlacement', 'status') } } },
+	{ id: navigationBarPlacementMenu, item: { group: 'placement', order: 2, command: {
+		id: 'rocketbrain.desktop.navigationBar.hidden', title: "Don't show",
+		toggled: ContextKeyExpr.equals('rocketbrain.navigationBarPlacement', 'hidden') } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '3_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.appearanceSettings', title: 'Appearance Settings…' } } },
 	{ id: quickSwitchSchemeMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.quickSwitchViewMode', title: 'View Mode' } } },
@@ -1204,6 +1224,12 @@ class RocketbrainWorkbench {
 	private readonly toolWindowHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private mainMenuPlacement: MainMenuPlacement = 'merge';
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
+	private navigationBarPlacement: NavigationBarPlacement = 'status';
+	private readonly navigationBarPlacementContext: IContextKey<NavigationBarPlacement>;
+	private readonly navigationBar: HTMLElement;
+	private navigationBarEditorListener: { dispose(): void } | undefined;
+	private navigationBarModelListener: { dispose(): void } | undefined;
+	private navigationBarUpdateSequence = 0;
 	private readonly projectGroupTabsContext: IContextKey<boolean>;
 	private projectGroupTabs = true;
 	private projectRemovedFromSidebar = false;
@@ -1417,6 +1443,10 @@ class RocketbrainWorkbench {
 			if (savedMenuPlacement === 'hamburger' || savedMenuPlacement === 'merge' || savedMenuPlacement === 'above') {
 				this.mainMenuPlacement = savedMenuPlacement;
 			}
+			const savedNavigationBarPlacement = layoutStorage.getItem(navigationBarPlacementStorageKey);
+			if (savedNavigationBarPlacement === 'top' || savedNavigationBarPlacement === 'status' || savedNavigationBarPlacement === 'hidden') {
+				this.navigationBarPlacement = savedNavigationBarPlacement;
+			}
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
 			this.hideToolWindowsOnEditorTabDoubleClick =
 				layoutStorage.getItem(hideToolWindowsOnEditorTabDoubleClickStorageKey) === 'true';
@@ -1487,6 +1517,7 @@ class RocketbrainWorkbench {
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
+		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		this.mainMenuState = this.loadMainMenuState();
 		appliedMainMenuState = this.mainMenuState;
@@ -1738,6 +1769,15 @@ class RocketbrainWorkbench {
 		this.root.append(style);
 		this.root.append(this.javaRightTools);
 		this.titleBar?.append(header);
+		this.navigationBar = this.element('nav', 'rb-navigation-bar');
+		this.navigationBar.setAttribute('aria-label', 'Navigation Bar');
+		this.navigationBar.addEventListener('keydown', event => this.navigationBarKeydown(event));
+		this.applyNavigationBarPlacement();
+		this.bindNavigationBarEditor();
+		const navigationBarActiveEditor = this.editors.onDidActiveEditorChange?.(() => this.bindNavigationBarEditor());
+		if (navigationBarActiveEditor) this.disposables.add(navigationBarActiveEditor);
+		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
+		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);
 		activityBar?.append(rail);
 		this.installHome(window);
 		this.bindJavaGutterEditor();
@@ -1776,6 +1816,8 @@ class RocketbrainWorkbench {
 			this.root.classList.remove('rb-main-menu-hamburger');
 			this.root.classList.remove('rb-main-menu-merge');
 			this.root.classList.remove('rb-main-menu-above');
+			this.root.classList.remove('rb-navigation-top');
+			this.root.classList.remove('rb-navigation-status');
 			this.root.classList.remove('rb-toolbar-hidden');
 			this.root.classList.remove('rb-compact-mode');
 			this.root.classList.remove('rb-distraction-free');
@@ -1784,7 +1826,9 @@ class RocketbrainWorkbench {
 			this.homeEditor?.remove();
 			this.firstRunOverlay?.remove();
 			this.restoreFirstRunFocus();
-			for (const element of [style, header, rail]) {
+			this.navigationBarEditorListener?.dispose();
+			this.navigationBarModelListener?.dispose();
+			for (const element of [style, header, rail, this.navigationBar]) {
 				element.remove();
 			}
 		} });
@@ -1883,6 +1927,12 @@ class RocketbrainWorkbench {
 			this.saveMainMenuPlacement('merge')));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showMainMenuAbove', () =>
 			this.saveMainMenuPlacement('above')));
+		for (const placement of ['top', 'status', 'hidden'] as const) {
+			this.disposables.add(CommandsRegistry.registerCommand(`rocketbrain.desktop.navigationBar.${placement}`,
+				() => this.setNavigationBarPlacement(placement)));
+		}
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusNavigationBar', () =>
+			this.focusNavigationBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStatusBar', () => this.toggleStatusBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectViewChanged',
 			(_, id: string) => this.projectViewChanged(id)));
@@ -6254,6 +6304,149 @@ class RocketbrainWorkbench {
 		this.root.ownerDocument.defaultView?.requestAnimationFrame(() => this.syncCompactMenubar());
 	}
 
+	private setNavigationBarPlacement(placement: NavigationBarPlacement): void {
+		this.navigationBarPlacement = placement;
+		this.navigationBarPlacementContext.set(placement);
+		try { this.layoutStorage?.setItem(navigationBarPlacementStorageKey, placement); }
+		catch { /* The selected placement remains available for this window. */ }
+		this.applyNavigationBarPlacement();
+	}
+
+	private applyNavigationBarPlacement(): void {
+		const status = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
+		const statusLeft = status?.querySelector<HTMLElement>('.left-items') ?? status;
+		this.navigationBar.remove();
+		if (this.navigationBarPlacement === 'top' && this.titleBar) this.titleBar.append(this.navigationBar);
+		else statusLeft?.prepend(this.navigationBar);
+		this.syncNavigationBarVisibility();
+		this.layout.layout();
+	}
+
+	private syncNavigationBarVisibility(): void {
+		const java = this.currentMode() === 'java';
+		const hasPath = this.navigationBar.children.length > 0;
+		const wasTop = this.root.classList.contains('rb-navigation-top');
+		this.navigationBar.hidden = !java || !hasPath || this.navigationBarPlacement === 'hidden';
+		this.root.classList.toggle('rb-navigation-top', java && hasPath && this.navigationBarPlacement === 'top');
+		this.root.classList.toggle('rb-navigation-status', java && hasPath && this.navigationBarPlacement === 'status');
+		if (wasTop !== this.root.classList.contains('rb-navigation-top')) this.layout.layout();
+	}
+
+	private bindNavigationBarEditor(): void {
+		this.navigationBarEditorListener?.dispose();
+		this.navigationBarModelListener?.dispose();
+		this.navigationBarEditorListener = undefined;
+		this.navigationBarModelListener = undefined;
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		if (editor && typeof editor.onDidChangeCursorPosition === 'function') {
+			this.navigationBarEditorListener = editor.onDidChangeCursorPosition(() => this.renderNavigationBar());
+		}
+		if (editor && typeof editor.onDidChangeModel === 'function') {
+			this.navigationBarModelListener = editor.onDidChangeModel(() => this.renderNavigationBar());
+		}
+		this.renderNavigationBar();
+	}
+
+	private renderNavigationBar(): void {
+		const sequence = ++this.navigationBarUpdateSequence;
+		const editor = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+		const activeResource = this.editors.activeEditor?.resource ?? editor?.getModel?.()?.uri;
+		const resource = activeResource && typeof activeResource.path === 'string' ? activeResource : undefined;
+		const folders = this.workspace.getWorkspace?.()?.folders ?? [];
+		const comparablePath = (uri: URI) => isWindows && uri.scheme === 'file' ? uri.path.toLocaleLowerCase() : uri.path;
+		const resourcePath = resource ? comparablePath(resource) : '';
+		const folder = resource ? [...folders].filter(candidate => candidate.uri.scheme === resource.scheme &&
+			(resourcePath === comparablePath(candidate.uri) ||
+				resourcePath.startsWith(comparablePath(candidate.uri).replace(/\/$/, '') + '/')))
+			.sort((left, right) => right.uri.path.length - left.uri.path.length)[0] : folders[0];
+		const segments: { label: string; kind: string; run: () => void | Promise<void> }[] = [];
+		if (folder) segments.push({ label: folder.name, kind: 'project', run: async () => {
+			await this.views.openView('rocketbrain.project', true);
+			await this.commands.executeCommand('rocketbrain.project.revealUri', folder.uri);
+		} });
+		if (resource) {
+			const relative = folder ? resource.path.slice(folder.uri.path.replace(/\/$/, '').length).replace(/^\//, '') :
+				resource.path.replace(/^\//, '');
+			const parts = relative.split('/').filter(Boolean);
+			for (let index = 0; index < parts.length; index++) {
+				const uri = folder ? URI.joinPath(folder.uri, ...parts.slice(0, index + 1)) :
+					URI.from({ scheme: resource.scheme, authority: resource.authority ?? '',
+						path: '/' + parts.slice(0, index + 1).join('/') });
+				const file = index === parts.length - 1;
+				segments.push({ label: parts[index], kind: file ? 'file' : 'directory', run: file
+					? () => this.editors.openEditor({ resource })
+					: async () => {
+						await this.views.openView('rocketbrain.project', true);
+						await this.commands.executeCommand('rocketbrain.project.revealUri', uri);
+					} });
+			}
+		}
+		const appendSegment = (label: string, kind: string, run: () => void | Promise<void>) => {
+			if (this.navigationBar.children.length) {
+				const separator = this.element('span', 'rb-navigation-separator');
+				separator.textContent = '›'; separator.setAttribute('aria-hidden', 'true');
+				this.navigationBar.append(separator);
+			}
+			const button = this.element('button', 'rb-navigation-segment');
+			button.setAttribute('type', 'button');
+			button.setAttribute('data-kind', kind);
+			button.setAttribute('aria-label', `${kind}: ${label}`);
+			button.textContent = label;
+			button.addEventListener('click', () => { void Promise.resolve(run()).catch(error => this.notifications.error(error)); });
+			this.navigationBar.append(button);
+		};
+		this.navigationBar.replaceChildren();
+		for (const segment of segments) appendSegment(segment.label, segment.kind, segment.run);
+		this.syncNavigationBarVisibility();
+		const caret = editor?.getPosition?.();
+		if (!resource || !caret || this.currentMode() !== 'java') return;
+		void this.commands.executeCommand<NavigationBarSymbol[]>('vscode.executeDocumentSymbolProvider', resource)
+			.then(symbols => {
+				if (sequence !== this.navigationBarUpdateSequence || !Array.isArray(symbols)) return;
+				const line = caret.lineNumber - 1, column = caret.column - 1;
+				const contains = (symbol: NavigationBarSymbol) =>
+					(line > symbol.range.start.line || line === symbol.range.start.line && column >= symbol.range.start.character) &&
+					(line < symbol.range.end.line || line === symbol.range.end.line && column <= symbol.range.end.character);
+				let candidates = symbols;
+				while (true) {
+					const match = candidates.find(symbol => symbol?.range && contains(symbol));
+					if (!match) break;
+					const start = match.selectionRange?.start ?? match.range.start;
+					appendSegment(match.name, 'symbol', () => {
+						const active = this.editors.activeTextEditorControl as ICodeEditor | undefined;
+						const position = { lineNumber: start.line + 1, column: start.character + 1 };
+						active?.setPosition(position);
+						active?.revealPositionInCenter(position);
+						active?.focus();
+					});
+					candidates = match.children ?? [];
+				}
+			}).catch(() => { /* Path navigation remains available without a symbol provider. */ });
+	}
+
+	private navigationBarKeydown(event: KeyboardEvent): void {
+		const buttons = Array.from(this.navigationBar.children).filter((child): child is HTMLButtonElement =>
+			child instanceof HTMLButtonElement);
+		const active = this.navigationBar.ownerDocument.activeElement;
+		const index = buttons.indexOf(active as HTMLButtonElement);
+		if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+			event.preventDefault();
+			buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)))]?.focus();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			(this.editors.activeTextEditorControl as ICodeEditor | undefined)?.focus();
+		}
+	}
+
+	private focusNavigationBar(): boolean {
+		if (this.currentMode() !== 'java' || this.navigationBarPlacement === 'hidden') return false;
+		if (this.navigationBarPlacement === 'status' && !this.layout.isVisible(Parts.STATUSBAR_PART)) return false;
+		const first = Array.from(this.navigationBar.children).find((child): child is HTMLButtonElement =>
+			child instanceof HTMLButtonElement);
+		first?.focus();
+		return !!first;
+	}
+
 	private renderToolbar(): void {
 		for (const section of ['java', 'database', 'common'] as const) {
 			const container = section === 'java' ? this.javaNavigation : section === 'database'
@@ -7407,6 +7600,7 @@ class RocketbrainWorkbench {
 
 	private updateActions(): void {
 		const database = this.currentMode() === 'database';
+		this.syncNavigationBarVisibility();
 		const hasProject = Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0;
 		this.root.dataset.rocketbrainMode = database ? 'database' : 'java';
 		const workspaceName = this.workspace.getWorkspace?.()?.folders?.[0]?.name;

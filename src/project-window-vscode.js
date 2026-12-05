@@ -23,6 +23,7 @@ const COMMANDS = Object.freeze({
   open: 'rocketbrain.project.openSelected',
   openRight: 'rocketbrain.project.openInRightSplit',
   activate: 'rocketbrain.project.activateFile',
+  revealUri: 'rocketbrain.project.revealUri',
   context: 'rocketbrain.project.contextMenu'
 });
 const VIEWS = Object.freeze([
@@ -250,6 +251,19 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
     if (!project.options.openSingleClick && !doubleClick) return;
     return open(item, { preview: project.options.previewTab && !doubleClick });
   }
+  async function revealUri(uri) {
+    if (!localUri(uri) || !project.containingFolder(uri)) throw Error('Select a local Project path.');
+    let item = await project.findPath(uri);
+    if (!item && project.viewMode !== 'project') {
+      project.setViewMode('project');
+      await persist();
+      void publishView();
+      item = await project.findPath(uri);
+    }
+    if (!item) throw Error('The Project path is unavailable in this view.');
+    await projectView.reveal(item, { select: true, focus: true, expand: true });
+    return true;
+  }
   async function preview(item) {
     const selected = requireCurrent(current(item));
     if (selected.contextValue !== 'rocketbrain.project.file') throw Error('Select a Project file to preview.');
@@ -341,6 +355,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   command(COMMANDS.open, open);
   command(COMMANDS.openRight, item => open(item, { right: true }));
   command(COMMANDS.activate, activate);
+  command(COMMANDS.revealUri, revealUri);
   command(COMMANDS.context, contextMenu);
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));

@@ -22,6 +22,7 @@
     "onStartupFinished",
     "onCommand:rocketbrain.searchEverywhere",
     "onCommand:rocketbrain.findAction",
+    "onCommand:rocketbrain.project.revealUri",
     "onCommand:rocketbrain.java.showUsagesPopup",
     "onCommand:rocketbrain.java.extractConstant",
     "onCommand:rocketbrain.java.encapsulateFields",

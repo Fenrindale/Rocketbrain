@@ -139,6 +139,18 @@ test('Project and Packages views project real roots and files, then restore pers
   assert.equal(restored.options.flattenPackages, true);
 });
 
+test('Navigation Bar target reveals the actual Project tree and restores Project view for a hidden path', async t => {
+  const h = await host(t);
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(h.root)), true);
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, h.root);
+  assert.equal(h.projectView.reveals.at(-1).options.select, true);
+  h.project.setViewMode('packages');
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.join(h.root, 'src'))), true);
+  assert.equal(h.project.viewMode, 'project');
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, path.join(h.root, 'src'));
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.dirname(h.root))), null);
+});
+
 test('saved Project scopes filter the tree, restore after restart, and fall back when removed', async t => {
   const h = await host(t);
   await fs.writeFile(path.join(h.root, 'README.md'), 'Project notes');
@@ -404,9 +416,11 @@ test('Project view bridge selects and cycles the same persisted view used by the
 
 test('Project title, item menu and navigation keys stay in the IntelliJ Project view', () => {
   const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.revealUri'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
   for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
-    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes].includes(id))) {
+    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
+    COMMANDS.revealUri].includes(id))) {
     assert.ok(registered.has(id), `${id} is missing from commands`);
   }
   const menus = manifest.contributes.menus;

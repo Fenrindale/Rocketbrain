@@ -3140,7 +3140,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       activeTextEditorControl: settings.activeTextEditorControl,
       async openEditor(...args) { events.push(['open-editor', ...args]); } },
     { getGroup: settings.getGroup ?? (() => undefined) },
-    { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true) },
+    { isInsideWorkspace: settings.isInsideWorkspace ?? (() => true),
+      getWorkspace: () => ({ folders: settings.workspaceFolders ?? [] }),
+      onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
     { lastFocusedList: { getFocus: () => settings.focusedRows ?? [] } },
     { getRecentlyOpened: async () => ({ workspaces: settings.recentProjects ?? [], files: [] }),
       onDidChangeRecentlyOpened: () => ({ dispose() {} }) },
@@ -3191,6 +3193,95 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       root.listeners.get('focusin')({ target: parts.get(part) });
     } };
 }
+
+test('IDEA Navigation Bar defaults to the status bar and View placement changes the real path bar', async () => {
+  const profileStorage = new Map();
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/Hello.java' };
+  const settings = { profileStorage, workspaceFolders: [folder], activeEditor: { resource } };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const bar = workbench.statusItems.children[0];
+  assert.equal(bar.attributes.get('aria-label'), 'Navigation Bar');
+  assert.deepEqual(bar.children.filter(child => child.tag === 'button').map(child => child.textContent),
+    ['demo', 'src', 'Hello.java']);
+  assert.equal(workbench.contextValue('rocketbrain.navigationBarPlacement'), 'status');
+  const appearance = workbench.menuRegistry.getMenuItems('appearance');
+  assert.ok(appearance.some(item => item.title === 'Navigation Bar' && item.submenu?.id ===
+    'RocketbrainNavigationBarPlacementMenu'));
+  const choices = workbench.menuRegistry.getMenuItems({ id: 'RocketbrainNavigationBarPlacementMenu' });
+  assert.deepEqual(choices.filter(item => item.command?.id.startsWith('rocketbrain.desktop.navigationBar.'))
+    .map(item => item.command.title),
+    ['Top', 'In Status Bar', "Don't show"]);
+  assert.equal(choices.find(item => item.command?.id === 'rocketbrain.desktop.navigationBar.status')
+    .command.toggled.serialize(), 'rocketbrain.navigationBarPlacement == status');
+  assert.equal(appearance.some(item => item.command?.id === 'breadcrumbs.toggle'), false);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.navigationBar.top');
+  assert.equal(workbench.part('workbench.parts.titlebar').children[0].children.at(-1), bar);
+  assert.equal(workbench.root.classList.contains('rb-navigation-top'), true);
+  assert.equal(bar.hidden, false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.showMainMenuAbove');
+  assert.equal(workbench.root.classList.contains('rb-main-menu-above'), true);
+  assert.equal(workbench.root.classList.contains('rb-navigation-top'), true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.navigationBar.hidden');
+  assert.equal(bar.hidden, true);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.focusNavigationBar'), false);
+  assert.equal(workbench.root.classList.contains('rb-navigation-top'), false);
+  assert.equal(workbench.events.some(event => event[1] === 'breadcrumbs.toggle'), false);
+  assert.equal(profileStorage.get('rocketbrain.workbench.navigationBarPlacement.v1'), 'hidden');
+  const reopened = createWorkbench('intellij', false, 1, [], settings);
+  assert.equal(reopened.contextValue('rocketbrain.navigationBarPlacement'), 'hidden');
+  assert.equal(reopened.statusItems.children[0].hidden, true);
+  await reopened.commands.executeCommand('rocketbrain.desktop.navigationBar.status');
+  assert.equal(reopened.statusItems.children[0].hidden, false);
+  reopened.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  assert.equal(reopened.statusItems.children[0].hidden, true);
+});
+
+test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, folder, file and active symbol', async () => {
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/Hello.java' };
+  const editorCalls = [];
+  let cursorListener;
+  const editor = {
+    getModel: () => ({ uri: resource }), getPosition: () => ({ lineNumber: 5, column: 5 }),
+    onDidChangeCursorPosition(fn) { cursorListener = fn; return { dispose() { cursorListener = undefined; } }; },
+    onDidChangeModel() { return { dispose() {} }; },
+    setPosition(position) { editorCalls.push(['position', position]); },
+    revealPositionInCenter(position) { editorCalls.push(['reveal', position]); },
+    focus() { editorCalls.push(['focus']); },
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    workspaceFolders: [folder], activeEditor: { resource }, activeTextEditorControl: editor,
+    externalCommands: { 'vscode.executeDocumentSymbolProvider': () => [{
+      name: 'Hello', range: { start: { line: 0, character: 0 }, end: { line: 20, character: 0 } },
+      children: [{ name: 'run', range: { start: { line: 3, character: 0 }, end: { line: 8, character: 0 } },
+        selectionRange: { start: { line: 3, character: 6 } } }],
+    }] },
+  });
+  await flush();
+  const bar = workbench.statusItems.children[0];
+  const buttons = () => bar.children.filter(child => child.tag === 'button');
+  assert.deepEqual(buttons().map(button => button.textContent), ['demo', 'src', 'Hello.java', 'Hello', 'run']);
+  assert.equal(await workbench.commands.executeCommand('rocketbrain.desktop.focusNavigationBar'), true);
+  assert.equal(workbench.activeElement, buttons()[0]);
+  bar.listeners.get('keydown')({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(workbench.activeElement, buttons()[1]);
+  buttons()[0].click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' &&
+    event[1] === 'rocketbrain.project.revealUri' && event[2].path === '/workspace/demo'));
+  buttons()[1].click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'command' &&
+    event[1] === 'rocketbrain.project.revealUri' && event[2].path === '/workspace/demo/src'));
+  buttons()[2].click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-editor' && event[1].resource === resource));
+  buttons()[4].click(); await flush();
+  assert.equal(editorCalls[0][0], 'position');
+  assert.equal(editorCalls[0][1].lineNumber, 4);
+  assert.equal(editorCalls[0][1].column, 7);
+  cursorListener(); await flush();
+  assert.equal(buttons().at(-1).textContent, 'run');
+});
 
 function layoutDialog(root) {
   const overlay = root.children.find(child => child.className === 'rb-dialog-backdrop');
@@ -10568,7 +10659,7 @@ test('the side rail connects each tool button directly to its native view or com
   assert.equal(javaTools.hidden, false);
   assert.equal(javaRightTools.hidden, false);
   assert.equal(databaseTools.hidden, true);
-  assert.deepEqual(statusItems.children, []);
+  assert.equal(statusItems.children[0]?.attributes.get('aria-label'), 'Navigation Bar');
   assert.equal(pressed('Project'), 'true');
   await click('Project');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.sidebar']);

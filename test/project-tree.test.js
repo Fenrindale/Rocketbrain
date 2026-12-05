@@ -51,6 +51,15 @@ test('Project locates the exact duplicate-named file and retains its real parent
   assert.equal(await tree.findFile({ ...file, scheme: 'jdt' }), undefined);
 });
 
+test('Project resolves workspace and directory paths for Navigation Bar selection', async () => {
+  const { tree } = fixture();
+  assert.equal((await tree.findPath(root)).label, 'Fixture');
+  assert.equal((await tree.findPath(uri(path.dirname(file.fsPath)))).label, 'source');
+  assert.equal((await tree.findPath(file)).label, 'Same.java');
+  assert.equal(await tree.findPath(hidden), undefined);
+  assert.equal(await tree.findPath({ ...file, scheme: 'jdt' }), undefined);
+});
+
 test('Project view keeps remote workspace roots visible while local-only actions stay guarded', async () => {
   const { vscode, tree } = fixture();
   const remote = { scheme: 'vscode-remote', fsPath: '/remote/source',

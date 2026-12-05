@@ -363,6 +363,24 @@ class ProjectTree {
     }
   }
 
+  async findPath(uri) {
+    const folder = localUri(uri) && this.containingFolder(uri);
+    if (!folder || !localUri(folder.uri)) return;
+    let nodes = await this.getChildren();
+    for (let depth = 0; depth < 64; depth++) {
+      const direct = nodes.find(item => localUri(item.resourceUri) &&
+        samePath(item.resourceUri.fsPath, uri.fsPath));
+      if (direct) return direct;
+      const ancestors = nodes.filter(item => item.contextValue === 'rocketbrain.project.directory' &&
+        localUri(item.resourceUri) && !path.isAbsolute(path.relative(item.resourceUri.fsPath, uri.fsPath)) &&
+        !path.relative(item.resourceUri.fsPath, uri.fsPath).startsWith('..' + path.sep) &&
+        path.relative(item.resourceUri.fsPath, uri.fsPath) !== '..');
+      if (!ancestors.length) return;
+      const next = ancestors.sort((a, b) => b.resourceUri.fsPath.length - a.resourceUri.fsPath.length)[0];
+      nodes = await this.getChildren(next);
+    }
+  }
+
   refresh() { this.events.fire(); }
   dispose() { this.events.dispose(); }
 }
