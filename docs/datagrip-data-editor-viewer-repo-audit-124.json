@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-06",
   "product": "DataGrip 2026.3",
-  "reviewedIntegrationRevision": "36757809d1bfd872ac9155eeb5d889c53d74bda3",
+  "reviewedIntegrationRevision": "9ba37623",
   "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
   "referenceLedger": "docs/datagrip-data-editor-viewer-control-requirements-20261205.json",
   "reviewedRepositoryPaths": [
@@ -18,9 +18,9 @@
   "summary": {
     "rows": 34,
     "sourceAssessments": {
-      "bounded-setting-and-runtime": 4,
+      "bounded-setting-and-runtime": 5,
       "no-matched-data-editor-route-in-reviewed-source": 24,
-      "related-runtime-without-equivalent-setting": 6
+      "related-runtime-without-equivalent-setting": 5
     },
     "pairedAcceptedGateCells": 0,
     "pairedCandidateGateCells": 238
@@ -82,7 +82,7 @@
         },
         {
           "path": "src/ui/results.js",
-          "line": 762,
+          "line": 773,
           "anchor": "slice(0, dataEditorPreferences.filterHistorySize)"
         }
       ],
@@ -172,12 +172,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 360,
+          "line": 363,
           "anchor": "<option value=\"transpose\">"
         },
         {
           "path": "src/ui/results.js",
-          "line": 2387,
+          "line": 2400,
           "anchor": "table.className = 'result-transpose';"
         }
       ],
@@ -197,7 +197,7 @@
       "evidence": [
         {
           "path": "src/ui/results.js",
-          "line": 688,
+          "line": 699,
           "anchor": "column.kind === 'binary' ? ['hex', 'base64']"
         }
       ],
@@ -218,12 +218,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 135,
+          "line": 136,
           "anchor": "get?.('dataEditor.localFilterByDefault', false)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 1480,
+          "line": 1493,
           "anchor": "enabled: dataEditorPreferences.localFilterByDefault"
         }
       ],
@@ -309,15 +309,31 @@
       "referenceLabel": "Position of the grid pagination control",
       "officialBehavior": "Position of pagination: bottom center, left, right, or toolbar.",
       "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
-      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.paginationPosition",
       "evidence": [
         {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "line": 826,
+          "anchor": "key: 'rocketbrain.database.dataEditor.paginationPosition'"
+        },
+        {
           "path": "src/results.js",
-          "line": 376,
-          "anchor": "<div class=\"browse-navigation\">"
+          "line": 132,
+          "anchor": "get?.('dataEditor.paginationPosition', 'gridBottom')"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 178,
+          "anchor": "function positionPagination() {"
+        },
+        {
+          "path": "src/ui/results.css",
+          "line": 331,
+          "anchor": "body[data-pagination-position=\"gridBottomRight\"] #browse-pagination"
         }
       ],
-      "boundary": "Table browsing has a fixed navigation row; its location is not configurable.",
+      "boundary": "Four positions for bounded MySQL/MariaDB table grids. Query result pagination and installed same-input behavior remain unverified.",
       "reviewPriority": "P0",
       "originalInstalledObserved": false,
       "rocketbrainInstalledObserved": false,
@@ -432,12 +448,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 136,
+          "line": 137,
           "anchor": "get?.('dataEditor.sortViaOrderBy', true)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 2246,
+          "line": 2259,
           "anchor": "if (!local.sortViaOrderBy) {"
         }
       ],
@@ -482,12 +498,12 @@
       "evidence": [
         {
           "path": "src/ui/results.js",
-          "line": 3091,
+          "line": 3104,
           "anchor": "Alt+click keeps other sort columns."
         },
         {
           "path": "src/ui/results.js",
-          "line": 3096,
+          "line": 3109,
           "anchor": "sortTableColumn(active, info.name, event.altKey)"
         }
       ],
@@ -507,12 +523,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 380,
+          "line": 383,
           "anchor": "<button type=\"submit\">Stage Cell</button>"
         },
         {
           "path": "src/ui/results.js",
-          "line": 143,
+          "line": 144,
           "anchor": "Use Enter to edit a cell and Ctrl+Enter to submit pending changes."
         }
       ],

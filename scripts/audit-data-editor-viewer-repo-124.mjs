@@ -61,6 +61,12 @@ const direct = {
     ['src/results.js', "get?.('dataEditor.localFilterByDefault', false)"],
     ['src/ui/results.js', 'enabled: dataEditorPreferences.localFilterByDefault']
   ], boundary: 'Default for new grids, using loaded rows; original scope and installed behavior are unpaired.' },
+  17: { key: 'paginationPosition', evidence: [
+    ['desktop/workbench/rocketbrainTitlebar.ts', "key: 'rocketbrain.database.dataEditor.paginationPosition'"],
+    ['src/results.js', "get?.('dataEditor.paginationPosition', 'gridBottom')"],
+    ['src/ui/results.js', 'function positionPagination() {'],
+    ['src/ui/results.css', 'body[data-pagination-position="gridBottomRight"] #browse-pagination']
+  ], boundary: 'Four positions for bounded MySQL/MariaDB table grids. Query result pagination and installed same-input behavior remain unverified.' },
   25: { key: 'sortViaOrderBy', evidence: [
     ['src/results.js', "get?.('dataEditor.sortViaOrderBy', true)"],
     ['src/ui/results.js', 'if (!local.sortViaOrderBy) {']
@@ -73,8 +79,6 @@ const related = {
     boundary: 'Manual Transpose view exists; no automatic open rule in this settings page.' },
   10: { evidence: [['src/ui/results.js', "column.kind === 'binary' ? ['hex', 'base64']"]],
     boundary: 'Binary cell editor offers manual hex/base64 modes; no automatic detection setting.' },
-  17: { evidence: [['src/results.js', '<div class="browse-navigation">']],
-    boundary: 'Table browsing has a fixed navigation row; its location is not configurable.' },
   26: { evidence: [['src/db/grid-sort.js', "direction: 'asc'"],
     ['src/db/grid-sort.js', 'if (!column.primaryKey || plain.has(column.name)) continue;']],
     boundary: 'Primary keys are appended ascending for stable paging; no numeric-key direction choice.' },
@@ -132,7 +136,7 @@ const rows = baseline.rows.map((row, index) => {
 const counts = Object.fromEntries([...new Set(rows.map(row => row.sourceAssessment))].sort()
   .map(status => [status, rows.filter(row => row.sourceAssessment === status).length]));
 const report = {
-  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: '36757809d1bfd872ac9155eeb5d889c53d74bda3',
+  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: '9ba37623',
   officialReference: baseline.referenceUrl, referenceLedger: 'docs/datagrip-data-editor-viewer-control-requirements-20261205.json',
   reviewedRepositoryPaths: ['desktop/workbench/rocketbrainTitlebar.ts', 'package.json',
     'src/database-workbench.js', 'src/results.js', 'src/ui/results.js', 'src/ui/results.css',
