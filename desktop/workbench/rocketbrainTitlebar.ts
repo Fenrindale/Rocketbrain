@@ -602,6 +602,12 @@ const settingsPages: SettingsPage[] = [
 			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
 			description: 'Use the language configuration to wrap a selection with supported quotes or brackets.' },
 	], note: 'Other DataGrip Smart Keys behaviors are not available on this page yet.' },
+	{ id: 'editor-inlay-hints', path: ['Editor', 'Inlay Hints'], mode: 'database', fields: [
+		{ key: 'rocketbrain.sql.inlayHints.enabled', label: 'Show SQL inlay hints', kind: 'checkbox',
+			source: 'application', description: 'Show supported SQL hints in DataGrip query consoles.' },
+		{ key: 'rocketbrain.sql.inlayHints.insertValues', label: 'INSERT VALUES column names', kind: 'checkbox',
+			source: 'application', description: 'Show column names beside values when the connected MySQL or MariaDB catalog resolves the table.' },
+	], note: 'Only INSERT VALUES column names are available. Other SQL hint categories are not yet supported.' },
 	{ id: 'editor-appearance', path: ['Editor', 'General', 'Appearance'], fields: [
 		{ key: 'editor.lineNumbers', label: 'Show line numbers', kind: 'select',
 			description: 'Absolute and relative numbering are available. Hybrid numbering is not available yet.',

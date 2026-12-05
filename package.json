@@ -4256,6 +4256,18 @@
           "default": true,
           "description": "Analyze supported SQL scopes using the explicitly connected database catalog, without executing the analyzed SQL."
         },
+        "rocketbrain.sql.inlayHints.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show supported SQL hints in query consoles."
+        },
+        "rocketbrain.sql.inlayHints.insertValues": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show column names beside INSERT VALUES using observed MySQL or MariaDB metadata."
+        },
         "rocketbrain.sql.project.roots": {
           "type": "array",
           "default": [],

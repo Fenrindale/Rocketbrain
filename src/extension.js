@@ -27,7 +27,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
-  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows;
+  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, sqlInlayHints;
   let dataGripProjectAnalysis;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
     { getMode: () => workspaceMode });
@@ -53,6 +53,7 @@ async function activate(context) {
         void gitToolWindows?.refreshBoth?.();
         void oracleDebugger?.refresh?.();
         dataGripProjectAnalysis?.refreshMode?.();
+        sqlInlayHints?.refresh?.();
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
@@ -267,6 +268,17 @@ async function activate(context) {
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
+  if (desktop) {
+    sqlInlayHints = require('./db/sql-inlay-hints-vscode').registerSqlInlayHints(vscode, {
+      getMode: () => workspaceMode, catalogSnapshot: database.catalogSnapshot,
+      isProfileSql: database.isProfileSql,
+      captureProfileSqlCatalog: database.captureProfileSqlCopyCatalog,
+      onDidChangeDatabase: database.onDidChangeDatabase,
+      onDidChangeProfileSessions: database.onDidChangeProfileSessions,
+      onDidChangeSqlFileProfile: database.onDidChangeSqlFileProfile
+    });
+    context.subscriptions.push(sqlInlayHints);
+  }
   if (desktop) context.subscriptions.push(require('./db/sql-structure-vscode').registerSqlStructure(vscode, sqlAnalysis.snapshot));
   const sqlCollations = require('./db/sql-collation-vscode').registerSqlCollations(vscode, {
     database, virtualActive: sqlAnalysis.virtualActive, onDidChangeAnalysis: sqlAnalysis.onDidChange
