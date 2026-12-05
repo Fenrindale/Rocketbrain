@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01010SourceRound": {
     "date": "2026-12-05",
-    "status": "integrated-source-offline-and-owned-derby-tested-installed-input-unverified",
+    "status": "integrated-source-offline-and-owned-derby-tested-isolated-package-verified-installed-input-unverified",
     "desktopVersion": "0.101.0",
     "extensionVersion": "0.252.0",
     "ideaNavigationBar": "Top, In Status Bar and Don't show placement with Alt+Home and Project path/symbol routing; original popup and installed input unverified",
@@ -14,11 +14,19 @@
     "offlineTests": { "total": 3772, "passed": 3455, "skipped": 317, "failed": 0 },
     "postIntegrationFocusedTests": { "total": 323, "passed": 323, "failed": 0 },
     "ownedDerbyLiveTests": { "total": 2, "passed": 2, "failed": 0 },
+    "isolatedPackage": {
+      "vsixSha256": "8ad1bdfe8ef22729a385287925b9380f7100f7f0acf39424a9bf18a071ce39e7",
+      "installerSha256": "886dadf03c4e9c0621710a0e12e7db2d9d4c7bc6715d7d7ffdc31f9dc308bf26",
+      "workbenchSha256": "18ed7d512741efb746a95805523e6d54339acc196433dfa2205c7a40c0789e1c",
+      "installedFileHashesMatch": true,
+      "installedInputVerified": false
+    },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01010-source-status-20261205.md",
+      "docs/desktop-01010-package-candidate-20261205.md",
       "docs/idea-navigation-bar-source-101.md",
       "docs/datagrip-derby-provider-101.md"
     ]
