@@ -1,0 +1,610 @@
+{
+  "asOf": "2026-12-06",
+  "product": "DataGrip 2026.3",
+  "reviewedBaseRevision": "ea3809889a1dfebc9fd922750b18c6bd62e5bbe6",
+  "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+  "referenceLedger": "docs/datagrip-data-editor-viewer-control-requirements-20261205.json",
+  "reviewedRepositoryPaths": [
+    "desktop/workbench/rocketbrainTitlebar.ts",
+    "package.json",
+    "src/database-workbench.js",
+    "src/results.js",
+    "src/ui/results.js",
+    "src/ui/results.css",
+    "src/db/grid.js",
+    "src/db/grid-sort.js"
+  ],
+  "assessmentMeaning": "Source-route inventory only. An empty evidence list is a scoped search result, not proof that the full product capability is absent.",
+  "summary": {
+    "rows": 34,
+    "sourceAssessments": {
+      "bounded-setting-and-runtime": 4,
+      "no-matched-data-editor-route-in-reviewed-source": 24,
+      "related-runtime-without-equivalent-setting": 6
+    },
+    "pairedAcceptedGateCells": 0,
+    "pairedCandidateGateCells": 238
+  },
+  "rows": [
+    {
+      "id": "DG-DV-001",
+      "referenceSection": "Limitations",
+      "referenceLabel": "Limit page size to",
+      "officialBehavior": "Page row limit, including an unlimited choice.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.pageSize",
+      "evidence": [
+        {
+          "path": "src/database-workbench.js",
+          "line": 141,
+          "anchor": "get('dataEditor.pageSize', 200)"
+        },
+        {
+          "path": "src/db/grid.js",
+          "line": 265,
+          "anchor": "Page size must be between 1 and 500."
+        }
+      ],
+      "boundary": "Only fixed sizes 25–500 for new MySQL/MariaDB table grids; no unlimited setting.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-002",
+      "referenceSection": "Limitations",
+      "referenceLabel": "Result set prefetch size",
+      "officialBehavior": "Number of rows fetched from the server per chunk.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-003",
+      "referenceSection": "Limitations",
+      "referenceLabel": "Filter history size",
+      "officialBehavior": "Number of saved WHERE and ORDER BY filter entries.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.filterHistorySize",
+      "evidence": [
+        {
+          "path": "src/results.js",
+          "line": 131,
+          "anchor": "get?.('dataEditor.filterHistorySize', 20)"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 762,
+          "anchor": "slice(0, dataEditorPreferences.filterHistorySize)"
+        }
+      ],
+      "boundary": "Current result view history; original persistence and installed behavior are unpaired.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-004",
+      "referenceSection": "Limitations",
+      "referenceLabel": "Maximum number of bytes loaded per value",
+      "officialBehavior": "Largest binary value loaded into a grid cell.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-005",
+      "referenceSection": "Limitations",
+      "referenceLabel": "Show first N data rows in preview",
+      "officialBehavior": "Rows included in the Ctrl+Q data preview.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-006",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Use custom font",
+      "officialBehavior": "A dedicated font for data grids and query results.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-007",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Alternate row colors",
+      "officialBehavior": "Alternating background colors for data rows.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-008",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Show boolean values as",
+      "officialBehavior": "Text or checkbox display and editing of booleans.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-009",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Automatically transpose tables",
+      "officialBehavior": "Automatic table transpose: never, one record, or always.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "evidence": [
+        {
+          "path": "src/results.js",
+          "line": 360,
+          "anchor": "<option value=\"transpose\">"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 2387,
+          "anchor": "table.className = 'result-transpose';"
+        }
+      ],
+      "boundary": "Manual Transpose view exists; no automatic open rule in this settings page.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-010",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Automatically detect binary values",
+      "officialBehavior": "Default interpretation of binary values.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "evidence": [
+        {
+          "path": "src/ui/results.js",
+          "line": 688,
+          "anchor": "column.kind === 'binary' ? ['hex', 'base64']"
+        }
+      ],
+      "boundary": "Binary cell editor offers manual hex/base64 modes; no automatic detection setting.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-011",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Enable local filter by default",
+      "officialBehavior": "Initial local column filtering for newly opened grids.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.localFilterByDefault",
+      "evidence": [
+        {
+          "path": "src/results.js",
+          "line": 135,
+          "anchor": "get?.('dataEditor.localFilterByDefault', false)"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 1480,
+          "anchor": "enabled: dataEditorPreferences.localFilterByDefault"
+        }
+      ],
+      "boundary": "Default for new grids, using loaded rows; original scope and installed behavior are unpaired.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-012",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Enable immediate completion in grid text cells",
+      "officialBehavior": "Immediate completion from other values in the grid column.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-013",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Show geometry values as hex strings",
+      "officialBehavior": "Geometry display as WKT or hexadecimal text.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-014",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Edit array values as text",
+      "officialBehavior": "Plain text versus specialized array value editing.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-015",
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Display temporal data in time zone",
+      "officialBehavior": "Time zone used to display temporal data.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-016",
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Enable paging in in-editor results by default",
+      "officialBehavior": "Initial pagination state for in-editor query results.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-017",
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Position of the grid pagination control",
+      "officialBehavior": "Position of pagination: bottom center, left, right, or toolbar.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "evidence": [
+        {
+          "path": "src/results.js",
+          "line": 376,
+          "anchor": "<div class=\"browse-navigation\">"
+        }
+      ],
+      "boundary": "Table browsing has a fixed navigation row; its location is not configurable.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-018",
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Show quick actions popup toolbar for grid cells",
+      "officialBehavior": "Visibility of the cell quick actions popup toolbar.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-019",
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Enable customization of the quick actions popup toolbar",
+      "officialBehavior": "Whether the cell quick actions popup toolbar can be customized.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-020",
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Decimal separator",
+      "officialBehavior": "Decimal punctuation for displayed numbers.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-021",
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Grouping separator",
+      "officialBehavior": "Digit grouping punctuation for displayed numbers.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-022",
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Infinity",
+      "officialBehavior": "Displayed spelling of positive or negative infinity.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-023",
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "NaN",
+      "officialBehavior": "Displayed spelling of not-a-number values.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-024",
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Number pattern",
+      "officialBehavior": "Custom number pattern for displayed values.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-025",
+      "referenceSection": "Data Sorting",
+      "referenceLabel": "Sort via ORDER BY",
+      "officialBehavior": "Default server ORDER BY sorting for table data.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.sortViaOrderBy",
+      "evidence": [
+        {
+          "path": "src/results.js",
+          "line": 136,
+          "anchor": "get?.('dataEditor.sortViaOrderBy', true)"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 2246,
+          "anchor": "if (!local.sortViaOrderBy) {"
+        }
+      ],
+      "boundary": "Server versus loaded-page sorting for newly opened supported table grids.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-026",
+      "referenceSection": "Data Sorting",
+      "referenceLabel": "Sort tables by numeric primary key",
+      "officialBehavior": "Ascending or descending numeric primary key sorting.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "evidence": [
+        {
+          "path": "src/db/grid-sort.js",
+          "line": 187,
+          "anchor": "direction: 'asc'"
+        },
+        {
+          "path": "src/db/grid-sort.js",
+          "line": 185,
+          "anchor": "if (!column.primaryKey || plain.has(column.name)) continue;"
+        }
+      ],
+      "boundary": "Primary keys are appended ascending for stable paging; no numeric-key direction choice.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-027",
+      "referenceSection": "Data Sorting",
+      "referenceLabel": "Add columns to sorting",
+      "officialBehavior": "Modifier for adding a column to stacked sorting.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "evidence": [
+        {
+          "path": "src/ui/results.js",
+          "line": 3091,
+          "anchor": "Alt+click keeps other sort columns."
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 3096,
+          "anchor": "sortTableColumn(active, info.name, event.altKey)"
+        }
+      ],
+      "boundary": "Alt+click stacked sort exists; the modifier is hard-coded, not a setting.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-028",
+      "referenceSection": "Data Modification",
+      "referenceLabel": "Submit changes immediately",
+      "officialBehavior": "Whether edits are submitted immediately.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "related-runtime-without-equivalent-setting",
+      "evidence": [
+        {
+          "path": "src/results.js",
+          "line": 380,
+          "anchor": "<button type=\"submit\">Stage Cell</button>"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 143,
+          "anchor": "Use Enter to edit a cell and Ctrl+Enter to submit pending changes."
+        }
+      ],
+      "boundary": "Changes are staged and submitted separately; no immediate-submit option.",
+      "reviewPriority": "P0",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-029",
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Datetime/timestamp",
+      "officialBehavior": "Custom datetime or timestamp display format.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-030",
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Datetime/timestamp with time zone",
+      "officialBehavior": "Custom datetime or timestamp with time zone display format.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-031",
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Time",
+      "officialBehavior": "Custom time display format.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-032",
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Time with time zone",
+      "officialBehavior": "Custom time with time zone display format.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-033",
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Date",
+      "officialBehavior": "Custom date display format.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    },
+    {
+      "id": "DG-DV-034",
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Time zone",
+      "officialBehavior": "Time zone used when formatting datetime values.",
+      "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
+      "evidence": [],
+      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "reviewPriority": "P1",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "pairedSameInputAccepted": false
+    }
+  ]
+}
