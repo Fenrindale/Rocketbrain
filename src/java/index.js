@@ -86,14 +86,23 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
   sourceFallbackStatus.text = '$(link) Java source index';
   sourceFallbackStatus.command = 'rocketbrain.java.stopSourceFallback';
   const subscriptions = [output, status, analysisStatus, sourceFallbackStatus];
+  function canRestoreSourceFallback(record) {
+    if (!validGradleSourceShadow(record, sourceFallbackStorage, workspacePaths())) return false;
+    try {
+      const current = reviewGradleSourceFallback(record.descriptor);
+      return current.review.reviewId === record.reviewId &&
+        JSON.stringify(current.sourceRoots.map(item => item.path)) === JSON.stringify(record.sourceRoots);
+    } catch { return false; }
+  }
   function showSourceFallback() {
     if (sourceFallbackRecord) {
-      const valid = validGradleSourceShadow(sourceFallbackRecord,
-        sourceFallbackStorage, workspacePaths());
+      const valid = canRestoreSourceFallback(sourceFallbackRecord);
       sourceFallbackStatus.text = !valid || sourceFallbackError ? '$(warning) Java source index unavailable' :
         sourceFallbackClient ? '$(link) Java source index' : '$(sync~spin) Java source index';
-      sourceFallbackStatus.tooltip = !valid || sourceFallbackError ?
-        'The saved cache source index changed. Gradle import remains paused. Click to detach after review.' :
+      sourceFallbackStatus.tooltip = !valid ?
+        'The saved cache source index changed. Normal Gradle and Maven import remain enabled. Click to detach after review.' :
+        sourceFallbackError ?
+          'The source-only Java index could not start. Gradle and Maven import remain paused. Click to detach after review.' :
         sourceFallbackClient ?
           'Source-only Java navigation is active. Click to detach the cache index. Gradle build model and dependencies are not verified.' :
           'The cache source index is waiting for its separate Java engine. Click to detach it.';
@@ -245,7 +254,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       return legacy;
     }
   }
-  async function startNow(override) {
+  async function startNow(override, restoreSavedFallback = true) {
     if (disposed || client) return { ...state };
     if (!javaModeActive()) return { ...state, message: 'Switch to Java mode to start the Java engine.' };
     if (containerOwner) {
@@ -255,9 +264,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     const config = vscode.workspace.getConfiguration('rocketbrain.java');
     if (!config.get('enabled', true)) { update('disabled', 'Enable rocketbrain.java.enabled to start Java support.'); return { ...state }; }
     if (!vscode.workspace.isTrusted) { update('restricted', 'Java project import requires a trusted workspace.'); return { ...state }; }
-    if (sourceFallbackRecord && !validGradleSourceShadow(sourceFallbackRecord,
-      sourceFallbackStorage, workspacePaths())) {
-      output.appendLine('Saved Java source index is unavailable; automatic Gradle/Maven import remains paused.');
+    const usableSourceFallback = Boolean(sourceFallbackRecord &&
+      canRestoreSourceFallback(sourceFallbackRecord));
+    if (sourceFallbackRecord && !usableSourceFallback) {
+      output.appendLine('Saved Java source index is unavailable; automatic Gradle/Maven import remains enabled in the main Java session.');
       showSourceFallback();
     }
     const { javaHome, serverPath, debugBundlePath, problems } = enginePaths();
@@ -305,7 +315,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         gradleUserHome:config.get('gradleUserHome',''),
         mavenUserSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
-      if (sourceFallbackRecord) {
+      if (usableSourceFallback) {
         settings.java.import.gradle.enabled = false;
         settings.java.import.maven.enabled = false;
         output.appendLine('Source-only Java index: automatic Gradle/Maven model import disabled in the main Java session.');
@@ -434,12 +444,21 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
       await next.start();
       await next.sendNotification('workspace/didChangeConfiguration', { settings });
       lastSettings=settings;
-      if (sourceFallbackRecord && !sourceFallbackClient && validGradleSourceShadow(
-        sourceFallbackRecord, sourceFallbackStorage, workspacePaths())) {
-        void startSourceFallback(sourceFallbackRecord).then(() => {
+      if (restoreSavedFallback && usableSourceFallback && sourceFallbackRecord && !sourceFallbackClient &&
+          canRestoreSourceFallback(sourceFallbackRecord)) {
+        const restoringRecord = sourceFallbackRecord;
+        void startSourceFallback(restoringRecord).then(() => {
           output.appendLine('Source-only Java index restored from the app cache.');
         }, error => { sourceFallbackError = error.message; showSourceFallback();
-          output.appendLine('Source-only Java index restore: ' + error.message); });
+          output.appendLine('Source-only Java index restore: ' + error.message);
+          if (sourceFallbackRecord === restoringRecord && !disposed) {
+            void api.stopSourceFallback().then(() => {
+              output.appendLine('Source index restore failed; normal Gradle/Maven project import restored.');
+            }, restoreError => {
+              output.appendLine('Could not restore normal Java project import: ' + restoreError.message);
+            });
+          }
+        });
       }
       showSourceFallback();
       epoch++;
@@ -476,7 +495,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
         sourceFallbackRecord = record;
         sourceFallbackError = undefined;
         showSourceFallback();
-        await serial(async () => { await stopNow(true); return startNow(); });
+        await serial(async () => { await stopNow(true); return startNow(undefined, false); });
         mainSessionImportDisabled = Boolean(client?.isRunning() && state.state === 'running');
         await startSourceFallback(record);
         output.appendLine(`Source-only Java index attached: ${record.sourceRoots.length} reviewed source roots. Gradle build model and external dependencies remain unverified.`);

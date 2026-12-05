@@ -13,7 +13,8 @@ const definitionFeedback = require('../src/java/definition-feedback');
 const mavenImportSettings = require('../src/java/maven-import-settings');
 const sourceFallback = require('../src/java/gradle-source-fallback');
 
-test('failed source-only JDT start restores the main Gradle and Maven import session', async t => {
+for (const failureCause of ['missing cache classpath', 'changed Gradle descriptor', 'source-only engine fails']) {
+test(`saved source index (${failureCause}) preserves or restores ordinary import`, async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-source-recovery-'));
   t.after(() => {
     assert.equal(path.dirname(fs.realpathSync.native(base)), fs.realpathSync.native(os.tmpdir()));
@@ -23,12 +24,23 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
   const root = path.join(base, 'project');
   const javaRoot = path.join(root, 'app/src/main/java/example');
   fs.mkdirSync(javaRoot, { recursive: true });
-  fs.writeFileSync(path.join(root, 'build.gradle'), 'plugins { id "java" }\n');
+  const buildFile = path.join(root, 'build.gradle');
+  const buildText = 'plugins { id "java" }\n';
+  fs.writeFileSync(buildFile, buildText);
   fs.writeFileSync(path.join(root, 'settings.gradle'), "include ':app'\n");
   fs.writeFileSync(path.join(root, 'app/build.gradle'), 'plugins { id "java" }\n');
   fs.writeFileSync(path.join(javaRoot, 'App.java'), 'package example; class App {}\n');
-  const plan = sourceFallback.reviewGradleSourceFallback(path.join(root, 'build.gradle'));
+  const plan = sourceFallback.reviewGradleSourceFallback(buildFile);
   const imports = [], outputLines = [], saved = new Map();
+  const stale = sourceFallback.createGradleSourceShadow(plan, path.join(base, 'cache', 'source-fallback'));
+  if (failureCause === 'missing cache classpath') fs.rmSync(path.join(stale.projectRoot, '.classpath'));
+  else if (failureCause === 'changed Gradle descriptor') {
+    fs.writeFileSync(buildFile, buildText + '// changed after source index review\n');
+    assert.equal(sourceFallback.validGradleSourceShadow(stale,
+      path.join(base, 'cache', 'source-fallback'), [root]), true,
+    'the cache can be intact while its saved Gradle review is obsolete');
+  }
+  saved.set('rocketbrain.gradleSourceFallback', stale);
   let fallbackStarts = 0, failFallbackStart = true, fallbackDefinitions = 0, mainMiddleware;
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {},
     async stopSessions() {}, hasActiveSessions: () => false,
@@ -112,9 +124,28 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
   const java = loaded.exports.registerJavaFeatures(context, vscode);
   try {
     assert.equal((await java.start()).state, 'running');
+    if (failureCause === 'source-only engine fails') {
+      assert.deepEqual(imports[0], { gradle: false, maven: false });
+      const deadline = Date.now() + 3000;
+      while (imports.length < 2 && Date.now() < deadline) await new Promise(done => setTimeout(done, 10));
+      assert.deepEqual(imports[1], { gradle: true, maven: true },
+        'a failed saved source-only engine must restart the main Java session with imports enabled');
+      assert.ok(outputLines.some(line => line.includes('normal Gradle/Maven project import restored')));
+      assert.equal(saved.size, 0);
+    } else {
+      assert.deepEqual(imports, [{ gradle: true, maven: true }],
+        'an obsolete saved index must not disable ordinary Gradle/Maven project import');
+      assert.ok(outputLines.some(line => line.includes('automatic Gradle/Maven import remains enabled')));
+      assert.equal((await java.stopSourceFallback()).status, 'detached');
+      assert.deepEqual(imports, [{ gradle: true, maven: true }, { gradle: true, maven: true }]);
+    }
+    if (failureCause === 'changed Gradle descriptor') fs.writeFileSync(buildFile, buildText);
     await assert.rejects(java.activateSourceFallback(plan), /Fixture shadow JDT startup failed/);
-    assert.equal(fallbackStarts, 1);
+    await new Promise(done => setImmediate(done));
+    assert.equal(fallbackStarts, failureCause === 'source-only engine fails' ? 2 : 1);
     assert.deepEqual(imports, [
+      { gradle: failureCause !== 'source-only engine fails',
+        maven: failureCause !== 'source-only engine fails' },
       { gradle: true, maven: true },
       { gradle: false, maven: false },
       { gradle: true, maven: true }
@@ -137,3 +168,4 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
     }
   } finally { await java.dispose(); }
 });
+}
