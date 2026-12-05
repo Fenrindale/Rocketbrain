@@ -13,6 +13,7 @@ The reference is the public [IntelliJ IDEA Maven import guide](https://www.jetbr
 ## Still incomplete
 
 - Maven home or wrapper selection, direct local repository picker, and a separate Maven importer JDK are not offered. JDT LS exposes the user settings path, but this implementation does not claim those IntelliJ controls.
+- These controls belong to three distinct IntelliJ contexts. The optional first-import dialog documents the user settings file and local repository; Maven home/wrapper lives on the Maven settings page; importer JDK lives on Maven > Importing. See the [screen-specific IMP-025 contract](idea-maven-import-contract-120.md). The original and installed screens remain unpaired.
 - Gradle wrapper task distribution and automatic external project reload policies are not implemented. The Gradle import settings apply at the application level; IntelliJ's project-specific behavior still needs a separate implementation.
 - The layout and exact transitions of the installed IntelliJ dialogs and the Rocketbrain installation have not been compared on the same input. The source tests verify the new controls and JDT setting projection only.
 
