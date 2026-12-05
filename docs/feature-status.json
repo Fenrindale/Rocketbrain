@@ -17,7 +17,16 @@
     "ideaOfficialBodyTopicsWithoutRecordedReview": 690,
     "notificationsIntegratedFocusedTests": { "total": 301, "passed": 301, "failed": 0 },
     "extensionBuildPassed": true,
-    "publicCiPending": true,
+    "publicCi": {
+      "sourceCommit": "177a4c52b80d865437a8dcf0e890106e12237396",
+      "checksPassed": 10,
+      "checksTotal": 10,
+      "windowsOfflineTests": { "total": 3823, "passed": 3477, "skipped": 346, "failed": 0 },
+      "windowsRuns": [
+        "https://github.com/Fenrindale/Rocketbrain/actions/runs/47489221047",
+        "https://github.com/Fenrindale/Rocketbrain/actions/runs/47489224689"
+      ]
+    },
     "isolatedPackage": {
       "vsixSha256": "19cbb78ba947791e0372a6e703f08ac4e294e449d0711834590193b39cbd3fab",
       "installerSha256": "9275ee4ab9620e5b288597dec0a8be37d36e280a2b9610445396b38ee8e95645",

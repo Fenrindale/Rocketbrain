@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseAssessment": "docs/datagrip-six-screen-source-delta-107.json",
+  "scope": "Source-only change for the remaining two DataGrip diagnostics screen routes. The original and installed applications have not been compared by the same input.",
+  "changes": [
+    {
+      "id": "jdbc-log-settings",
+      "before": "no-route-found",
+      "after": "partial",
+      "evidence": [
+        "src/db/jdbc-connection-diagnostics.js",
+        "src/db/jdbc-vscode.js",
+        "package.json",
+        "test/jdbc-connection-diagnostics.test.js",
+        "docs/datagrip-jdbc-log-settings-source-107.md"
+      ],
+      "bound": "The data source Diagnostics menu opens a JDBC Log Settings dialog and can record an explicitly enabled, redacted in-memory connection-attempt summary for saved custom JDBC and approved PostgreSQL JDBC sources. The four documented driver logging controls are shown disabled. No raw driver log, custom JUL configuration or log file is claimed."
+    },
+    {
+      "id": "introspector-diagnostic-files",
+      "before": "no-route-found",
+      "after": "partial",
+      "evidence": [
+        "src/db/database-explorer-actions-vscode.js",
+        "src/db/introspector-diagnostics.js",
+        "package.json",
+        "test/datagrip-introspector-diagnostics.test.js",
+        "test/datagrip-introspector-live.manual.integration.test.js",
+        "docs/datagrip-introspector-diagnostics-source-108.md"
+      ],
+      "bound": "An active MySQL/MariaDB source offers Diagnostics > Generate Introspector Diagnostic Files and writes redacted dataSource.txt, introspector.txt and model.xml from the loaded catalog. The notification opens the output directory. The format and provider range are bounded and no original operation profile is captured."
+    }
+  ],
+  "assessmentCountsAfter": {
+    "present-bounded": 4,
+    "partial": 2,
+    "no-route-found": 0
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "existingSupplemental25GateIncrease": 0,
+  "canonicalP0ScreenGateIncrease": 0
+}
