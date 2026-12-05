@@ -1,0 +1,545 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "purpose": "Add current official Markdown body digests to 25 previously reviewed topics whose initial HTML review records had no digest or byte count.",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "existingReviewScope": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json",
+    "docs/idea-official-body-review-addendum-125.json",
+    "docs/idea-official-body-review-addendum-126.json",
+    "docs/idea-official-body-review-addendum-127.json",
+    "docs/idea-official-body-review-addendum-128.json",
+    "docs/idea-official-body-review-addendum-129.json",
+    "docs/idea-official-body-review-addendum-130.json",
+    "docs/idea-official-body-review-addendum-131.json"
+  ],
+  "evidenceBoundary": "Current official Markdown body digest only. Historical HTML summaries and source records are unchanged; neither installed app was operated.",
+  "counts": {
+    "officialTopics": 1275,
+    "reviewedUniqueTopicsBefore": 1275,
+    "existingDigestTopics": 1250,
+    "backfilledDigestTopics": 25,
+    "digestTopicsAfterBackfill": 1275,
+    "initialSourceReviewRecords": 29,
+    "duplicateInitialUrls": 4,
+    "originalInstalledUiObservedThisPass": 0,
+    "rocketbrainInstalledUiObservedThisPass": 0
+  },
+  "entries": [
+    {
+      "slug": "creating-and-optimizing-imports.html",
+      "officialTitle": "Auto import",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-optimizing-imports.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-optimizing-imports.html.md",
+      "markdownBodySha256": "40729ca62743e7e98858e741e6a354c478fe2691af9b69a66eac87b8f8b77e24",
+      "markdownBodyBytes": 14543,
+      "markdownH1": "Auto import",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 22
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "customize-editor.html",
+      "officialTitle": "Tutorial: Customize Editor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customize-editor.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/customize-editor.html.md",
+      "markdownBodySha256": "bee8fc9435033b66c8e647bf8e6cef819e2e920bc3a428445b9c697d7f74a89e",
+      "markdownBodyBytes": 25750,
+      "markdownH1": "Tutorial: Customize Editor",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 20
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "editor-gutter.html",
+      "officialTitle": "Editor gutter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editor-gutter.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/editor-gutter.html.md",
+      "markdownBodySha256": "efd0a35fc2baf147eef67b2de312478dc90ae93d621ae0e54eb5137a3b9f904c",
+      "markdownBodyBytes": 19955,
+      "markdownH1": "Editor gutter",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 19
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "file-navigation.html",
+      "officialTitle": "File navigation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/file-navigation.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/file-navigation.html.md",
+      "markdownBodySha256": "9667a1dade50d517c9a1a617af6b001afa465b7c8c2bf00ab228ed9440bae9cc",
+      "markdownBodyBytes": 2745,
+      "markdownH1": "File navigation",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 16
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-gradle.html",
+      "officialTitle": "Getting Started with Gradle",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-gradle.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-gradle.html.md",
+      "markdownBodySha256": "d66d700e18d1165dc6354b99dc2d59995adb91847e6d2cdcc761f3c3e68b152e",
+      "markdownBodyBytes": 14614,
+      "markdownH1": "Getting Started with Gradle",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 7
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "import-project-from-eclipse-page-1.html",
+      "officialTitle": "Import a project from Eclipse",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-from-eclipse-page-1.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-from-eclipse-page-1.html.md",
+      "markdownBodySha256": "b352440c9bd929f5fe8cfba61caa3b38d871e210b7e379887d513a299243f2c6",
+      "markdownBodyBytes": 8615,
+      "markdownH1": "Import a project from Eclipse",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 4
+        },
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 3
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "import-project-or-module-wizard.html",
+      "officialTitle": "Import projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html.md",
+      "markdownBodySha256": "2871d3b470f1e0527576a4dbfaa274fc75fc43804659e6fdbe4d88bec14a03dd",
+      "markdownBodyBytes": 8067,
+      "markdownH1": "Import projects",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 1
+        },
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 2
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "importing-process.html",
+      "officialTitle": "Build tools importing process",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/importing-process.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/importing-process.html.md",
+      "markdownBodySha256": "e9ba512731fbda59e06aac0d6d3b0e83e19b41349d69ae3ddfdd52813170435b",
+      "markdownBodyBytes": 6891,
+      "markdownH1": "Build tools importing process",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 2
+        },
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 8
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "manipulating-the-tool-windows.html",
+      "officialTitle": "Arrange tool windows",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/manipulating-the-tool-windows.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/manipulating-the-tool-windows.html.md",
+      "markdownBodySha256": "aa3c0ee5d4752dfb9876e8111cbdaaa80bca85d6f3f4280bc0d4c43c66d84948",
+      "markdownBodyBytes": 4850,
+      "markdownH1": "Arrange tool windows",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 12
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "navigating-through-the-source-code.html",
+      "officialTitle": "Source code navigation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html.md",
+      "markdownBodySha256": "d4a33eff36ba0bb7bd9b9150d71d18af15224ed84049e55ea5dcdc3b3e689e5c",
+      "markdownBodyBytes": 14807,
+      "markdownH1": "Source code navigation",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 17
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "new-project-wizard.html",
+      "officialTitle": "Create a new project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html.md",
+      "markdownBodySha256": "a22f57b3d135fbf552ce29b143f4dc0df5e8aca2ee0f6204a9f71be5b58dd9d8",
+      "markdownBodyBytes": 27366,
+      "markdownH1": "Create a new project",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 5
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "open-close-and-move-projects.html",
+      "officialTitle": "Open, move, and close projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html.md",
+      "markdownBodySha256": "824a1f2275b36b915677053aaea7ab46ef519b0cf3b0b199a341b1b2ff67cbe5",
+      "markdownBodyBytes": 8494,
+      "markdownH1": "Open, move, and close projects",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 3
+        },
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 4
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "project-security.html",
+      "officialTitle": "Project security",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-security.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/project-security.html.md",
+      "markdownBodySha256": "bb997d17bf47532f552e4bad95d5eeeac00f8cdba011bc2f3ecfdab8a658b2c0",
+      "markdownBodyBytes": 4727,
+      "markdownH1": "Project security",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 7
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "project-settings-and-structure.html",
+      "officialTitle": "Project structure settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-settings-and-structure.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/project-settings-and-structure.html.md",
+      "markdownBodySha256": "757a08b4fc22a769228f9a170b16b19812a95b2166f26b576fcdf551e020a550",
+      "markdownBodyBytes": 6026,
+      "markdownH1": "Project structure settings",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 10
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "project-tool-window.html",
+      "officialTitle": "Project tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-tool-window.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/project-tool-window.html.md",
+      "markdownBodySha256": "1b840d0935382e348a7aa3a8c8a5b61a868974581f4337f0094e2d2c7c5eadfa",
+      "markdownBodyBytes": 44607,
+      "markdownH1": "Project tool window",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 9
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-for-the-first-time.html",
+      "officialTitle": "Run IntelliJ IDEA for the first time",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-for-the-first-time.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/run-for-the-first-time.html.md",
+      "markdownBodySha256": "39eb881e199f7ec335be1a81823c5f3f35d053f17e39a40bc2343009b9c85486",
+      "markdownBodyBytes": 5224,
+      "markdownH1": "Run IntelliJ IDEA for the first time",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 1
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "set-up-a-git-repository.html",
+      "officialTitle": "Set up a Git repository",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-git-repository.html.md",
+      "markdownBodySha256": "f2013e4602de9bcfc975eea3697d24bd21d21570432fedfc60d90e366712d6f9",
+      "markdownBodyBytes": 17476,
+      "markdownH1": "Set up a Git repository",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 5
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "set-up-a-github-account.html",
+      "officialTitle": "Set up a GitHub account",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-a-github-account.html.md",
+      "markdownBodySha256": "35e13205c8c4856fb914d57542411f4c2b0fec9c08c0d57b3284b8824fb4e56f",
+      "markdownBodyBytes": 10356,
+      "markdownH1": "Set up a GitHub account",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-import-official-body-review-104.json",
+          "oneBasedEntry": 6
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "speed-search-in-the-tool-windows.html",
+      "officialTitle": "Speed Search in tool windows",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html.md",
+      "markdownBodySha256": "160da7c6ba93a5c2b4978338cb6e987c91b679a1b01a2c8c76b58a57c91e94f7",
+      "markdownBodyBytes": 2300,
+      "markdownH1": "Speed Search in tool windows",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 15
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-initializr-project-wizard.html",
+      "officialTitle": "Spring Boot project wizard",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-initializr-project-wizard.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-initializr-project-wizard.html.md",
+      "markdownBodySha256": "47a1c92440b9afd7e02b5c96ac70bdf19c7f23ae8ed9761ee086c6c7f1d4cebe",
+      "markdownBodyBytes": 3486,
+      "markdownH1": "Spring Boot project wizard",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 6
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tool-window-layouts.html",
+      "officialTitle": "Layouts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-window-layouts.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-window-layouts.html.md",
+      "markdownBodySha256": "f4a47b703caba76ee1215b52d5ce42cae4d278a9b28e40b9836feb092600a3a9",
+      "markdownBodyBytes": 3151,
+      "markdownH1": "Layouts",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 13
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tool-windows.html",
+      "officialTitle": "Tool windows",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-windows.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-windows.html.md",
+      "markdownBodySha256": "7d147ff1f4fa75ee51c12aa805d9e58c41e201bfd416672f0748dd3677ccf109",
+      "markdownBodyBytes": 12332,
+      "markdownH1": "Tool windows",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 11
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-code-editor.html",
+      "officialTitle": "Editor basics",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html.md",
+      "markdownBodySha256": "1a4459162581d0938609256c04656f6fc1506c5baa9225a86a90d508ccee976c",
+      "markdownBodyBytes": 28528,
+      "markdownH1": "Editor basics",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 18
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "viewing-modes.html",
+      "officialTitle": "Tool window view modes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-modes.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-modes.html.md",
+      "markdownBodySha256": "caec0b401a5db6d19ea96e4460ae0dea63f71ebde3e4dd28c943bba971232bf6",
+      "markdownBodyBytes": 2589,
+      "markdownH1": "Tool window view modes",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 14
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-code-in-editor.html",
+      "officialTitle": "Tutorial: Work with code in the editor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-code-in-editor.html",
+      "markdownUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-code-in-editor.html.md",
+      "markdownBodySha256": "8e2a56c5f6192a14e72ae2c3c28b47d7ff4d9d5bee6598b44bd1788257a0d706",
+      "markdownBodyBytes": 19754,
+      "markdownH1": "Tutorial: Work with code in the editor",
+      "sourceRecords": [
+        {
+          "file": "docs/idea-official-body-review-addendum-20261205.json",
+          "oneBasedEntry": 21
+        }
+      ],
+      "historicalSummariesModified": false,
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
