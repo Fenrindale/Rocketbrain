@@ -1878,6 +1878,7 @@
       { "command": "rocketbrain.db.explorer.diagram", "title": "Show Diagram", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.diagramPopup", "title": "Show Diagram Popup", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.sqlGenerator", "title": "SQL Generator", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.generatePojos", "title": "Generate POJOs.groovy", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.explorer.exportDdl", "title": "Export DDL", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.schemaCatalog.copyReference", "title": "Copy Qualified Database Name", "category": "Rocketbrain" },
       { "command": "rocketbrain.schemaCatalog.open", "title": "Open Catalog Object Source", "category": "Rocketbrain", "icon": "$(file-code)" }
@@ -2221,6 +2222,8 @@
       { "id": "rocketbrain.db.explorer.newObjectMenu", "label": "New" },
       { "id": "rocketbrain.db.explorer.objectActionsMenu", "label": "Object Actions" },
       { "id": "rocketbrain.db.explorer.diagramsMenu", "label": "Diagrams" },
+      { "id": "rocketbrain.db.explorer.toolsMenu", "label": "Tools" },
+      { "id": "rocketbrain.db.explorer.scriptedExtensionsMenu", "label": "Scripted Extensions" },
       { "id": "rocketbrain.results.snapshotsMenu", "label": "Result Snapshots" }
     ],
     "menus": {
@@ -2249,6 +2252,12 @@
       ],
       "rocketbrain.db.explorer.objectActionsMenu": [
         { "command": "rocketbrain.db.explorer.drop", "when": "(viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "danger@1" }
+      ],
+      "rocketbrain.db.explorer.toolsMenu": [
+        { "submenu": "rocketbrain.db.explorer.scriptedExtensionsMenu", "group": "extensions@1" }
+      ],
+      "rocketbrain.db.explorer.scriptedExtensionsMenu": [
+        { "command": "rocketbrain.db.explorer.generatePojos", "group": "generate@1" }
       ],
       "rocketbrain.sql.navigationMenu": [
         { "command": "rocketbrain.sql.goToColumnOrigin", "when": "rocketbrain.sqlToolbarActiveCatalog", "group": "navigation@1" },
@@ -2995,6 +3004,7 @@
         { "submenu": "rocketbrain.db.explorer.newObjectMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.schema || viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "new@1" },
         { "command": "rocketbrain.db.explorer.modifyTable", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.tableColumn) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@2" },
         { "submenu": "rocketbrain.db.explorer.objectActionsMenu", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.table || viewItem == rocketbrain.view) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@3" },
+        { "submenu": "rocketbrain.db.explorer.toolsMenu", "when": "view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(table|tableReadOnly|view|viewReadOnly)$/ && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "tools@1" },
         { "command": "rocketbrain.db.explorer.importData", "when": "view == rocketbrain.databases && viewItem == rocketbrain.table && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "import" },
         { "command": "rocketbrain.db.explorer.goToDdl", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.tableColumn || viewItem =~ /^rocketbrain\\.(tableColumnReadOnly|viewColumn|viewColumnReadOnly)$/) && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.db.explorer.rename", "when": "view == rocketbrain.databases && viewItem == rocketbrain.tableColumn && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@1" },

@@ -2,6 +2,7 @@
 
 const { qualifiedSqlName } = require('./object-reference');
 const { generatedDropSql, validateDropSql } = require('./confirm-drop');
+const { generatePojoSource, writePojoSource } = require('./pojo-source');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -30,6 +31,7 @@ const commands = Object.freeze({
   importData: 'rocketbrain.db.explorer.importData',
   diagram: 'rocketbrain.db.explorer.diagram',
   diagramPopup: 'rocketbrain.db.explorer.diagramPopup',
+  generatePojos: 'rocketbrain.db.explorer.generatePojos',
   sqlGenerator: 'rocketbrain.db.explorer.sqlGenerator',
   exportDdl: 'rocketbrain.db.explorer.exportDdl'
 });
@@ -339,6 +341,30 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     requireKind(active(item), 'table');
     return execute('rocketbrain.db.sqlGenerator', item);
   }
+  async function generatePojos(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = requireKind(active(selected, { object: true }), 'table');
+    if (!['table', 'view'].includes(context.table.kind)) throw Error('Select one current table or view.');
+    const pojo = generatePojoSource(context.table);
+    const chosen = await vscode.window.showOpenDialog({
+      title: 'Choose Java output directory', canSelectFiles: false, canSelectFolders: true, canSelectMany: false
+    });
+    if (!chosen?.length) return { state: 'cancelled' };
+    if (chosen.length !== 1 || chosen[0].scheme !== 'file' || chosen[0].authority || !chosen[0].fsPath) {
+      throw Error('Choose one local Java output directory.');
+    }
+    context.assertSource();
+    const preview = await vscode.workspace.openTextDocument({ language: 'java', content: pojo.source });
+    await vscode.window.showTextDocument(preview, { preview: true });
+    const decision = await vscode.window.showInformationMessage(
+      `Create ${pojo.fileName} in ${chosen[0].fsPath}?`, { modal: true }, 'Create');
+    if (decision !== 'Create') return { state: 'cancelled' };
+    context.assertSource();
+    const destination = await writePojoSource(chosen[0].fsPath, pojo, context.assertSource);
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(destination)),
+      { preview: false });
+    return { state: 'created', file: destination };
+  }
   async function exportDdl(item) {
     requireKind(active(item, { object: kindOf(item) === 'table' }), 'schema', 'table');
     return execute('rocketbrain.schema.exportDdl', item);
@@ -346,7 +372,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
     removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
-    copyReference, importData, diagram, diagramPopup, sqlGenerator, exportDdl };
+    copyReference, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl };
 }
 
 function registerDatabaseExplorerActions(context, vscode, dependencies) {

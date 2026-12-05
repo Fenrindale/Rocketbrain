@@ -5,7 +5,8 @@ const { newInDirectory } = require('../desktop-new-resource');
 
 const commandIds = {
   selectIn: 'rocketbrain.database.selectIn',
-  generate: 'rocketbrain.database.generate'
+  generate: 'rocketbrain.database.generate',
+  generateFromCodeMenu: 'rocketbrain.database.generateFromCodeMenu'
 };
 
 const commandChoice = (label, command, args = [], description) => ({ label, command, args, description });
@@ -183,7 +184,19 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     return vscode.window.showTextDocument(document, { preview: false, selection });
   }
 
-  const subscriptions = Object.entries({ selectIn, generate }).map(([name, action]) =>
+  async function generateFromCodeMenu() {
+    const frame = editorFrame();
+    if (frame?.document.languageId !== 'sql') throw Error('Open a SQL editor to use Code > Generate.');
+    const origin = database.captureSqlConsoleOrigin(frame.document);
+    const retained = objectSources.captureNavigationTarget(frame.document);
+    if (!origin?.revealCatalog && !retained) {
+      throw Error('Choose a connected SQL console or database object source to generate code.');
+    }
+    frame.assertCurrent();
+    return generate('editor');
+  }
+
+  const subscriptions = Object.entries({ selectIn, generate, generateFromCodeMenu }).map(([name, action]) =>
     vscode.commands.registerCommand(commandIds[name], async (...args) => {
       try { return await action(...args); }
       catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Database: ' + error.message); }

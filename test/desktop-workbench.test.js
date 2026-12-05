@@ -1897,6 +1897,7 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   assert.equal(roots().includes('MenubarSelectionMenu'), false);
   assert.equal(roots().includes('MenubarTerminalMenu'), false);
   assert.ok(ids(code).includes('rocketbrain.sql.format'));
+  assert.ok(ids(code).includes('rocketbrain.database.generateFromCodeMenu'));
   assert.equal(ids(code).includes('rocketbrain.java.generateMembers'), false);
   assert.equal(ids(code).includes('rocketbrain.java.implementMethods'), false);
   assert.equal(ids(code).includes('rocketbrain.java.overrideMethods'), false);
@@ -1906,6 +1907,9 @@ test('Code, Refactor, Build and Tools main menus execute registered actions and 
   const sqlFormat = menu(code).find(item => item.command?.id === 'rocketbrain.sql.format');
   await workbench.commands.executeCommand(sqlFormat.command.id);
   assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.sql.format'));
+  const dbGenerate = menu(code).find(item => item.command?.id === 'rocketbrain.database.generateFromCodeMenu');
+  await workbench.commands.executeCommand(dbGenerate.command.id);
+  assert.ok(workbench.events.some(([kind, id]) => kind === 'command' && id === 'rocketbrain.database.generateFromCodeMenu'));
   workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
   assert.ok(roots().includes(build));
   assert.ok(ids(extract).includes('rocketbrain.java.extractMethod'));

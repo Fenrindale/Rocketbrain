@@ -167,6 +167,30 @@ test('Generate offers connection setup without a selected source and scoped enti
   app.dispose();
 });
 
+test('DataGrip Code Generate uses the current connected SQL editor and explains missing context', async () => {
+  const h = harness();
+  const app = startActions(h, { database: {
+    captureSqlConsoleOrigin: () => ({ schema: defaultCatalog.database, profileId, revealCatalog() {}, assertCurrent() {} })
+  } });
+  h.choose((items, options) => {
+    assert.equal(options.title, 'Generate');
+    return items.find(item => item.label === 'Procedure SQL Draft');
+  });
+  await h.run('rocketbrain.database.generateFromCodeMenu');
+  assert.match(h.calls[0].document.text, /^CREATE PROCEDURE `default_schema`\./u);
+  app.dispose();
+
+  const withoutSource = harness();
+  const next = startActions(withoutSource);
+  await withoutSource.run('rocketbrain.database.generateFromCodeMenu');
+  assert.equal(withoutSource.calls.length, 0);
+  assert.match(withoutSource.errors[0], /Choose a connected SQL console/u);
+  withoutSource.editor.document.languageId = 'java';
+  await withoutSource.run('rocketbrain.database.generateFromCodeMenu');
+  assert.match(withoutSource.errors[1], /Open a SQL editor/u);
+  next.dispose();
+});
+
 test('Database Run Anything runs the chosen saved query read-only and refuses changed targets or editor selections', async () => {
   const h = harness(), values = new Map();
   let target = defaultDestination, sql = 'SELECT 24 AS current_probe';

@@ -9012,6 +9012,7 @@ class RocketbrainWorkbench {
 			action(toolsMenu, '1_analysis', 0, 'rocketbrain.java.inspectProject', 'Inspect Code…');
 		} else {
 			action(codeMenu, '1_format', 0, 'rocketbrain.sql.format', 'Reformat Code');
+			action(codeMenu, '2_generate', 0, 'rocketbrain.database.generateFromCodeMenu', 'Generate…');
 			action(refactorMenu, '1_refactor', 0, 'rocketbrain.sql.refactorThis', 'Refactor This…');
 			action(refactorMenu, '1_refactor', 1, 'rocketbrain.sql.changeRoutineSignature', 'Change Routine Signature…');
 			action(toolsMenu, '1_database', 0, 'rocketbrain.desktop.dataSourcesDialog', 'Data Sources…');
