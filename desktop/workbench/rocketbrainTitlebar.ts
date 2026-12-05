@@ -302,6 +302,19 @@ interface ConfirmDropResponse {
 	sql: string;
 }
 
+interface CreateDatabaseObjectRequest {
+	kind: 'database' | 'schema' | 'view';
+	schema: string;
+	provider: string;
+}
+
+interface CreateDatabaseObjectResponse {
+	action: 'ok' | 'cancel';
+	name: string;
+	sourceText: string;
+	sql: string;
+}
+
 type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
@@ -2151,6 +2164,8 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.promptForm', (_, request: DialogRequest) => this.promptForm(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.confirmDropDialog',
 			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createDatabaseObjectDialog',
+			(_, request: CreateDatabaseObjectRequest) => this.createDatabaseObjectDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectTrustDialog',
 			(_, request: { path: string }) => this.projectTrustDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
@@ -2371,6 +2386,86 @@ class RocketbrainWorkbench {
 		const onWindowFocus = () => { void this.refreshHeaderWidgets(); };
 		window.addEventListener('focus', onWindowFocus);
 		this.disposables.add({ dispose: () => window.removeEventListener('focus', onWindowFocus) });
+	}
+
+	private createDatabaseObjectDialog(request: CreateDatabaseObjectRequest): Promise<CreateDatabaseObjectResponse> {
+		if (this.disposed || this.closeDialog || !request || !['database', 'schema', 'view'].includes(request.kind) ||
+			typeof request.schema !== 'string' || !request.schema || request.schema.length > 64 ||
+			request.provider !== 'mysql/mariadb') {
+			throw new Error('The Create request is invalid or another dialog is open.');
+		}
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-create-db-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-confirm-drop-dialog rb-create-db-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		const objectLabel = request.kind === 'view' ? 'View' : request.kind === 'schema' ? 'Schema' : 'Database';
+		dialog.setAttribute('aria-label', `Create ${objectLabel}`);
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = `Create ${objectLabel}`;
+		const close = this.element('button', 'rb-clone-close');
+		close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
+		header.append(title, close);
+		const body = this.element('div', 'rb-confirm-drop-body');
+		const nameLabel = this.element('label', 'rb-create-db-field');
+		const nameText = this.element('span', ''); nameText.textContent = 'Name';
+		const name = this.element('input', 'rb-dialog-input');
+		name.type = 'text'; name.maxLength = 64; name.setAttribute('aria-label', 'Name');
+		nameLabel.append(nameText, name); body.append(nameLabel);
+		let sourceText: HTMLTextAreaElement | undefined;
+		if (request.kind === 'view') {
+			const sourceLabel = this.element('label', 'rb-create-db-field');
+			const sourceHeading = this.element('span', ''); sourceHeading.textContent = 'Source Text';
+			sourceText = this.element('textarea', 'rb-confirm-drop-preview rb-create-db-source');
+			sourceText.setAttribute('aria-label', 'Source Text');
+			sourceText.setAttribute('spellcheck', 'false'); sourceText.maxLength = 120 * 1024;
+			sourceLabel.append(sourceHeading, sourceText); body.append(sourceLabel);
+		}
+		const previewHeading = this.element('div', 'rb-confirm-drop-preview-heading');
+		previewHeading.textContent = 'Preview'; body.append(previewHeading);
+		const preview = this.element('textarea', 'rb-confirm-drop-preview');
+		preview.setAttribute('aria-label', 'Preview SQL');
+		preview.setAttribute('spellcheck', 'false'); preview.maxLength = 128 * 1024; body.append(preview);
+		const footer = this.element('div', 'rb-clone-footer');
+		const actions = this.element('div', 'rb-clone-actions');
+		const cancel = this.element('button', 'rb-dialog-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const ok = this.element('button', 'rb-dialog-button rb-dialog-primary'); ok.type = 'button'; ok.textContent = 'OK';
+		actions.append(cancel, ok); footer.append(actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		const quote = (value: string) => '`' + value.replaceAll('`', '``') + '`';
+		const regenerate = () => {
+			const selected = name.value.trim();
+			preview.value = request.kind === 'view'
+				? `CREATE VIEW ${quote(request.schema)}.${quote(selected)} AS\n${sourceText?.value.trim() || ''}`
+				: `CREATE ${request.kind.toUpperCase()} ${quote(selected)};`;
+			ok.disabled = !selected || (request.kind === 'view' && !sourceText?.value.trim());
+		};
+		name.addEventListener('input', regenerate); sourceText?.addEventListener('input', regenerate);
+		regenerate();
+		return new Promise(resolve => {
+			let finished = false;
+			const finish = (action: CreateDatabaseObjectResponse['action']) => {
+				if (finished) return;
+				finished = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+				resolve({ action, name: name.value.trim(), sourceText: sourceText?.value || '', sql: preview.value });
+			};
+			this.closeDialog = () => finish('cancel');
+			close.addEventListener('click', () => finish('cancel'));
+			cancel.addEventListener('click', () => finish('cancel'));
+			ok.addEventListener('click', () => { if (!ok.disabled) finish('ok'); });
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish('cancel'); }
+				else if (event.key === 'Tab') {
+					const focusable = [close, name, ...(sourceText ? [sourceText] : []), preview, cancel, ok];
+					if (event.shiftKey && document.activeElement === focusable[0]) {
+						event.preventDefault(); focusable.at(-1)?.focus();
+					} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
+						event.preventDefault(); focusable[0].focus();
+					}
+				}
+			});
+			name.focus();
+		});
 	}
 
 	private confirmDropDialog(request: ConfirmDropRequest): Promise<ConfirmDropResponse> {

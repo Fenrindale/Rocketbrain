@@ -252,6 +252,36 @@ test('Confirm Drop keeps an editable SQL preview and separates cancel, console, 
   assert.equal((await pending).action, 'cancel');
 });
 
+test('Create Database and View dialogs expose Name, Source Text, editable Preview, and cancel or OK', async () => {
+  const workbench = createWorkbench('datagrip');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-create-db-backdrop')?.children[0];
+  const find = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.createDatabaseObjectDialog',
+    { kind: 'database', schema: 'app', provider: 'mysql/mariadb' });
+  await flush();
+  assert.equal(dialog().attributes.get('aria-label'), 'Create Database');
+  assert.equal(button('OK').disabled, true);
+  find('Name').value = 'reporting'; find('Name').listeners.get('input')();
+  assert.equal(find('Preview SQL').value, 'CREATE DATABASE `reporting`;');
+  find('Preview SQL').value = 'CREATE DATABASE `reporting` ;';
+  button('OK').click();
+  const created = await pending;
+  assert.equal(created.action, 'ok');
+  assert.equal(created.name, 'reporting');
+  assert.equal(created.sourceText, '');
+  assert.equal(created.sql, 'CREATE DATABASE `reporting` ;');
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.createDatabaseObjectDialog',
+    { kind: 'view', schema: 'app', provider: 'mysql/mariadb' });
+  await flush();
+  find('Name').value = 'report_view'; find('Name').listeners.get('input')();
+  find('Source Text').value = 'SELECT id FROM orders'; find('Source Text').listeners.get('input')();
+  assert.equal(find('Preview SQL').value, 'CREATE VIEW `app`.`report_view` AS\nSELECT id FROM orders');
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal((await pending).action, 'cancel');
+});
+
 test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
   for (const compiled of [false, true]) {
     const sample = compiled

@@ -473,6 +473,76 @@ class MysqlService {
     if (failure) { failure.ddlAttempted = attempted; throw failure; }
     return result;
   }
+  async createCatalogObject({ sql, schema, name, kind, guard } = {}) {
+    const { validateCreateSql } = require('./confirm-create');
+    validateCreateSql(sql, { schema, name, kind });
+    if (typeof guard !== 'function') throw Error('Create requires a current data source.');
+    const id = 'create-' + randomUUID();
+    const check = () => { if (guard() === false) throw Error('The selected data source changed. Open Create again.'); };
+    const lookup = kind === 'view'
+      ? ['SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?', [schema, name]]
+      : ['SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [name]];
+    let opened = false, attempted = false, acknowledged = false, failure, result;
+    check();
+    try {
+      await this.openSession(id, { readOnly: false }); opened = true;
+      check();
+      const before = await this.query(lookup[0], { sessionId: id, values: lookup[1], maxRows: 2, timeoutMs: 5000 });
+      if (before.truncated || before.rows.length) {
+        throw Error('The server object already exists. Refresh Database Explorer.');
+      }
+      check();
+      attempted = true;
+      if (kind === 'view') {
+        result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
+      } else {
+        // General SQL consoles intentionally forbid database administration.
+        // This explicit path accepts only the narrow, validated CREATE target.
+        const session = this._session(id);
+        result = await this._enqueue(session, async () => {
+          await this._ensureConnection(session);
+          let response, error;
+          try {
+            response = await this._stream(session, sql, [], { maxRows: 1, timeoutMs: 15000 },
+              true, { category: 'schema', operation: 'CREATE ' + kind.toUpperCase() });
+          } catch (caught) { error = caught; }
+          if (session.connected) {
+            try { await this._refreshState(session); }
+            catch (caught) {
+              session.outcomeUnknown = true;
+              if (!error) error = caught;
+            }
+          }
+          this._editor.invalidate(session.id);
+          if (error) throw error;
+          return response;
+        });
+      }
+      acknowledged = true;
+      check();
+      const after = await this.query(lookup[0], { sessionId: id, values: lookup[1], maxRows: 2, timeoutMs: 5000 });
+      if (after.truncated || after.rows.length !== 1 ||
+          (kind === 'view' && after.rows[0][0] !== 'VIEW') ||
+          (kind !== 'view' && String(after.rows[0][0]).toLowerCase() !== name.toLowerCase())) {
+        throw Object.assign(Error('The statement finished, but the created object could not be verified. Refresh Database Explorer before retrying.'),
+          { outcomeUnknown: true });
+      }
+    } catch (error) {
+      failure = error;
+      if (attempted && acknowledged) failure.outcomeUnknown = true;
+      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
+          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
+        failure.outcomeUnknown = true;
+      }
+    } finally {
+      if (opened && !this._disposed) {
+        try { await this.closeSession(id); }
+        catch (error) { if (!failure) failure = error; }
+      }
+    }
+    if (failure) { failure.ddlAttempted = attempted; throw failure; }
+    return { ...result, verified: true };
+  }
   async _scriptContext(session){
     await this._ensureConnection(session);
     const result=await this._stream(session,'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()',[],{maxRows:2,timeoutMs:5000},false,{category:'metadata',operation:'SELECT'});

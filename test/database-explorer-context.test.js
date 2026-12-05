@@ -604,6 +604,65 @@ test('Explorer New opens node-specific reviewed designer drafts and blocks an ex
   await assert.rejects(f.actions.newIndex(f.schema), /correct Database Explorer node/);
 });
 
+test('Explorer Create entries route active MySQL source and schema through reviewed SQL and server verification', async () => {
+  const f = fixture({ desktop: true });
+  const selected = ['app', 'audit'];
+  const selection = { selection: () => ({ schemas: [...selected] }),
+    async select(schemas) { selected.splice(0, selected.length, ...schemas); return schemas; } };
+  const applied = [];
+  f.database.applyCatalogCreate = async request => { applied.push(request); return { state: 'applied' }; };
+  const execute = f.vscode.commands.executeCommand;
+  f.vscode.commands.executeCommand = async (command, ...args) => {
+    if (command === 'rocketbrain.desktop.createDatabaseObjectDialog') {
+      const kind = args[0].kind;
+      const name = kind === 'view' ? 'new_view' : kind === 'schema' ? 'new_schema' : 'new_database';
+      const sql = kind === 'view' ? `CREATE VIEW \`app\`.\`${name}\` AS SELECT id FROM orders` :
+        `CREATE ${kind.toUpperCase()} \`${name}\`;`;
+      return { action: 'ok', name, sql };
+    }
+    return execute(command, ...args);
+  };
+  const actions = createDatabaseExplorerActions(f.vscode, {
+    database: f.database, dbConnections: f.dbConnections, schemaCatalog: selection
+  });
+  f.tree.attachSchemaCatalog(selection);
+  const shownSchema = f.tree.getChildren(f.saved).find(item => item.kind === 'catalogSchema');
+  assert.equal(shownSchema.schemaName, 'audit');
+  await actions.newDatabase(f.saved);
+  await actions.newSchema(f.saved);
+  await actions.newSchema(f.schema);
+  await actions.newSchema(shownSchema);
+  await actions.newView(f.schema);
+  assert.deepEqual(applied.map(request => request.kind), ['database', 'schema', 'schema', 'schema', 'view']);
+  assert.deepEqual(selected, ['app', 'audit', 'new_database', 'new_schema']);
+  assert.equal(applied[4].schema, 'app');
+  applied[4].assertSource();
+  f.state.epoch++;
+  assert.throws(() => applied[4].assertSource(), /changed/);
+  assert.ok(manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'].some(item =>
+    item.command === commands.newView && item.when.includes('viewItem == rocketbrain.schema')));
+  assert.ok(manifest.contributes.menus['view/item/context'].some(item =>
+    item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&
+    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
+});
+
+test('Explorer Create rejects read-only, stale, unsupported and mismatched SQL before applying DDL', async () => {
+  const f = fixture({ desktop: true });
+  let writes = 0;
+  f.database.applyCatalogCreate = async () => { writes++; };
+  f.state.profile.writeProtection.connectionReadOnly = true;
+  await assert.rejects(f.actions.newDatabase(f.saved), /read only/);
+  f.state.profile.writeProtection.connectionReadOnly = false;
+  f.row.profile.provider = 'postgresql';
+  await assert.rejects(f.actions.newSchema(f.saved), /MySQL or MariaDB/);
+  f.row.profile.provider = 'mysql';
+  f.vscode.commands.executeCommand = async () => ({ action: 'ok', name: 'chosen', sql: 'CREATE DATABASE `other`;' });
+  await assert.rejects(f.actions.newDatabase(f.saved), /selected name/);
+  f.state.epoch++;
+  await assert.rejects(f.actions.newView(f.schema), /changed/);
+  assert.equal(writes, 0);
+});
+
 test('Explorer New toolbar and Alt+Insert route selected node, empty Explorer, and writable choices', async () => {
   const f = fixture({ withoutPrimaryKey: true });
   f.state.pickLabel = 'Primary Key';

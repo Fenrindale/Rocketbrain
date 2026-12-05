@@ -1399,6 +1399,16 @@
 	overflow: auto;
 }
 
+.monaco-workbench.rb-workbench .rb-create-db-field {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+
+.monaco-workbench.rb-workbench .rb-create-db-source {
+	min-height: 180px;
+}
+
 .monaco-workbench.rb-workbench .rb-confirm-drop-object,
 .monaco-workbench.rb-workbench .rb-confirm-drop-note {
 	margin: 0;

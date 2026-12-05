@@ -298,6 +298,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (sampleData || state.mysql || dedicated || cached || sqlDrafts.isRecovered(document)) status.show();
     else status.hide();
     void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlConnected', state.mysql);
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.mysqlWritable',
+      Boolean(state.mysql && !state.profile?.writeProtection?.connectionReadOnly));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.offlineMetadataActive', Boolean(state.offlineMetadata));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.profileConsole', dedicated);
     void vscode.commands.executeCommand('setContext', 'rocketbrain.sqlRunning', state.running.size > 0);
@@ -2144,6 +2146,61 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       report.warningCount = result.warningCount;
       report.verified = report.metadataRefresh.state === 'refreshed' &&
         !state.schema.some(table => table.name === name && table.kind === kind);
+      report.state = report.verified ? 'applied' : 'unknown';
+      return report;
+    },
+    async applyCatalogCreate(request) {
+      const { validateCreateSql } = require('./db/confirm-create');
+      assertExclusiveReady();
+      if (pendingTableDraft()) throw Error('Apply or discard pending table drafts before creating a database object.');
+      if (typeof request?.assertSource !== 'function') throw Error('Select a current data source or schema in Database Explorer.');
+      request.assertSource();
+      const { schema, name, kind, sql, connectionEpoch, catalogConnection, profileId } = request;
+      validateCreateSql(sql, { schema, name, kind });
+      const identity = liveCatalogIdentity();
+      if (!identity || identity.database !== schema || identity.epoch !== connectionEpoch ||
+          identity.connection !== catalogConnection || state.profile?.id !== profileId ||
+          state.profile?.writeProtection?.connectionReadOnly) {
+        throw Error('The selected data source changed or is read only. Select it again.');
+      }
+      const db = state.db, epoch = state.epoch;
+      for (const binding of bindings.values()) {
+        if (binding.db !== db) continue;
+        const session = db.getSessionState(binding.id);
+        if (session?.inTransaction || session?.outcomeUnknown || session?.needsReconnect) {
+          throw Error('Resolve active or uncertain console transactions before creating an object.');
+        }
+      }
+      const check = () => {
+        request.assertSource();
+        const current = liveCatalogIdentity();
+        if (!vscode.workspace.isTrusted || db !== state.db || epoch !== state.epoch ||
+            current?.connection !== catalogConnection || current.database !== schema ||
+            state.profile?.id !== profileId || state.profile?.writeProtection?.connectionReadOnly) {
+          throw Error('The selected connection changed. Open Create again.');
+        }
+      };
+      let attempted = false, result, failure;
+      const report = { state: 'rejected', object: { schema: kind === 'view' ? schema : undefined, name, kind },
+        implicitCommit: true, metadataRefresh: { state: 'not-run' } };
+      state.running.add('schema-migration'); updateStatus();
+      try {
+        check();
+        result = await db.createCatalogObject({ sql, schema, name, kind, guard: check });
+        attempted = true;
+      } catch (error) {
+        failure = error;
+        attempted = error.ddlAttempted === true;
+      } finally {
+        state.running.delete('schema-migration'); updateStatus();
+        if (attempted && kind === 'view') await refreshAfterSchemaAttempt(db, epoch, report);
+        else if (attempted) schemaTree.refresh();
+      }
+      if (failure) throw failure;
+      report.warningCount = result.warningCount;
+      report.verified = result.verified === true && (kind !== 'view' ||
+        report.metadataRefresh.state === 'refreshed' &&
+          state.schema.some(object => object.name === name && object.kind === 'view'));
       report.state = report.verified ? 'applied' : 'unknown';
       return report;
     },

@@ -2,6 +2,7 @@
 
 const { qualifiedSqlName } = require('./object-reference');
 const { generatedDropSql, validateDropSql } = require('./confirm-drop');
+const { validateCreateSql } = require('./confirm-create');
 const { generatePojoSource, writePojoSource } = require('./pojo-source');
 const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
 
@@ -20,6 +21,9 @@ const commands = Object.freeze({
   editData: 'rocketbrain.db.explorer.editData',
   goToDdl: 'rocketbrain.db.explorer.goToDdl',
   newObject: 'rocketbrain.db.explorer.newObject',
+  newDatabase: 'rocketbrain.db.explorer.newDatabase',
+  newSchema: 'rocketbrain.db.explorer.newSchema',
+  newView: 'rocketbrain.db.explorer.newView',
   newTable: 'rocketbrain.db.explorer.newTable',
   newColumn: 'rocketbrain.db.explorer.newColumn',
   newIndex: 'rocketbrain.db.explorer.newIndex',
@@ -67,7 +71,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   function capture(item, { live = false, object = false, writable = false, allowStaleObject = false } = {}) {
     const kind = kindOf(item);
     if (kind === 'catalogSchema' || kind === 'catalogObject') {
-      if (writable) throw Error('Choose the active schema for database changes.');
+      if (writable && kind === 'catalogObject') throw Error('Choose the active schema for database changes.');
       trusted();
       const row = savedSource(item);
       const catalog = database.liveCatalogIdentity?.();
@@ -78,7 +82,10 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       }
       if (kind === 'catalogObject' && (item.object?.schema !== item.schemaName ||
           !item.object?.name || !item.object?.kind)) throw Error('Choose a current catalog object.');
-      return { kind, row, catalog };
+      if (writable && database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly) {
+        throw Error('The selected data source is read only.');
+      }
+      return { kind, row, catalog, assertSource: () => capture(item, { live: true, writable }) };
     }
     if (!['profile', 'database', 'schema', 'table', 'column'].includes(kind)) {
       throw Error('Select a data source, schema, table, view, or column in Database Explorer.');
@@ -94,7 +101,10 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
       if (!catalog || !database.liveCatalogSnapshot?.() || row.id !== database.activeConnectionProfile?.()?.id) {
         throw Error('This data source is disconnected or no longer active. Connect and select it again.');
       }
-      return { kind, row, catalog, assertSource: () => capture(item, { live: true }) };
+      if (writable && database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly) {
+        throw Error('The selected data source is read only.');
+      }
+      return { kind, row, catalog, assertSource: () => capture(item, { live: true, writable }) };
     }
     if (!catalog || !database.liveCatalogSnapshot?.() || item.catalogOffline ||
         item.catalogConnection !== catalog.connection || item.catalogEpoch !== catalog.epoch ||
@@ -218,6 +228,42 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     const context = requireKind(active(item, { writable: true }), 'schema');
     return execute('rocketbrain.schema.createTable', { assertSource: context.assertSource });
   }
+  async function createNamedObject(item, kind) {
+    const context = requireKind(active(item, { writable: true }),
+      ...(kind === 'view' ? ['schema'] : kind === 'schema' ? ['profile', 'database', 'schema', 'catalogSchema'] :
+        ['profile', 'database']));
+    if (!['mysql', 'mariadb', 'mysql-family'].includes(String(context.row?.profile?.provider ||
+      context.row?.engine || 'mysql-family').toLowerCase())) {
+      throw Error('Create Database, Schema, and View currently require a MySQL or MariaDB source.');
+    }
+    const response = await execute('rocketbrain.desktop.createDatabaseObjectDialog', {
+      kind, schema: context.catalog.database, provider: 'mysql/mariadb'
+    });
+    if (!response || response.action !== 'ok') return { state: 'cancelled' };
+    validateCreateSql(response.sql, { kind, name: response.name, schema: context.catalog.database });
+    context.assertSource();
+    const report = await database.applyCatalogCreate({
+      kind, name: response.name, schema: context.catalog.database, sql: response.sql,
+      profileId: context.row?.id ?? database.activeConnectionProfile?.()?.id,
+      connectionEpoch: context.catalog.epoch,
+      catalogConnection: context.catalog.connection, assertSource: context.assertSource
+    });
+    if (report.state === 'applied' && kind !== 'view' && schemaCatalog?.select) {
+      try {
+        const shown = schemaCatalog.selection?.()?.schemas || [];
+        if (!shown.includes(response.name)) await schemaCatalog.select([...shown, response.name]);
+        report.shownInExplorer = true;
+      } catch (error) {
+        report.shownInExplorer = false;
+        report.displayMessage = 'Created and verified on the server. Select the new schema in Manage Shown Schemas to display it.';
+        await vscode.window.showInformationMessage?.(report.displayMessage);
+      }
+    }
+    return report;
+  }
+  const newDatabase = item => createNamedObject(item, 'database');
+  const newSchema = item => createNamedObject(item, 'schema');
+  const newView = item => createNamedObject(item, 'view');
   async function newTablePart(item, seedNew) {
     const context = requireKind(active(item, { writable: true }),
       ...(seedNew === 'index' ? ['table', 'column'] : ['table']));
@@ -239,12 +285,22 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     const kind = kindOf(selected);
     const live = database.liveCatalogIdentity?.() && database.liveCatalogSnapshot?.();
     const context = selected && (kind === 'profile' || (live &&
-      ['database', 'schema', 'table', 'column'].includes(kind)))
+      ['database', 'schema', 'catalogSchema', 'table', 'column'].includes(kind)))
       ? capture(selected) : null;
     const choices = [];
     const add = (label, action) => choices.push({ label, action });
     const writable = !database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly;
-    if (context?.kind === 'schema' && writable) add('Table', newTable);
+    if (live && writable && context?.kind === 'profile' &&
+        context.row?.id === database.activeConnectionProfile?.()?.id) {
+      add('Database', newDatabase); add('Schema', newSchema);
+    }
+    if (writable && context?.kind === 'database') {
+      add('Database', newDatabase); add('Schema', newSchema);
+    }
+    if (context?.kind === 'schema' && writable) {
+      add('Schema', newSchema); add('Table', newTable); add('View', newView);
+    }
+    if (context?.kind === 'catalogSchema' && writable) add('Schema', newSchema);
     if (writable && context?.kind === 'table' && context.table?.kind === 'table') {
       add('Column', newColumn);
       add('Index', newIndex);
@@ -255,7 +311,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     } else if (writable && context?.kind === 'column' && context.table?.kind === 'table') {
       add('Index', newIndex);
     }
-    if (context && context.kind !== 'column') add('Query Console', newConsole);
+    if (context && !['column', 'catalogSchema'].includes(context.kind)) add('Query Console', newConsole);
     add('Data Source', () => execute('rocketbrain.connections.add'));
     add('JDBC Driver', () => execute('rocketbrain.jdbc.addDriver'));
     const picked = await vscode.window.showQuickPick(choices, { title: 'New', placeHolder: 'Choose an object to create' });
@@ -394,7 +450,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return { state: 'created', directory };
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
-    removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject, newTable,
+    removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject,
+    newDatabase, newSchema, newView, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
     copyReference, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl,
     generateIntrospectorDiagnostics };

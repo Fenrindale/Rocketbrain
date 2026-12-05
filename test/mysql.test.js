@@ -69,6 +69,40 @@ async function until(predicate) {
   assert.fail('Expected asynchronous operation did not start');
 }
 
+test('Create Database, Schema, and View use one guarded DDL and verify the server object', async () => {
+  for (const kind of ['database', 'schema', 'view']) {
+    const name = `created_${kind}`;
+    const schema = config.database;
+    const sql = kind === 'view'
+      ? `CREATE VIEW \`${schema}\`.\`${name}\` AS SELECT 1 AS value`
+      : `CREATE ${kind.toUpperCase()} \`${name}\`;`;
+    let created = false;
+    const server = fakeServer([{ resolve(statement) {
+      if (statement.startsWith('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA')) {
+        return { columns: ['SCHEMA_NAME'], rows: created ? [[name]] : [] };
+      }
+      if (statement.startsWith('SELECT TABLE_TYPE FROM information_schema.TABLES')) {
+        return { columns: ['TABLE_TYPE'], rows: created ? [['VIEW']] : [] };
+      }
+      if (statement.startsWith('CREATE ')) { created = true; return {}; }
+      return {};
+    } }]);
+    await withService(server, async service => {
+      const report = await service.createCatalogObject({ sql, schema, name, kind, guard: () => true });
+      assert.equal(report.verified, true);
+    });
+    const statements = server.connections[0].calls.map(call => call.sql);
+    assert.equal(statements.filter(statement => statement.startsWith('CREATE ')).length, 1);
+    assert.equal(statements.filter(statement => statement.startsWith('SELECT ') &&
+      statement.includes('information_schema')).length, 2);
+  }
+  await withService(fakeServer(), async service => {
+    await assert.rejects(() => service.createCatalogObject({
+      kind: 'database', schema: config.database, name: 'chosen', sql: 'CREATE DATABASE `other`;', guard: () => true
+    }), /selected name/);
+  });
+});
+
 test('Confirm Drop checks the server object and source guard before its only write', async () => {
   const target = { schema: config.database, name: 'orders', kind: 'table',
     sql: 'DROP TABLE `' + config.database.replaceAll('`', '``') + '`.`orders`;' };
