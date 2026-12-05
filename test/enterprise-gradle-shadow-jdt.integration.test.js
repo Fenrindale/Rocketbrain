@@ -11,6 +11,7 @@ const { reviewGradleSourceFallback, createGradleSourceShadow } =
   require('../src/java/gradle-source-fallback');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
+const { selectJavaCallCandidates } = require('./helpers/java-cross-root-candidates');
 
 const fixturePath = process.env.RB_ENTERPRISE_GRADLE_FIXTURE;
 const configPath = process.env.RB_EXISTING_SOURCES_JDT_CONFIG;
@@ -32,60 +33,6 @@ function firstJavaFile(sourceRoots) {
     }
   }
   return null;
-}
-
-function staticCallCandidates(sourceRoots) {
-  const files = [];
-  for (const root of sourceRoots) {
-    const pending = [root.path];
-    let examined = 0;
-    while (pending.length && examined < 20000) {
-      const directory = pending.pop();
-      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-        examined++;
-        if (entry.isSymbolicLink()) continue;
-        const file = path.join(directory, entry.name);
-        if (entry.isDirectory()) pending.push(file);
-        else if (entry.isFile() && entry.name.endsWith('.java') &&
-          fs.statSync(file).size <= 1024 * 1024) {
-          const text = fs.readFileSync(file, 'utf8');
-          files.push({ file, text, sourceRoot: root.path,
-            packageName: /\bpackage\s+([\w.]+)\s*;/.exec(text)?.[1] || '' });
-        }
-      }
-    }
-  }
-  const classes = new Map();
-  for (const item of files) {
-    const name = path.basename(item.file, '.java');
-    const literalName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (!new RegExp('\\bclass\\s+' + literalName + '\\b').test(item.text)) continue;
-    const methods = new Set();
-    const declaration = /\bstatic\s+(?:[\w$.<>?,\[\]]+\s+){1,8}([A-Za-z_$][\w$]*)\s*\(/g;
-    for (const match of item.text.matchAll(declaration)) {
-      if (match[1] !== 'main') methods.add(match[1]);
-    }
-    if (!methods.size) continue;
-    if (classes.has(name)) { classes.set(name, null); continue; }
-    classes.set(name, { ...item, name, methods });
-  }
-  const candidates = [];
-  const call = /\b([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)\s*\(/g;
-  for (const item of files) {
-    for (const match of item.text.matchAll(call)) {
-      const target = classes.get(match[1]);
-      if (!target || target.file === item.file || !target.methods.has(match[2])) continue;
-      const samePackage = item.packageName === target.packageName;
-      const imported = item.text.includes(`import ${target.packageName}.${target.name};`);
-      if (!samePackage && !imported) continue;
-      candidates.push({ caller: item, target, method: match[2],
-        offset: match.index + match[0].indexOf(match[2]),
-        crossSourceRoot: item.sourceRoot !== target.sourceRoot,
-        samePackage });
-    }
-  }
-  return candidates.sort((a, b) => Number(b.crossSourceRoot) - Number(a.crossSourceRoot) ||
-    Number(b.samePackage) - Number(a.samePackage)).slice(0, 40);
 }
 
 function positionAt(text, offset) {
@@ -118,8 +65,8 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
     assert.ok(plan.sourceRoots.length >= 2, 'Expected a reviewed multi-module Java source layout.');
     const openedFile = firstJavaFile(plan.sourceRoots);
     assert.ok(openedFile, 'No bounded Java source was found in reviewed roots.');
-    const candidates = staticCallCandidates(plan.sourceRoots);
-    assert.ok(candidates.length, 'No bounded static Java call was found in reviewed roots.');
+    const candidates = selectJavaCallCandidates(plan.sourceRoots);
+    assert.ok(candidates.length, 'No bounded Java call was found in reviewed roots.');
     const scratchParent = fs.realpathSync.native(os.tmpdir());
     const scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(scratchParent,
       'rb-enterprise-gradle-jdt-')));
@@ -176,7 +123,8 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
           uri: pathToFileURL(candidate.caller.file).href, languageId: 'java',
           version: 1, text: candidate.caller.text
         } });
-        const position = positionAt(candidate.caller.text, candidate.offset + 2);
+        const position = positionAt(candidate.caller.text,
+          candidate.offset + Math.min(2, candidate.method.length - 1));
         const raw = await lsp.request('textDocument/definition', {
           textDocument: { uri: pathToFileURL(candidate.caller.file).href }, position
         }, 30000);
@@ -191,7 +139,9 @@ test('owned Enterprise Gradle source index reaches a real JDT model without chan
       console.log(JSON.stringify({ reviewedModules: plan.reviewedModules,
         missingModules: plan.missingModules, reviewedSourceRoots: plan.sourceRoots.length,
         jdtSourceRoots: observed['org.eclipse.jdt.ls.core.sourcePaths'].length,
-        lexicalCandidates: candidates.length, attemptedDefinitions: attempted,
+        lexicalCandidates: candidates.length,
+        crossSourceRootLexicalCandidates: candidates.filter(item => item.crossSourceRoot).length,
+        attemptedDefinitions: attempted,
         definitionResolved: true, crossSourceRootDefinition: resolved.crossSourceRoot,
         originalCheckoutUnchanged: true }));
     } catch (error) {
