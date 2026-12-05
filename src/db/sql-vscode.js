@@ -360,14 +360,16 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }
   function provideHover(document,position){
     const requested=typeInfoRequest;
-    if(requested && (requested.expiresAt<Date.now() || requested.version!==document.version || requested.epoch!==epoch))
+    if(requested){
       typeInfoRequest=undefined;
-    else if(requested && requested.uri===document.uri.toString() &&
-        requested.offset===document.offsetAt(position) &&
-        vscode.window.activeTextEditor?.document===document){
-      typeInfoRequest=undefined;
-      const popup=new vscode.MarkdownString();popup.appendText(requested.text);
-      return new vscode.Hover(popup);
+      const editor=vscode.window.activeTextEditor,active=editor?.selection?.active;
+      if(requested.expiresAt>=Date.now() && requested.document===document &&
+          requested.version===document.version && requested.epoch===epoch &&
+          requested.offset===document.offsetAt(position) && editor?.document===document &&
+          active && requested.offset===document.offsetAt(active)){
+        const popup=new vscode.MarkdownString();popup.appendText(requested.text);
+        return new vscode.Hover(popup);
+      }
     }
     const scope=locate(document,position);
     if(!scope)return null;
@@ -997,7 +999,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(!vscode.workspace.isTrusted||!document||document.isClosed||document.languageId!=='sql'||!position)
       return {status:'unavailable'};
     const result=typeInfoAt(document,position);
-    typeInfoRequest={uri:document.uri.toString(),version:document.version,
+    typeInfoRequest={document,version:document.version,
       offset:document.offsetAt(position),epoch,text:result.text,expiresAt:Date.now()+2000};
     await vscode.commands.executeCommand('editor.action.showHover');
     return result;

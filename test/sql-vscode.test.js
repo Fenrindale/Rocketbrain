@@ -77,6 +77,44 @@ test('Type Info refuses a stale editor document before the popup provider reads 
   } finally { h.api.dispose(); }
 });
 
+test('Type Info discards its pending text when Hover first asks about another position', async () => {
+  const source='SELECT p.name FROM people p',h=host(source);
+  const position=h.doc.positionAt(source.indexOf('name')+2);
+  const elsewhere=h.doc.positionAt(source.indexOf('people')+2);
+  h.vscode.window.activeTextEditor.selection={active:position};
+  let other,original;
+  h.vscode.commands.executeCommand=async command=>{
+    assert.equal(command,'editor.action.showHover');
+    other=h.providers.hover.provideHover(h.doc,elsewhere);
+    original=h.providers.hover.provideHover(h.doc,position);
+  };
+  try {
+    assert.equal((await h.commands.get('rocketbrain.sql.typeInfo')()).status,'known');
+    assert.match(other.contents[0].value,/Static SELECT model/u);
+    assert.match(original.contents[0].value,/Static SELECT model/u);
+    assert.doesNotMatch(original.contents[0].value,/Column name/u);
+  } finally { h.api.dispose(); }
+});
+
+test('Type Info discards its pending text if the editor caret moves before Hover', async () => {
+  const source='SELECT p.name FROM people p',h=host(source);
+  const position=h.doc.positionAt(source.indexOf('name')+2);
+  const elsewhere=h.doc.positionAt(source.indexOf('people')+1);
+  h.vscode.window.activeTextEditor.selection={active:position};
+  let popup;
+  h.vscode.commands.executeCommand=async command=>{
+    assert.equal(command,'editor.action.showHover');
+    h.vscode.window.activeTextEditor.selection.active=elsewhere;
+    popup=h.providers.hover.provideHover(h.doc,position);
+  };
+  try {
+    assert.equal((await h.commands.get('rocketbrain.sql.typeInfo')()).status,'known');
+    assert.match(popup.contents[0].value,/Static SELECT model/u);
+    h.vscode.window.activeTextEditor.selection.active=position;
+    assert.match(h.providers.hover.provideHover(h.doc,position).contents[0].value,/Static SELECT model/u);
+  } finally { h.api.dispose(); }
+});
+
 test('Type Info shows an explicit unknown result at the caret without a server query', async () => {
   const source='SELECT p.missing FROM people p',h=host(source);
   const position=h.doc.positionAt(source.indexOf('missing')+2);
