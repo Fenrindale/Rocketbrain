@@ -1,5 +1,7 @@
 # DataGrip 결과 그리드 제출 흐름: 소스 구현과 검증
 
+2026-12-05 후속: [0.118 소스](desktop-01180-source-status-20261205.md)에서 사각형 다중 셀 선택의 Revert Selected와 `Ctrl+Alt+Z`를 연결했다. 아래 표는 2026-12-03 당시 범위이며 원본·설치본 입력 수락은 아직 없다.
+
 2026-12-03. 기준은 JetBrains의 [데이터 편집기](https://www.jetbrains.com/help/datagrip/data-editor-and-viewer.html), [변경 제출·되돌리기](https://www.jetbrains.com/help/datagrip/submitting-and-reverting-changes.html), [트랜잭션 모드](https://www.jetbrains.com/help/datagrip/configuring-database-connections.html) 공식 문서다. Craft Anything CLI 0.6.1은 설치 확인에 사용했다. Windows가 잠금 화면에 있어 이번 변경의 IntelliJ/DataGrip 또는 Rocketbrain 설치본 버튼 위치·클릭 결과는 새로 관찰하지 않았다.
 
 | 공식 동작 | 이번 소스 범위 | 남은 차이 |

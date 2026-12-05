@@ -1,5 +1,7 @@
 # 대형 Maven·Gradle 프로젝트 편집 진입 상한 재검토 (0.117 소스)
 
+2026-12-05 후속: [0.118 소스](desktop-01180-source-status-20261205.md)에서 남아 있던 Gradle 정적 그래프·Tooling 모델 상한을 정렬하고, 실제 JDT LS 1.63.0의 합성 Maven·Gradle 31모듈 가져오기와 마지막 모듈의 정의 탐색을 각각 확인했다. 아래 본문은 0.117 당시 검증 범위다. 원본 IntelliJ·Rocketbrain 설치본의 같은 입력 검증은 여전히 없다.
+
 ## 기준
 
 [IntelliJ IDEA 빌드 도구 가져오기](https://www.jetbrains.com/help/idea/2026.3/importing-process.html)는 신뢰한 프로젝트를 가져올 때 모듈과 소스·리소스 루트, 의존성을 구성하는 흐름을 설명한다. `IMP-023`은 대형 중첩 또는 다중 모듈 저장소에서 해당 결과를 요구한다. 이 변경은 원본 UI나 설치본을 조작하지 않은 소스 검토다.

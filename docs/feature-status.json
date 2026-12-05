@@ -1,8 +1,70 @@
 {
-  "version": "0.268.0",
+  "version": "0.269.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01180SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-real-jdt-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.118.0",
+    "extensionVersion": "0.269.0",
+    "scope": [
+      "Gradle static and tooling model bounds aligned with shared 64-project limit",
+      "Java and SQL Ctrl+B route conditions made disjoint",
+      "Rectangular result-grid Revert Selected for staged cells"
+    ],
+    "integratedFocusedSourceTests": { "total": 83, "passed": 83, "failed": 0 },
+    "gridAndResultSourceTests": { "total": 51, "passed": 51, "failed": 0 },
+    "gradleBoundarySourceTests": { "total": 44, "passed": 40, "skipped": 4, "failed": 0 },
+    "realJdtSynthetic31Module": {
+      "jdtVersion": "1.63.0",
+      "mavenJdtProjects": 31,
+      "mavenRocketbrainProjectsIncludingAggregator": 32,
+      "gradleJdtProjects": 31,
+      "gradleRocketbrainProjects": 31,
+      "lastModuleJavaVisible": true,
+      "lastModuleDefinitionResolvedToFirstModuleMethod": true,
+      "definitionSelectionRange": "0:61-0:67",
+      "enterprise31ModuleVerified": false,
+      "installedInputVerified": false
+    },
+    "ownedMysqlMariaDbExistingTableEditorIntegration": {
+      "mariaDbVersion": "11.4.8",
+      "mariaDbPassed": 1,
+      "mysqlVersion": "8.4.13",
+      "mysqlPassed": 1,
+      "rectangularRevertLiveServerInputVerified": false
+    },
+    "extensionBuildPassed": true,
+    "isolatedPackage": {
+      "vsixSha256": "db9827c7540ccc7fd5bbf526728739ea73cc1ddd87421ff585b8ab6b1b4519c6",
+      "installerSha256": "a370b338050d72059a0207b1592092f8626568424a679a62344e862f6df02dcb",
+      "workbenchSha256": "0e7ab17b3abaaf79ae14c8cd4534e981f71955e05721443dcf28efb7013d4c27",
+      "installedManifestSha256": "dd7b7ef4c024346c5afea255d8db4bfdd10c2ddf86d047a0445679b428d77369",
+      "installedBundleSha256": "8073fe440e5d116c48335791861fc8d561f5c0cda7eb84ac769c838ca2c42c51",
+      "installedResultsBundleSha256": "ad0d47848d4851f3cffcf567829531b0a947e21c8824e9d74875af6f18b48a27",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "craftCleanRoomSession": { "newTargets": 0, "newInputEvidenceRecords": 0,
+      "reason": "Windows unlock completion notice pending" },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01180-source-status-20261205.md",
+      "docs/desktop-01180-package-candidate-20261205.md",
+      "docs/p0-source-route-recheck-118.md",
+      "docs/java-large-project-real-jdt-118.md",
+      "test/java-large-maven-jdt.integration.test.js",
+      "test/java-large-gradle-jdt.integration.test.js"
+    ]
+  },
   "desktop01170SourceRound": {
     "date": "2026-12-05",
     "status": "source-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1696,11 +1758,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.117.0",
-    "extensionVersion": "0.268.0",
-    "scope": "popup-toggle-native-menu-sqlite-console-binding-large-maven-gradle-source-and-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.118.0",
+    "extensionVersion": "0.269.0",
+    "scope": "gradle-64-project-real-jdt31-ctrlb-disjoint-grid-range-revert-source-and-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn118": true,
     "historicalCarryForwardFieldsNotRecheckedIn117": true,
     "historicalCarryForwardFieldsNotRecheckedIn116": true,
     "historicalCarryForwardFieldsNotRecheckedIn115": true,
