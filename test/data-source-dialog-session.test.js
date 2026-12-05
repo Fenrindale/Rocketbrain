@@ -171,8 +171,9 @@ test('51 documented provider tiers remain separate from bounded central routes',
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['Apache Derby','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+  ['Apache Derby','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
  assert.equal(providerFor('Apache Derby').rocketbrainDialogStatus,'derby-embedded-central');
+ assert.equal(providerFor('CockroachDB').rocketbrainDialogStatus,'cockroach-default-central');
  assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
  assert.equal(providerFor('H2').rocketbrainDialogStatus,'h2-jdbc-central');
  assert.equal(providerFor('HSQLDB').rocketbrainDialogStatus,'hsqldb-jdbc-central');

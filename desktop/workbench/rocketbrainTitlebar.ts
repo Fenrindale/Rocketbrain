@@ -3112,6 +3112,7 @@ class RocketbrainWorkbench {
 				const h2 = state.selected.engine === 'h2';
 				const hsqldb = state.selected.engine === 'hsqldb';
 				const derby = state.selected.engine === 'derby';
+				const cockroach = state.selected.engine === 'cockroach';
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
 					makeField(name, type === 'password' ? passwords.get(state!.selectedId || '') || '' :
@@ -3125,7 +3126,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2 || hsqldb || derby || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || oracle || h2 || hsqldb || derby || cockroach || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -3467,6 +3468,54 @@ class RocketbrainWorkbench {
 							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote, In-memory, and URL only are unavailable.' :
 							'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
 						general.append(note); fields.append(general);
+					} else if (cockroach) {
+						const general = this.element('div', 'rb-datasources-general');
+						const row = (first: HTMLElement, second?: HTMLElement) => {
+							const line = this.element('div', 'rb-datasources-general-row');
+							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
+							general.append(line); return line;
+						};
+						const driver = makeField('Driver', 'CockroachDB', () => {}, 'text',
+							[{ value: 'CockroachDB', label: 'CockroachDB' }]);
+						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
+						if (driverSelect) driverSelect.disabled = true;
+						row(driver);
+						const connectionRow = this.element('div', 'rb-datasources-general-row rb-datasources-connection-row');
+						const connectionLabel = this.element('span', 'rb-datasources-field-label');
+						connectionLabel.textContent = 'Connection type';
+						const choices = this.element('div', 'rb-datasources-connection-choices');
+						const defaultMode = makeButton('default', () => {});
+						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
+						const urlMode = makeButton('URL only', () => {}, false, true);
+						urlMode.title = 'CockroachDB URL only is unavailable; credentials in a JDBC URL can be stored in plain text.';
+						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices);
+						general.append(connectionRow);
+						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
+						row(makeField('Authentication', String(profile.authMode || 'no-auth'), value => {
+							pendingPatch.authMode = value;
+							if (value === 'no-auth') passwords.delete(state?.selectedId || '');
+							void flush();
+						}, 'text', [{ value: 'user-password', label: 'User & Password' },
+							{ value: 'no-auth', label: 'No auth' },
+							{ value: 'pgpass', label: 'pgpass (unavailable)', disabled: true }]));
+						row(profileField('User', 'user'));
+						const password = profileField('Password', 'password', 'password');
+						if (profile.authMode === 'no-auth') {
+							const input = password.children[1] as HTMLInputElement | undefined;
+							if (input) input.disabled = true;
+						}
+						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
+						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
+						if (saveSelect) saveSelect.disabled = true;
+						row(password, save);
+						row(profileField('Database', 'database'));
+						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
+						const urlInput = url.children[1] as HTMLInputElement | undefined;
+						if (urlInput) urlInput.readOnly = true;
+						row(url);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'The JDBC URL is computed from Host, Port, Database and the verified TLS setting. Serverless cluster options are unavailable.';
+						general.append(note); fields.append(general);
 					} else if (postgreSql) {
 						const connectionType = profile.connectionType === 'url-only' ? 'url-only' : 'default';
 						const general = this.element('div', 'rb-datasources-general');
@@ -3624,7 +3673,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-						} else if (postgreSql || sqlServer || h2 || hsqldb || derby || customJdbc) {
+						} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = customJdbc ?
 							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
@@ -3650,7 +3699,16 @@ class RocketbrainWorkbench {
 							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
 							'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
-					} else if (postgreSql) {
+						} else if (cockroach) {
+							fields.append(makeField('TLS', String(profile.tlsMode || 'loopback'), value => {
+								pendingPatch.tlsMode = value; void flush();
+							}, 'text', [{ value: 'loopback', label: 'Loopback only, no TLS' },
+							{ value: 'verify-full', label: 'Verify certificate and hostname' }]));
+						if (profile.tlsMode === 'verify-full') field('Root CA file', 'ca');
+						const note = this.element('p', 'rb-datasources-note');
+							note.textContent = 'External CockroachDB clusters require verified TLS and a local root CA. SSH tunnels, client certificates and Serverless cluster options are unavailable.';
+						fields.append(note);
+						} else if (postgreSql) {
 						fields.append(makeField('TLS', String(profile.postgresqlTls || 'loopback'), value => {
 							pendingPatch.postgresqlTls = value; void flush();
 						}, 'text', [{ value: 'loopback', label: 'Loopback only, no TLS' },
@@ -3672,8 +3730,8 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-						if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !hsqldb && !derby && !customJdbc && !mysqlSchema) field('Database', 'database');
-					if (postgreSql) field('Schema', 'schema');
+						if (!sqlite && !duckdb && !sqlServer && !oracle && !h2 && !hsqldb && !derby && !cockroach && !customJdbc && !mysqlSchema) field('Database', 'database');
+						if (postgreSql || cockroach) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
 						if (schema?.available && schema.sourceId === state.selectedId) {
@@ -3709,6 +3767,7 @@ class RocketbrainWorkbench {
 								h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
 								hsqldb ? 'The HSQLDB Explorer shows observed ordinary tables and columns; schema selection is unavailable.' :
 								derby ? 'The Derby Explorer shows observed objects and columns; schema selection is unavailable.' :
+								cockroach ? 'This CockroachDB route observes one selected schema; multi-schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
@@ -3738,7 +3797,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Driver files and class are managed in the Drivers section. Additional source properties are unavailable.';
 						fields.append(note);
-						} else if (postgreSql || sqlServer || h2 || hsqldb || derby) {
+						} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
 						if (created) field('Driver JAR', 'jar');
 						else {
@@ -3761,7 +3820,8 @@ class RocketbrainWorkbench {
 							note.textContent = h2 ?
 								'Test and Apply review the exact local H2 JDBC JAR and require approval. Driver downloads are unavailable.' : hsqldb ?
 								'Test and Apply review the exact local HSQLDB JDBC JAR and require approval. Driver downloads are unavailable.' : derby ?
-								'Test and Apply review derbytools.jar and the required adjacent Derby JARs by exact hash.' : sqlServer ?
+								'Test and Apply review derbytools.jar and the required adjacent Derby JARs by exact hash.' : cockroach ?
+								'Test and Apply review the exact local PostgreSQL JDBC JAR for CockroachDB. Driver downloads are unavailable.' : sqlServer ?
 								'Test and Apply review the exact local Microsoft JDBC driver JAR and require approval. Existing profiles keep their approved JAR.' :
 								'Test and Apply review the exact local driver JAR and require approval. Existing profiles keep their approved JAR; use Driver Versions to change it.';
 						fields.append(note);

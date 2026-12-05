@@ -1329,7 +1329,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner;
+  let sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner, cockroachQueryRunner;
   command('rocketbrain.runQuery', async resource => {
     const editor = sqlEditorForAction(vscode, resource);
     const sqlServer = await sqlServerQueryRunner?.(editor);
@@ -1342,6 +1342,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (hsqldb?.handled) return hsqldb.result;
     const derby = await derbyQueryRunner?.(editor);
     if (derby?.handled) return derby.result;
+    const cockroach = await cockroachQueryRunner?.(editor);
+    if (cockroach?.handled) return cockroach.result;
     if (sqlDrafts.isRecovered(editor?.document)) {
       void vscode.window.showInformationMessage('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
       return;
@@ -2043,6 +2045,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachHSQLDBQueryRunner(runner) { hsqldbQueryRunner = runner; },
     attachDerbySource(source) { schemaTree.attachDerbySource(source); },
     attachDerbyQueryRunner(runner) { derbyQueryRunner = runner; },
+    attachCockroachSource(source) { schemaTree.attachCockroachSource(source); },
+    attachCockroachQueryRunner(runner) { cockroachQueryRunner = runner; },
     attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },
     refreshDatabaseExplorer() { schemaTree.refresh(); },
     selectedDatabaseProfileId() {
