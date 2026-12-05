@@ -1,0 +1,977 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json",
+    "docs/idea-official-body-review-addendum-125.json",
+    "docs/idea-official-body-review-addendum-126.json",
+    "docs/idea-official-body-review-addendum-127.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 1145,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 1185,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 90,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 1
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-128-001",
+      "title": "Spring scheduled-method manual trigger and debugging flow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html",
+      "relatedRequirementIds": [
+        "IDEA-055",
+        "IDEA-058",
+        "IDEA-114"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "analysis.html",
+      "officialTitle": "Analysis",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/analysis.html",
+      "markdownBodySha256": "76980af72731470c1e4d79488b50ec29e62a27eb18343acc706547039f834c54",
+      "markdownBodyBytes": 1730,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "analysis-index",
+      "documented": {
+        "entry": "Open Analysis help index.",
+        "interaction": "Follow dependency, profiler or code diagnostic links.",
+        "result": "Index is navigational, without a single new installed action."
+      },
+      "nextSameInputCheck": "Use linked concrete analysis tool for same-input check.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-style-markdown.html",
+      "officialTitle": "Markdown code style settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-style-markdown.html",
+      "markdownBodySha256": "df5d339c4fabf68af2e9f09b42477c55227e67f7e858a0250e9262185637f8a5",
+      "markdownBodyBytes": 4445,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "markdown-style",
+      "documented": {
+        "entry": "Settings > Editor > Code Style > Markdown.",
+        "interaction": "Set wrapping/braces, tabs, blank lines and spaces.",
+        "result": "Markdown reformat follows selected style."
+      },
+      "nextSameInputCheck": "Compare settings tabs and formatted file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "deploy-your-application-to-a-minikube-cluster.html",
+      "officialTitle": "Tutorial: deploy your application to a minikube cluster",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/deploy-your-application-to-a-minikube-cluster.html",
+      "markdownBodySha256": "4ee1f4abcdff9205d1eebeddf71a4ee71269ea73079c84eb21fbb7b030bb6c08",
+      "markdownBodyBytes": 14325,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-100",
+        "IDEA-070"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kubernetes-deploy",
+      "documented": {
+        "entry": "Clone/open Spring sample as Gradle, build in Gradle tool window, create Dockerfile and connect minikube in Services.",
+        "interaction": "Build image from Dockerfile gutter and deploy through Kubernetes controls.",
+        "result": "Built Spring image/resource becomes visible in cluster Services."
+      },
+      "nextSameInputCheck": "Compare clone import, Gradle build, Dockerfile gutter and cluster connection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "deployment-console.html",
+      "officialTitle": "Deployment console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/deployment-console.html",
+      "markdownBodySha256": "4aeb06046384f387c3824590bae88089c2831ab25d0e74dbd0aa098a6e76fdd9",
+      "markdownBodyBytes": 3288,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "deployment-output",
+      "documented": {
+        "entry": "Open Deployment console for an application-server run configuration.",
+        "interaction": "Use Deploy All, Undeploy, Refresh Deployment Status and Update Resources On Frame Deactivation toggle.",
+        "result": "Artifact icons show deployed/undeployed state synchronized with server."
+      },
+      "nextSameInputCheck": "Compare artifact list/icons, all four toolbar controls and run-config update setting.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "deployment-starting-page.html",
+      "officialTitle": "Deployment",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/deployment-starting-page.html",
+      "markdownBodySha256": "881886b25302bfa95577cedcaf96494ec66fcd915aa673727833865435493d57",
+      "markdownBodyBytes": 1116,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-100"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "deployment-index",
+      "documented": {
+        "entry": "Open Deployment help overview.",
+        "interaction": "Follow infrastructure and server-build/deploy links.",
+        "result": "Overview provides routes, no distinct operation."
+      },
+      "nextSameInputCheck": "Compare concrete linked deployment action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "expose-class-as-web-service-dialog.html",
+      "officialTitle": "Expose Class As Web Service dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/expose-class-as-web-service-dialog.html",
+      "markdownBodySha256": "f6f1fc8db6e07fd748aca74de787fe68a149844c94454f97651255cfd9ef3edf",
+      "markdownBodyBytes": 2736,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "soap-dialog",
+      "documented": {
+        "entry": "Context action on Java class > Expose Class as Web Service.",
+        "interaction": "Enter service name/URL, operation interface, protocol, encoding and WSDL item use.",
+        "result": "Descriptor/deployment code is generated from dialog values."
+      },
+      "nextSameInputCheck": "Compare field defaults/validation and generated service descriptor.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generate-instance-document-from-schema-dialog.html",
+      "officialTitle": "Generate Instance Document from Schema Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-instance-document-from-schema-dialog.html",
+      "markdownBodySha256": "494d7a269bd7ed87ae4a1f6100392b649dadb17991d9b00c6412cc4eb84a6bf3",
+      "markdownBodyBytes": 3534,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-generator",
+      "documented": {
+        "entry": "Tools > XML Actions > Generate XML Document from XSD Schema.",
+        "interaction": "Set XSD path, output name and restriction/unique checks.",
+        "result": "Instance XML file is generated."
+      },
+      "nextSameInputCheck": "Compare dialog fields, validation and generated XML.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generating-dtd.html",
+      "officialTitle": "Generating DTD",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generating-dtd.html",
+      "markdownBodySha256": "04eb7fe5528c1c3c4b895e55ea373f75557963a0c7b16e82cc9af2bb5f103bfc",
+      "markdownBodyBytes": 2181,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-generator",
+      "documented": {
+        "entry": "Open XML/DTD editor; Tools > XML Actions > Generate DTD or Convert Schema.",
+        "interaction": "Choose source/output and Advanced conversion options.",
+        "result": "DTD or XSD/schema output is created."
+      },
+      "nextSameInputCheck": "Compare menu, conversion dialog and resulting file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "grammar.html",
+      "officialTitle": "Grammar",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/grammar.html",
+      "markdownBodySha256": "7e38fcca2caf9db0037e970a2436f36c07a592adfe1876f0f72d5a7017932176",
+      "markdownBodyBytes": 7889,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "natural-language",
+      "documented": {
+        "entry": "Enable Natural Languages plugin; Settings > Editor > Natural Languages > Grammar and Style.",
+        "interaction": "Choose language/file scope/rules, click grammar quick fix or auto-fix and review exceptions.",
+        "result": "Text warnings and corrected prose update in comments/docs."
+      },
+      "nextSameInputCheck": "Compare settings, highlight/intention, exception list and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "helm.html",
+      "officialTitle": "Helm",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/helm.html",
+      "markdownBodySha256": "9e80f8094b70705e98d20ec5bce88ff2dd4177297bacb9cedb2be4cbe9b71ba4",
+      "markdownBodyBytes": 7360,
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kubernetes-helm",
+      "documented": {
+        "entry": "Enable Kubernetes/Go Template plugins; Settings > Kubernetes > Helm path.",
+        "interaction": "Create Helm Chart in Project, preview rendered template, update dependencies and inspect issues.",
+        "result": "Chart files and rendered Kubernetes resources become visible."
+      },
+      "nextSameInputCheck": "Compare Helm executable Test/Install, New chart, preview pane and dependency actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "instance-tutorials.html",
+      "officialTitle": "IntelliJ IDEA tutorials",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/instance-tutorials.html",
+      "markdownBodySha256": "2a8907e907b54518673ff0bbe27217f268803f81c666a6909902ca6458213051",
+      "markdownBodyBytes": 14096,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "tutorial-index",
+      "documented": {
+        "entry": "Open IntelliJ IDEA tutorials index.",
+        "interaction": "Navigate first steps, Spring, testing, build, deployment and DB tutorials.",
+        "result": "Index is reference navigation only."
+      },
+      "nextSameInputCheck": "Use concrete tutorial task to validate UI.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "kubernetes.html",
+      "officialTitle": "Kubernetes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/kubernetes.html",
+      "markdownBodySha256": "2e8120726ad63b0852a5b7bf9cbf817524ceb93fda3cddaab7137020e95e6a74",
+      "markdownBodyBytes": 54232,
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kubernetes",
+      "documented": {
+        "entry": "Enable Kubernetes plugin; Settings > Build, Execution, Deployment > Kubernetes.",
+        "interaction": "Set kubectl/kubeconfig/API version; create resource files, edit schema validation and manage cluster in Services.",
+        "result": "Kubernetes YAML resolves and cluster tree/actions become available."
+      },
+      "nextSameInputCheck": "Compare Settings Test/Install, kubeconfig scope, resource editor and Services cluster.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "language-services.html",
+      "officialTitle": "Language Services",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/language-services.html",
+      "markdownBodySha256": "54e0ba403047523ab986601711eba2efc6b80cde82707bdb4f38e325d12cfc8b",
+      "markdownBodyBytes": 7970,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "language-service-memory",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > TypeScript > Language Services Memory.",
+        "interaction": "Choose automatic increase or explicit memory limit; adjust startup timeout after failure.",
+        "result": "Language service restarts or reports memory constraints."
+      },
+      "nextSameInputCheck": "Compare settings fields and diagnostic notification.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "licensing-and-useful-links.html",
+      "officialTitle": "Licensing and useful links",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/licensing-and-useful-links.html",
+      "markdownBodySha256": "1ef05daceaeb73f49848d2c93401e0c597a73d76968b5ba6d67f9792008377d5",
+      "markdownBodyBytes": 3711,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "license-index",
+      "documented": {
+        "entry": "Open Licensing and useful links help page.",
+        "interaction": "Read subscription options and follow licensing links.",
+        "result": "Reference page does not specify a unique IDE operation."
+      },
+      "nextSameInputCheck": "Verify license dialog in registration topic separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "markdown-reference.html",
+      "officialTitle": "Markdown language settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/markdown-reference.html",
+      "markdownBodySha256": "9719e82074038bdf2a081554220730620a85abc2e6cfb2c22ecfbb63376895a4",
+      "markdownBodyBytes": 3754,
+      "relatedRequirementIds": [
+        "IDEA-108"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "markdown-settings",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > Markdown.",
+        "interaction": "Configure preview renderer, custom CSS and Pandoc integration.",
+        "result": "Markdown preview/export uses selected settings."
+      },
+      "nextSameInputCheck": "Compare settings page and rendered preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "markdown.html",
+      "officialTitle": "Markdown",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/markdown.html",
+      "markdownBodySha256": "465d7471587e43e39e134bb3cbc5ce50142c5384425cfb918ffe62aba8797216",
+      "markdownBodyBytes": 33724,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "markdown-editor",
+      "documented": {
+        "entry": "Enable Markdown plugin; Project > New > Markdown file.",
+        "interaction": "Use floating formatting toolbar, links/images, preview and toolbar customization.",
+        "result": "Markdown source and preview change with editor actions."
+      },
+      "nextSameInputCheck": "Compare New menu, toolbar positions, link/image popup and preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "monitor-soap-messages-dialog.html",
+      "officialTitle": "Monitor SOAP Messages dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/monitor-soap-messages-dialog.html",
+      "markdownBodySha256": "c51d61ad59d164c4883b415a194591338e026319ba9dd9d8c6b7118de50d9e0c",
+      "markdownBodyBytes": 1042,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "soap-monitor",
+      "documented": {
+        "entry": "Open Monitor SOAP Messages action.",
+        "interaction": "Choose monitor settings and view captured SOAP request/response.",
+        "result": "Dialog/monitor shows message exchange."
+      },
+      "nextSameInputCheck": "Compare dialog fields and trace list.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "new-in-this-release.html",
+      "officialTitle": "New in IntelliJ IDEA 2026.3",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/new-in-this-release.html",
+      "markdownBodySha256": "38fde85742b1935a57028c1be6b81955ed183d7d1425e44546a95a6fa5fed716",
+      "markdownBodyBytes": 2799,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "release-index",
+      "documented": {
+        "entry": "Open New in IntelliJ IDEA 2026.3 page.",
+        "interaction": "Follow release/blog links.",
+        "result": "Release index is informational, without a distinct action."
+      },
+      "nextSameInputCheck": "Do not infer installed UI behavior from release list alone.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "opentofu.html",
+      "officialTitle": "OpenTofu",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/opentofu.html",
+      "markdownBodySha256": "fd3baf20636b9a31cffc4c5faf718a96bfd4280502fdbc28682d80619cb04dfc",
+      "markdownBodyBytes": 1542,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "terraform-optional",
+      "documented": {
+        "entry": "Install Terraform/HCL support; Settings > Tools > Terraform Tools.",
+        "interaction": "Specify OpenTofu executable path.",
+        "result": "OpenTofu actions use configured binary."
+      },
+      "nextSameInputCheck": "Compare executable picker and validation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "proofreading.html",
+      "officialTitle": "Natural languages",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/proofreading.html",
+      "markdownBodySha256": "134e395c54c89a344f0bd8e6c819a0c9abc38895c06f6bcdc9b4019c9a38551e",
+      "markdownBodyBytes": 3695,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "natural-language",
+      "documented": {
+        "entry": "Enable Natural Languages plugin; Settings > Editor > Natural Languages.",
+        "interaction": "Add spelling/grammar language and enable AI agent specification analysis.",
+        "result": "Prose/agent instructions get inspections."
+      },
+      "nextSameInputCheck": "Compare language list, scope and editor warnings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "referencing-xml-schemas-and-dtds.html",
+      "officialTitle": "Referencing XML schemas and DTDs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/referencing-xml-schemas-and-dtds.html",
+      "markdownBodySha256": "d1485d63b40f8c88c32cc77386e195bce6c4ebf5ae6afc407e818080f80f349a",
+      "markdownBodyBytes": 3453,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-schema",
+      "documented": {
+        "entry": "Open XML file with unresolved schema/DTD URL.",
+        "interaction": "Use context action to map external resource to local schema or download reference.",
+        "result": "XML references resolve and validation/completion use mapped schema."
+      },
+      "nextSameInputCheck": "Compare unresolved URL intention, Map External Resource dialog and errors.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "register.html",
+      "officialTitle": "Register IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/register.html",
+      "markdownBodySha256": "54ffb83c7fc25cee45586240c4b1de9c70a6c341749c03be78d0ecd380eca4f4",
+      "markdownBodyBytes": 10563,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "license-flow",
+      "documented": {
+        "entry": "Open IDE activation/licensing dialog.",
+        "interaction": "Choose free/trial/subscription, JetBrains Account/browser or token sign-in, and switch active user.",
+        "result": "IDE activation state and entitled features update."
+      },
+      "nextSameInputCheck": "Compare first-run/Help entry, browser handoff, token form and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-xslt.html",
+      "officialTitle": "Run/Debug configuration: XSLT",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-xslt.html",
+      "markdownBodySha256": "0e983153c8f17d34a8297e14dc3e4562381bb8d16dcae4d69b336d1da98c3cf1",
+      "markdownBodyBytes": 16769,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "xml-run",
+      "documented": {
+        "entry": "Enable XPathView + XSLT; Run > Edit Configurations > XSLT.",
+        "interaction": "Choose stylesheet/XML input, output, parameters, JDK/VM and Before launch tasks.",
+        "result": "XSLT transformation runs with selected output."
+      },
+      "nextSameInputCheck": "Compare config tabs and Run output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-kotlin-interactively.html",
+      "officialTitle": "Run Kotlin interactively",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-kotlin-interactively.html",
+      "markdownBodySha256": "e829373037a5a3e062b534a90fdd89faca3775d86f02121b96b9b1b25ddf95ba",
+      "markdownBodyBytes": 3223,
+      "relatedRequirementIds": [
+        "IDEA-044",
+        "IDEA-049"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kotlin-scratch",
+      "documented": {
+        "entry": "File > New > Scratch File > Kotlin.",
+        "interaction": "Run scratch from editor gutter/shortcut; inspect Kotlin Playground option.",
+        "result": "Kotlin expression output appears near scratch."
+      },
+      "nextSameInputCheck": "Compare New Scratch language chooser, run action and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scheduled-tasks.html",
+      "officialTitle": "Scheduled Tasks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scheduled-tasks.html",
+      "markdownBodySha256": "9cec1cef5bab89d5359bb804acf72f45a6bd290e3b22b65f30d48d0041a1bff7",
+      "markdownBodyBytes": 4030,
+      "relatedRequirementIds": [
+        "IDEA-055",
+        "IDEA-058",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-128-001",
+        "title": "Spring scheduled-method manual trigger and debugging flow"
+      },
+      "workGroup": "spring-scheduled",
+      "documented": {
+        "entry": "Enable bundled Cron Expressions plugin; open Spring @Scheduled method and Spring Boot run config.",
+        "interaction": "Use cron completion/inlay; Run > Edit Configurations > Modify options > Enable Scheduled Debugger (JVMTI), then click gutter Trigger icon.",
+        "result": "Scheduled invocation starts immediately and can hit debugger breakpoint."
+      },
+      "nextSameInputCheck": "Compare cron popup/inlay, Modify options toggle, gutter icon and breakpoint.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "show-deployed-web-services-dialog.html",
+      "officialTitle": "Show Deployed Web Services dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/show-deployed-web-services-dialog.html",
+      "markdownBodySha256": "d52cfde89a6cdb05b037ebd806b31239b96c7dee0dd3508c50fb5e11960a603b",
+      "markdownBodyBytes": 1358,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "soap-deployment",
+      "documented": {
+        "entry": "Open Show Deployed Web Services action.",
+        "interaction": "Inspect listed deployed services and selected server endpoint.",
+        "result": "Dialog displays current deployed service list."
+      },
+      "nextSameInputCheck": "Compare dialog columns and refresh/server selection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "space.html",
+      "officialTitle": "Space",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/space.html",
+      "markdownBodySha256": "48d7158710f5fa3d7ce7bd6a7094141ad012406875aa14072481138e25bb3f55",
+      "markdownBodyBytes": 567,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-integration-status",
+      "documented": {
+        "entry": "Open JetBrains Space help topic.",
+        "interaction": "Check integration/plugin status and linked help.",
+        "result": "This page does not establish current bundled Space UI parity."
+      },
+      "nextSameInputCheck": "Inspect plugin listing separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "specifying-assembly-descriptor-references.html",
+      "officialTitle": "Specify assembly descriptor references",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/specifying-assembly-descriptor-references.html",
+      "markdownBodySha256": "fd3cefdd8df3b0185b678e71f72c10aea690c0665f1cb720cdfe36f1db312abb",
+      "markdownBodyBytes": 517,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-descriptor",
+      "documented": {
+        "entry": "Open web.xml deployment descriptor for a Jakarta web application.",
+        "interaction": "Specify assembly descriptor references for EJB/Web Services integrations through linked Web application element actions.",
+        "result": "web.xml describes application component references."
+      },
+      "nextSameInputCheck": "Compare concrete linked Create Web application elements dialog; this page is conceptual.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "struts-2.html",
+      "officialTitle": "Struts 2",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/struts-2.html",
+      "markdownBodySha256": "2da8dff3250f85bf9d9a3ddc443968011112430141a5f30e70d31e5ee49776d4",
+      "markdownBodyBytes": 558,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "legacy-framework-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and search for Struts 2.",
+        "interaction": "Current page states plugin unsupported after IDEA 2023.1.",
+        "result": "No supported 2026.3 Struts 2 workflow is established."
+      },
+      "nextSameInputCheck": "Compare compatibility before any workflow claim.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "struts-framework.html",
+      "officialTitle": "Struts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/struts-framework.html",
+      "markdownBodySha256": "e862d70b7a021e8cb16b0760a03a5993b6eb3be07c81ec50427a656e098f1f2d",
+      "markdownBodyBytes": 452,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "legacy-framework-status",
+      "documented": {
+        "entry": "Open Struts help topic.",
+        "interaction": "Check plugin support status and historical links.",
+        "result": "No current bundled Struts flow is established by this page."
+      },
+      "nextSameInputCheck": "Compare plugin listing only.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "template-data-languages.html",
+      "officialTitle": "Template languages: Velocity and FreeMarker",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/template-data-languages.html",
+      "markdownBodySha256": "46f340b20d65e3a91c1837012709f664579531a317cdab21e8a6707364674085",
+      "markdownBodyBytes": 7259,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "template-language",
+      "documented": {
+        "entry": "Install Velocity/FreeMarker; Settings > Languages & Frameworks > Template Data Languages.",
+        "interaction": "Map template data language by directory/file, add file-type pattern and fix unresolved reference through intention.",
+        "result": "Template expressions resolve in selected language context."
+      },
+      "nextSameInputCheck": "Compare tree mapping cells, wildcard dialog and reference quick fix.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "terraform.html",
+      "officialTitle": "Terraform",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/terraform.html",
+      "markdownBodySha256": "22f8cffb2a819f258417fd7378d354d3167355f2ef18bc54ea266bab74bb4753",
+      "markdownBodyBytes": 21860,
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "terraform-optional",
+      "documented": {
+        "entry": "Install Terraform and HCL; Settings > Tools > Terraform Tools.",
+        "interaction": "Set binary, create Terraform file, edit HCL, navigate template refs and run validation/plan.",
+        "result": "Infrastructure configuration is parsed and actions produce plan/result."
+      },
+      "nextSameInputCheck": "Compare plugin gate, New file dialog, Ctrl+click target and tool output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "terragrunt.html",
+      "officialTitle": "Terragrunt",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/terragrunt.html",
+      "markdownBodySha256": "799e8c7c553aaf8df0cfe13a1bc4fcde446e72e9290484718431b921668149c5",
+      "markdownBodyBytes": 1593,
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "terraform-optional",
+      "documented": {
+        "entry": "Settings > Tools > Terraform Tools > Terragrunt executable.",
+        "interaction": "Set local Terragrunt path for HCL/Terraform workflow.",
+        "result": "Terragrunt command uses configured binary."
+      },
+      "nextSameInputCheck": "Compare path field and command result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "textmate.html",
+      "officialTitle": "TextMate",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/textmate.html",
+      "markdownBodySha256": "d3ec8ee559d0f10db71dfc43c8bac39908a1bb28fda64309e969322ac097b9cb",
+      "markdownBodyBytes": 3178,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "textmate-plugin",
+      "documented": {
+        "entry": "Enable TextMate Bundles; Settings > Editor > TextMate Bundles.",
+        "interaction": "Add local bundle and test syntax support in a file.",
+        "result": "Imported bundle provides highlighting and snippets."
+      },
+      "nextSameInputCheck": "Compare Add chooser, recognized bundle list and editor output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "touch-bar-support.html",
+      "officialTitle": "Touch bar support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/touch-bar-support.html",
+      "markdownBodySha256": "686c7def0dbede58e90e5f7fb71c57ddd97ed3b9d910738e930470e8f2620bae",
+      "markdownBodyBytes": 5140,
+      "relatedRequirementIds": [
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "mac-only",
+      "documented": {
+        "entry": "On supported macOS hardware, enable/customize Touch Bar.",
+        "interaction": "Select context commands/function keys.",
+        "result": "Touch Bar updates on macOS; this is outside Windows same-input target."
+      },
+      "nextSameInputCheck": "Mark Windows installation branch not applicable; no parity claim.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-configuring-generic-task-server.html",
+      "officialTitle": "Tutorial: Configure a generic task server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-configuring-generic-task-server.html",
+      "markdownBodySha256": "76001e6174289b026297f5cacb36eabd0327c324913e6d7b07167aa10a4e9b09",
+      "markdownBodyBytes": 4754,
+      "relatedRequirementIds": [
+        "IDEA-114",
+        "IDEA-112"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "issue-tracker",
+      "documented": {
+        "entry": "Enable Issue Trackers; Settings > Tools > Tasks > Servers > Add Generic.",
+        "interaction": "Enter URL/auth, query variables and response selectors; load issues.",
+        "result": "Issue list appears for task context."
+      },
+      "nextSameInputCheck": "Compare server form, authentication, selector tabs and issue result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-deploy-s3-bucket-using-terraform.html",
+      "officialTitle": "Tutorial: Deploy an AWS S3 bucket using Terraform",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-deploy-s3-bucket-using-terraform.html",
+      "markdownBodySha256": "43bbec6d411882e3de12897e00e61a182493ab59210fd7d0a811ed527802e28e",
+      "markdownBodyBytes": 14213,
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "terraform-tutorial",
+      "documented": {
+        "entry": "Create Empty Project, configure AWS and Terraform binary, Project > New > Terraform File.",
+        "interaction": "Add provider/S3 resource and run Terraform init/plan/apply from IDE/terminal.",
+        "result": "S3 resource is deployed when credentials and approval permit."
+      },
+      "nextSameInputCheck": "Compare project widget/New wizard, file template and run output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-structural-search-and-replace-in-kotlin.html",
+      "officialTitle": "Tutorial: Structural search and replace in Kotlin",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-structural-search-and-replace-in-kotlin.html",
+      "markdownBodySha256": "f5db4cdc863c08cbed4f5cb850f14dd14abba8243c0f30100a601d7a53121dcd",
+      "markdownBodyBytes": 7142,
+      "relatedRequirementIds": [
+        "IDEA-021",
+        "IDEA-044"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kotlin-structural",
+      "documented": {
+        "entry": "Open Search/Replace Structurally in Kotlin project.",
+        "interaction": "Choose template, add type filter, preview/replace matches, save template or create inspection.",
+        "result": "Selected syntax-tree matches are rewritten or flagged."
+      },
+      "nextSameInputCheck": "Compare pattern dialog, filter pane, Find results and saved inspection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-use-idea-as-default-command-line-merge-tool.html",
+      "officialTitle": "Tutorial: Use IntellJ IDEA as default command-line merge tool",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-use-idea-as-default-command-line-merge-tool.html",
+      "markdownBodySha256": "850ebfd1dadfeff763956c06977a2dcc6683862b5ec73d999b1fbed86d566700",
+      "markdownBodyBytes": 5205,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-092"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-merge",
+      "documented": {
+        "entry": "Configure Git mergetool in .gitconfig to invoke IDE.",
+        "interaction": "Trigger merge conflict and resolve in IntelliJ three-way merge UI.",
+        "result": "Conflict is marked resolved with chosen edits."
+      },
+      "nextSameInputCheck": "Compare CLI launch, merge dialog, Accept/Apply and Git status.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "updating-applications-on-application-servers.html",
+      "officialTitle": "Updating applications on application servers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/updating-applications-on-application-servers.html",
+      "markdownBodySha256": "0fa850a49be2c056860f5c61cb982a76df5a3342a1f5f30dbb7a6735a9f10f5f",
+      "markdownBodyBytes": 7271,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "server-update",
+      "documented": {
+        "entry": "Run or Services tool window > deployed application > Update.",
+        "interaction": "Choose update policy and configure default action in application server run config.",
+        "result": "Running application is reloaded/redeployed per policy."
+      },
+      "nextSameInputCheck": "Compare Update menu, policy dialog, run config and server state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
