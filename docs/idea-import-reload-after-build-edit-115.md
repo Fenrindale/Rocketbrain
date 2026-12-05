@@ -13,4 +13,4 @@
 
 Maven 또는 Gradle 파일을 편집하면 도구창은 기존 JDT 관찰과 디스크가 다름을 표시했다. 그러나 `Reload Project`도 같은 오래된 지문을 요구해, 사용자가 바로 다시 가져올 수 없었다. 이제 Reload는 변경된 설명자를 확인창에 명시하고, 사용자가 승인한 **현재** 파일 지문을 JDT 재동기화 요청에 고정한다. 확인창이 열린 사이 파일이나 모듈 그래프가 다시 달라지면 실행하지 않는다. 기존 작업·의존성 명령은 오래된 트리에서 계속 차단된다.
 
-`test/java-build-tool-windows.test.js` 7/7은 Maven·Gradle 수정 뒤 Reload, 재수정 경합 차단, 취소, 오래된 작업 차단을 확인했다. 그중 Maven 경로 한 건은 모의 JDT를 사용하는 실제 Java workbench의 `java.project.changeImportedProjects` 호출까지 확인했다. 실제 Gradle/Maven 서버 동기화, 원본 UI 배치, 설치본에서 버튼 클릭은 이 검사의 결과가 아니다.
+`test/java-build-tool-windows.test.js` 9/9는 Maven·Gradle 수정 뒤 Reload, 취소, 오래된 작업 차단, 두 Maven 프로젝트의 Reload All을 확인했다. 첫 프로젝트 재동기화로 도구창 모델이 다시 만들어져도 두 번째 프로젝트로 이어졌고, 그 사이 두 번째 POM이 달라지면 승인 전 지문과 대조해 실행을 중단했다. Maven 경로 한 건은 모의 JDT를 사용하는 실제 Java workbench의 `java.project.changeImportedProjects` 호출까지 확인했다. 실제 Gradle/Maven 서버 동기화, 원본 UI 배치, 설치본에서 버튼 클릭은 이 검사의 결과가 아니다.

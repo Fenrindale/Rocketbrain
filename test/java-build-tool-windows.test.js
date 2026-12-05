@@ -69,6 +69,16 @@ function fixture(t) {
   return {parent,workspace,maven,gradle,projects,tasks,calls,workbench,handlers,views,answers,vscode,service};
 }
 
+function twoMavenFixture(t) {
+  const f=fixture(t), second=path.join(f.workspace,'service-two');
+  fs.mkdirSync(second);
+  fs.writeFileSync(path.join(second,'pom.xml'),'<project><modelVersion>4.0.0</modelVersion></project>');
+  f.projects.push({id:'maven-project-two',uri:pathToFileURL(second).href,root:second,
+    name:'service-two',tool:'maven',buildFingerprint:M.buildFingerprint(second),libraries:[]});
+  f.service.refreshView();
+  return {f,second};
+}
+
 test('Maven and Gradle have separate project trees with observed lifecycle, profiles, tasks and dependencies',t => {
   const f = fixture(t);
   const maven = f.service.getModel('maven'), gradle = f.service.getModel('gradle');
@@ -158,6 +168,41 @@ test('Gradle reload reviews edited build files and rejects a second edit during 
   };
   await assert.rejects(f.service.reloadAll('gradle'),/reviewed build descriptor or module graph changed/);
   assert.equal(f.calls.reload.length,1);
+  f.service.dispose();
+});
+
+test('Reload All continues across two edited Maven projects after the first project refreshes the tree',async t => {
+  const {f,second}=twoMavenFixture(t);
+  for (const root of [f.maven,second]) fs.appendFileSync(path.join(root,'pom.xml'),'\n<!-- edited -->');
+  f.service.refreshView();
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    const project=f.projects.find(item=>item.uri===options.projectUri);
+    project.buildFingerprint=M.buildFingerprint(project.root);
+    return f.workbench.getSnapshot();
+  };
+  await f.service.reloadAll('maven');
+  assert.deepEqual(f.calls.reload.map(item=>item.projectUri),[f.projects[0].uri,f.projects[2].uri]);
+  assert.equal(f.calls.reload[0].expectedFingerprint,M.buildFingerprint(f.maven));
+  assert.equal(f.calls.reload[1].expectedFingerprint,M.buildFingerprint(second));
+  f.service.dispose();
+});
+
+test('Reload All does not run a second Maven project changed during the first resync',async t => {
+  const {f,second}=twoMavenFixture(t);
+  for (const root of [f.maven,second]) fs.appendFileSync(path.join(root,'pom.xml'),'\n<!-- reviewed edit -->');
+  const secondFingerprint=M.buildFingerprint(second);
+  f.service.refreshView();
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    if (f.calls.reload.length===1) fs.appendFileSync(path.join(second,'pom.xml'),'\n<!-- later edit -->');
+    const project=f.projects.find(item=>item.uri===options.projectUri);
+    project.buildFingerprint=M.buildFingerprint(project.root);
+    return f.workbench.getSnapshot();
+  };
+  await assert.rejects(f.service.reloadAll('maven'),/reviewed build descriptor or module graph changed/);
+  assert.equal(f.calls.reload.length,1);
+  assert.notEqual(M.buildFingerprint(second),secondFingerprint);
   f.service.dispose();
 });
 

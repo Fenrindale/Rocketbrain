@@ -86,14 +86,20 @@ function registerBuildToolWindows(vscode, workbench, output) {
     refreshView();
     return snapshot();
   }
-  async function reloadOne(tool,arg,confirmed=false) {
+  async function reloadOne(tool,arg,confirmed=false,approved) {
     const node = await chooseProject(tool,arg);
     if (!node) return null;
+    if (confirmed && !approved) throw M.fail('Review the selected projects before reloading them.');
     const project = currentProject(tool,node,{allowChangedBuildFiles:true});
     const file = descriptor(project,roots());
-    const fingerprint = M.buildFingerprint(project.root);
-    const digest = M.hash(fs.readFileSync(file,'utf8'));
-    const moduleFingerprint = M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint;
+    if (approved && (approved.node.id !== node.id || approved.project.uri !== project.uri ||
+        approved.project.root !== project.root || approved.file !== file)) {
+      throw M.fail('The reviewed project or build descriptor changed. Refresh and review it again.');
+    }
+    const fingerprint = approved ? approved.fingerprint : M.buildFingerprint(project.root);
+    const digest = approved ? approved.digest : M.hash(fs.readFileSync(file,'utf8'));
+    const moduleFingerprint = approved ? approved.moduleFingerprint :
+      M.verifiedModuleGraph(project.root,tool,roots())?.fingerprint;
     if (!confirmed) {
       const choice = await vscode.window.showWarningMessage(
         `Reload ${project.name} from ${path.basename(file)}? ` +
@@ -139,12 +145,13 @@ function registerBuildToolWindows(vscode, workbench, output) {
       }
     }
     const results = [];
-    for (const node of nodes) {
-      const current = models[tool].nodes.get(node.id);
-      if (!current || current.fingerprint !== node.fingerprint || current.projectUri !== node.projectUri) {
+    for (const item of reviewed) {
+      const current = models[tool].nodes.get(item.node.id);
+      if (!current || current.fingerprint !== item.node.fingerprint ||
+          current.projectUri !== item.node.projectUri) {
         throw M.fail('The project list changed during reload. Review the remaining projects.');
       }
-      results.push(await reloadOne(tool,current,true));
+      results.push(await reloadOne(tool,current,true,item));
     }
     return results;
   }
