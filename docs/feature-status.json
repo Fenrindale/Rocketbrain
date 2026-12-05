@@ -5,7 +5,7 @@
   "fullProductParityVerified": false,
   "desktop01120SourceRound": {
     "date": "2026-12-05",
-    "status": "integrated-source-and-owned-backend-verified-installed-input-unverified",
+    "status": "integrated-source-owned-backend-and-isolated-package-hash-verified-installed-input-unverified",
     "desktopVersion": "0.112.0",
     "extensionVersion": "0.263.0",
     "datagripSearchKind": {
@@ -38,7 +38,18 @@
     "baseline216RowStatusesChanged": 0,
     "integratedDesktopSyntheticTests": { "total": 307, "passed": 307, "failed": 0 },
     "focusedSourceTests": { "total": 77, "passed": 75, "skipped": 2, "failed": 0 },
-    "isolatedPackageProduced": false,
+    "isolatedPackage": {
+      "vsixSha256": "72b727d58fdeacf6bf8532d1100e93365a514a1f8a7bd18f5cea04c7000cfc28",
+      "installerSha256": "34617113fceaf19a6fd3362632278c788983875d6021c6f054ea8ef0601b6933",
+      "workbenchSha256": "b7cf32e1f8cf12ab1921fc63b0376ee67545d520b00ee434bd8e49ae4826171c",
+      "installedManifestSha256": "e96a8ebdce540a5d2aac92e790da7088ad7f7bbdeddf6c146e42ef79ba1cb84e",
+      "installedBundleSha256": "15175683d8ef45d21f71eb791ee8d6bea368237508f778a58f852a2585051685",
+      "installedBundleMatchesSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "isolatedDataSourceDialogLiveRerun": { "total": 3, "passed": 3, "failed": 0 },
     "extensionBuildPassed": true,
     "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
     "sameInputPairedScreenGates": 0,
@@ -48,6 +59,7 @@
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01120-source-status-20261205.md",
+      "docs/desktop-01120-package-candidate-20261205.md",
       "docs/datagrip-kind-query-source-111.md",
       "docs/datagrip-kind-query-live-112.md",
       "docs/execute-routine-source-candidate-112.md",
