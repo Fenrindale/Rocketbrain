@@ -1252,6 +1252,7 @@
       { "command": "rocketbrain.editor.expandSelection", "title": "Expand Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.shrinkSelection", "title": "Shrink Semantic Selection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin|sql|rocketbrain-jdbc)$/" },
       { "command": "rocketbrain.editor.quickDocumentation", "title": "Quick Code Documentation", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
+      { "command": "rocketbrain.editor.documentationToolWindow", "title": "Open in Documentation Tool Window", "category": "View", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.editor.quickDefinition", "title": "Quick Definition", "category": "View", "enablement": "isWorkspaceTrusted && resourceScheme == file && editorLangId == java" },
       { "command": "rocketbrain.editor.callSignatures", "title": "Show Call Signatures", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
       { "command": "rocketbrain.editor.configureCodeHints", "title": "Configure Code Hints", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|kotlin)$/" },
@@ -1936,6 +1937,11 @@
           "icon": "media/rocketbrain.svg"
         },
         {
+          "id": "rocketbrain-java-documentation",
+          "title": "Documentation",
+          "icon": "media/rocketbrain.svg"
+        },
+        {
           "id": "rocketbrain-git-log",
           "title": "Git Log",
           "icon": "media/rocketbrain.svg"
@@ -1963,6 +1969,14 @@
         {
           "id": "rocketbrain.java.bytecode",
           "name": "Bytecode",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode == intellij"
+        }
+      ],
+      "rocketbrain-java-documentation": [
+        {
+          "id": "rocketbrain.java.documentation",
+          "name": "Documentation",
           "type": "webview",
           "when": "rocketbrain.workspaceMode == intellij"
         }
@@ -2226,6 +2240,7 @@
         { "command": "rocketbrain.editor.configureCodeHints", "group": "editing@2" },
         { "command": "rocketbrain.editor.callSignatures", "group": "editing@3" },
         { "command": "rocketbrain.editor.quickDocumentation", "group": "analysis@1" },
+        { "command": "rocketbrain.editor.documentationToolWindow", "group": "analysis@1.5" },
         { "command": "rocketbrain.editor.quickDefinition", "group": "analysis@2" },
         { "command": "rocketbrain.editor.inspectSemanticToken", "group": "analysis@3" }
       ],

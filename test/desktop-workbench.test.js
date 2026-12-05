@@ -2493,6 +2493,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-gradle-tools', 2],
     ['workbench.view.extension.rocketbrain-java-run', 1],
     ['workbench.view.extension.rocketbrain-java-debug', 1],
+    ['workbench.view.extension.rocketbrain-java-documentation', 1],
     ['workbench.view.extension.rocketbrain-git-log', 1],
     ['workbench.view.extension.rocketbrain-git-commit', 0],
     ['workbench.view.extension.rocketbrain-infrastructure', 0],
@@ -2503,7 +2504,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
     ['workbench.view.extension.rocketbrain-db-services-panel', 1], ['rocketbrain.results', 1],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
-    ['rocketbrain.java.debugTool', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
+    ['rocketbrain.java.debugTool', 1], ['rocketbrain.java.documentation', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
     ['rocketbrain.dbServices', 1],
     ['workbench.panel.markers.view', 1], ['terminal', 1],
@@ -2512,7 +2513,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   const viewContainers = new Map([['outline', restoredOutline ? 'outline' : 'workbench.view.explorer'],
     ['rocketbrain.project', 'workbench.view.extension.rocketbrain'],
     ['rocketbrain.databases', 'workbench.view.extension.rocketbrain-database'],
-    ['rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run']]);
+    ['rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run'],
+    ['rocketbrain.java.documentation', 'workbench.view.extension.rocketbrain-java-documentation']]);
   viewContainers.set('rocketbrain.results', 'workbench.view.extension.rocketbrain-query-panel');
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
     ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
@@ -3311,7 +3313,7 @@ test('the header keeps project and branch first while the Java rail separates up
   ]);
   assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Project', 'Structure', 'Commit']);
   assert.deepEqual(javaBottomTools.children.map(item => item.attributes.get('aria-label')),
-    ['Build', 'Run', 'Find', 'Terminal', 'Problems', 'Version Control', 'Git Log']);
+    ['Build', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log']);
   button('Find').click();
   await flush();
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.java.findResults']);
@@ -10560,6 +10562,7 @@ test('the side rail connects each tool button directly to its native view or com
     ['Git Log', 'open-container', 'workbench.view.extension.rocketbrain-git-log', panel],
     ['Commit', 'open-container', 'workbench.view.extension.rocketbrain-git-commit', 'workbench.parts.sidebar'],
     ['Find', 'open-view', 'rocketbrain.java.findResults', panel],
+    ['Documentation', 'open-container', 'workbench.view.extension.rocketbrain-java-documentation', panel],
     ['Problems', 'open-view', 'workbench.panel.markers.view', panel],
     ['Terminal', 'open-view', 'terminal', panel],
   ];
@@ -10588,7 +10591,7 @@ test('the side rail connects each tool button directly to its native view or com
 
   await click('More Tools');
   assert.deepEqual(events.at(-2), ['pick', 'Select a tool window',
-    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Maven', 'Gradle', 'Infrastructure']]);
+    ['Project', 'Structure', 'Commit', 'Run', 'Find', 'Documentation', 'Terminal', 'Problems', 'Version Control', 'Git Log', 'Bookmarks', 'Debug', 'Output', 'Services', 'Java Tools', 'Maven', 'Gradle', 'Infrastructure']]);
   assert.deepEqual(events.at(-1), ['open-view', 'terminal']);
   await click('Database Mode');
   assert.equal(javaTools.hidden, true);

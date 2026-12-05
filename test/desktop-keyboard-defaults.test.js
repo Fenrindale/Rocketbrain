@@ -369,6 +369,19 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('unrelated.command'), []);
 });
 
+test('Java Ctrl+Q moves from editor hover into Documentation without stealing suggestion or intention contexts', () => {
+  const rows=evaluateProfile(false).filter(([key])=>key==='ctrl+q');
+  const clause=command=>rows.find(([,id])=>id===command)?.[2];
+  assert.match(clause('rocketbrain.editor.quickDocumentation'),
+    /editorTextFocus.*!suggestWidgetVisible.*rocketbrain\.workspaceMode == intellij.*\(editorLangId == java \|\| editorLangId == kotlin\).* !editorHoverVisible.*!codeActionMenuVisible.*isWorkspaceTrusted.*workspaceFolderCount > 0/u);
+  assert.match(clause('rocketbrain.editor.documentationToolWindow'),
+    /rocketbrain\.workspaceMode == intellij.*editorHoverVisible.*!suggestWidgetVisible.*!codeActionMenuVisible.*isWorkspaceTrusted/u);
+  assert.match(clause('editor.action.showHover'),
+    /rocketbrain\.workspaceMode != intellij \|\| \(editorLangId != java && editorLangId != kotlin\)/u);
+  assert.match(clause('toggleSuggestionDetails'),/suggestWidgetVisible/u);
+  assert.match(clause('rocketbrain.desktop.previewIntention'),/codeActionMenuVisible/u);
+});
+
 test('Desktop uses familiar Windows editing and symbol navigation keys where available', () => {
   const bindings = new Map(evaluateProfile(false).map(([key, command, clause]) => [command, [key, clause]]));
   for (const [key, command] of [

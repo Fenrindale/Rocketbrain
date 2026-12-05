@@ -707,6 +707,7 @@ const mavenContainer = 'workbench.view.extension.rocketbrain-maven-tools';
 const gradleContainer = 'workbench.view.extension.rocketbrain-gradle-tools';
 const javaRunContainer = 'workbench.view.extension.rocketbrain-java-run';
 const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
+const documentationContainer = 'workbench.view.extension.rocketbrain-java-documentation';
 const gitLogContainer = 'workbench.view.extension.rocketbrain-git-log';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
@@ -743,10 +744,11 @@ const toolWindowLocations = {
 	[Parts.PANEL_PART]: ViewContainerLocation.Panel,
 };
 const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, javaRunContainer,
-	javaDebugContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
+	javaDebugContainer, documentationContainer, gitLogContainer, gitCommitContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
 	'rocketbrain.java.runTool', 'rocketbrain.java.testResults', 'rocketbrain.java.debugTool',
+	'rocketbrain.java.documentation',
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.java.findResults', 'workbench.panel.markers.view',
 	'rocketbrain.java.servicesTool', 'rocketbrain.dbServices',
 	'terminal', 'rocketbrain.agentSessions.view'];
@@ -1628,6 +1630,7 @@ class RocketbrainWorkbench {
 			this.toolWindow('Commit', 'check', gitCommitContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Run', 'play', javaRunContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Find', 'search', 'rocketbrain.java.findResults', Parts.PANEL_PART),
+			this.toolWindow('Documentation', 'book', documentationContainer, Parts.PANEL_PART, 'container'),
 			this.toolWindow('Terminal', 'terminal', 'terminal', Parts.PANEL_PART),
 			this.toolWindow('Problems', 'warning', 'workbench.panel.markers.view', Parts.PANEL_PART),
 			this.toolWindow('Version Control', 'source-control', sourceControlContainer, Parts.SIDEBAR_PART, 'container'),

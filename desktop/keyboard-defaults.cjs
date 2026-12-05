@@ -193,7 +193,12 @@ const newBindings = [
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
   ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
-  ['ctrl+q', 'editor.action.showHover', editor + ' && !codeActionMenuVisible'],
+  ['ctrl+q', 'editor.action.showHover', editor +
+    ' && !codeActionMenuVisible && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin))'],
+  ['ctrl+q', 'rocketbrain.editor.quickDocumentation', editorJava +
+    ' && !editorHoverVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
+  ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',
+    'rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin) && resourceScheme == file && editorHoverVisible && !suggestWidgetVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'toggleSuggestionDetails', 'editorTextFocus && suggestWidgetVisible && rocketbrain.workspaceMode == intellij && editorLangId == java'],
   ['ctrl+q', 'rocketbrain.desktop.previewIntention', 'codeActionMenuVisible && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+i', 'rocketbrain.editor.quickDefinition', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
