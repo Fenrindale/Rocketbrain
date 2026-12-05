@@ -3,6 +3,7 @@
 const { qualifiedSqlName } = require('./object-reference');
 const { generatedDropSql, validateDropSql } = require('./confirm-drop');
 const { generatePojoSource, writePojoSource } = require('./pojo-source');
+const { diagnosticFiles, writeIntrospectorFiles } = require('./introspector-diagnostics');
 
 const commands = Object.freeze({
   connectSource: 'rocketbrain.db.explorer.connectSource',
@@ -33,10 +34,12 @@ const commands = Object.freeze({
   diagramPopup: 'rocketbrain.db.explorer.diagramPopup',
   generatePojos: 'rocketbrain.db.explorer.generatePojos',
   sqlGenerator: 'rocketbrain.db.explorer.sqlGenerator',
-  exportDdl: 'rocketbrain.db.explorer.exportDdl'
+  exportDdl: 'rocketbrain.db.explorer.exportDdl',
+  generateIntrospectorDiagnostics: 'rocketbrain.db.explorer.generateIntrospectorDiagnostics'
 });
 
-function createDatabaseExplorerActions(vscode, { database, dbConnections, schemaCatalog, getMode = () => 'datagrip' }) {
+function createDatabaseExplorerActions(vscode, { database, dbConnections, schemaCatalog,
+  getMode = () => 'datagrip', diagnosticsStorage }) {
   const list = () => dbConnections?.list?.() || [];
   const execute = (command, ...args) => vscode.commands.executeCommand(command, ...args);
   function trusted() {
@@ -369,10 +372,32 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     requireKind(active(item, { object: kindOf(item) === 'table' }), 'schema', 'table');
     return execute('rocketbrain.schema.exportDdl', item);
   }
+  async function generateIntrospectorDiagnostics(item) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = requireKind(active(selected), 'profile');
+    if (!diagnosticsStorage) throw Error('A local diagnostics storage directory is unavailable.');
+    const metadata = database.liveCatalogSnapshot();
+    const files = diagnosticFiles({ profile: context.row.profile, database: context.catalog.database,
+      schema: database.schema(), refresh: metadata?.refresh });
+    const assertCurrent = () => {
+      const current = context.assertSource();
+      if (current.catalog.connection !== context.catalog.connection ||
+          current.catalog.epoch !== context.catalog.epoch ||
+          current.catalog.database !== context.catalog.database) {
+        throw Error('The selected data source changed. Select it again.');
+      }
+    };
+    assertCurrent();
+    const directory = await writeIntrospectorFiles(diagnosticsStorage, files, assertCurrent);
+    const response = await vscode.window.showInformationMessage('Diagnostic information collected.', 'Open Directory');
+    if (response === 'Open Directory') await execute('revealFileInOS', vscode.Uri.file(directory));
+    return { state: 'created', directory };
+  }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
     removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
-    copyReference, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl };
+    copyReference, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl,
+    generateIntrospectorDiagnostics };
 }
 
 function registerDatabaseExplorerActions(context, vscode, dependencies) {

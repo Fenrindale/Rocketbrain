@@ -480,6 +480,7 @@
       { "command": "rocketbrain.jdbc.addDriver", "title": "Add JDBC Driver", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.openProfile", "title": "Open JDBC Connection", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(plug)" },
       { "command": "rocketbrain.jdbc.showLogSettings", "title": "Show JDBC Log Settings…", "category": "Diagnostics", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.explorer.generateIntrospectorDiagnostics", "title": "Generate Introspector Diagnostic Files", "category": "Diagnostics", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.jdbc.profiles", "title": "Manage JDBC Profiles", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.jdbc.newQuery", "title": "New JDBC Query", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.jdbcConnected" },
       { "command": "rocketbrain.oracle.debugRoutine", "title": "Debug Oracle Routine", "category": "Oracle", "enablement": "rocketbrain.oracleSourceReady && isWorkspaceTrusted" },
@@ -2261,7 +2262,8 @@
         { "command": "rocketbrain.db.explorer.diagramPopup", "group": "navigation@2" }
       ],
       "rocketbrain.db.explorer.diagnosticsMenu": [
-        { "command": "rocketbrain.jdbc.showLogSettings", "group": "logging@1" }
+        { "command": "rocketbrain.jdbc.showLogSettings", "group": "logging@1" },
+        { "command": "rocketbrain.db.explorer.generateIntrospectorDiagnostics", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfileActive && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "introspection@2" }
       ],
       "rocketbrain.db.explorer.newObjectMenu": [
         { "command": "rocketbrain.db.explorer.newTable", "when": "viewItem == rocketbrain.schema && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted", "group": "object@1" },

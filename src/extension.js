@@ -133,7 +133,8 @@ async function activate(context) {
   database.setCatalogReveal(schemaCatalog.reveal);
   database.attachSchemaCatalog(schemaCatalog);
   require('./db/database-explorer-actions-vscode').registerDatabaseExplorerActions(context, vscode,
-    { database, dbConnections, schemaCatalog, getMode: () => workspaceMode });
+    { database, dbConnections, schemaCatalog, getMode: () => workspaceMode,
+      diagnosticsStorage: context.globalStorageUri?.fsPath });
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog, desktop });
   const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
   let localSqlAssistant, sqlProposalReview;
