@@ -517,7 +517,7 @@
           "src/git/clone-vscode.js",
           "src/git/clone-core.js"
         ],
-        "finding": "HTTPS and SSH direct routes exist; actual private Enterprise repository success unknown"
+        "finding": "Enterprise tab now exposes direct HTTPS/SSH with installed Git credentials or keys, separate from account login. The core cloned one private Enterprise Java/Gradle repository with an explicit CLI token after enabling Windows long paths; the tab's Git credential route and installed same-input flow remain unpaired."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
@@ -566,7 +566,7 @@
           "src/git/clone-vscode.js",
           "src/java/project-import-vscode.js"
         ],
-        "finding": "Clone Safe Mode now hands Maven/Gradle projects to Java Open so a pending model survives the window transition and later trust. Source continuation, New/Current/Ask window choice, and checked module/source-root counts in the Clone review notice exist. DataGrip Clone can attach a verified clone to the current project. The uninterrupted Enterprise-to-Java installed journey remains unknown."
+        "finding": "Clone Safe Mode hands Maven/Gradle projects to Java Open so a pending model survives the window transition and later trust. Source continuation, New/Current/Ask window choice, and checked module/source-root counts in the Clone review notice exist. DataGrip Clone can attach a verified clone to the current project. A separate private Enterprise clone and source-only real JDT definition test passed; the uninterrupted Enterprise-to-Java installed journey remains unknown."
       },
       "originalObservedEvidence": [],
       "installedSameInput": "not-observed"
