@@ -4,7 +4,11 @@ import { createHash } from 'node:crypto';
 
 const source = 'https://www.jetbrains.com/help/idea/2026.3/sitemap.xml';
 const indexSource = 'https://www.jetbrains.com/help/idea/2026.3/llms.txt';
-const output = path.resolve(process.argv[2] || 'docs/idea-official-topic-census-20261205.json');
+const args = process.argv.slice(2);
+if (args.length > 2 || args.some(arg => arg.startsWith('--') && arg !== '--check'))
+  throw Error('Usage: build-idea-official-topic-census-103.mjs [output.json] [--check]');
+const check = args.includes('--check');
+const output = path.resolve(args.find(arg => arg !== '--check') || 'docs/idea-official-topic-census-20261205.json');
 const requirements = JSON.parse(await fs.readFile('docs/reference-requirements-20261201.json', 'utf8'));
 const priorUiReview = JSON.parse(await fs.readFile('docs/idea-ui-reference-body-review-20261202.json', 'utf8'));
 
@@ -109,5 +113,9 @@ const result = {
   sectionIndex: sectionDefs,
   topics
 };
-await fs.writeFile(output, JSON.stringify(result, null, 2) + '\n');
+const bytes = JSON.stringify(result, null, 2) + '\n';
+if (check) {
+  if (await fs.readFile(output, 'utf8') !== bytes)
+    throw Error('Official topic census differs from the saved index. Review and regenerate it.');
+} else await fs.writeFile(output, bytes);
 console.log(JSON.stringify({ output, ...result.counts }));

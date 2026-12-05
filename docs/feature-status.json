@@ -1,8 +1,44 @@
 {
-  "version": "0.253.0",
+  "version": "0.254.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01030SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.103.0",
+    "extensionVersion": "0.254.0",
+    "ideaRunAnything": "central native popup with bounded run/task/HTTP/recent/project/command suggestions, context selection and keyboard actions; original and installed same-input gates remain 0/7",
+    "enterpriseClone": "bare Enterprise server host accepted for account flow and saved no-account panel field order matched in source to captured original; user-reported import failure unresolved",
+    "ideaUpdatesSettings": "Settings Updates route, automatic check, channel selection, manual check and one-day reminder; original and installed input unpaired",
+    "ideaUiReferenceScreenCandidates": 28,
+    "datagripUiReferenceScreenCandidates": 25,
+    "screenCandidatesCountedAsNewMissingFeatures": false,
+    "datagripCandidateSourceAssessment": { "presentBounded": 3, "partial": 10, "noDedicatedRouteFoundInScopedInspection": 12 },
+    "javaCtrlClick": "registered 0.59 user-wide failure unresolved; current candidate not clicked in installed app",
+    "postIntegrationFocusedTests": { "total": 317, "passed": 317, "failed": 0 },
+    "postUpdatesFocusedTests": { "total": 302, "passed": 302, "failed": 0 },
+    "wholeOfflineSuiteThisRound": "stopped before completion; no passing result claimed",
+    "isolatedPackage": {
+      "vsixSha256": "5a6ab522f47732800443cc6cc24b6980c9b6972a73969718bdcbfdce48e2f3a4",
+      "installerSha256": "63b694a384b0ebd902745dcece2b67e4952203f86661ce15405f696889d6d860",
+      "workbenchSha256": "40f410114a86db1e7172e0b1b6c30cf0183ba4af26d6b1fb7b4c64451f1fbec7",
+      "installedFileHashesMatch": true,
+      "installedInputVerified": false
+    },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01030-source-status-20261205.md",
+      "docs/desktop-01030-package-candidate-20261205.md",
+      "docs/idea-run-anything-popup-source-103.md",
+      "docs/idea-updates-settings-source-104.md",
+      "docs/idea-ui-reference-screen-candidates-103.json",
+      "docs/datagrip-ui-reference-screen-candidates-104.json",
+      "docs/datagrip-ui-reference-source-audit-104.json"
+    ]
+  },
   "ideaOfficialTopicDiscovery103": {
     "date": "2026-12-05",
     "officialHtmlTopics": 1275,
@@ -999,9 +1035,10 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.98.0",
-    "extensionVersion": "0.249.0",
+    "desktopVersion": "0.103.0",
+    "extensionVersion": "0.254.0",
     "scope": "source-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "historicalCarryForwardFieldsNotRecheckedIn103": true,
     "historicalCarryForwardFieldsNotRecheckedIn098": true,
     "historicalCarryForwardFieldsNotRecheckedIn097": true,
     "dataSourcesAuxiliaryWindowSourceTested": true,
