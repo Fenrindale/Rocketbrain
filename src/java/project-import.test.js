@@ -566,6 +566,41 @@ test('NetBeans Ant sources open for Java review while preserving NetBeans metada
   assert.equal(fs.readFileSync(path.join(root, 'build.xml')).equals(antBefore), true);
 });
 
+test('changed NetBeans Ant sources can be reviewed again after cloned-folder handoff', async t => {
+  const root = fixture(t, ['build.xml'], { conventionalSources: false });
+  fs.mkdirSync(path.join(root, '.nbproject'));
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'App.java'), 'class App {}');
+  const pending = pendingState();
+  const first = fakeVscode(root, { executeCommand: id =>
+    id === 'rocketbrain.desktop.projectTrustDialog' ? { status: 'trusted', path: root } :
+      id === 'vscode.openFolder' ? true : undefined });
+  const oldWindow = registerProjectImport(first.vscode, {
+    java: { getState: () => ({ state: 'stopped' }) }, workspaceRoots: () => [],
+    configuredJdks: () => [], pendingState: pending, autoResume: false
+  });
+  assert.equal((await oldWindow.openProject({ uri: root, origin: 'clone', openInNewWindow: true })).status, 'opened');
+  oldWindow.dispose();
+  fs.appendFileSync(path.join(root, 'src', 'App.java'), '\nclass AddedAfterReview {}\n');
+  const next = fakeVscode(root, { executeCommand: id =>
+    id === 'rocketbrain.desktop.projectTrustDialog' ? { status: 'trusted', path: root } : undefined });
+  next.project.tool = 'java';
+  next.project.natures = ['org.eclipse.jdt.core.javanature'];
+  next.project.sourceRoots = [{ path: path.join(root, 'src'), name: 'src', scope: 'main', packages: [] }];
+  const current = registerProjectImport(next.vscode, {
+    java: { getState: () => ({ state: 'running' }) }, workspaceRoots: () => [root],
+    configuredJdks: () => [], pendingState: pending, autoResume: false,
+    refresh: async () => ({ projects: [next.project] }), sourceDiscoveryMs: 0
+  });
+  t.after(() => current.dispose());
+  assert.equal((await current.resumePendingImport()).status, 'error');
+  assert.equal([...pending.values.values()][0].reason, 'model');
+  const result = await current.reviewPendingModel();
+  assert.equal(result.status, 'observed-sources');
+  assert.equal(pending.values.size, 0);
+  assert.equal(fs.existsSync(path.join(root, '.project')), false);
+});
+
 test('an unrelated Ant build file does not imply a NetBeans project', async t => {
   const root = fixture(t, ['build.xml']);
   fs.writeFileSync(path.join(root, 'src', 'main', 'java', 'App.java'), 'class App {}');

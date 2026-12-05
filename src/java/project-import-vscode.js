@@ -353,7 +353,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         throw error;
       }
       const sourceModel = !review.available.length && review.existingSources?.triggerFile &&
-        !review.existingSources.nestedBuildFile
+        (!review.existingSources.nestedBuildFile || review.netBeansAnt)
         ? { model: 'sources', file: path.relative(review.root, review.existingSources.triggerFile) }
         : null;
       const selectedModel = sourceModel || review.available.length && await chooseProjectModel(review);
