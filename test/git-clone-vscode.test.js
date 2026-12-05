@@ -37,7 +37,10 @@ function harness(options = {}) {
     },
     window: { showOpenDialog: async () => [{ fsPath: path.join(os.tmpdir(), 'projects') }] },
     workspace: { workspaceFolders: options.workspaceFolders === undefined ? [{ uri: 'fixture-project' }] :
-      options.workspaceFolders },
+      options.workspaceFolders,
+      getConfiguration: section => section === 'rocketbrain.github' ? {
+        get: key => key === 'cloneUsingSsh' ? options.cloneUsingSsh === true : undefined
+      } : undefined },
     authentication: { getSession: options.getSession || (async () => undefined) }
   };
   const registration = registerCloneRepository(context, vscode, options);
@@ -79,6 +82,40 @@ test('account authentication and repository listing use token only in headers an
     assert.equal(requests[1].init.headers.Authorization, 'Bearer test-secret');
     assert.equal(JSON.stringify(auth).includes('test-secret'), false);
     assert.equal(JSON.stringify(listed).includes('test-secret'), false);
+  } finally { app.registration.dispose(); }
+});
+
+test('GitHub Enterprise SSH preference lists only server-matched SSH remotes and clones with Git credentials', async () => {
+  const requests = [], clones = [];
+  const app = harness({ cloneUsingSsh: true,
+    fetch: async (url, init) => {
+      requests.push({ url, init });
+      const value = String(url).endsWith('/user') ? { login: 'tester' } : [{
+        full_name: 'team/project', clone_url: 'https://ghe.example.invalid/team/project.git',
+        ssh_url: 'git@ghe.example.invalid:team/project.git'
+      }, {
+        full_name: 'team/unsafe', clone_url: 'https://ghe.example.invalid/team/unsafe.git',
+        ssh_url: 'git@other.example.invalid:team/unsafe.git'
+      }];
+      return { ok: true, status: 200, json: async () => value };
+    },
+    runClone: async (request, options) => { clones.push({ request, options });
+      return { status: 'cloned', destination: request.destination }; }
+  });
+  try {
+    const account = { provider: 'githubEnterprise', server: 'https://ghe.example.invalid' };
+    assert.equal((await app.execute('rocketbrain.cloneAuthenticate', {
+      ...account, token: 'fixture-secret', rememberToken: false })).status, 'connected');
+    const listed = await app.execute('rocketbrain.cloneListRepositories', account);
+    assert.deepEqual(listed.repositories, [{ name: 'team/project',
+      url: 'git@ghe.example.invalid:team/project.git' }]);
+    assert.equal(requests[1].init.headers.Authorization, 'Bearer fixture-secret');
+    const destination = path.join(os.tmpdir(), 'rocketbrain-ssh-clone-fixture');
+    assert.equal((await app.execute('rocketbrain.cloneRepository', { ...account,
+      url: listed.repositories[0].url, destination, credentialMode: 'git' })).status, 'cloned');
+    assert.equal(clones[0].request.url, 'git@ghe.example.invalid:team/project.git');
+    assert.equal(clones[0].options.env, undefined, 'SSH clone must not receive the account token');
+    assert.equal(JSON.stringify(listed).includes('fixture-secret'), false);
   } finally { app.registration.dispose(); }
 });
 

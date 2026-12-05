@@ -7383,6 +7383,63 @@ test('Enterprise direct Git draft and saved account clone remain separate when s
   assert.equal(clones.at(-1).url, 'git@ghe.example.invalid:team/direct.git');
 });
 
+test('GitHub Enterprise account repository selected as SSH uses Git key while preserving account browsing', async () => {
+  const accountId = 'b'.repeat(64), clones = [], listings = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [{
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Saved', accountId
+    }] }),
+    'rocketbrain.cloneListRepositories': request => { listings.push(request); return { status: 'listed', repositories: [{
+      name: 'team/project', url: 'git@ghe.example.invalid:team/project.git'
+    }] }; },
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog'); await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  assert.equal(listings.length, 1);
+  action('team/project').click();
+  field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(clones[0].credentialMode, 'git');
+  assert.equal(clones[0].accountId, undefined);
+  assert.equal(clones[0].url, 'git@ghe.example.invalid:team/project.git');
+});
+
+test('GitHub SSH preference stages Apply and Cancel in IntelliJ Settings', async () => {
+  const key = 'rocketbrain.github.cloneUsingSsh', writes = [];
+  const configurationService = {
+    keys: () => ({ default: [key] }), inspect: () => ({ defaultValue: false, userValue: undefined }),
+    async updateValue(setting, value, target) { writes.push([setting, value, target]); }
+  };
+  const workbench = createWorkbench('intellij', false, 1, [], { configurationService,
+    externalCommands: { 'rocketbrain.cloneAccountsDetailed': () => ({ status: 'listed', accounts: [] }) } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = () => descendants(dialog()).find(element =>
+    element.attributes.get('aria-label') === 'Clone git repositories using ssh');
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'github-accounts' });
+  await flush();
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  button('Cancel').click();
+  assert.deepEqual(writes, []);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'github-accounts' });
+  await flush();
+  assert.equal(field().checked, false);
+  field().checked = true; field().listeners.get('change')();
+  button('Apply').click(); await flush();
+  assert.deepEqual(writes, [[key, true, 2]]);
+  button('Cancel').click();
+});
+
 test('Repository URL route clones Enterprise HTTPS with Git Credential Manager without account login', async () => {
   const clones = [], logins = [], listings = [];
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {

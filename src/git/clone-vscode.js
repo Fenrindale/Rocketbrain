@@ -52,9 +52,31 @@ function accountHeaders(account, token) {
   return headers;
 }
 
-function repositoryFromApi(item, account) {
+function repositorySshUrl(item, account) {
+  const url = String(item?.ssh_url || '').trim();
+  let host;
+  let repositoryPath;
+  const scp = /^git@([^:\s/]+):([^?#\s]+)$/.exec(url);
+  if (scp) {
+    [, host, repositoryPath] = scp;
+  } else {
+    let parsed;
+    try { parsed = new URL(url); } catch { return undefined; }
+    if (parsed.protocol !== 'ssh:' || parsed.username !== 'git' || parsed.password ||
+        parsed.search || parsed.hash) return undefined;
+    host = parsed.hostname;
+    repositoryPath = parsed.pathname.slice(1);
+  }
+  if (host.toLowerCase() !== new URL(account.server).hostname.toLowerCase() ||
+      !/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(repositoryPath)) return undefined;
+  return url;
+}
+
+function repositoryFromApi(item, account, useSsh = false) {
   const name = String(item?.full_name || item?.path_with_namespace || item?.name || '').trim();
-  const url = String(item?.clone_url || item?.http_url_to_repo || '').trim();
+  const url = useSsh ? repositorySshUrl(item, account) :
+    String(item?.clone_url || item?.http_url_to_repo || '').trim();
+  if (useSsh) return name && url ? { name, url } : undefined;
   let parsed;
   try { parsed = new URL(url); } catch { return undefined; }
   if (!name || parsed.protocol !== 'https:' || parsed.origin.toLowerCase() !== account.server.toLowerCase() ||
@@ -573,6 +595,8 @@ function registerCloneRepository(context, vscode, options = {}) {
       return failed('invalid-page', 'Choose a valid repository list page.');
     }
     const repositories = [];
+    const useSsh = (account.provider === 'github' || account.provider === 'githubEnterprise') &&
+      vscode.workspace.getConfiguration?.('rocketbrain.github')?.get?.('cloneUsingSsh', false) === true;
     let truncated = false;
     try {
       if (query) {
@@ -603,7 +627,7 @@ function registerCloneRepository(context, vscode, options = {}) {
           }
         }
         for (const item of items) {
-          const repository = repositoryFromApi(item, account);
+          const repository = repositoryFromApi(item, account, useSsh);
           if (repository && repository.name.toLowerCase().includes(query.toLowerCase())) repositories.push(repository);
         }
         return { status: 'listed', repositories, truncated, searched: true };
@@ -616,7 +640,7 @@ function registerCloneRepository(context, vscode, options = {}) {
       const items = await apiGet(account, token, route, fetchImpl);
       if (!Array.isArray(items)) return failed('account-api-error', 'The account server returned an invalid repository list.');
       for (const item of items) {
-        const repository = repositoryFromApi(item, account);
+        const repository = repositoryFromApi(item, account, useSsh);
         if (repository) repositories.push(repository);
       }
       truncated = items.length === 100;

@@ -818,7 +818,11 @@ const settingsPages: SettingsPage[] = [
 	], note: 'Results in Editor use the active SQL file. Database Output logs remain in the tool window.' },
 	{ id: 'version-control', path: ['Version Control', 'Directory Mappings'], fields: [],
 		note: 'Attached directories can be mapped to their Git repositories here.' },
-	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [] },
+	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [
+		{ key: 'rocketbrain.github.cloneUsingSsh', label: 'Clone git repositories using ssh',
+			kind: 'checkbox', source: 'application',
+			description: 'Use SSH when cloning repositories selected from a GitHub account.' },
+	] },
 	{ id: 'data-editor-viewer', path: ['Database', 'Data Editor and Viewer'], fields: [
 		{ key: 'rocketbrain.database.dataEditor.pageSize', label: 'Page size', kind: 'select', valueType: 'number',
 			description: 'Rows loaded when opening a MySQL or MariaDB table. Changes apply to newly opened tables.',
@@ -6150,7 +6154,8 @@ class RocketbrainWorkbench {
 				destination: state.destination.trim(),
 				shallow: state.shallow, depth: state.depth, recurseSubmodules: state.recurseSubmodules,
 				server: directEnterpriseGit ? enterpriseGitServer() : accountServer(state.provider) || undefined,
-				...(directEnterpriseGit ? { credentialMode: 'git' } : state.provider !== 'url' && { credentialMode: 'account',
+				...(directEnterpriseGit || state.provider !== 'url' && /^(?:git@|ssh:\/\/)/i.test(state.url) ?
+					{ credentialMode: 'git' } : state.provider !== 'url' && { credentialMode: 'account',
 					accountId: state.selectedAccountIds[state.provider] }),
 				openAfterClone: false
 			});
@@ -15634,6 +15639,24 @@ class RocketbrainWorkbench {
 					.catch(() => { if (!closed) statusLine.textContent = 'Account was not removed.'; });
 			});
 			toolbar.append(add, setDefault, remove); content.append(heading, toolbar, menu, statusLine, list);
+			const sshField = settingsPages.find(page => page.id === 'github-accounts')!.fields[0];
+			if (fieldAvailable(sshField)) {
+				const inspected = configuration.inspect<boolean>(sshField.key);
+				const draftKey = `${ConfigurationTarget.USER}:${sshField.key}`;
+				const row = this.element('label', 'rb-settings-field');
+				const label = this.element('span', 'rb-settings-field-name'); label.textContent = sshField.label;
+				const toggle = this.element('input', 'rb-settings-input'); toggle.type = 'checkbox';
+				toggle.setAttribute('aria-label', sshField.label);
+				toggle.checked = Boolean(drafts.get(draftKey)?.value ?? inspected?.userValue ?? inspected?.defaultValue);
+				toggle.disabled = inspected?.policyValue !== undefined;
+				toggle.addEventListener('change', () => {
+					drafts.set(draftKey, { field: sshField, value: toggle.checked, target: ConfigurationTarget.USER });
+					message = ''; updateFooter();
+				});
+				const description = this.element('small', 'rb-settings-field-description');
+				description.textContent = toggle.disabled ? 'Managed by policy' : sshField.description;
+				row.append(label, toggle, description); content.append(row);
+			}
 			updateActions();
 			await refreshAccounts();
 		};
