@@ -7244,7 +7244,7 @@ test('no-account Enterprise Clone follows the observed Server, Token, scope, Log
   const content = descendants(dialog).find(element => element.className === 'rb-clone-content');
   assert.deepEqual(content.children.map(element => element.className), [
     'rb-clone-provider-heading', 'rb-clone-row', 'rb-clone-row', 'rb-clone-hint',
-    'rb-clone-button'
+    'rb-clone-button', 'rb-clone-button'
   ]);
   assert.equal(content.children[0].textContent, 'Log In to GitHub Enterprise');
   assert.equal(content.children[1].children[0].textContent, 'Server:');
@@ -7256,9 +7256,99 @@ test('no-account Enterprise Clone follows the observed Server, Token, scope, Log
   assert.match(content.children[3].textContent, /repo, gist, read:org, workflow, read:user, user:email/);
   assert.equal(content.children[4].textContent, 'Log In');
   assert.equal(content.children[4].classList.contains('rb-clone-login'), true);
+  assert.equal(content.children[5].textContent, 'Use existing Git credentials or SSH…');
   const footer = descendants(dialog).find(element => element.className === 'rb-clone-actions');
   assert.deepEqual(footer.children.map(element => element.textContent), ['Clone', 'Cancel']);
   assert.equal(footer.children[0].disabled, true);
+});
+
+test('Enterprise tab clones a direct HTTPS or SSH URL through Git credentials without account sign-in', async () => {
+  const clones = [], logins = [], listings = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => { logins.push(request); return { status: 'failed' }; },
+    'rocketbrain.cloneListRepositories': request => { listings.push(request); return { status: 'failed' }; },
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click();
+  field('Token').value = 'private-fixture-token'; field('Token').listeners.get('input')();
+  action('Use existing Git credentials or SSH…').click();
+  assert.ok(field('Enterprise repository URL'));
+  assert.equal(field('Token'), undefined);
+  assert.equal(action('Use account login…') !== undefined, true);
+  field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+  for (const [url, server] of [
+    ['https://ghe.example.invalid/team/project.git', 'https://ghe.example.invalid'],
+    ['git@ghe.example.invalid:team/project.git', 'https://ghe.example.invalid'],
+    ['ssh://git@ghe.example.invalid/team/project.git', 'https://ghe.example.invalid']
+  ]) {
+    const remote = field('Enterprise repository URL');
+    remote.value = url; remote.listeners.get('input')();
+    assert.equal(action('Clone').disabled, false, url);
+    action('Clone').click(); await flush(); await flush();
+    assert.deepEqual({ provider: clones.at(-1).provider, url: clones.at(-1).url,
+      server: clones.at(-1).server, credentialMode: clones.at(-1).credentialMode },
+    { provider: 'githubEnterprise', url, server, credentialMode: 'git' });
+    assert.equal(clones.at(-1).token, undefined);
+    assert.equal(clones.at(-1).accountId, undefined);
+  }
+  for (const invalid of ['https://user@ghe.example.invalid/team/project.git',
+    'https://ghe.example.invalid/team/project.git?token=fixture', 'http://ghe.example.invalid/team/project.git']) {
+    const remote = field('Enterprise repository URL');
+    remote.value = invalid; remote.listeners.get('input')();
+    assert.equal(action('Clone').disabled, true, invalid);
+  }
+  assert.deepEqual(logins, []);
+  assert.deepEqual(listings, []);
+  assert.equal(JSON.stringify(clones).includes('private-fixture-token'), false);
+});
+
+test('Enterprise direct Git draft and saved account clone remain separate when switching methods', async () => {
+  const accountId = 'a'.repeat(64), clones = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [{
+      provider: 'githubEnterprise', server: 'https://ghe.example.invalid', accountLabel: 'Saved', accountId
+    }] }),
+    'rocketbrain.cloneListRepositories': () => ({ status: 'listed', repositories: [{
+      name: 'team/account-project', url: 'https://ghe.example.invalid/team/account-project.git'
+    }] }),
+    'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog'); await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  action('Use existing Git credentials or SSH…').click();
+  field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+  const direct = field('Enterprise repository URL');
+  direct.value = 'git@ghe.example.invalid:team/direct.git'; direct.listeners.get('input')();
+  assert.equal(action('Clone').disabled, false);
+  action('Use account login…').click(); await flush();
+  assert.ok(action('team/account-project'));
+  action('team/account-project').click();
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(clones.at(-1).credentialMode, 'account');
+  assert.equal(clones.at(-1).accountId, accountId);
+  action('Use existing Git credentials or SSH…').click();
+  assert.equal(field('Enterprise repository URL').value, 'git@ghe.example.invalid:team/direct.git');
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(clones.at(-1).credentialMode, 'git');
+  assert.equal(clones.at(-1).accountId, undefined);
+  assert.equal(clones.at(-1).url, 'git@ghe.example.invalid:team/direct.git');
 });
 
 test('Repository URL route clones Enterprise HTTPS with Git Credential Manager without account login', async () => {
