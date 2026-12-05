@@ -195,9 +195,12 @@ class SchemaTree {
       'rocketbrain.catalogSchema';
     node.schemaName = name;
     node.iconPath = new vscode.ThemeIcon('symbol-namespace');
+    const refreshedAt = state.metadata?.loadedAt ? new Date(state.metadata.loadedAt) : null;
+    const localRefreshTime = refreshedAt && Number.isFinite(refreshedAt.getTime())
+      ? `Refreshed ${refreshedAt.toLocaleString()}` : undefined;
     node.description = binding.catalogOffline ? 'offline metadata active' :
-      active && this.viewOptions().schemaRefreshTime && state.metadata?.loadedAt
-        ? `Refreshed ${state.metadata.loadedAt}` : active && !this.state.desktop ? 'SQL default' : undefined;
+      active && this.viewOptions().schemaRefreshTime && localRefreshTime
+        ? localRefreshTime : active && !this.state.desktop ? 'SQL default' : undefined;
     Object.assign(node, binding);
     if (parent.kind === 'profile') node.catalogProfileRevision = parent.profileRevision;
     return node;

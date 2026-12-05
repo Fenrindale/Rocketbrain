@@ -3860,7 +3860,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     compositeTitle.append(titleLabel);
     host.append(compositeTitle);
     const paneHeaders = [];
-    for (const paneTitle of name === 'sidebar' ? settings.sidebarPaneTitles ?? [] : []) {
+    const paneTitles = name === 'sidebar' ? settings.sidebarPaneTitles ?? [] :
+      name === 'auxiliarybar' ? settings.auxiliaryPaneTitles ?? [] : [];
+    for (const paneTitle of paneTitles) {
       const paneHeader = document.createElement('div');
       paneHeader.className = 'pane-header';
       paneHeader.classList.add('pane-header');
@@ -5065,6 +5067,36 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   assert.equal(restarted.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(restarted.visible.get(2), 'workbench.view.extension.rocketbrain-database');
   assert.equal(restarted.visible.get(0), 'workbench.view.extension.rocketbrain');
+});
+
+test('IDEA right Database Explorer opens View Options in its toolbar menu', async () => {
+  const workbench = createWorkbench('intellij', false, 1, [], {
+    auxiliaryPaneTitles: ['Database Explorer'], databaseViewOptionsAction: true,
+    externalCommands: { 'rocketbrain.schemaCatalog.viewOptions': request => {
+      assert.equal(request.operation, 'snapshot');
+      return { active: true, offer: { generation: 1 }, kinds: [{ kind: 'table', label: 'Tables' }],
+        options: { hiddenKinds: [], groupSchemaObjects: true, allNamespaces: false,
+          showEmptyGroups: true, commentsInsteadOfDetails: false, schemaRefreshTime: false } };
+    } },
+  });
+  await flush();
+  workbench.javaRightTools.children.find(child =>
+    child.attributes.get('aria-label') === 'Database Explorer').click();
+  await flush();
+  const pane = workbench.part('workbench.parts.auxiliarybar')
+    .querySelectorAll('.monaco-pane-view .pane-header')[0];
+  assert.equal(pane.classList.contains('rb-database-explorer-header'), true);
+  const action = pane.children.find(child => child.className === 'actions').children[0];
+  let intercepted = false;
+  pane.listeners.get('click')({ target: action, preventDefault() { intercepted = true; },
+    stopImmediatePropagation() {} });
+  await flush(); await flush();
+  assert.equal(intercepted, true);
+  const menu = workbench.root.children.find(child =>
+    child.className.includes('rb-database-view-options-menu'));
+  assert.ok(menu, 'the Java right toolbar opens the same anchored View Options menu');
+  assert.deepEqual(menu.children.map(row => row.children[0].textContent),
+    ['Filter', 'View in Groups', 'Show Elements', 'Node Details']);
 });
 
 test('a pre-right-rail default Java profile migrates Database Explorer without changing a custom layout', async () => {

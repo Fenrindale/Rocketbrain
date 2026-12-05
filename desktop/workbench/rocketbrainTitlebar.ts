@@ -16645,8 +16645,9 @@ class RocketbrainWorkbench {
 			const host = this.layout.getContainer(window, part);
 			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 				this.currentMode() === 'java' && target?.id === projectContainer);
-			const databaseExplorer = this.currentMode() === 'database' && target?.id === databaseContainer;
-			host?.classList.toggle('rb-single-database-explorer', databaseExplorer);
+			const databaseExplorer = target?.id === databaseContainer;
+			host?.classList.toggle('rb-single-database-explorer',
+				this.currentMode() === 'database' && databaseExplorer);
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
 				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
 				header.classList.toggle('rb-database-explorer-header', databaseExplorer && name === 'Database Explorer');
@@ -16670,7 +16671,7 @@ class RocketbrainWorkbench {
 		if (this.databaseViewOptionHeaders.has(header)) return;
 		this.databaseViewOptionHeaders.add(header);
 		const click = (event: MouseEvent) => {
-			if (this.currentMode() !== 'database' || !header.classList.contains('rb-database-explorer-header')) return;
+			if (!header.classList.contains('rb-database-explorer-header')) return;
 			let action = event.target as HTMLElement | null;
 			while (action && action !== header) {
 				const label = action.getAttribute?.('aria-label') ?? action.getAttribute?.('title') ?? '';
@@ -16694,6 +16695,7 @@ class RocketbrainWorkbench {
 
 	private async showDatabaseViewOptionsMenu(button: HTMLElement): Promise<void> {
 		const requestId = ++this.databaseViewOptionsRequest;
+		const mode = this.currentMode();
 		this.closeToolWindowMenu?.();
 		await this.extensions.activateByEvent('onCommand:rocketbrain.schemaCatalog.viewOptions');
 		type ViewSnapshot = { active: boolean; offer: unknown; kinds: { kind: string; label: string }[];
@@ -16702,7 +16704,7 @@ class RocketbrainWorkbench {
 		const command = 'rocketbrain.schemaCatalog.viewOptions';
 		let snapshot = await this.commands.executeCommand<ViewSnapshot>(command, { operation: 'snapshot' });
 		if (requestId !== this.databaseViewOptionsRequest ||
-			this.currentMode() !== 'database' || !button.parentElement) return;
+			this.currentMode() !== mode || !button.parentElement) return;
 		const draftHiddenKinds = new Set(snapshot.options.hiddenKinds);
 		let header = button.parentElement;
 		while (header && !header.classList.contains('pane-header')) header = header.parentElement;

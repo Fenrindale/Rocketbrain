@@ -291,7 +291,12 @@ test('Database Explorer View Options change object visibility, grouping, empty f
   assert.equal(withComments[0].description, 'Order records');
   assert.equal(f.tree.getChildren(withComments[0])[0].description, 'Order key');
   options.schemaRefreshTime = true;
-  assert.equal(f.tree.schemaItem(f.saved).description, 'Refreshed 2026-12-06T09:00:00Z');
+  assert.equal(f.tree.schemaItem(f.saved).description,
+    `Refreshed ${new Date('2026-12-06T09:00:00Z').toLocaleString()}`);
+  f.state.metadata.loadedAt = 'invalid timestamp';
+  assert.equal(f.tree.schemaItem(f.saved).description, undefined);
+  delete f.state.metadata.loadedAt;
+  assert.equal(f.tree.schemaItem(f.saved).description, undefined);
   f.tree.dispose();
 });
 
