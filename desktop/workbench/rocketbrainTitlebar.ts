@@ -469,6 +469,8 @@ interface SettingsPage {
 interface TodoPatternSetting { id: string; pattern: string; icon: string; caseSensitive: boolean }
 interface TodoFilterSetting { name: string; patterns: string[] }
 interface TodoSettingsDraft { patterns: TodoPatternSetting[]; filters: TodoFilterSetting[] }
+interface DataGripFileScopeSetting { id: string; name: string; pattern: string }
+interface DataGripFileScopeDraft { revision: number; scopes: DataGripFileScopeSetting[]; dirty: boolean }
 
 type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
 type ToolbarSection = 'java' | 'database' | 'common';
@@ -558,6 +560,8 @@ const settingsPages: SettingsPage[] = [
 			note: 'Configure registered Main Menu groups and Main Toolbar actions, including action icons.' },
 	{ id: 'quick-lists', path: ['Appearance & Behavior', 'Quick Lists'], fields: [],
 		note: 'Create a named popup of registered actions. Assign its shortcut in Keymap > Quick Lists.' },
+	{ id: 'file-scopes', path: ['Appearance & Behavior', 'Scopes'], mode: 'database', fields: [],
+		note: 'Local named file scopes use supported file: patterns. Shared VCS scopes and scope references are not available yet.' },
 	{ id: 'system-settings-datagrip', path: ['Appearance & Behavior', 'System Settings'], mode: 'database', fields: [
 		{ key: 'rocketbrain.datagrip.openProjectIn', label: 'Open project in', kind: 'select',
 			description: 'Choose how to open a second or subsequent DataGrip project.',
@@ -12769,6 +12773,10 @@ class RocketbrainWorkbench {
 		let todoDraft: TodoSettingsDraft | undefined;
 		let todoSelectedPattern = -1, todoSelectedFilter = -1;
 		let closeTodoChildDialog: (() => void) | undefined;
+		let fileScopeDraft: DataGripFileScopeDraft | undefined;
+		let fileScopeSelectedId: string | undefined;
+		let fileScopeLoadGeneration = 0;
+		let closeFileScopeChildDialog: (() => void) | undefined;
 		let quickListSelectedId: string | undefined;
 		let quickListSelectedItem = -1;
 		let closeQuickListActionPicker: (() => void) | undefined;
@@ -12801,13 +12809,14 @@ class RocketbrainWorkbench {
 		const subscriptions = new DisposableStore();
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
-			Boolean(quickListDraft) || Boolean(todoDraft);
+			Boolean(quickListDraft) || Boolean(todoDraft) || fileScopeDraft?.dirty === true;
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
-				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0) + (todoDraft ? 1 : 0)} pending changes` : '');
+				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0) + (todoDraft ? 1 : 0) +
+				(fileScopeDraft?.dirty ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -12817,6 +12826,8 @@ class RocketbrainWorkbench {
 			if (closed || busy) return;
 			closeQuickListActionPicker?.();
 			closeTodoChildDialog?.();
+			closeFileScopeChildDialog?.();
+			fileScopeLoadGeneration++;
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			closeGithubAccountDialog?.();
 			closed = true; this.closeDialog = undefined;
@@ -12829,6 +12840,7 @@ class RocketbrainWorkbench {
 			mainMenuDraft = undefined; ideaMappingDraft = undefined; databaseMappingDraft = undefined;
 			quickListDraft = undefined;
 			todoDraft = undefined;
+			fileScopeDraft = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
@@ -13226,6 +13238,108 @@ class RocketbrainWorkbench {
 				controls.append(add, edit, remove); wrapper.append(list, controls); content.append(wrapper);
 			};
 			section('pattern'); section('filter');
+		};
+		const renderFileScopesPage = async () => {
+			const heading = this.element('h3', 'rb-settings-heading');
+			heading.textContent = 'Appearance & Behavior › Scopes'; content.append(heading);
+			if (!fileScopeDraft) {
+				const loading = this.element('p', 'rb-settings-note'); loading.textContent = 'Loading file scopes…'; content.append(loading);
+				const request = ++fileScopeLoadGeneration;
+				try {
+					const state = await this.commands.executeCommand<{ revision: number; scopes: DataGripFileScopeSetting[]; problem?: string }>(
+						'rocketbrain.db.fileScopesState');
+					if (closed || selectedPage !== 'file-scopes' || request !== fileScopeLoadGeneration) return;
+					if (!state || !Number.isSafeInteger(state.revision) || !Array.isArray(state.scopes)) {
+						loading.textContent = 'File scopes are unavailable in this project.'; return;
+					}
+					fileScopeDraft = { revision: state.revision, scopes: state.scopes.map(scope => ({ ...scope })), dirty: false };
+					fileScopeSelectedId = fileScopeDraft.scopes.some(scope => scope.id === fileScopeSelectedId)
+						? fileScopeSelectedId : fileScopeDraft.scopes[0]?.id;
+					if (state.problem) message = state.problem;
+					renderPage(); updateFooter();
+				} catch (error) {
+					if (!closed && selectedPage === 'file-scopes' && request === fileScopeLoadGeneration) {
+						loading.textContent = `File scopes could not be loaded: ${String(error)}`;
+					}
+				}
+				return;
+			}
+			const note = this.element('p', 'rb-settings-note');
+			note.textContent = 'Local scopes are saved for this project. Pattern supports file:*.sql, file:folder/*, file:folder//*, || and &&! exclusions. Shared scopes and references are not available.';
+			content.append(note);
+			const wrapper = this.element('div', 'rb-file-scopes-settings');
+			const list = this.element('nav', 'rb-scopes-list'); list.setAttribute('aria-label', 'File scopes');
+			const editor = this.element('div', 'rb-scopes-editor'); wrapper.append(list, editor); content.append(wrapper);
+			const selected = fileScopeDraft.scopes.find(scope => scope.id === fileScopeSelectedId);
+			for (const scope of fileScopeDraft.scopes) {
+				const item = this.element('button', 'rb-scopes-list-item' + (scope.id === fileScopeSelectedId ? ' rb-scopes-selected' : ''));
+				item.type = 'button'; item.textContent = scope.name;
+				item.setAttribute('aria-current', String(scope.id === fileScopeSelectedId));
+				item.addEventListener('click', () => { fileScopeSelectedId = scope.id; renderPage(); }); list.append(item);
+			}
+			const add = this.element('button', 'rb-scopes-add'); add.type = 'button'; add.textContent = 'Add Scope';
+			add.disabled = fileScopeDraft.scopes.length >= 32;
+			add.addEventListener('click', () => {
+				if (add.disabled || closeFileScopeChildDialog) return;
+				const backdrop = this.element('div', 'rb-clone-backdrop rb-todo-child-backdrop');
+				const child = this.element('div', 'rb-clone-dialog rb-todo-child-dialog');
+				child.setAttribute('role', 'dialog'); child.setAttribute('aria-modal', 'true');
+				child.setAttribute('aria-label', 'Add Local Scope');
+				const title = this.element('h3', 'rb-settings-heading'); title.textContent = 'Add Local Scope';
+				const label = this.element('label', 'rb-scopes-field');
+				const caption = this.element('span', 'rb-scopes-caption'); caption.textContent = 'Name';
+				const input = this.element('input', 'rb-scopes-input'); input.setAttribute('aria-label', 'Scope name');
+				label.append(caption, input);
+				const statusLine = this.element('div', 'rb-settings-status'); statusLine.setAttribute('role', 'status');
+				const controls = this.element('div', 'rb-clone-actions');
+				const cancelChild = this.element('button', 'rb-clone-button'); cancelChild.type = 'button'; cancelChild.textContent = 'Cancel';
+				const confirm = this.element('button', 'rb-clone-button rb-clone-primary'); confirm.type = 'button'; confirm.textContent = 'OK';
+				const close = () => { backdrop.remove(); closeFileScopeChildDialog = undefined; };
+				closeFileScopeChildDialog = close;
+				cancelChild.addEventListener('click', close);
+				confirm.addEventListener('click', () => {
+					const name = input.value.trim();
+					if (!name || name.length > 80 || /[\x00-\x1f\x7f]/u.test(name) ||
+						fileScopeDraft!.scopes.some(scope => scope.name.toLowerCase() === name.toLowerCase())) {
+						statusLine.textContent = 'Enter a unique scope name of up to 80 characters.'; return;
+					}
+					let id: string;
+					do { id = `scope:${Math.random().toString(36).slice(2, 14)}`; }
+					while (fileScopeDraft!.scopes.some(scope => scope.id === id));
+					fileScopeDraft!.scopes.push({ id, name, pattern: 'file:*.sql' });
+					fileScopeDraft!.dirty = true; fileScopeSelectedId = id;
+					close(); message = ''; renderPage(); updateFooter();
+				});
+				controls.append(cancelChild, confirm); child.append(title, label, statusLine, controls); backdrop.append(child); this.root.append(backdrop);
+				backdrop.addEventListener('keydown', event => {
+					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+					else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); confirm.click(); }
+				});
+				input.focus();
+			}); list.append(add);
+			if (!selected) {
+				const empty = this.element('p', 'rb-scopes-help'); empty.textContent = 'Add a local scope to filter TODO items by file.';
+				editor.append(empty); return;
+			}
+			const field = (labelText: string, value: string, save: (value: string) => void, multiline = false) => {
+				const row = this.element('label', 'rb-scopes-field');
+				const caption = this.element('span', 'rb-scopes-caption'); caption.textContent = labelText;
+				const input = multiline ? this.element('textarea', 'rb-scopes-input rb-scopes-patterns')
+					: this.element('input', 'rb-scopes-input');
+				input.setAttribute('aria-label', labelText); input.value = value;
+				input.addEventListener('input', () => { save(input.value); fileScopeDraft!.dirty = true; message = ''; updateFooter(); });
+				row.append(caption, input); return row;
+			};
+			editor.append(field('Name', selected.name, value => { selected.name = value; }),
+				field('Pattern', selected.pattern, value => { selected.pattern = value; }, true));
+			const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove Scope';
+			remove.addEventListener('click', () => {
+				const index = fileScopeDraft!.scopes.findIndex(scope => scope.id === selected.id);
+				if (index < 0) return;
+				fileScopeDraft!.scopes.splice(index, 1); fileScopeDraft!.dirty = true;
+				fileScopeSelectedId = fileScopeDraft!.scopes[Math.min(index, fileScopeDraft!.scopes.length - 1)]?.id;
+				message = ''; renderPage(); updateFooter();
+			}); editor.append(remove);
 		};
 		const renderQuickListsPage = () => {
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Appearance & Behavior › Quick Lists';
@@ -14553,6 +14667,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'quick-lists') { renderQuickListsPage(); return; }
 			if (page.id === 'todo') { renderTodoPage(); return; }
 			if (page.id === 'editor-code-folding') { renderCodeFoldingPage(page); return; }
+			if (page.id === 'file-scopes') { void renderFileScopesPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
@@ -14759,6 +14874,17 @@ class RocketbrainWorkbench {
 						? `. Previous settings could not be fully restored: ${restorationErrors.join('; ')}`
 						: '. Previous settings restored.');
 				}
+			}
+			if (fileScopeDraft?.dirty) {
+				try {
+					const state = await this.commands.executeCommand<{ revision: number; scopes: DataGripFileScopeSetting[] }>(
+						'rocketbrain.db.saveFileScopes', fileScopeDraft.scopes, fileScopeDraft.revision);
+					if (!state || !Number.isSafeInteger(state.revision) || !Array.isArray(state.scopes)) {
+						throw new Error('File scopes did not return a saved state.');
+					}
+					fileScopeDraft = { revision: state.revision, scopes: state.scopes.map(scope => ({ ...scope })), dirty: false };
+					applied++;
+				} catch (error) { failed++; message = `Scopes: ${String(error)}`; }
 			}
 			if (ideaMappingDraft) {
 				try {

@@ -7785,6 +7785,87 @@ test('DataGrip Settings stages a Git Directory Mapping until Apply', async () =>
   assert.equal(mapped, true);
 });
 
+test('DataGrip Scopes Settings stages local names and patterns until Apply', async () => {
+  let revision = 0, scopes = [];
+  const saves = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.fileScopesState': () => ({ revision, scopes }),
+    'rocketbrain.db.saveFileScopes': (next, expectedRevision) => {
+      assert.equal(expectedRevision, revision);
+      saves.push(next.map(row => ({ ...row })));
+      scopes = next.map(row => ({ ...row })); revision++;
+      return { revision, scopes };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const child = () => workbench.root.querySelector('.rb-todo-child-backdrop')?.children[0];
+  const button = (container, label) => descendants(container).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const field = (container, label) => descendants(container).find(element =>
+    element.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
+  await flush(); await flush();
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Appearance & Behavior › Scopes'));
+  button(dialog(), 'Add Scope').click();
+  field(child(), 'Scope name').value = 'SQL Review';
+  button(child(), 'Cancel').click();
+  assert.equal(button(dialog(), 'Apply').disabled, true, 'child Cancel does not edit scopes');
+  button(dialog(), 'Add Scope').click();
+  field(child(), 'Scope name').value = 'SQL Review';
+  button(child(), 'OK').click();
+  assert.equal(button(dialog(), 'Apply').disabled, false);
+  field(dialog(), 'Pattern').value = 'file:src//*&&!file:src/private//*';
+  field(dialog(), 'Pattern').listeners.get('input')();
+  assert.equal(scopes.length, 0, 'settings edits remain staged');
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.equal(saves.length, 1);
+  assert.equal(scopes[0].name, 'SQL Review');
+  assert.equal(scopes[0].pattern, 'file:src//*&&!file:src/private//*');
+  assert.equal(button(dialog(), 'Apply').disabled, true);
+  field(dialog(), 'Name').value = 'Unsaved Name';
+  field(dialog(), 'Name').listeners.get('input')();
+  button(dialog(), 'Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
+  await flush(); await flush();
+  assert.equal(field(dialog(), 'Name').value, 'SQL Review');
+  button(dialog(), 'Remove Scope').click();
+  assert.equal(scopes.length, 1, 'removal stays staged');
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.deepEqual(scopes, []);
+  button(dialog(), 'Cancel').click();
+});
+
+test('DataGrip Scopes Settings keeps an unsaved draft when project storage rejects Apply', async () => {
+  let failOnce = true, stored = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
+    'rocketbrain.db.fileScopesState': () => ({ revision: 0, scopes: stored }),
+    'rocketbrain.db.saveFileScopes': next => {
+      if (failOnce) { failOnce = false; throw Error('project storage failed'); }
+      stored = next.map(row => ({ ...row }));
+      return { revision: 1, scopes: stored };
+    },
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const child = () => workbench.root.querySelector('.rb-todo-child-backdrop')?.children[0];
+  const button = (container, label) => descendants(container).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' });
+  await flush(); await flush();
+  button(dialog(), 'Add Scope').click();
+  descendants(child()).find(element => element.attributes.get('aria-label') === 'Scope name').value = 'Review';
+  button(child(), 'OK').click();
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.deepEqual(stored, []);
+  assert.equal(button(dialog(), 'Apply').disabled, false);
+  assert.ok(descendants(dialog()).some(element => element.textContent?.includes('project storage failed')));
+  button(dialog(), 'Apply').click(); await flush(); await flush();
+  assert.equal(stored[0].name, 'Review');
+  assert.equal(button(dialog(), 'Apply').disabled, true);
+  button(dialog(), 'Cancel').click();
+});
+
 test('DataGrip TODO Settings keeps pattern and filter child edits staged until Apply', async () => {
   const defaults = [
     { id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false },

@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { DEFAULT_PATTERNS, languageForFile, normalizePatterns, normalizeFilters, scanTodoText } = require('./todo-model');
+const { matchesScope } = require('./scopes-model');
 
 const VIEW_ID = 'rocketbrain.todo.view';
 const CONTAINER_ID = 'rocketbrain-db-todo';
@@ -144,9 +145,11 @@ send('ready');
 </script></body></html>`;
 }
 
-function registerDataGripTodo(context, vscode, { defaultProject, getMode = () => 'datagrip', desktop = true } = {}) {
+function registerDataGripTodo(context, vscode, { defaultProject, fileScopes,
+  getMode = () => 'datagrip', desktop = true } = {}) {
   let view, disposed = false, generation = 0, rows = [], roots = [];
-  const state = { tab: 'project', scopeId: undefined, filter: '', selected: -1,
+  const savedScopeId = context.workspaceState?.get('rocketbrain.todo.selectedScope.v1');
+  const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : undefined, filter: '', selected: -1,
     singleClick: false, preview: false, status: '' };
   const subscriptions = [];
   const active = () => !disposed && getMode() === 'datagrip';
@@ -158,7 +161,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, getMode = () =>
     const shown = rows.map(row => ({ text: row.text, icon: row.icon,
       location: `${path.basename(row.uri.fsPath)}:${row.line}`, preview: row.preview }));
     void view.webview.postMessage({ type: 'results', items: shown, tab: state.tab,
-      roots: roots.map(root => ({ id: root.id, label: root.label })), scopeId: state.scopeId,
+      roots: [...roots.map(root => ({ id: root.id, label: root.label })),
+        ...(fileScopes?.snapshot().scopes || []).map(scope => ({ id: scope.id, label: scope.name }))],
+      scopeId: state.scopeId,
       filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
       selected: state.selected, singleClick: state.singleClick, preview: state.preview, status: state.status })
       .then(undefined, () => {});
@@ -181,12 +186,20 @@ function registerDataGripTodo(context, vscode, { defaultProject, getMode = () =>
           candidates = [{ uri: document.uri, text: document.getText(), rootId: undefined }];
         }
       } else {
-        if (state.tab === 'scope' && !roots.some(root => root.id === state.scopeId)) state.scopeId = roots[0]?.id;
-        const chosenRoots = state.tab === 'scope' ? roots.filter(root => root.id === state.scopeId) : roots;
+        const selectedFileScope = state.tab === 'scope'
+          ? fileScopes?.snapshot().scopes.find(scope => scope.id === state.scopeId) : undefined;
+        if (state.tab === 'scope' && !selectedFileScope && !roots.some(root => root.id === state.scopeId)) {
+          state.scopeId = roots[0]?.id;
+        }
+        const chosenRoots = state.tab === 'scope' && !selectedFileScope
+          ? roots.filter(root => root.id === state.scopeId) : roots;
         const result = await collectFiles(vscode, chosenRoots);
         if (revision !== generation || disposed) return;
         truncated = result.truncated;
-        candidates = result.files;
+        candidates = selectedFileScope ? result.files.filter(candidate => {
+          const root = roots.find(item => item.id === candidate.rootId);
+          return root && matchesScope(selectedFileScope, path.relative(root.uri.fsPath, candidate.uri.fsPath));
+        }) : result.files;
       }
       const next = [];
       for (const candidate of candidates) {
@@ -254,8 +267,11 @@ function registerDataGripTodo(context, vscode, { defaultProject, getMode = () =>
     switch (message.type) {
       case 'ready': case 'refresh': await load(); break;
       case 'tab': if (TABS.has(message.value)) { state.tab = message.value; state.selected = -1; await load(); } break;
-      case 'scope': if (roots.some(root => root.id === message.value)) {
+      case 'scope': if (roots.some(root => root.id === message.value) ||
+        fileScopes?.snapshot().scopes.some(scope => scope.id === message.value)) {
         state.scopeId = message.value; state.selected = -1; await load();
+        void context.workspaceState?.update('rocketbrain.todo.selectedScope.v1', state.scopeId)
+          ?.then(undefined, () => {});
       } break;
       case 'filter': if (message.value === '' || normalizedSettings(vscode).filters.some(row => row.name === message.value)) {
         state.filter = message.value; state.selected = -1; await load();
@@ -300,6 +316,9 @@ function registerDataGripTodo(context, vscode, { defaultProject, getMode = () =>
     if (state.tab === 'current') void load();
   }) || { dispose() {} });
   if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(() => {
+    if (view?.visible) void load();
+  }));
+  if (fileScopes?.onDidChange) subscriptions.push(fileScopes.onDidChange(() => {
     if (view?.visible) void load();
   }));
   subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders?.(() => {

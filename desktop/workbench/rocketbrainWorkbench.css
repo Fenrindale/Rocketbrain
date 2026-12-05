@@ -1831,6 +1831,12 @@
 .monaco-workbench.rb-workbench .rb-scopes-patterns { min-height: 90px; resize: vertical; }
 .monaco-workbench.rb-workbench .rb-scopes-help { margin: 0; color: var(--vscode-descriptionForeground); line-height: 1.4; }
 .monaco-workbench.rb-workbench .rb-scopes-editor > .rb-clone-button { align-self: flex-start; }
+.monaco-workbench.rb-workbench .rb-file-scopes-settings {
+	display: flex;
+	min-height: 320px;
+	max-height: 480px;
+	border: 1px solid var(--vscode-panel-border, var(--rb-border));
+}
 @media (max-width: 570px) {
 	.monaco-workbench.rb-workbench .rb-scopes-list { flex-basis: 140px; }
 }

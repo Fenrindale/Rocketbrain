@@ -151,3 +151,43 @@ test('DataGrip TODO Current File and Scope Based tabs preserve selection and do 
     result.dispose();
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('DataGrip TODO Scope Based uses a saved named file scope across project roots and reopen', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-file-scope-'));
+  try {
+    const project = path.join(root, 'project'), attached = path.join(root, 'attached');
+    await fs.mkdir(path.join(project, 'src'), { recursive: true });
+    await fs.mkdir(path.join(project, 'private'), { recursive: true });
+    await fs.mkdir(attached);
+    await fs.writeFile(path.join(project, 'src', 'first.sql'), '-- TODO selected\n');
+    await fs.writeFile(path.join(project, 'src', 'other.java'), '// TODO omitted\n');
+    await fs.writeFile(path.join(project, 'private', 'hidden.sql'), '-- TODO hidden\n');
+    await fs.writeFile(path.join(attached, 'second.sql'), '-- FIXME selected too\n');
+    const setup = mockVscode(project);
+    const values = new Map();
+    const context = { subscriptions: [], workspaceState: {
+      get: key => values.get(key), async update(key, value) { values.set(key, value); }
+    } };
+    const fileScopes = { snapshot: () => ({ scopes: [{ id: 'scope:sql', name: 'SQL Review',
+      pattern: 'file:*.sql&&!file:private//*' }] }), onDidChange: () => ({ dispose() {} }) };
+    const options = { defaultProject: { read: async () => ({ attachedDirectories: [attached] }) },
+      fileScopes, getMode: () => 'datagrip' };
+    const first = registerDataGripTodo(context, setup.vscode, options);
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('4 TODO'));
+    setup.send({ type: 'tab', value: 'scope' });
+    await waitUntil(() => setup.last()?.tab === 'scope');
+    assert.ok(setup.last().roots.some(row => row.id === 'scope:sql' && row.label === 'SQL Review'));
+    setup.send({ type: 'scope', value: 'scope:sql' });
+    await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && setup.last()?.status.startsWith('2 TODO'));
+    assert.deepEqual(setup.last().items.map(item => item.text).sort(), ['FIXME selected too', 'TODO selected']);
+    assert.equal(values.get('rocketbrain.todo.selectedScope.v1'), 'scope:sql');
+    first.dispose();
+    const second = registerDataGripTodo(context, setup.vscode, options);
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('4 TODO'));
+    setup.send({ type: 'tab', value: 'scope' });
+    await waitUntil(() => setup.last()?.scopeId === 'scope:sql' && setup.last()?.status.startsWith('2 TODO'));
+    second.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
