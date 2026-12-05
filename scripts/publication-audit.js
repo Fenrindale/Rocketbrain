@@ -83,6 +83,7 @@ function publicPath(name) {
       name === 'scripts/build-idea-official-body-overlay-110.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-111.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-112.mjs' ||
+      name === 'scripts/build-idea-official-body-overlay-113.mjs' ||
       name === 'scripts/build-idea-official-topic-census-103.mjs' ||
       name === 'scripts/build-datagrip-screen-candidates-104.mjs' ||
       name === 'scripts/check-appearance-tabs-control-ledger-099.mjs' ||

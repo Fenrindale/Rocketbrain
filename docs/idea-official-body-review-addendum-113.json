@@ -1,0 +1,1024 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 545,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 585,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 690,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 6
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-113-001",
+      "title": "JAR artifact wizard from modules with dependencies",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html",
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-113-002",
+      "title": "Publish Gradle Java library to Maven repository",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/add-a-gradle-library-to-the-maven-repository.html",
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-070"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-113-003",
+      "title": "GitHub Actions workflow and action-file editing assistance",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/github-actions.html",
+      "relatedRequirementIds": [
+        "IDEA-041",
+        "IDEA-095"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-113-004",
+      "title": "GitLab CI configuration editing assistance",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html",
+      "relatedRequirementIds": [
+        "IDEA-041",
+        "IDEA-095"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-113-005",
+      "title": "Internationalize hard-coded Java string literals",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html",
+      "relatedRequirementIds": [
+        "IDEA-037",
+        "IDEA-038"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-113-006",
+      "title": "Agent-driven debugger session through MCP toolset",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/agentic-debugging.html",
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080",
+        "IDEA-117"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "creating-and-managing-modules.html",
+      "officialTitle": "Modules",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-managing-modules.html",
+      "markdownBodySha256": "21ebfbb20d217c84fdf764c3186857ea8bc1fccab894d0ff4a0971f8f59e9ac2",
+      "markdownBodyBytes": 9837,
+      "relatedRequirementIds": [
+        "IDEA-002",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-module",
+      "documented": {
+        "entry": "Open the Project tool window and select the project or a module, then use New > Module or Project Structure > Modules.",
+        "interaction": "Create a module with its language, build system, JDK and content root; group modules in the Project tree.",
+        "result": "The module appears as a project node with its own roots and settings."
+      },
+      "nextSameInputCheck": "Compare New Module wizard fields, module creation, grouping and Project Structure result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-module-dependencies.html",
+      "officialTitle": "Module dependencies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-module-dependencies.html",
+      "markdownBodySha256": "cd432e87b9f4591db0b47643860abb3868f10a7617a9e900f8d782bd364a6c42",
+      "markdownBodyBytes": 6572,
+      "relatedRequirementIds": [
+        "IDEA-023",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-module",
+      "documented": {
+        "entry": "Open File > Project Structure > Modules > Dependencies for a selected module.",
+        "interaction": "Add or remove module and library dependencies, adjust their order and select a dependency scope.",
+        "result": "The Dependencies list changes and the module classpath follows its order and scope."
+      },
+      "nextSameInputCheck": "Compare Dependencies tab, add/remove, ordering, scope selector and classpath effect.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "unloading-modules.html",
+      "officialTitle": "Unload modules",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/unloading-modules.html",
+      "markdownBodySha256": "47fda352af540f49f204d24f065cb56c39f8717254776c075a9f0b51fc136f7b",
+      "markdownBodyBytes": 4884,
+      "relatedRequirementIds": [
+        "IDEA-002",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-module",
+      "documented": {
+        "entry": "Open the Project tool window and the module load/unload controls.",
+        "interaction": "Unload selected modules and configure automatic load/unload behavior for newly added modules.",
+        "result": "Unloaded modules leave the active project model while their files remain on disk."
+      },
+      "nextSameInputCheck": "Compare unload action, unloaded indicator, auto-load setting and reloading.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-jar-from-modules-dialog.html",
+      "officialTitle": "Create JAR from modules dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-jar-from-modules-dialog.html",
+      "markdownBodySha256": "4751eb888f608b9f35b061efd909a8f33410d7971576b37e143193cb7cdcad4e",
+      "markdownBodyBytes": 2098,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-113-001",
+        "title": "JAR artifact wizard from modules with dependencies"
+      },
+      "workGroup": "build-artifact",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts > Add > JAR > From modules with dependencies.",
+        "interaction": "Choose module, main class, library JAR handling and META-INF/MANIFEST.MF directory.",
+        "result": "An artifact configuration is created with the selected manifest and dependency layout."
+      },
+      "nextSameInputCheck": "Compare the artifact wizard fields and generated JAR configuration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "module-dependency-diagram.html",
+      "officialTitle": "Module Dependency Diagrams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/module-dependency-diagram.html",
+      "markdownBodySha256": "e8c1553d915c0e5bc0400c075fe9e8fe776290c76dcca59100b4501d6221d367",
+      "markdownBodyBytes": 21824,
+      "relatedRequirementIds": [
+        "IDEA-023"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-analysis",
+      "documented": {
+        "entry": "Open a module dependency diagram from the project or diagram action.",
+        "interaction": "Focus nodes, neighbors or paths, find cycles, group clusters and navigate from a diagram node to source.",
+        "result": "The graph shows module relationships and supports source navigation."
+      },
+      "nextSameInputCheck": "Compare diagram entry, dependency edges, filters, cycles and node-to-source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "specify-dependency-analysis-scope-dialog.html",
+      "officialTitle": "Specify Dependency Analysis Scope dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/specify-dependency-analysis-scope-dialog.html",
+      "markdownBodySha256": "3782dba674067f4e5d11043d0ed46b9a8ed0c5176ad1526280e2175d02a94808",
+      "markdownBodyBytes": 3047,
+      "relatedRequirementIds": [
+        "IDEA-023"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-analysis",
+      "documented": {
+        "entry": "Invoke dependency analysis for a project, module or selected scope.",
+        "interaction": "Select the analysis scope in the Specify Dependency Analysis Scope dialog.",
+        "result": "The dependency analysis uses the selected scope."
+      },
+      "nextSameInputCheck": "Compare scope dialog choices and the resulting analysis set.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "add-a-gradle-library-to-the-maven-repository.html",
+      "officialTitle": "Publish a Java library to a Maven repository",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/add-a-gradle-library-to-the-maven-repository.html",
+      "markdownBodySha256": "469aa70285a38c72d07d3f46fe47e76770acbf688925ab30345eb5e5cff9c316",
+      "markdownBodyBytes": 6531,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-070"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-113-002",
+        "title": "Publish Gradle Java library to Maven repository"
+      },
+      "workGroup": "build-publishing",
+      "documented": {
+        "entry": "Open a Gradle Java library project and configure publishing in its build script.",
+        "interaction": "Add Maven Publish configuration, choose repository and run the publish task from Gradle.",
+        "result": "The library artifact and metadata are written to the configured Maven repository."
+      },
+      "nextSameInputCheck": "Compare published artifact setup, Gradle task tree and resulting Maven coordinates.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "profile-maven-goals.html",
+      "officialTitle": "Profile Maven goals",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/profile-maven-goals.html",
+      "markdownBodySha256": "5c4d9edb523d9b0c7b462c1a32a6b078babadf8ca7049c9056294511cb4b29ff",
+      "markdownBodyBytes": 2757,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "build-profiling",
+      "documented": {
+        "entry": "Open View > Tool Windows > Maven and locate a supported goal.",
+        "interaction": "Right-click failsafe:integration-test, surefire:test, exec:exec or exec:java and choose Profile with IntelliJ Profiler.",
+        "result": "A temporary profiling run configuration starts and can be saved for later runs."
+      },
+      "nextSameInputCheck": "Compare goal context action, temporary configuration, profiler output and Save flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "enabling-version-control.html",
+      "officialTitle": "Version control integration support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/enabling-version-control.html",
+      "markdownBodySha256": "9196149e0330283c8889f0d4553b982d880cc8c3ae6be75aa9daa32df2ce61d6",
+      "markdownBodyBytes": 5732,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-setup",
+      "documented": {
+        "entry": "Open Settings > Version Control or enable integration for the project root.",
+        "interaction": "Associate a project directory with a VCS and manage directory mappings or unregistered roots.",
+        "result": "The mapped roots become version-controlled and VCS actions/status appear."
+      },
+      "nextSameInputCheck": "Compare enable-integration action, directory mappings and unregistered-root prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-git-integration.html",
+      "officialTitle": "Git",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-git-integration.html",
+      "markdownBodySha256": "d0a52164a80d19d305bc1f2c01918742ebb7d1f0019066a62804d410e2ec9de9",
+      "markdownBodyBytes": 2800,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-workflow",
+      "documented": {
+        "entry": "Open the Git menu and Git tool window for a Git project.",
+        "interaction": "Sync a remote, work with changes, view history and open review actions.",
+        "result": "Git branch, log and changes views reflect repository state."
+      },
+      "nextSameInputCheck": "Compare Git menu, tool window tabs and common remote/changes/history actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-git-tutorial.html",
+      "officialTitle": "Tutorial: Getting started with Git in IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-git-tutorial.html",
+      "markdownBodySha256": "869905a7118b12246834c34f2d8e390645bbee3aa536dff1d3de3159568aacc6",
+      "markdownBodyBytes": 24802,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-093",
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-workflow",
+      "documented": {
+        "entry": "Create a project with Git integration and open Git or Commit tool windows.",
+        "interaction": "Add, commit, share, branch, inspect changes, push, merge and review history.",
+        "result": "Repository history and branch state reflect each completed operation."
+      },
+      "nextSameInputCheck": "Reproduce the tutorial sequence with the same project inputs and compare visible dialogs/results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "use-git-worktrees.html",
+      "officialTitle": "Use Git worktrees",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/use-git-worktrees.html",
+      "markdownBodySha256": "b5f646c225f81fe20467a58fb41aae49a44c878d0a345d3c500ba578f7beec8e",
+      "markdownBodyBytes": 20202,
+      "relatedRequirementIds": [
+        "IDEA-094"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-worktree",
+      "documented": {
+        "entry": "Open Git > Worktrees or the Git tool window Worktrees tab.",
+        "interaction": "Create or switch worktrees and optionally copy local project setup into a new worktree.",
+        "result": "Each worktree has a distinct project context and is listed in the Worktrees tab."
+      },
+      "nextSameInputCheck": "Compare Worktrees tab, create/switch actions, project setup copy and per-worktree indicator.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-confirmation.html",
+      "officialTitle": "Confirmation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-confirmation.html",
+      "markdownBodySha256": "7614ef1a62fa54f497b8ffb402c1ab74e2dac6407f05a2c17d1aad8cbd9bf569",
+      "markdownBodyBytes": 5531,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-settings",
+      "documented": {
+        "entry": "Open Settings > Version Control > Confirmation.",
+        "interaction": "Choose prompts for file creation, deletion or modification and gutter behavior.",
+        "result": "Later VCS operations follow the configured confirmation choices."
+      },
+      "nextSameInputCheck": "Compare Confirmation settings controls and resulting prompts on file changes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-changelist-conflicts.html",
+      "officialTitle": "Changelists",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-changelist-conflicts.html",
+      "markdownBodySha256": "1b88d52c626e57133b4be8ea5ecfb55fe41cfc89f4ef4ab30c0846b44433353c",
+      "markdownBodyBytes": 3171,
+      "relatedRequirementIds": [
+        "IDEA-091"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-settings",
+      "documented": {
+        "entry": "Open Settings > Version Control > Changelists.",
+        "interaction": "Configure changelist conflict detection and related behavior.",
+        "result": "Editing a file in another changelist triggers the configured conflict prompt or marking."
+      },
+      "nextSameInputCheck": "Compare Changelists settings and cross-changelist edit prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-log.html",
+      "officialTitle": "Log",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-log.html",
+      "markdownBodySha256": "8381f2070c08ba7e31eea4843ddb488d1fccf4d3731fe3b25d67bb378aaf91e8",
+      "markdownBodyBytes": 4124,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-settings",
+      "documented": {
+        "entry": "Open Settings > Version Control > Log.",
+        "interaction": "Set Git log display and navigation preferences.",
+        "result": "The Log tab uses the selected display options."
+      },
+      "nextSameInputCheck": "Compare Log settings and resulting Git Log columns/graph behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "main-version-control-shortcuts.html",
+      "officialTitle": "Main version control shortcuts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/main-version-control-shortcuts.html",
+      "markdownBodySha256": "07fd8c32f618516cedb2ea42c520dcf302a8f869c501fc6b17a9c743b91c6d4a",
+      "markdownBodyBytes": 2362,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-keymap",
+      "documented": {
+        "entry": "Use the documented VCS shortcut from an editor or project context.",
+        "interaction": "Trigger commit, VCS operations or history actions with the keyboard.",
+        "result": "The corresponding VCS action opens for the active repository and selection."
+      },
+      "nextSameInputCheck": "Compare each documented Windows shortcut in editor, Project and Git tool-window contexts.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "github.html",
+      "officialTitle": "GitHub",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/github.html",
+      "markdownBodySha256": "6db17817b1955009f5cb0a2802b724d29b5a77becd840f792cc17d8a18a9e0e9",
+      "markdownBodyBytes": 1383,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-hosting",
+      "documented": {
+        "entry": "Read the GitHub integration documentation index.",
+        "interaction": "Follow the linked account setup, hosted-project, pull request and Git tutorial topics.",
+        "result": "The index identifies the separate user-visible workflows; this index page does not document a single in-app interaction."
+      },
+      "nextSameInputCheck": "Review the linked account setup and hosted-project bodies, then compare the actual GitHub menu and pull request flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "gitlab.html",
+      "officialTitle": "GitLab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gitlab.html",
+      "markdownBodySha256": "6c3cc86cf4203646bd7499b0913dcaae921353a642a67129756c9621f89e241f",
+      "markdownBodyBytes": 1364,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-hosting",
+      "documented": {
+        "entry": "Read the GitLab integration documentation index.",
+        "interaction": "Follow the linked account setup, hosted-project, merge request and Git tutorial topics.",
+        "result": "The index identifies the separate user-visible workflows; this index page does not document a single in-app interaction."
+      },
+      "nextSameInputCheck": "Review the linked account setup and hosted-project bodies, then compare the actual GitLab menu and merge request flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-and-merge-github-pull-requests.html",
+      "officialTitle": "Create and merge GitHub pull requests",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-and-merge-github-pull-requests.html",
+      "markdownBodySha256": "7b4d9fd18462e90f3e7da4e243b4cd0fd1bab77809160a667a2ee3db470e214b",
+      "markdownBodyBytes": 11416,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-review",
+      "documented": {
+        "entry": "Open Git > GitHub > Create Pull Request from a GitHub repository branch.",
+        "interaction": "Choose source and target branches, enter title/description, submit, review feedback and merge or close.",
+        "result": "The pull request appears in the GitHub review view with updated status."
+      },
+      "nextSameInputCheck": "Compare creation dialog, details/feedback panels and merge/close controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-and-merge-gitlab-merge-requests.html",
+      "officialTitle": "Create and merge GitLab merge requests",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-and-merge-gitlab-merge-requests.html",
+      "markdownBodySha256": "18f4262f7b2f3594326c5e3cda0f213338b0969af2258d149731f8d349f273a6",
+      "markdownBodyBytes": 10390,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-review",
+      "documented": {
+        "entry": "Open Git > GitLab > Create Merge Request from a GitLab repository branch.",
+        "interaction": "Choose branches, enter request details, submit, review feedback and merge or close.",
+        "result": "The merge request appears in the GitLab review view with updated status."
+      },
+      "nextSameInputCheck": "Compare creation dialog, details/feedback panels and merge/close controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-github-pull-requests.html",
+      "officialTitle": "Review incoming GitHub pull requests",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-github-pull-requests.html",
+      "markdownBodySha256": "36cedaaee4e1756bd7e98b08728fb8ed0ed5eb46b41bfa6e1174007aa9ac2c29",
+      "markdownBodyBytes": 13200,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-review",
+      "documented": {
+        "entry": "Open Git > GitHub > View Pull Requests for a repository with a GitHub remote.",
+        "interaction": "Filter and sort incoming requests, open overview/timeline and changes, mark files viewed, comment or suggest edits, then merge or close.",
+        "result": "Review state and request status update in the Pull Requests tool window."
+      },
+      "nextSameInputCheck": "Compare filter/sort, overview/timeline, viewed markers, comments, worktree review and merge/close.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-gitlab-merge-requests.html",
+      "officialTitle": "Review incoming GitLab merge requests",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gitlab-merge-requests.html",
+      "markdownBodySha256": "797fc496631e69f1dde74e8eaf95dcdc11714d2ee5901fd056b4e1ceedba06b5",
+      "markdownBodyBytes": 13127,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-review",
+      "documented": {
+        "entry": "Open the Merge Requests tool window or Git > GitLab > View Merge Requests.",
+        "interaction": "Filter incoming requests, inspect timeline and changes, mark files viewed, leave feedback and merge or close.",
+        "result": "Review state and request status update in the Merge Requests tool window."
+      },
+      "nextSameInputCheck": "Compare tool-window entry, filter, timeline, viewed markers, feedback, worktree review and merge/close.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "github-actions.html",
+      "officialTitle": "GitHub Actions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/github-actions.html",
+      "markdownBodySha256": "8818825e052264a001b10be5dd8c82b002554089d0d2ae37b63525c74972bc7e",
+      "markdownBodyBytes": 5399,
+      "relatedRequirementIds": [
+        "IDEA-041",
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-113-003",
+        "title": "GitHub Actions workflow and action-file editing assistance"
+      },
+      "workGroup": "ci-authoring",
+      "documented": {
+        "entry": "Open a workflow under .github/workflows or an action file under .github/actions.",
+        "interaction": "Edit YAML with highlighting, inspections, completion and reference navigation; enable authoring support in Advanced Settings if needed.",
+        "result": "The editor identifies configuration errors and offers workflow-specific completion."
+      },
+      "nextSameInputCheck": "Compare workflow recognition, completion, validation, navigation and Advanced Settings toggle.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "gitlab-ci-cd.html",
+      "officialTitle": "GitLab CI/CD",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gitlab-ci-cd.html",
+      "markdownBodySha256": "46d401e76d09cabab2e10b3c6b59336bb6f03f847388dd802e22ed1479b623d8",
+      "markdownBodyBytes": 5618,
+      "relatedRequirementIds": [
+        "IDEA-041",
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-113-004",
+        "title": "GitLab CI configuration editing assistance"
+      },
+      "workGroup": "ci-authoring",
+      "documented": {
+        "entry": "Open .gitlab-ci.yml with the GitLab plugin enabled.",
+        "interaction": "Edit jobs, stages, variables and scripts using highlighting, inspections, completion and navigation.",
+        "result": "Pipeline configuration references resolve and invalid definitions show diagnostics."
+      },
+      "nextSameInputCheck": "Compare CI YAML recognition, variable expressions, shell injection, completion, navigation and inspections.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "edit-project-history.html",
+      "officialTitle": "Edit Git project history",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/edit-project-history.html",
+      "markdownBodySha256": "eee4b17b56143acd6261f7d607d35b9a86f1fd2332940e3eab0ac222cf87b40a",
+      "markdownBodyBytes": 7564,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-history",
+      "documented": {
+        "entry": "Open the Git tool window Log tab and select a local commit.",
+        "interaction": "Edit message, amend, squash, drop or extract selected changes using commit context actions.",
+        "result": "The local branch history changes and Log refreshes to show the new commit sequence."
+      },
+      "nextSameInputCheck": "Compare Log context menu, reword/amend/squash/drop dialogs and resulting history.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "adding-files-to-version-control.html",
+      "officialTitle": "Add files to Git and track changes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/adding-files-to-version-control.html",
+      "markdownBodySha256": "325cf264017412d15939498c0d4217766a10ded3fea4f1d1f55735ed8a649089",
+      "markdownBodyBytes": 28456,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-changes",
+      "documented": {
+        "entry": "Open the Commit tool window or select files in Project.",
+        "interaction": "Add unversioned files to Git, inspect editor gutter/status, configure ignored files or remove tracked files.",
+        "result": "Files move into tracked change lists and show VCS status in Project and editor."
+      },
+      "nextSameInputCheck": "Compare Unversioned Files, Add to VCS shortcut/context menu, status colors and editor gutter.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-style.html",
+      "officialTitle": "Code style and formatting",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-style.html",
+      "markdownBodySha256": "057657ed552f52ba7a121cff57043a47159184c6e820b8502f687f2a958d61b2",
+      "markdownBodyBytes": 1705,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-style",
+      "documented": {
+        "entry": "Open Settings > Editor > Code Style or use a formatting action in the editor.",
+        "interaction": "Select a language code style and format or rearrange source.",
+        "result": "Source layout follows the selected code style rules."
+      },
+      "nextSameInputCheck": "Compare Code Style entry and format/rearrange result on the same source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "rearrange-code.html",
+      "officialTitle": "Rearrange code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/rearrange-code.html",
+      "markdownBodySha256": "f75f61397e1eaa3c93a6332b12d6c3337a3c4dffcb8d4d3866c4e17d0ba82f1b",
+      "markdownBodyBytes": 9650,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-style",
+      "documented": {
+        "entry": "Open Settings > Editor > Code Style > Java > Arrangement.",
+        "interaction": "Configure grouping and matching rules, then invoke Code > Rearrange Code on a file or selection.",
+        "result": "Members move into the rule-defined order, including configured method groups."
+      },
+      "nextSameInputCheck": "Compare Arrangement rules, preview, editor action and resulting Java member order.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "annotating-source-code.html",
+      "officialTitle": "Java annotations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/annotating-source-code.html",
+      "markdownBodySha256": "1dcb3ce8e05299e948a8738d9573fb81be2bbd13330c5dbd0360d27f62623377",
+      "markdownBodyBytes": 19345,
+      "relatedRequirementIds": [
+        "IDEA-036",
+        "IDEA-038",
+        "IDEA-050"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-analysis",
+      "documented": {
+        "entry": "Open Java source with annotations or configure external annotations for a library.",
+        "interaction": "Add nullability or contract annotations, inspect inferred annotations and apply external annotations where source cannot be edited.",
+        "result": "Java analysis uses annotation contracts to report or infer code behavior."
+      },
+      "nextSameInputCheck": "Compare annotation quick documentation, nullability diagnostics, inferred/external annotation actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "hard-coded-string-literals.html",
+      "officialTitle": "Hard-coded string literals",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/hard-coded-string-literals.html",
+      "markdownBodySha256": "b821b91566f08008af87ee2f70e9ea09c7337adcebb92009121682a5c0d56349",
+      "markdownBodyBytes": 8597,
+      "relatedRequirementIds": [
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-113-005",
+        "title": "Internationalize hard-coded Java string literals"
+      },
+      "workGroup": "java-i18n",
+      "documented": {
+        "entry": "Enable Java > Internationalization > Hardcoded strings in Editor > Inspections and open a Java literal.",
+        "interaction": "Invoke the i18n intention, choose properties destination and key, or mark a literal ignored.",
+        "result": "The literal is replaced by a resource-bundle lookup and a properties entry is created."
+      },
+      "nextSameInputCheck": "Compare inspection highlight, i18n intention/dialog, generated properties entry and ignore action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generate-custom-code-constructs-using-live-templates.html",
+      "officialTitle": "Generate custom code constructs using live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-custom-code-constructs-using-live-templates.html",
+      "markdownBodySha256": "5e6def5a7bb3a0632a0ef5a00c977e3474749804cd3eb7c6dc22d75875b87e69",
+      "markdownBodyBytes": 2383,
+      "relatedRequirementIds": [
+        "IDEA-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-template",
+      "documented": {
+        "entry": "Place the caret in an editor and type a live-template abbreviation or choose Code > Insert Live Template.",
+        "interaction": "Expand the template and fill highlighted variables, then define or edit a custom template in settings.",
+        "result": "The generated code construct appears with linked editable placeholders."
+      },
+      "nextSameInputCheck": "Compare abbreviation expansion, suggestion popup, variable tab order and custom template editor.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-java-scratch.html",
+      "officialTitle": "Java Scratch run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-java-scratch.html",
+      "markdownBodySha256": "666bf13fdf3791ac214193552d25ef17b74bbb9ac38a3a5994be77ad53a134be",
+      "markdownBodyBytes": 7951,
+      "relatedRequirementIds": [
+        "IDEA-049",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add > Java Scratch.",
+        "interaction": "Choose a Java scratch file with main(), set common options and Before launch tasks, then run or debug.",
+        "result": "The scratch executes under its own run configuration and output appears in Run or Debug."
+      },
+      "nextSameInputCheck": "Compare Java Scratch configuration fields, run/debug buttons and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-boot-tutorial-file-upload-download.html",
+      "officialTitle": "Spring Boot REST API tutorial, part 3: Upload and download files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-boot-tutorial-file-upload-download.html",
+      "markdownBodySha256": "9b2a5dbbfe66f0aa68dd151fedd01e068990714263bba790819f571ec400671c",
+      "markdownBodyBytes": 8561,
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-tutorial",
+      "documented": {
+        "entry": "Open the tutorial Spring Boot project and create upload.html under src/main/resources/static.",
+        "interaction": "Add multipart upload and download endpoints, run the app and submit a file from the page.",
+        "result": "The API accepts bytes and serves the uploaded file through a download endpoint."
+      },
+      "nextSameInputCheck": "Reproduce the tutorial project edits, run controls, HTTP/browser upload and downloaded response.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-boot-tutorial-h2-database-jar.html",
+      "officialTitle": "Spring Boot REST API tutorial, part 4: Store data in H2 and package a JAR",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-boot-tutorial-h2-database-jar.html",
+      "markdownBodySha256": "339eefabdb764c428bbe20b490253a8f30138da16fe7d2409800fcd364439141",
+      "markdownBodyBytes": 20003,
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-059",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-tutorial",
+      "documented": {
+        "entry": "Continue the tutorial Spring Boot project with Spring Data JDBC and H2 dependencies.",
+        "interaction": "Configure file-backed H2, replace in-memory storage with a repository, package a JAR and run it outside the IDE.",
+        "result": "Photo data survives restart and the executable JAR serves the same API."
+      },
+      "nextSameInputCheck": "Compare datasource edits, repository code assistance, build task, artifact and external JAR run.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "spring-boot-rest-api-tutorial.html",
+      "officialTitle": "Tutorial: Build a Spring Boot REST API",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-boot-rest-api-tutorial.html",
+      "markdownBodySha256": "d873cef26315a8d3a52f31a91c598de5825f5ccbf3d09e042fc183c28f2d7dce",
+      "markdownBodyBytes": 2667,
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "spring-tutorial",
+      "documented": {
+        "entry": "Open the Spring Boot REST API tutorial and create a project through Spring Initializr.",
+        "interaction": "Follow linked stages for controller, REST endpoints, multipart files and H2 persistence.",
+        "result": "A runnable photo-sharing REST API is built across the tutorial stages."
+      },
+      "nextSameInputCheck": "Compare Initializr wizard and each linked project/run/endpoint flow; index page alone is not a parity result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "context-and-dependency-injection-cdi.html",
+      "officialTitle": "Contexts and Dependency Injection (CDI)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/context-and-dependency-injection-cdi.html",
+      "markdownBodySha256": "b11c82a0e7412c0f83e6dab4cb36494521c58a903cc0387d5ad473427a988dc4",
+      "markdownBodyBytes": 4630,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-di",
+      "documented": {
+        "entry": "Enable the Jakarta EE CDI plugin and open a Jakarta EE project or module.",
+        "interaction": "Add CDI support to a new or existing module and work with injection annotations and beans.",
+        "result": "CDI-specific model and inspections become available in the module."
+      },
+      "nextSameInputCheck": "Compare CDI plugin, new-project/module support, bean navigation and injection diagnostics.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-tomcat-server.html",
+      "officialTitle": "Run/Debug Configuration: Tomcat Server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-tomcat-server.html",
+      "markdownBodySha256": "caa22df09a10a51b0b400e54a7a72e1ffd45e9b0108d41b8ab0741f8985386f3",
+      "markdownBodyBytes": 36558,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-073",
+        "IDEA-075"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "application-server",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add > Tomcat Server > Local or Remote.",
+        "interaction": "Set server and deployment artifacts, logs, coverage, startup/connection and Before launch options.",
+        "result": "The configuration starts or connects to Tomcat, deploys the artifact and opens Run/Debug output."
+      },
+      "nextSameInputCheck": "Compare Local/Remote tabs, deployment picker, log/coverage/startup fields and launch result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-run-debug-configuration-for-application-server.html",
+      "officialTitle": "Application server run configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-run-debug-configuration-for-application-server.html",
+      "markdownBodySha256": "3ac663379aa98acba899aab53aefce84c9d32d680f7fd8a595b27fa848c67e14",
+      "markdownBodyBytes": 3038,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "application-server",
+      "documented": {
+        "entry": "Open Run > Edit Configurations and add an application-server Local or Remote configuration.",
+        "interaction": "Select server, build/deploy artifact, URL and debug connection options.",
+        "result": "The configuration launches or connects, deploys and optionally attaches the debugger."
+      },
+      "nextSameInputCheck": "Compare server-type picker, Local/Remote flow, deployment, URL and debugger attach.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-jboss-server.html",
+      "officialTitle": "Run/Debug Configuration: JBoss Server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-jboss-server.html",
+      "markdownBodySha256": "df02cfec866eb8c6cc113e1cb5952108b9c0a84876ed67d36f7e9891168bd988",
+      "markdownBodyBytes": 35044,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-073",
+        "IDEA-075"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "application-server",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add > JBoss Server > Local or Remote.",
+        "interaction": "Set server instance, artifacts, logs, coverage, startup/connection and Before launch tasks.",
+        "result": "The configuration starts or connects to JBoss and deploys artifacts with Run/Debug output."
+      },
+      "nextSameInputCheck": "Compare Local/Remote configuration tabs, deployment and debug attach.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "agentic-debugging.html",
+      "officialTitle": "Agentic debugging",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/agentic-debugging.html",
+      "markdownBodySha256": "f1fac0c41f6830bf3d25f853ab6bc1b3ac542fb103c9d8efeda91028630c5cd0",
+      "markdownBodyBytes": 8443,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080",
+        "IDEA-117"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-113-006",
+        "title": "Agent-driven debugger session through MCP toolset"
+      },
+      "workGroup": "debugger-mcp",
+      "documented": {
+        "entry": "Enable Debugger MCP Toolset and open Settings > AI > MCP Server > Exposed Tools.",
+        "interaction": "Expose debugger tools or router mode, connect an external agent and ask it to set breakpoints, step, inspect threads/variables or evaluate expressions.",
+        "result": "The agent drives an IDE debug session and returns runtime evidence."
+      },
+      "nextSameInputCheck": "Compare plugin/settings route, exposed tools, router/skill mode and visible breakpoint/step/evaluation state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
