@@ -4213,9 +4213,14 @@ test('IDEA Navigation Bar defaults to the status bar and View placement changes 
   assert.ok(appearance.some(item => item.title === 'Navigation Bar' && item.submenu?.id ===
     'RocketbrainNavigationBarPlacementMenu'));
   const choices = workbench.menuRegistry.getMenuItems({ id: 'RocketbrainNavigationBarPlacementMenu' });
-  assert.deepEqual(choices.filter(item => item.command?.id.startsWith('rocketbrain.desktop.navigationBar.'))
+  assert.deepEqual(choices.filter(item => ['rocketbrain.desktop.navigationBar.top',
+    'rocketbrain.desktop.navigationBar.status', 'rocketbrain.desktop.navigationBar.hidden'].includes(item.command?.id))
     .map(item => item.command.title),
     ['Top', 'In Status Bar', "Don't show"]);
+  assert.equal(choices.find(item => item.command?.id === 'rocketbrain.desktop.navigationBar.toggleShowMembers')
+    .command.title, 'Show Members');
+  assert.equal(choices.find(item => item.command?.id === 'rocketbrain.desktop.navigationBar.toggleShowMembers')
+    .command.toggled.serialize(), 'rocketbrain.navigationBarShowMembers == true');
   assert.equal(choices.find(item => item.command?.id === 'rocketbrain.desktop.navigationBar.status')
     .command.toggled.serialize(), 'rocketbrain.navigationBarPlacement == status');
   assert.equal(appearance.some(item => item.command?.id === 'breadcrumbs.toggle'), false);
@@ -4327,6 +4332,48 @@ test('IDEA Navigation Bar focuses with Alt+Home command and navigates project, f
   assert.equal(editorCalls[0][1].column, 7);
   cursorListener(); await flush();
   assert.equal(buttons().at(-1).textContent, 'run');
+});
+
+test('IDEA Navigation Bar Show Members toggles field and method segments and survives a new window', async () => {
+  const profileStorage = new Map();
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/Hello.java' };
+  let caret = { lineNumber: 5, column: 3 };
+  let cursorListener;
+  const editor = { getModel: () => ({ uri: resource }), getPosition: () => caret,
+    onDidChangeCursorPosition(fn) { cursorListener = fn; return { dispose() { cursorListener = undefined; } }; },
+    onDidChangeModel: () => ({ dispose() {} }), focus() {} };
+  const symbols = [{ name: 'Hello', kind: 4,
+    range: { start: { line: 0, character: 0 }, end: { line: 20, character: 0 } },
+    children: [{ name: 'run', kind: 5,
+      range: { start: { line: 3, character: 0 }, end: { line: 8, character: 0 } } },
+    { name: 'count', kind: 7,
+      range: { start: { line: 10, character: 0 }, end: { line: 10, character: 12 } } }] }];
+  const settings = { profileStorage, workspaceFolders: [folder], activeEditor: { resource },
+    activeTextEditorControl: editor,
+    externalCommands: { 'vscode.executeDocumentSymbolProvider': () => symbols } };
+  const workbench = createWorkbench('intellij', false, 1, [], settings);
+  const bar = workbench.statusItems.children[0];
+  const labels = () => bar.children.filter(child => child.tag === 'button').map(child => child.textContent);
+  await flush();
+  assert.deepEqual(labels(), ['demo', 'src', 'Hello.java', 'Hello', 'run']);
+  assert.equal(workbench.contextValue('rocketbrain.navigationBarShowMembers'), true);
+  await workbench.commands.executeCommand('rocketbrain.desktop.navigationBar.toggleShowMembers');
+  await flush();
+  assert.deepEqual(labels(), ['demo', 'src', 'Hello.java', 'Hello']);
+  assert.equal(profileStorage.get('rocketbrain.workbench.navigationBarShowMembers.v1'), 'false');
+  caret = { lineNumber: 11, column: 3 }; cursorListener(); await flush();
+  assert.deepEqual(labels(), ['demo', 'src', 'Hello.java', 'Hello']);
+  const reopened = createWorkbench('intellij', false, 1, [], settings);
+  await flush();
+  const reopenedBar = reopened.statusItems.children[0];
+  const reopenedLabels = () => reopenedBar.children.filter(child => child.tag === 'button').map(child => child.textContent);
+  assert.equal(reopened.contextValue('rocketbrain.navigationBarShowMembers'), false);
+  assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello.java', 'Hello']);
+  await reopened.commands.executeCommand('rocketbrain.desktop.navigationBar.toggleShowMembers');
+  await flush();
+  assert.deepEqual(reopenedLabels(), ['demo', 'src', 'Hello.java', 'Hello', 'count']);
+  assert.equal(profileStorage.get('rocketbrain.workbench.navigationBarShowMembers.v1'), 'true');
 });
 
 function layoutDialog(root) {

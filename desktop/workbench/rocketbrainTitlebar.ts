@@ -72,10 +72,13 @@ type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
 type NavigationBarPlacement = 'top' | 'status' | 'hidden';
 interface NavigationBarSymbol {
 	name: string;
+	kind?: number;
 	range: { start: { line: number; character: number }; end: { line: number; character: number } };
 	selectionRange?: { start: { line: number; character: number } };
 	children?: NavigationBarSymbol[];
 }
+// VS Code DocumentSymbol kinds: Method, Property, Field, Constructor, Function.
+const navigationBarMemberKinds = new Set([5, 6, 7, 8, 11]);
 interface RocketbrainQuickListItem { command?: string; separator?: true }
 interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
 const quickListsSetting = 'rocketbrain.workbench.quickLists';
@@ -131,6 +134,7 @@ function readQuickLists(value: unknown): RocketbrainQuickList[] {
 }
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
 const navigationBarPlacementStorageKey = 'rocketbrain.workbench.navigationBarPlacement.v1';
+const navigationBarShowMembersStorageKey = 'rocketbrain.workbench.navigationBarShowMembers.v1';
 const hideToolWindowsOnEditorTabDoubleClickStorageKey = 'rocketbrain.workbench.hideToolWindowsOnEditorTabDoubleClick.v1';
 type ProjectToolWindowViewMode = 'dock-pinned' | 'dock-unpinned' | 'undock' | 'float' | 'window';
 const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; label: string }[] = [
@@ -1343,6 +1347,9 @@ MenuRegistry.appendMenuItems([
 	{ id: navigationBarPlacementMenu, item: { group: 'placement', order: 2, command: {
 		id: 'rocketbrain.desktop.navigationBar.hidden', title: "Don't show",
 		toggled: ContextKeyExpr.equals('rocketbrain.navigationBarPlacement', 'hidden') } } },
+	{ id: navigationBarPlacementMenu, item: { group: 'options', order: 0, command: {
+		id: 'rocketbrain.desktop.navigationBar.toggleShowMembers', title: 'Show Members',
+		toggled: ContextKeyExpr.equals('rocketbrain.navigationBarShowMembers', true) } } },
 	{ id: MenuId.MenubarAppearanceMenu, item: { group: '3_settings', order: 0,
 		command: { id: 'rocketbrain.desktop.appearanceSettings', title: 'Appearance Settings…' } } },
 	{ id: quickSwitchSchemeMenu, item: { group: 'navigation', order: 1, command: { id: 'rocketbrain.desktop.quickSwitchViewMode', title: 'View Mode' } } },
@@ -1407,6 +1414,8 @@ class RocketbrainWorkbench {
 	private readonly mainMenuPlacementContext: IContextKey<MainMenuPlacement>;
 	private navigationBarPlacement: NavigationBarPlacement = 'status';
 	private readonly navigationBarPlacementContext: IContextKey<NavigationBarPlacement>;
+	private navigationBarShowMembers = true;
+	private readonly navigationBarShowMembersContext: IContextKey<boolean>;
 	private readonly navigationBar: HTMLElement;
 	private navigationBarEditorListener: { dispose(): void } | undefined;
 	private navigationBarModelListener: { dispose(): void } | undefined;
@@ -1647,6 +1656,7 @@ class RocketbrainWorkbench {
 			if (savedNavigationBarPlacement === 'top' || savedNavigationBarPlacement === 'status' || savedNavigationBarPlacement === 'hidden') {
 				this.navigationBarPlacement = savedNavigationBarPlacement;
 			}
+			this.navigationBarShowMembers = layoutStorage.getItem(navigationBarShowMembersStorageKey) !== 'false';
 			this.compactMode = layoutStorage.getItem('rocketbrain.workbench.compactMode') === 'true';
 			this.hideToolWindowsOnEditorTabDoubleClick =
 				layoutStorage.getItem(hideToolWindowsOnEditorTabDoubleClickStorageKey) === 'true';
@@ -1718,6 +1728,7 @@ class RocketbrainWorkbench {
 		this.layoutStorage = layoutStorage;
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
+		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		this.mainMenuState = this.loadMainMenuState();
 		appliedMainMenuState = this.mainMenuState;
@@ -2144,6 +2155,8 @@ class RocketbrainWorkbench {
 			this.disposables.add(CommandsRegistry.registerCommand(`rocketbrain.desktop.navigationBar.${placement}`,
 				() => this.setNavigationBarPlacement(placement)));
 		}
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.navigationBar.toggleShowMembers', () =>
+			this.toggleNavigationBarShowMembers()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.focusNavigationBar', () =>
 			this.focusNavigationBar()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleStatusBar', () => this.toggleStatusBar()));
@@ -6784,6 +6797,14 @@ class RocketbrainWorkbench {
 		this.applyNavigationBarPlacement();
 	}
 
+	private toggleNavigationBarShowMembers(): void {
+		this.navigationBarShowMembers = !this.navigationBarShowMembers;
+		this.navigationBarShowMembersContext.set(this.navigationBarShowMembers);
+		try { this.layoutStorage?.setItem(navigationBarShowMembersStorageKey, String(this.navigationBarShowMembers)); }
+		catch { /* The selected option remains available for this window. */ }
+		this.renderNavigationBar();
+	}
+
 	private applyNavigationBarPlacement(): void {
 		const status = this.layout.getContainer(this.root.ownerDocument.defaultView!, Parts.STATUSBAR_PART);
 		const statusLeft = status?.querySelector<HTMLElement>('.left-items') ?? status;
@@ -6883,6 +6904,7 @@ class RocketbrainWorkbench {
 				while (true) {
 					const match = candidates.find(symbol => symbol?.range && contains(symbol));
 					if (!match) break;
+					if (!this.navigationBarShowMembers && navigationBarMemberKinds.has(match.kind ?? -1)) break;
 					const start = match.selectionRange?.start ?? match.range.start;
 					appendSegment(match.name, 'symbol', () => {
 						const active = this.editors.activeTextEditorControl as ICodeEditor | undefined;
