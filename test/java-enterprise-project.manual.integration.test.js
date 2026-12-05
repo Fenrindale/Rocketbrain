@@ -86,6 +86,7 @@ test('private large Gradle project is observed by an actual JDT server', {
       commands: { registerCommand() { return { dispose() {} }; },
         async executeCommand(name) {
           if (name === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
+          if (name === 'rocketbrain.desktop.buildImportSettingsDialog') return undefined;
           throw Error('Unexpected headless import command');
         } }
     }, {
