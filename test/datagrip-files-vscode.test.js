@@ -205,7 +205,78 @@ test('DataGrip Copy directory reveals the created tree node when Open in editor 
     assert.equal(ui.calls.revealed.length, 1);
     assert.equal(ui.calls.revealed[0].item.resourceUri.fsPath, copied.fsPath);
     assert.equal(ui.calls.revealed[0].options.select, true);
+    assert.equal(ui.calls.shown.length, 0, 'Files reveal is not counted as an editor tab');
   } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy leaves a copied directory closed when Open in editor is unchecked', async () => {
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-closed', directory: request.directory,
+        openInEditor: false },
+    };
+  } });
+  try {
+    await fs.mkdir(path.join(ui.project, 'reports'));
+    await fs.writeFile(path.join(ui.project, 'reports', 'query.sql'), 'SELECT 11;');
+    const [root] = await ui.api.provider.getChildren();
+    const [reports] = await ui.api.provider.getChildren(root);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 11;');
+    assert.equal(ui.calls.revealed.length, 0);
+    assert.equal(ui.calls.shown.length, 0);
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy does not claim an external directory was opened in the project', async () => {
+  let external;
+  const ui = await host({ onCommand(id) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-external', directory: external,
+        openInEditor: true },
+    };
+  } });
+  try {
+    external = path.join(ui.root, 'external');
+    await fs.mkdir(external);
+    await fs.mkdir(path.join(ui.project, 'reports'));
+    await fs.writeFile(path.join(ui.project, 'reports', 'query.sql'), 'SELECT 12;');
+    const [root] = await ui.api.provider.getChildren();
+    const [reports] = await ui.api.provider.getChildren(root);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(copied.fsPath, path.join(external, 'reports-external'));
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 12;');
+    assert.equal(ui.calls.revealed.length, 0, 'external target is absent from Files');
+    assert.equal(ui.calls.shown.length, 0, 'no directory editor is implemented');
+  } finally { await ui.dispose(); }
+});
+
+test('DataGrip Copy reveals a copied directory under a default project attached root', async () => {
+  const ui = await host({ blank: true, onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'reports-copy', directory: request.directory,
+        openInEditor: true },
+    };
+  } });
+  const attached = ui.root + '-copy-attached';
+  try {
+    await fs.mkdir(attached);
+    await fs.mkdir(path.join(attached, 'reports'));
+    await fs.writeFile(path.join(attached, 'reports', 'query.sql'), 'SELECT 13;');
+    await ui.defaultProject.attach(attached);
+    const [defaultRoot] = await ui.api.provider.getChildren();
+    const [attachedRoot] = await ui.api.provider.getChildren(defaultRoot);
+    const [reports] = await ui.api.provider.getChildren(attachedRoot);
+    const copied = await ui.api.copyItem(reports);
+    assert.equal(await fs.readFile(path.join(copied.fsPath, 'query.sql'), 'utf8'), 'SELECT 13;');
+    assert.equal(ui.calls.revealed[0].item.resourceUri.fsPath, copied.fsPath);
+    assert.equal(ui.calls.shown.length, 0);
+  } finally {
+    await ui.dispose();
+    assert.ok(path.basename(attached).startsWith('rb-dbfiles-'));
+    assert.equal(path.dirname(path.resolve(attached)), path.dirname(path.resolve(ui.root)));
+    await fs.rm(attached, { recursive: true, force: true });
+  }
 });
 
 test('DataGrip Copy keeps a successful copy when the copied editor cannot open', async () => {

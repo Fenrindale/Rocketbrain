@@ -1,0 +1,72 @@
+{
+  "sourceRound": 133,
+  "rowId": "DG-UI-copy-dialog:T1R3",
+  "scope": "Copy a local project directory with Open in editor checked or unchecked",
+  "officialEvidence": [
+    {
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/copy-dialog.html",
+      "established": "The checkbox controls whether a copied directory is opened.",
+      "unestablished": "The page does not name the directory editor surface, tab type, tab location, Files selection, or focus result."
+    },
+    {
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/files-tool-window.html",
+      "established": "A directory click in Files expands or collapses its tree node; files can open in editor tabs.",
+      "unestablished": "The page does not define the result of Copy with Open in editor checked for a directory."
+    }
+  ],
+  "sourceEvidence": [
+    "src/db/datagrip-files-vscode.js",
+    "test/datagrip-files-vscode.test.js"
+  ],
+  "sourceBehavior": [
+    {
+      "case": "checked-project-directory",
+      "result": "The copied directory is selected and focused in Files; no directory editor tab is created.",
+      "status": "source-tested-bounded"
+    },
+    {
+      "case": "unchecked-project-directory",
+      "result": "The directory is copied without Files reveal or editor opening.",
+      "status": "source-tested-bounded"
+    },
+    {
+      "case": "checked-default-attached-directory",
+      "result": "The copied directory is selected and focused under its attached root in Files; no directory editor tab is created.",
+      "status": "source-tested-bounded"
+    },
+    {
+      "case": "checked-external-directory",
+      "result": "The directory is copied outside attached roots; no Files reveal or editor opening occurs.",
+      "status": "source-tested-gap"
+    }
+  ],
+  "pairedObservation": {
+    "originalInstalled": "pending-windows-unlock",
+    "rocketbrainInstalled": "pending-windows-unlock",
+    "acceptedGates": 0,
+    "candidateGates": 7
+  },
+  "acceptance": {
+    "entryPoint": "In an isolated DataGrip project, invoke Refactor > Copy on a directory in Files; repeat the same entry in Rocketbrain.",
+    "enabledConditions": "Record when the checkbox is visible, enabled, and checked by default for project-root child, attached-root child, and an external Browse destination.",
+    "dialogOrPopup": "Capture the Copy dialog and the Select target directory picker, including checkbox position and focus before confirmation.",
+    "inputAndCancel": "For each destination, repeat checked, unchecked, Escape, and Cancel. Capture whether either cancellation creates a directory or changes an editor/Files selection.",
+    "errorOutcome": "Try an existing destination name and an unwritable destination. Capture error text, whether the dialog stays open or reopens, partial target state, editor tabs, and Files focus.",
+    "successOutcome": "With a directory containing one SQL file, capture the copied path, editor tab count/title/type/content, active editor, Files view and selected/expanded node, tool-window location, and keyboard focus after Copy. Repeat with the checkbox cleared and with an external target.",
+    "restartOrPersistence": "After closing and reopening the project, capture the copied directory, any restored editor tab or Files selection, and whether the checkbox choice is remembered."
+  },
+  "pairedAcceptanceGates": {
+    "entryPoint": "pending",
+    "enabledConditions": "pending",
+    "dialogOrPopup": "pending",
+    "inputAndCancel": "pending",
+    "errorOutcome": "pending",
+    "successOutcome": "pending",
+    "restartOrPersistence": "pending"
+  },
+  "decisionRule": [
+    "If DataGrip opens an editor tab for a copied directory, record its contents and actions before implementing an equivalent directory editor.",
+    "If DataGrip only expands or selects Files, compare exact selection, expansion, focus, and layout before accepting the current source route.",
+    "If the result changes for an external target or unchecked checkbox, implement those conditions separately after paired observation."
+  ]
+}

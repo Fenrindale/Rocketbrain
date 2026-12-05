@@ -359,6 +359,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
           const document = await vscode.workspace.openTextDocument(copiedUri);
           await vscode.window.showTextDocument(document, { preview: false });
         } else if (response.values?.openInEditor === true && item.kind === 'directory') {
+          // The Copy help does not identify a directory editor surface. Keep this Files reveal
+          // bounded until the original and installed results can be observed side by side.
           const rootsInTree = await provider.getChildren();
           if (rootsInTree[0]?.kind === 'defaultProject') {
             rootsInTree.push(...await provider.getChildren(rootsInTree[0]));
