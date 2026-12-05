@@ -8,6 +8,7 @@ const vm = require('node:vm');
 const startup = require('../src/java/startup');
 const projectAnalysis = require('../src/java/project-analysis-core');
 const definitionFeedback = require('../src/java/definition-feedback');
+const mavenImportSettings = require('../src/java/maven-import-settings');
 
 test('a failed Quick Definition command leaves Java activated and native definitions working', async () => {
   const events = [];
@@ -67,6 +68,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
       serverPath: 'C:\\jdtls', javaHome: 'C:\\jdk', identity: 'fixture', data: 'fixture',
       annotationProcessing: { gradle: false } }),
     serverSettings: () => ({ java: { compile: {} } }) }],
+    ['./maven-import-settings', mavenImportSettings],
     ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: () => { events.push('debugger'); return disposable(); } }],

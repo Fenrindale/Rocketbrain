@@ -9575,7 +9575,7 @@ test('Maven and Gradle first-import settings keep Back, Cancel, and selected val
   field('User settings file').value = 'C:\\Config\\settings.xml';
   button('Continue').click();
   assert.deepEqual(JSON.parse(JSON.stringify(await pending)),
-    { status: 'continue', userSettings: 'C:\\Config\\settings.xml' });
+    { status: 'continue', userSettings: 'C:\\Config\\settings.xml', localRepository: '' });
   assert.equal(dialog(), undefined);
 });
 

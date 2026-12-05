@@ -10,6 +10,7 @@ const { pathToFileURL } = require('node:url');
 const startup = require('../src/java/startup');
 const projectAnalysis = require('../src/java/project-analysis-core');
 const definitionFeedback = require('../src/java/definition-feedback');
+const mavenImportSettings = require('../src/java/maven-import-settings');
 const sourceFallback = require('../src/java/gradle-source-fallback');
 
 test('failed source-only JDT start restores the main Gradle and Maven import session', async t => {
@@ -76,6 +77,7 @@ test('failed source-only JDT start restores the main Gradle and Maven import ses
       identity: 'fixture', data: 'fixture', annotationProcessing: { gradle: false } }),
     serverSettings: () => ({ java: { import: { gradle: { enabled: true },
       maven: { enabled: true } }, compile: {} } }) }],
+    ['./maven-import-settings', mavenImportSettings],
     ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['./spring', { registerSpringFeatures: () => ({ runtime: {}, dispose() {} }) }],
     ['./debug', { registerJavaDebugger: disposable }],
