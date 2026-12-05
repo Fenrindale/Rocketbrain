@@ -97,12 +97,14 @@ td.result-cell-selected { outline: 1px solid var(--vscode-focusBorder); outline-
   top: calc(100% + 3px);
   right: 0;
   min-width: 175px;
+  overflow-y: auto;
   padding: 4px;
   background: var(--vscode-menu-background, var(--vscode-editor-background));
   border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border));
   border-radius: 4px;
   box-shadow: 0 3px 10px var(--vscode-widget-shadow);
 }
+.result-cell-quick-menu.opens-up { top: auto; bottom: calc(100% + 3px); }
 .result-cell-quick-menu button { display: block; width: 100%; border: 0; text-align: left; }
 #tabs button:focus-visible { outline-offset:-3px; }
 #tabs button.retained { box-shadow: inset 0 2px var(--vscode-focusBorder); }

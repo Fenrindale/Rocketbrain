@@ -13,6 +13,7 @@ test('selected grid cells reveal contextual quick actions and the More settings 
     const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 950, height: 650 } });
+    page.setDefaultTimeout(5000);
     const errors = [], messages = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.exposeFunction('__postToHost', message => { messages.push(message); });
@@ -34,7 +35,8 @@ test('selected grid cells reveal contextual quick actions and the More settings 
     });
     await page.setContent(panel.webview.html, { waitUntil: 'networkidle' });
     const base = {
-      type: 'results', selectedResultId: 1, dataEditorPreferences: host.dataEditorPreferences(),
+      type: 'results', selectedResultId: 1, workspaceTrusted: true,
+      dataEditorPreferences: host.dataEditorPreferences(),
       history: [{ id: 1, state: 'done', readOnly: true, sourceLabel: 'Fixture', chart: { revision: 17 },
         result: { columns: ['name', 'web', 'file'],
           rows: [['Alpha', 'https://example.test/help', 'file:///C:/tmp/report.txt']], rowCount: 1,
@@ -60,12 +62,28 @@ test('selected grid cells reveal contextual quick actions and the More settings 
       linkKind: 'url' });
     assert.equal(await popup.isVisible(), false);
 
+    await cells.nth(1).click();
+    await cells.nth(1).press('F4');
+    assert.equal(messages.at(-1).type, 'openCellQuickLink');
+    assert.equal(messages.at(-1).trigger, 'f4');
+    assert.equal(messages.at(-1).linkKind, 'url');
+
     await cells.nth(2).click();
     await popup.getByRole('button', { name: 'Open File URI' }).click();
     assert.equal(messages.at(-1).linkKind, 'file');
+    await cells.nth(2).click();
+    await cells.nth(2).press('F4');
+    assert.equal(messages.at(-1).linkKind, 'file');
+    assert.equal(messages.at(-1).trigger, 'f4');
     await cells.nth(0).click();
     await popup.getByRole('button', { name: 'Related Rows' }).click();
     assert.deepEqual(messages.at(-1), { type: 'openRelatedRows', id: 1, modelId: 'model-1', rowId: 'row-1' });
+    await cells.nth(0).click();
+    await cells.nth(0).press('F4');
+    assert.deepEqual(messages.at(-1), { type: 'openRelatedRows', id: 1, modelId: 'model-1', rowId: 'row-1' });
+    await cells.nth(0).click();
+    await cells.nth(0).press('Escape');
+    assert.equal(await popup.isVisible(), false, 'Escape on the selected cell dismisses its popup');
     await cells.nth(0).click();
     await popup.getByRole('button', { name: 'Quick actions options' }).click();
     await popup.getByRole('menuitem', { name: 'Customize This Toolbar' }).click();
@@ -74,6 +92,18 @@ test('selected grid cells reveal contextual quick actions and the More settings 
     await popup.getByRole('button', { name: 'Quick actions options' }).click();
     await popup.getByRole('menuitem', { name: 'Disable This Toolbar' }).click();
     assert.deepEqual(messages.at(-1), { type: 'disableCellQuickActions', id: 1 });
+
+    await send({ ...base, workspaceTrusted: false });
+    await cells.nth(1).click();
+    assert.equal(await popup.getByRole('button', { name: 'Related Rows' }).isVisible(), true);
+    assert.equal(await popup.getByRole('button', { name: 'Open URL' }).count(), 0,
+      'untrusted workspace never offers a URL action that the host will reject');
+    await cells.nth(2).click();
+    assert.equal(await popup.getByRole('button', { name: 'Open File URI' }).count(), 0);
+    await send(base);
+    await cells.nth(2).click();
+    assert.equal(await popup.getByRole('button', { name: 'Open File URI' }).isVisible(), true,
+      'granting trust restores the action on the same captured cell');
 
     await send({ ...base, dataEditorPreferences: {
       ...base.dataEditorPreferences, showQuickActionsPopupToolbar: false } });
@@ -84,6 +114,29 @@ test('selected grid cells reveal contextual quick actions and the More settings 
       quickActionOpenFile: false } });
     await cells.nth(1).click();
     assert.equal(await popup.isVisible(), false, 'customization removes unsupported action slots');
+    await cells.nth(1).press('F4');
+    assert.equal(messages.at(-1).linkKind, 'url',
+      'F4 remains a separate cell action when its toolbar slot is disabled');
+    assert.equal(messages.at(-1).trigger, 'f4');
+
+    await page.setViewportSize({ width: 950, height: 260 });
+    const bottom = structuredClone(base);
+    bottom.history[0].result.rows = Array.from({ length: 18 }, (_, index) =>
+      [`Alpha ${index}`, 'https://example.test/help', 'file:///C:/tmp/report.txt']);
+    bottom.history[0].result.edit.rowIds = Array.from({ length: 18 }, (_, index) => `row-${index + 1}`);
+    bottom.history[0].result.rowCount = 18;
+    await send(bottom);
+    await page.locator('#grid').evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await page.waitForTimeout(30);
+    const lastCell = page.locator('#grid tbody td[data-result-cell]').last();
+    await lastCell.click();
+    await popup.getByRole('button', { name: 'Quick actions options' }).click();
+    const menu = popup.getByRole('menu', { name: 'Quick actions options' });
+    assert.equal(await menu.isVisible(), true);
+    assert.equal(await menu.evaluate(element => element.classList.contains('opens-up')), true);
+    const menuRect = await menu.boundingBox();
+    assert.ok(menuRect.y >= 2 && menuRect.y + menuRect.height <= 258,
+      'More opens within the viewport for a cell near its bottom edge');
     assert.deepEqual(errors, []);
   });
 
@@ -117,10 +170,14 @@ test('host rechecks current cell snapshot and only opens guarded HTTP, HTTPS, an
   await assert.rejects(host.openCellQuickLink(record, cell(0, 'url')));
   values.set('dataEditor.showQuickActionsPopupToolbar', false);
   await assert.rejects(host.openCellQuickLink(record, cell(1, 'file')));
+  await host.openCellQuickLink(record, cell(0, 'url', { trigger: 'f4' }));
+  await host.openCellQuickLink(record, cell(1, 'file', { trigger: 'f4' }));
+  await assert.rejects(host.openCellQuickLink(record, cell(0, 'url', { trigger: 'unexpected' })));
   vscode.workspace.isTrusted = false;
   await assert.rejects(host.openCellQuickLink(record, cell(0, 'url')));
-  assert.equal(opened.length, 1);
-  assert.equal(commands.length, 1);
+  await assert.rejects(host.openCellQuickLink(record, cell(0, 'url', { trigger: 'f4' })));
+  assert.equal(opened.length, 2);
+  assert.equal(commands.length, 2);
 });
 
 test('popup Customize and Disable messages use the active result and stored Data Editor preferences', async () => {
@@ -155,4 +212,38 @@ test('popup Customize and Disable messages use the active result and stored Data
   assert.equal(updates.length, 1);
   await panel.receive({ type: 'disableCellQuickActions', id: id + 1 });
   assert.equal(updates.length, 1);
+});
+
+test('host broadcasts trust changes to the result view before link actions are offered', async () => {
+  const messages = [];
+  let grantTrust;
+  const vscode = { Uri: { joinPath: (root, ...parts) => path.posix.join(root, ...parts) },
+    workspace: { isTrusted: false,
+      getConfiguration: () => ({ get: (_, fallback) => fallback }),
+      onDidGrantWorkspaceTrust: listener => { grantTrust = listener; return { dispose() {} }; }
+    } };
+  const host = new ResultsView(vscode,
+    { extensionUri: '/virtual/rocketbrain', subscriptions: [], workspaceState: { get() {} } });
+  const panel = { visible: true, onDidDispose() {}, webview: {
+    cspSource: 'https://rocketbrain.test', asWebviewUri: uri => uri,
+    onDidReceiveMessage: listener => { panel.receive = listener; return { dispose() {} }; },
+    postMessage: message => messages.push(message)
+  } };
+  host.resolveWebviewView(panel);
+  await panel.receive({ type: 'ready' });
+  const id = host.begin('SELECT 1', 'Fixture');
+  host.finish(id, { columns: ['value'], rows: [[1]], rowCount: 1 });
+  assert.equal(messages.findLast(message => message.type === 'results').workspaceTrusted, false);
+  const tableMessages = [];
+  const tableId = host.begin('SELECT value FROM fixture', 'Fixture table',
+    { surface: 'table', table: 'fixture', tableKey: 'fixture' });
+  host.finish(tableId, { columns: ['value'], rows: [[1]], rowCount: 1 });
+  host.tablePanels.set(tableId, { id: tableId, ready: true,
+    panel: { webview: { postMessage: message => tableMessages.push(message) } } });
+  host.send();
+  assert.equal(tableMessages.at(-1).workspaceTrusted, false);
+  vscode.workspace.isTrusted = true;
+  grantTrust();
+  assert.equal(messages.findLast(message => message.type === 'results').workspaceTrusted, true);
+  assert.equal(tableMessages.at(-1).workspaceTrusted, true);
 });

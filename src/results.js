@@ -103,6 +103,8 @@ class ResultsView {
       }
     });
     if (outputSettingChanged) context.subscriptions.push(outputSettingChanged);
+    const trustGranted = vscode.workspace?.onDidGrantWorkspaceTrust?.(() => this.send());
+    if (trustGranted) context.subscriptions.push(trustGranted);
     const inlineCommand = vscode.commands?.registerCommand?.('rocketbrain.results.inlineMessage', async envelope => {
       if (envelope?.token !== this.inlineToken) return;
       const inlineView = Number.isSafeInteger(envelope.resultId) ? this.inlineViews.get(envelope.resultId) : this.inlineView;
@@ -1152,7 +1154,7 @@ class ResultsView {
       columnType: result.edit?.columns?.[column]?.type || result.fields?.[column]?.type,
       sourceLabel: record.sourceLabel, value: result.rows[index][column] };
   }
-  async openCellQuickLink(record, { revision, rowNumber, column, modelId, rowId, windowId, linkKind } = {}) {
+  async openCellQuickLink(record, { revision, rowNumber, column, modelId, rowId, windowId, linkKind, trigger } = {}) {
     const result = record?.result;
     if (!this.vscode.workspace?.isTrusted || !this.history.includes(record) || record.closing || record.state !== 'done' ||
         record.hasDraft || record.review || record.editBusy ||
@@ -1177,12 +1179,14 @@ class ResultsView {
     try { url = new URL(value.trim()); } catch { throw Error('This cell is not a supported link.'); }
     if (url.username || url.password) throw Error('Links containing credentials cannot be opened here.');
     const preferences = this.dataEditorPreferences();
+    const toolbarAction = trigger === undefined;
+    if (!toolbarAction && trigger !== 'f4') throw Error('Unsupported cell link action.');
     const isWeb = (url.protocol === 'https:' || url.protocol === 'http:') &&
-      Boolean(url.hostname) && preferences.quickActionOpenUrl;
+      Boolean(url.hostname) && (!toolbarAction || preferences.quickActionOpenUrl);
     const isLocalFile = url.protocol === 'file:' && !url.hostname &&
       /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash &&
-      !/%00/iu.test(url.pathname) && preferences.quickActionOpenFile;
-    if (!['url', 'file'].includes(linkKind) || !preferences.showQuickActionsPopupToolbar ||
+      !/%00/iu.test(url.pathname) && (!toolbarAction || preferences.quickActionOpenFile);
+    if (!['url', 'file'].includes(linkKind) || (toolbarAction && !preferences.showQuickActionsPopupToolbar) ||
         linkKind !== (isWeb ? 'url' : isLocalFile ? 'file' : undefined)) {
       throw Error('This link action is no longer available for the selected cell.');
     }
@@ -1488,11 +1492,13 @@ class ResultsView {
     const record = this.history.find(item => item.id === entry.id && item.surface === 'table' && !item.closing);
     if (record) entry.panel.webview.postMessage({ type: 'results', history: [this.webviewRecord(record)],
       selectedResultId: record.id, activeClientId: record.clientId, showResults: true,
+      workspaceTrusted: this.vscode.workspace?.isTrusted === true,
       dataEditorPreferences: this.dataEditorPreferences() });
   }
   send(showResults = false) {
     const history = this.history.filter(record => record.surface !== 'table').map(record => this.webviewRecord(record));
     const dataEditorPreferences = this.dataEditorPreferences();
+    const workspaceTrusted = this.vscode.workspace?.isTrusted === true;
     const panelVisibleResultIds = this.inlineViews.size ? this.history.filter(record => {
       if (record.surface === 'table' || record.closing) return false;
       const owner = this.queryEditors.get(record);
@@ -1502,19 +1508,19 @@ class ResultsView {
       if (!inlineView.inlineReady) continue;
       inlineView.webview.postMessage({ type: 'results', history, visibleResultIds: [inlineView.inlineResultId],
         selectedResultId: inlineView.inlineResultId, activeClientId: this.activeClientId,
-        dataEditorPreferences,
+        dataEditorPreferences, workspaceTrusted,
         ...(showResults && inlineView === this.view && { showResults: true }) });
     }
     if (this.panelView) this.panelView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
-      dataEditorPreferences,
+      dataEditorPreferences, workspaceTrusted,
       ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
       outputOnly: this.resultsLocation() === 'editor' && this.inlineViews.size > 0 ||
         this.view === this.windowView,
       ...(showResults && this.panelView === this.view && { showResults: true }) });
     if (this.windowView) this.windowView.webview.postMessage({ type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
-      dataEditorPreferences,
+      dataEditorPreferences, workspaceTrusted,
       ...(showResults && this.windowView === this.view && { showResults: true }) });
     for (const entry of this.tablePanels.values()) this.sendTablePanel(entry);
   }

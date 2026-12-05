@@ -5,6 +5,7 @@
   const centralTable = document.body.dataset.resultSurface === 'table';
   const inEditorResult = document.body.dataset.resultSurface === 'inline';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
+  let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
   let showOutputTimestamp = false;
   const planViewState = new Map();
@@ -1741,9 +1742,21 @@
     quickToolbar.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - quickToolbar.offsetWidth - 4)) + 'px';
     quickToolbar.style.top = Math.max(4,
       Math.min(rect.bottom + 3, window.innerHeight - quickToolbar.offsetHeight - 4)) + 'px';
+    const menu = quickToolbar.querySelector('.result-cell-quick-menu');
+    if (menu && !menu.hidden) positionCellQuickMenu(menu);
   }
-  function selectedCellLinkKind(record, position) {
-    if (record.hasDraft || record.review || record.editBusy || position.inserted) return;
+  function positionCellQuickMenu(menu) {
+    menu.classList.remove('opens-up');
+    menu.style.maxHeight = '';
+    const toolbarRect = quickToolbar.getBoundingClientRect();
+    const below = Math.max(0, window.innerHeight - toolbarRect.bottom - 8);
+    const above = Math.max(0, toolbarRect.top - 8);
+    const openAbove = menu.scrollHeight > below && above > below;
+    menu.classList.toggle('opens-up', openAbove);
+    menu.style.maxHeight = Math.max(0, openAbove ? above : below) + 'px';
+  }
+  function selectedCellLinkKind(record, position, forToolbar = true) {
+    if (!workspaceTrusted || record.hasDraft || record.review || record.editBusy || position.inserted) return;
     const result = record.result, first =
       (result.browse?.window?.firstPage ?? result.browse?.page ?? 0) * (result.browse?.pageSize || 0) + 1;
     const value = result.rows[position.number - first]?.[position.column];
@@ -1751,11 +1764,17 @@
     try {
       const url = new URL(value.trim());
       if (url.username || url.password) return;
-      if (dataEditorPreferences.quickActionOpenUrl &&
+      if ((!forToolbar || dataEditorPreferences.quickActionOpenUrl) &&
           ['http:', 'https:'].includes(url.protocol) && url.hostname) return 'url';
-      if (dataEditorPreferences.quickActionOpenFile && url.protocol === 'file:' && !url.hostname &&
+      if ((!forToolbar || dataEditorPreferences.quickActionOpenFile) && url.protocol === 'file:' && !url.hostname &&
           /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash && !/%00/iu.test(url.pathname)) return 'file';
     } catch { /* A plain value is not an actionable link. */ }
+  }
+  function openCellQuickLink(record, position, linkKind, trigger) {
+    closeCellQuickToolbar();
+    vscode.postMessage({ type: 'openCellQuickLink', id: record.id, revision: record.chart.revision,
+      rowNumber: position.number, column: position.column, modelId: position.model,
+      rowId: position.rowId, windowId: position.window, linkKind, ...(trigger && { trigger }) });
   }
   function renderCellQuickToolbar(cell) {
     closeCellQuickToolbar();
@@ -1779,9 +1798,7 @@
     }
     const linkKind = selectedCellLinkKind(record, position);
     if (linkKind) add(linkKind === 'url' ? 'Open URL' : 'Open File URI', () =>
-      vscode.postMessage({ type: 'openCellQuickLink', id: record.id, revision: record.chart.revision,
-        rowNumber: position.number, column: position.column, modelId: position.model,
-        rowId: position.rowId, windowId: position.window, linkKind }));
+      openCellQuickLink(record, position, linkKind));
     if (!quickToolbar.childElementCount) return;
     const more = document.createElement('button');
     more.type = 'button'; more.textContent = 'More'; more.setAttribute('aria-label', 'Quick actions options');
@@ -1801,6 +1818,7 @@
     more.onclick = () => {
       menu.hidden = !menu.hidden;
       more.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) positionCellQuickMenu(menu);
     };
     quickToolbar.append(more, menu);
     quickCell = cell;
@@ -3664,6 +3682,7 @@
       return;
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
+    workspaceTrusted = event.data.workspaceTrusted === true;
     const requestedPreferences = event.data.dataEditorPreferences;
     if (requestedPreferences && typeof requestedPreferences === 'object') {
       const requestedSize = requestedPreferences.filterHistorySize;
@@ -4230,6 +4249,7 @@
     scrollTop = top;
     if (moved) moveScroll(direction, true);
   }, { passive: true });
+  window.addEventListener('resize', positionCellQuickToolbar);
   $('grid').addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && !event.ctrlKey && !event.shiftKey) {
       moveScroll(event.deltaY > 0 ? 'next' : 'previous', true);
@@ -4371,7 +4391,11 @@
       };
     } else if (!event.ctrlKey && !event.altKey) {
       if (key === ' ' && event.shiftKey && position) action = () => selectGridRow(cell, position);
-      else if (key === 'f4' && !event.shiftKey) action = () => row?.querySelector('button[aria-label^="Open related rows "]')?.click();
+      else if (key === 'f4' && !event.shiftKey) action = () => {
+        const linkKind = position && selectedCellLinkKind(record, position, false);
+        if (linkKind) openCellQuickLink(record, position, linkKind, 'f4');
+        else row?.querySelector('button[aria-label^="Open related rows "]')?.click();
+      };
     }
     if (!action) return false;
     event.preventDefault(); event.stopPropagation();
@@ -4381,6 +4405,11 @@
   $('grid').addEventListener('keydown', event => {
     const cell = event.target;
     const position = cellPositions.get(cell);
+    if (event.key === 'Escape' && plainKey(event) && !event.isComposing && !quickToolbar.hidden) {
+      event.preventDefault(); event.stopPropagation();
+      closeCellQuickToolbar();
+      return;
+    }
     if ((position?.mode === 'grid' || cell === $('grid')) && routeGridShortcut(event, cell, position)) return;
     if (editingCell || event.defaultPrevented || event.isComposing) return;
     if (cell === $('grid')) {
