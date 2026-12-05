@@ -116,6 +116,8 @@ async function activate(context) {
   if (ideaDirectoryMappings) context.subscriptions.push(ideaDirectoryMappings);
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
+  const workspaceDataSource = require('./db/workspace-data-source-vscode').registerWorkspaceDataSource(context, vscode,
+    { database, connections: dbConnections, isDataGripMode: () => workspaceMode === 'datagrip' });
   const dbAuthoring=require('./db/db-authoring-vscode').registerDatabaseAuthoring(context,vscode,{database});activeDbAuthoring=dbAuthoring;
   const dbSessionTools = require('./db/session-tools-vscode').registerDbSessionTools(context, vscode, { database, desktop });
   activeDbSessionTools = dbSessionTools;
@@ -351,7 +353,7 @@ async function activate(context) {
   await require('./desktop-updater-vscode').registerDesktopUpdater(context, vscode);
   if (contextActions) context.subscriptions.push(contextActions);
   if (keyboardProfile) context.subscriptions.push(keyboardProfile);
-  return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaDebugTool, javaTesting, javaTestResults, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, sqlGenerator, dataGripProjects, dataGripFiles, tabularFiles, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, gitToolWindows, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, wsl };
+  return { ...database, navigation, contextActions, keyboardProfile, duckdb, sqlite, mongoDb, jdbc, java, javaDebugTool, javaTesting, javaTestResults, javaUtilities, javaNavigation, javaEditing, javaInspections, javaSourceAnalysis, jvmDiagnostics, httpTools, webdav, sftpDeployment, ftpsDeployment, deploymentChanges, openApi, jpa, jpaScaffold, analysis, sqlAnalysis, sqlCollations, sqlEditing, embeddedLanguage, schemaRename, sqlScripts, sqlNotebook, jupyter, python, vue, react, angular, devContainers, schemaComparison, streamImports, tableTransfer, schemaPrograms, schemaCoordinator, schemaDiagrams, schemaDdlExport, sqlGenerator, dataGripProjects, dataGripFiles, tabularFiles, dbConnections, dbAuthoring, dbSessionTools, dbAdmin, lazyCatalog, objectSources, routineCalls, schemaCatalog, databaseSearch, explainPlans, localSqlAssistant, sqlProposalReview, springProjects, springRegistration, gitWorktrees, gitToolWindows, changelists, codeReview, codeModel, sshWorkspace, acpReview, docker, kubernetes, federation, workspaceDataSource, wsl };
   } catch (error) {
     const startupOutput = vscode.window.createOutputChannel('Rocketbrain Startup');
     context.subscriptions.push(startupOutput);

@@ -19,6 +19,12 @@ class SchemaTree {
   attachJdbcSource(source) { this.jdbcSource = source; this.refresh(); }
   attachSqliteSource(source) { this.sqliteSource = source; this.refresh(); }
   attachDuckDbSource(source) { this.duckDbSource = source; this.refresh(); }
+  attachWorkspaceSource(source) {
+    this.workspaceChanges?.dispose();
+    this.workspaceSource = source;
+    this.workspaceChanges = source.onDidChangeTreeData(() => this.refresh());
+    this.refresh();
+  }
   attachSqlServerSource(source) { this.sqlServerSource = source; this.refresh(); }
   attachOracleSource(source) { this.oracleSource = source; this.refresh(); }
   attachH2Source(source) { this.h2Source = source; this.refresh(); }
@@ -347,6 +353,7 @@ class SchemaTree {
   getChildren(parent) {
     const { state, vscode } = this;
     if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
+    if (parent?.kind?.startsWith('workspace-')) return this.workspaceSource?.getChildren(parent) || [];
     if (parent?.kind === 'catalogSchema') return this.catalogKindItems(parent);
     if (parent?.kind === 'catalogKind' || parent?.kind === 'catalogMore') return this.catalogObjects(parent);
     if (parent?.kind === 'activeKind') {
@@ -369,6 +376,7 @@ class SchemaTree {
       const jdbc = this.jdbcSource?.getChildren() || [];
       const sqlite = this.sqliteSource?.getChildren() || [];
       const duckDb = this.duckDbSource?.getChildren() || [];
+      const workspace = this.workspaceSource?.getChildren() || [];
       const sourceIds = new Set(sources.map(item => item.id).filter(Boolean));
       const separateDuckDb = duckDb.filter(item => !item.id || !sourceIds.has(item.id));
       const sqlServer = this.sqlServerSource?.getChildren() || [];
@@ -379,12 +387,12 @@ class SchemaTree {
       const cockroach = this.cockroachSource?.getChildren() || [];
       const firebird = this.firebirdSource?.getChildren() || [];
       const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
-        !jdbc.length && !sqlite.length && !duckDb.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length;
+        !jdbc.length && !sqlite.length && !duckDb.length && !workspace.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length && !firebird.length;
       if (state.desktop) this.setQuickStartVisible(quickStart);
       if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -392,7 +400,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird];
+      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...workspace, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach, ...firebird];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
@@ -458,7 +466,7 @@ class SchemaTree {
   refresh() { this.events.fire(); }
   dispose() {
     if (this.quickStartVisible) this.setQuickStartVisible(false);
-    this.connectionChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose();
+    this.connectionChanges?.dispose(); this.workspaceChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose();
   }
 }
 

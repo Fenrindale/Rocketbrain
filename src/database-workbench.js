@@ -1365,9 +1365,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner, cockroachQueryRunner, firebirdQueryRunner;
+  let workspaceQueryRunner, sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner, cockroachQueryRunner, firebirdQueryRunner;
   command('rocketbrain.runQuery', async resource => {
     const editor = sqlEditorForAction(vscode, resource);
+    const workspaceResult = await workspaceQueryRunner?.(editor);
+    if (workspaceResult?.handled) return workspaceResult.result;
     const sqlServer = await sqlServerQueryRunner?.(editor);
     if (sqlServer?.handled) return sqlServer.result;
     const oracle = await oracleQueryRunner?.(editor);
@@ -2104,6 +2106,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
     attachSqliteSource(source) { schemaTree.attachSqliteSource(source); },
     attachDuckDbSource(source) { schemaTree.attachDuckDbSource(source); },
+    attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
+    attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
     attachSqlServerQueryRunner(runner) { sqlServerQueryRunner = runner; },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },

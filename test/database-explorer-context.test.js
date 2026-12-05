@@ -771,7 +771,7 @@ test('Explorer New excludes read-only and view nodes while retaining their inspe
   f.tree.dispose();
 });
 
-test('Explorer New on SQLite demo retains global Data Source and JDBC Driver choices', async () => {
+test('Explorer New on SQLite demo retains global source and driver choices', async () => {
   const f = fixture();
   f.state.mysql = false;
   f.state.sampleData = true;
@@ -780,7 +780,7 @@ test('Explorer New on SQLite demo retains global Data Source and JDBC Driver cho
   f.database.selectedDatabaseExplorerItem = () => demo;
   f.state.pickLabel = 'Data Source';
   await f.actions.newObject();
-  assert.deepEqual(f.state.picks.map(item => item.label), ['Data Source', 'JDBC Driver']);
+  assert.deepEqual(f.state.picks.map(item => item.label), ['Data Source', 'Workspace Data Source', 'JDBC Driver']);
   assert.equal(f.calls[0][0], 'rocketbrain.connections.add');
   f.state.pickLabel = 'JDBC Driver';
   await f.actions.newObject();
