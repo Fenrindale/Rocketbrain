@@ -205,12 +205,15 @@ test('header run configuration selection persists and expires after edit or remo
 });
 
 function runAnythingPicker(vscode) {
- const shown = new vscode.EventEmitter(), context = new Map(), routes = [], terminals = [];
+ const shown = new vscode.EventEmitter(), context = new Map(), routes = [], terminals = [],
+  httpRequests = [], httpRuns = [];
  vscode.QuickPickItemKind = { Separator: -1 };
  vscode.ThemeIcon = class { constructor(id) { this.id = id; } };
  vscode.commands.executeCommand = async (command, key, value) => {
   if (command === 'setContext') context.set(key, value);
   else if (command === 'workbench.action.showCommands' || command === 'workbench.action.openRecent') routes.push(command);
+  else if (command === 'rocketbrain.http.listNamedRequests') return httpRequests.slice();
+  else if (command === 'rocketbrain.http.runNamedRequest') httpRuns.push(key);
   else throw Error('Unexpected Run Anything command ' + command);
  };
  vscode.window.createTerminal = options => {
@@ -236,7 +239,7 @@ function runAnythingPicker(vscode) {
  const next = () => new Promise(resolve => {
   const sub = shown.event(picker => { sub.dispose(); resolve(picker); });
  });
- return { next, context, routes, terminals };
+ return { next, context, routes, terminals, httpRequests, httpRuns };
 }
 
 test('Run Anything selects saved Java runs, Shift dispatches debug, and Maven accepts known goals', async t => {
@@ -389,6 +392,32 @@ test('Run Anything chooses a working directory inside the popup and Alt runs fro
  popup.hide();
  await result;
  assert.equal(picker.terminals.length, 3, 'Escape from the context selector must not run a command');
+});
+
+test('Run Anything lists named HTTP requests and Shift chooses an environment before sending', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const named = { uri: 'file:///workspace/requests.http', name: 'Read health', label: 'Read health',
+  method: 'GET', offset: 7, digest: 'a'.repeat(64) };
+ picker.httpRequests.push(named);
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const shift = s.commands.get('rocketbrain.java.workbench.runAnythingDebug');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ await new Promise(resolve => setImmediate(resolve));
+ assert.equal(popup.items.some(item => item.label === 'Read health' && item.description === 'HTTP GET'), true);
+ popup.choose('Read health');
+ await result;
+ assert.deepEqual(picker.httpRuns[0], { ...named, approved: true, chooseEnvironment: false });
+
+ ready = picker.next(); result = show(); popup = await ready;
+ await new Promise(resolve => setImmediate(resolve));
+ popup.focus('Read health');
+ await shift();
+ await result;
+ assert.deepEqual(picker.httpRuns[1], { ...named, approved: true, chooseEnvironment: true });
 });
 
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{

@@ -87,7 +87,8 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
 
   async function show() {
     if (active || disposed) return;
-    const choices = items();
+    const baseChoices = items();
+    let choices = baseChoices;
     let presented = choices;
     const picker = vscode.window.createQuickPick();
     picker.title = 'Run Anything';
@@ -135,7 +136,7 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
       picker.value = '';
       picker.items = presented;
     };
-    let selection, finish, dismissed = false;
+    let selection, finish, dismissed = false, closedPicker = false;
     const closed = new Promise(resolve => { finish = resolve; });
     const accept = (debug, currentFileDirectory = false) => {
       if (dismissed || selection) return;
@@ -149,11 +150,14 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
         }
         return;
       }
-      if (!presented.includes(item) || (debug && !item.configurationId)) return;
+      if (!presented.includes(item) || (debug && !item.configurationId && !item.httpRequest)) return;
       selection = { item, debug, currentFileDirectory, selectedDirectory: contextChosen ? selectedDirectory : undefined };
       picker.hide();
     };
-    const subscriptions = [picker.onDidAccept(() => accept(false)), picker.onDidHide(finish)];
+    const subscriptions = [picker.onDidAccept(() => accept(false)), picker.onDidHide(() => {
+      closedPicker = true;
+      finish();
+    })];
     if (typeof picker.onDidChangeValue === 'function') {
       subscriptions.push(picker.onDidChangeValue(updateSuggestions));
     }
@@ -163,7 +167,26 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     active = { accept, alt: () => accept(false, true), close() { dismissed = true; finish(); } };
     try {
       await vscode.commands.executeCommand('setContext', visibleContext, true);
-      if (!dismissed) picker.show();
+      if (!dismissed) {
+        picker.show();
+        picker.busy = true;
+        void Promise.resolve().then(() => vscode.commands.executeCommand('rocketbrain.http.listNamedRequests'))
+          .then(rows => {
+            if (closedPicker || dismissed || selection || !Array.isArray(rows) || !rows.length) return;
+            const named = rows.slice(0, 500).filter(row => row && typeof row.label === 'string' &&
+              typeof row.name === 'string' && typeof row.uri === 'string' &&
+              typeof row.method === 'string' && /^[0-9a-f]{64}$/.test(row.digest || '') &&
+              Number.isSafeInteger(row.offset) && row.offset >= 0).map(row => ({
+              label: row.label, description: 'HTTP ' + row.method, detail: row.uri, httpRequest: row
+            }));
+            if (!named.length) return;
+            choices = [...baseChoices,
+              { label: 'HTTP Requests', kind: vscode.QuickPickItemKind.Separator }, ...named];
+            updateSuggestions(picker.value);
+          }, () => {})
+          .finally(() => { if (!closedPicker && !dismissed) picker.busy = false; })
+          .catch(() => {});
+      }
       await closed;
     } finally {
       for (const subscription of subscriptions) subscription.dispose();
@@ -176,6 +199,8 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     const { item, debug, currentFileDirectory } = selection;
     if (item.configurationId) return start({ configurationId: item.configurationId, debug });
     if (item.configure) return configure();
+    if (item.httpRequest) return vscode.commands.executeCommand('rocketbrain.http.runNamedRequest',
+      { ...item.httpRequest, approved: true, chooseEnvironment: debug });
     if (item.route === 'commands') return vscode.commands.executeCommand('workbench.action.showCommands');
     if (item.route === 'recent') return vscode.commands.executeCommand('workbench.action.openRecent');
     if (item.route === 'terminal') {
