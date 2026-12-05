@@ -1,8 +1,42 @@
 {
-  "version": "0.263.0",
+  "version": "0.264.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01130SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-and-owned-mysql-mariadb-verified-installed-input-unverified",
+    "desktopVersion": "0.113.0",
+    "extensionVersion": "0.264.0",
+    "datagripSelectedSchemaSearch": {
+      "scope": "Database Search Everywhere selects up to eight account-visible schemas on one active MySQL/MariaDB connection",
+      "accessibleSchemaListLimit": 500,
+      "currentSchemaIncludedSeparately": true,
+      "selectedSchemaLimit": 8,
+      "popupResultLimit": 120,
+      "currentSchemaOnlyReset": true,
+      "mysqlOwnedServerSearchAndTeardown": "passed",
+      "mariadbOwnedServerSearchAndRerunTeardown": "passed",
+      "installedScopePickerVerified": false
+    },
+    "selectedSchemaFocusedSourceTests": { "total": 23, "passed": 23, "failed": 0 },
+    "integratedDesktopSyntheticTests": { "total": 309, "passed": 309, "failed": 0 },
+    "integratedFocusedSourceTests": { "total": 43, "passed": 42, "skipped": 1, "failed": 0 },
+    "officialCandidateReconciliationUnchanged": { "sourceCandidateIds": 175, "existingContractSameFlow": 69, "sameBehaviorCandidate": 1, "specificContractDeltasProposed": 105, "promotedBaselineRows": 0, "installedAccepted": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "extensionBuildPassed": true,
+    "isolatedPackageProduced": false,
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01130-source-status-20261205.md",
+      "docs/datagrip-search-database-scope-source-113.md"
+    ]
+  },
   "desktop01120SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-owned-backend-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1479,11 +1513,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.112.0",
-    "extensionVersion": "0.263.0",
-    "scope": "source-and-owned-backend-tested-no-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.113.0",
+    "extensionVersion": "0.264.0",
+    "scope": "selected-schema-source-and-owned-mysql-mariadb-tested-no-0.113-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": false,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn113": true,
     "historicalCarryForwardFieldsNotRecheckedIn112": true,
     "historicalCarryForwardFieldsNotRecheckedIn111": true,
     "historicalCarryForwardFieldsNotRecheckedIn110": true,
