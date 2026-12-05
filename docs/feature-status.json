@@ -54,7 +54,7 @@
     "desktopVersion": "0.132.2",
     "extensionVersion": "0.283.2",
     "previous01321WindowsCi": "failed-directory-copy-files-reveal-short-path-alias",
-    "currentWindowsCi": "pending",
+    "currentWindowsCi": "passed-10-of-10-at-a1c35c07",
     "postFixCopyAndFilesSourceTests": { "total": 18, "passed": 17, "skipped": 1, "failed": 0 },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
