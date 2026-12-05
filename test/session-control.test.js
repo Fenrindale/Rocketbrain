@@ -126,6 +126,39 @@ test('connected source mode edits require an explicit keep or disconnect decisio
   } finally { await api.dispose(); }
 });
 
+test('new MySQL/MariaDB editor defaults to single shared and preserves that value on save', async () => {
+  const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
+  const values = new Map(), messages = [];
+  class Emitter { constructor() { this.event = () => ({ dispose() {} }); } fire() {} dispose() {} }
+  class TreeItem { constructor(label) { this.label = label; } }
+  class ThemeIcon { constructor(id) { this.id = id; } }
+  const vscode = { workspace: { isTrusted: true }, EventEmitter: Emitter, TreeItem, ThemeIcon,
+    ThemeColor: class {}, TreeItemCollapsibleState: { Expanded: 2, None: 0 },
+    ViewColumn: { Active: 1 }, commands: { registerCommand: () => ({ dispose() {} }) },
+    window: { registerTreeDataProvider: () => ({ dispose() {} }),
+      createWebviewPanel: () => ({ webview: { html: '',
+        onDidReceiveMessage: () => ({ dispose() {} }),
+        postMessage: async value => { messages.push(value); } },
+      onDidDispose: () => ({ dispose() {} }), dispose() {} }) } };
+  const controller = registerConnectionProfiles({ subscriptions: [],
+    workspaceState: { get: (key, fallback) => values.get(key) ?? fallback,
+      update: async (key, value) => values.set(key, structuredClone(value)) },
+    secrets: { get: async () => undefined, store: async () => {}, delete: async () => {} } },
+  vscode, { database: { connectMysql: async () => {}, disconnectMysql: async () => {},
+    activeConnectionProfile: () => null, onDidChangeDatabase: () => ({ dispose() {} }) } });
+  try {
+    const editor = await controller.openEditor();
+    assert.equal(editor.profile.sessionControl, MODES.SINGLE_SHARED);
+    await controller.handle(editor.editorId, { type: 'ready' });
+    assert.equal(messages.at(-1).profile.sessionControl, MODES.SINGLE_SHARED);
+    const saved = await controller.save({ profile: { ...editor.profile, ...base() }, verify: false });
+    assert.equal(saved.profile.sessionControl, MODES.SINGLE_SHARED);
+    const old = await controller.save({ profile: { ...base(), name: 'Older source' }, verify: false });
+    const existing = await controller.openEditor(old.id);
+    assert.equal(existing.profile.sessionControl, undefined);
+  } finally { await controller.dispose(); }
+});
+
 const browser = require('./helpers/browser-runtime').browserRuntime();
 test('Data Sources Options exposes Session control and posts the selected mode', {
   skip: browser.skip, timeout: 30000
@@ -139,7 +172,8 @@ test('Data Sources Options exposes Session control and posts the selected mode',
   await page.setContent(connectionHtml('session-control-test'));
   await page.evaluate(profile => window.dispatchEvent(new MessageEvent('message', { data: {
     type: 'model', editorId: 'source', profile, hasSavedPassword: false
-  } })), base());
+  } })), { ...base(), sessionControl: MODES.SINGLE_SHARED });
+  assert.equal(await page.locator('#sessionControl').inputValue(), MODES.SINGLE_SHARED);
   await page.locator('#optionsTab').click();
   assert.equal(await page.locator('#optionsFields').isVisible(), true);
   assert.equal(await page.locator('#generalFields').isVisible(), false);
