@@ -126,6 +126,34 @@ test('DataGrip All includes current live database objects and Database filters t
   } finally { navigation.dispose(); }
 });
 
+test('non-desktop explicit dollar search keeps its live database route without a mode callback', async () => {
+  const f = fixture();
+  f.vscode.workspace.isTrusted = true;
+  const calls = [], opened = [];
+  const databaseSearch = {
+    async search(request) {
+      calls.push(request);
+      return { id: 'live:legacy', results: [
+        { object: { name: 'actor', kind: 'table', schema: 'sakila' } }
+      ] };
+    },
+    async open(report, index) { opened.push([report, index]); }
+  };
+  const navigation = registerNavigation(f.vscode, f.context, {
+    databaseSearch, hasLiveDatabase: () => true });
+  try {
+    const matches = await navigation.search('$actor');
+    assert.deepEqual(matches.map(item => [item.type, item.label]), [['database', 'actor']]);
+    await navigation.open(matches[0]);
+    assert.deepEqual(opened, [['live:legacy', 0]]);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0], { term: 'actor', roots: [], includeDdl: false });
+    const all = await navigation.search('actor');
+    assert.equal(all.some(item => item.type === 'database'), false,
+      'only explicit dollar search uses DB when the caller has no mode callback');
+  } finally { navigation.dispose(); }
+});
+
 test('popup Text tab returns bounded line matches and type filters are applied before opening', async () => {
   const f = fixture();
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });

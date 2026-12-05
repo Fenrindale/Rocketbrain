@@ -13,6 +13,7 @@ This review addresses `DG-REQ-CAND-113-SEARCH-EVERYWHERE` and `DG-REQ-CAND-113-C
 | Entry | Source behavior |
 | --- | --- |
 | Search Everywhere, double Shift | The existing central dialog offers All, Database and other tabs. In DataGrip mode, All now also searches names of objects visible in the current live MySQL/MariaDB schema. Opening a result uses the existing database result action. |
+| Explicit `$` search in the VSIX picker | The existing database-only prefix still searches live objects even when the caller has no desktop mode callback. Ordinary All search in that caller remains local. |
 | Database tab Filter | Object-kind checkboxes narrow schema, table, view, routine, trigger, event, sequence, package, column, index and constraint matches. The collector validates the requested kinds. Its original report index survives filtering so result opening targets the selected object. |
 | Database scope and Open in Find | The tab labels its actual scope as the current MySQL/MariaDB schema. The All Places toggle and file-only Open in Find action are disabled here because the current backend does not support those database handoffs. |
 | Ctrl+Shift+I in a SQL editor | A new DataGrip-only key route asks the existing SQL definition provider for targets, then opens the Code OSS Peek Definition widget. It refuses stale results after the document or caret changes. |
@@ -20,7 +21,7 @@ This review addresses `DG-REQ-CAND-113-SEARCH-EVERYWHERE` and `DG-REQ-CAND-113-C
 
 ## Remaining contract gaps
 
-- Search Everywhere does not enumerate non-project database schemas, remote providers, or object kinds without a search term. It does not transfer database results to a Find tool window. Database name searches are bounded by the existing 200-object inventory and 120-result popup limits.
+- Search Everywhere does not enumerate non-project database schemas, remote providers, or object kinds without a search term. The documented `/tables` kind-only input therefore has no equivalent yet. It does not transfer database results to a Find tool window. Database name searches are bounded by the existing 200-object inventory and 120-result popup limits.
 - The SQL Quick Definition widget uses Code OSS Peek Definition. The original DataGrip popup's visual layout, controls and placement have not been compared in the installed programs.
 - SQL Ctrl+Shift+P Type Info has no dedicated provider and popup. Explorer and result-cell Ctrl+Q still enter Documentation directly, without a quick popup first. See the existing Documentation source reviews for those entries.
 - These changes have headless source checks and a build only. No installed-application key press, MySQL/MariaDB live session, or screenshot comparison is claimed.

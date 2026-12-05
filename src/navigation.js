@@ -230,8 +230,10 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       }
 
       async function databaseItems() {
-        if (term.length < 2 || term.length > 128 || getMode() !== 'datagrip' ||
-            !databaseSearch || !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
+        // The explicit `$` route predates desktop modes and also serves VSIX callers.
+        // All-tab callers are separately limited to DataGrip below.
+        if (term.length < 2 || term.length > 128 || !databaseSearch ||
+            !hasLiveDatabase() || !vscode.workspace.isTrusted) return [];
         const report = await databaseSearch.search({ term, roots: [], includeDdl: false }, token);
         return report.results.map((item, index) => ({ type: 'database', label: item.object.name,
           description: [item.object.kind, item.object.schema, item.object.owner?.name].filter(Boolean).join(' · '),
