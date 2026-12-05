@@ -146,7 +146,7 @@ function gradleStaticReview(root,roots) {
   }
  }
   const complete=declaredCount>0&&missing.length===0&&unsupportedCount===0&&
-   members.length===declaredCount&&members.length<=16;
+   members.length===declaredCount&&members.length<LIMITS.projects;
   return Object.freeze({declaredCount,members:Object.freeze(members),
    missing:Object.freeze(missing.map(item=>Object.freeze(item))),unsupportedCount,complete,
    fingerprint:hash([root,hash(contents),members.map(member=>[member,buildFingerprint(member)]),

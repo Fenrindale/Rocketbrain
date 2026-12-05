@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { reviewProjectSelection, reviewNestedBuilds, verifyProjectReview } = require('./project-import');
-const { gradleStaticMembers, gradleStaticReview } = require('./workbench-model');
+const { gradleStaticMembers, gradleStaticReview, verifiedModuleGraph } = require('./workbench-model');
 
 function removeTemporary(root) {
   const temp = fs.realpathSync.native(os.tmpdir());
@@ -72,6 +72,26 @@ test('reviews existing and absent static Gradle modules without asserting a comp
 
   fs.mkdirSync(path.join(root, names[15]));
   assert.throws(() => verifyProjectReview(review), /changed/);
+});
+
+test('a complete Gradle graph includes module 31 and stops before a 65th root project', t => {
+  const root = temporaryProject(t);
+  const names = Array.from({ length: 64 }, (_, index) => `module${String(index + 1).padStart(2, '0')}`);
+  for (const name of names) {
+    fs.mkdirSync(path.join(root, name));
+    fs.writeFileSync(path.join(root, name, 'build.gradle'), 'plugins { id "java" }\n');
+  }
+  const declare = count => fs.writeFileSync(path.join(root, 'settings.gradle'),
+    names.slice(0, count).map(name => `include ':${name}'`).join('\n') + '\n');
+  declare(31);
+  assert.equal(gradleStaticReview(root, [root]).complete, true);
+  assert.equal(verifiedModuleGraph(root, 'gradle', [root]).members.length, 31);
+  declare(63);
+  assert.equal(gradleStaticReview(root, [root]).complete, true);
+  assert.equal(verifiedModuleGraph(root, 'gradle', [root]).members.length, 63);
+  declare(64);
+  assert.equal(gradleStaticReview(root, [root]).complete, false);
+  assert.equal(verifiedModuleGraph(root, 'gradle', [root]), undefined);
 });
 
 test('static module review records supported members alongside dynamic settings', t => {

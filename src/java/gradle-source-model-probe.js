@@ -6,9 +6,10 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { buildSpec } = require('./workbench-tasks');
-const { cancelled, fail } = require('./workbench-model');
+const { cancelled, fail, LIMITS } = require('./workbench-model');
 
 const run = promisify(execFile);
+const MAX_BUILDS = 16;
 const source = String.raw`
 import java.io.File;
 import java.io.OutputStream;
@@ -21,8 +22,8 @@ import org.gradle.tooling.ProjectConnection;
 import org.gradle.tooling.model.gradle.GradleBuild;
 
 public class RocketbrainGradleSourceModel {
-  private static final int MAX_BUILDS = 16;
-  private static final int MAX_PROJECTS = 30;
+  private static final int MAX_BUILDS = ${MAX_BUILDS};
+  private static final int MAX_PROJECTS = ${LIMITS.projects};
   private static final Set<String> roots = new HashSet<>();
   private static int projects;
 
@@ -88,14 +89,19 @@ function decodeField(text) {
 
 function parseModel(output) {
   const lines = output.split(/\r?\n/u).filter(line => line.length);
-  if (!lines.length || lines.length > 46) throw fail('The Gradle composite model exceeded its graph limit.');
+  if (!lines.length || lines.length > MAX_BUILDS + LIMITS.projects) {
+    throw fail('The Gradle composite model exceeded its graph limit.');
+  }
+  let builds = 0, projects = 0;
   return lines.map(line => {
     const [kind, ...fields] = line.split(' ');
     if (kind === 'B' && fields.length === 2) {
+      if (++builds > MAX_BUILDS) throw fail('The Gradle composite model exceeded its graph limit.');
       const [buildRoot, parent] = fields.map(decodeField);
       return { kind, buildRoot, parent };
     }
     if (kind === 'P' && fields.length === 4) {
+      if (++projects > LIMITS.projects) throw fail('The Gradle composite model exceeded its graph limit.');
       const [buildRoot, component, projectPath, treePath] = fields.map(decodeField);
       return { kind, buildRoot, component, projectPath, treePath };
     }
