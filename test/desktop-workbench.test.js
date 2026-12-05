@@ -5771,6 +5771,53 @@ test('Project header keeps Behavior, Appearance and Sort By in scoped submenus',
   assert.equal(workbench.activeElement, options);
 });
 
+test('Project Sort By submenu flips above a bottom row and scrolls in a short viewport', async () => {
+  let resolveState;
+  const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
+    'rocketbrain.project.optionState': () => new Promise(resolve => { resolveState = resolve; }),
+  } });
+  await flush();
+  const viewport = workbench.root.ownerDocument.defaultView;
+  viewport.innerHeight = 240;
+  const options = workbench.toolHeader('sidebar').children.find(child =>
+    child.className.includes('rb-tool-header-options'));
+  options.click();
+  const popup = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
+  const sortBy = popup.children.find(row => row.children[0]?.textContent === 'Sort By');
+  let rowTop = 176;
+  sortBy.children[0].getBoundingClientRect = () => ({ top: rowTop, bottom: rowTop + 27 });
+  const submenu = sortBy.children[1];
+  Object.defineProperty(submenu, 'scrollHeight', { get() { return this.children.length * 27 + 8; } });
+  const key = name => workbench.documentListeners.get('keydown')({ key: name,
+    preventDefault() {}, stopPropagation() {} });
+  sortBy.children[0].focus();
+  key('ArrowRight');
+  assert.equal(submenu.style.top, '-4px', 'the loading row fits below its parent');
+  resolveState({ viewMode: 'project', groups: {
+    behavior: [], appearance: [], sortBy: [
+      { id: 'name', label: 'Name', kind: 'radio', checked: true, enabled: true },
+      { id: 'type', label: 'Type', kind: 'radio', checked: false, enabled: true },
+      { id: 'modified', label: 'Modification Time', kind: 'radio', checked: false, enabled: true },
+      { id: 'manual', label: 'Manual', kind: 'radio', checked: false, enabled: true },
+      { id: 'foldersOnTop', label: 'Folders Always on Top', kind: 'checkbox', checked: true, enabled: true },
+    ],
+  } });
+  await flush();
+  assert.equal(submenu.children.length, 5);
+  assert.equal(submenu.style.maxHeight, '168px');
+  assert.equal(submenu.style.top, '-112px', 'five rows flip upward to remain inside the viewport');
+  viewport.innerHeight = 150;
+  rowTop = 70;
+  workbench.windowListeners.get('resize')();
+  assert.equal(submenu.style.maxHeight, '105px', 'a short viewport caps submenu height');
+  assert.equal(submenu.style.top, '-62px', 'the scrollable menu stays eight pixels from the top');
+  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /\.rb-tool-window-context-submenu\.rb-project-option-submenu\s*\{[^}]*overflow-y:\s*auto/s);
+  key('Escape');
+  key('Escape');
+  assert.equal(workbench.windowListeners.has('resize'), false, 'closing the menu removes its resize listener');
+});
+
 test('Project Options does not show editable values when the Project extension is unavailable', async () => {
   const workbench = createWorkbench('intellij');
   await flush();

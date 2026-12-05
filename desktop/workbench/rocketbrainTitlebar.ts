@@ -16922,11 +16922,29 @@ class RocketbrainWorkbench {
 		const projectSubmenus = new Map<ProjectOptionGroup, { button: HTMLButtonElement; submenu: HTMLElement }>();
 		let projectSnapshot: ProjectOptionSnapshot | undefined;
 		let projectOptionPending = false;
+		const positionProjectSubmenu = (entry: { button: HTMLButtonElement; submenu: HTMLElement }) => {
+			if (entry.submenu.hidden) return;
+			const margin = 8;
+			const viewportHeight = window.innerHeight;
+			const maxHeight = Math.max(1, Math.min(520, Math.floor(viewportHeight * .7), viewportHeight - margin * 2));
+			entry.submenu.style.maxHeight = `${maxHeight}px`;
+			const height = Math.min(entry.submenu.scrollHeight || entry.submenu.getBoundingClientRect().height, maxHeight);
+			const row = entry.button.getBoundingClientRect();
+			const below = row.top - 4;
+			const above = row.bottom + 4 - height;
+			const top = Math.max(margin, Math.min(below + height <= viewportHeight - margin ? below : above,
+				viewportHeight - margin - height));
+			entry.submenu.style.top = `${top - row.top}px`;
+		};
+		const positionOpenProjectSubmenu = () => {
+			for (const entry of projectSubmenus.values()) positionProjectSubmenu(entry);
+		};
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
 			document.removeEventListener('focusin', focusOutside, true);
 			document.removeEventListener('keydown', keydown, true);
+			window.removeEventListener('resize', positionOpenProjectSubmenu);
 			if (this.closeToolWindowMenu === close) this.closeToolWindowMenu = undefined;
 		};
 		const openSubmenu = (selected: 'move' | 'viewMode' | 'resize' | ProjectOptionGroup) => {
@@ -16944,6 +16962,7 @@ class RocketbrainWorkbench {
 				resizeSubmenu.hidden = selected !== 'resize';
 				resize.setAttribute('aria-expanded', String(selected === 'resize'));
 			}
+			positionOpenProjectSubmenu();
 		};
 		const closeSubmenus = () => {
 			submenu.hidden = true;
@@ -17069,6 +17088,7 @@ class RocketbrainWorkbench {
 				}
 				entry.submenu.replaceChildren(...items);
 			}
+			positionOpenProjectSubmenu();
 			if (focusChoice) {
 				const entry = projectSubmenus.get(focusChoice.group);
 				const item = entry && Array.from(entry.submenu.children).find(child =>
@@ -17088,6 +17108,7 @@ class RocketbrainWorkbench {
 				unavailable.disabled = true; unavailable.setAttribute('role', 'menuitem');
 				entry.submenu.replaceChildren(unavailable);
 			}
+			positionOpenProjectSubmenu();
 		};
 		move.addEventListener('click', () => openSubmenu('move'));
 		move.addEventListener('mouseenter', () => openSubmenu('move'));
@@ -17316,6 +17337,7 @@ class RocketbrainWorkbench {
 		document.addEventListener('pointerdown', outside, true);
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);
+		if (projectSubmenus.size) window.addEventListener('resize', positionOpenProjectSubmenu);
 		this.closeToolWindowMenu = close;
 		(menu.firstElementChild?.firstElementChild as HTMLElement | null)?.focus();
 		if (projectSubmenus.size) {

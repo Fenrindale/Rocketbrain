@@ -9,3 +9,5 @@
 공식 문서에 있는 `Open Directories with Single Click`, `Members`, `Visibility Icons`, `Scratches and Consoles`, `Library Contents`, `Flatten Modules`, `Abbreviate Qualified Names`, `File Nesting`, `Customize Tree Views`는 현재 Project 트리의 동일 결과 경로를 확인하지 못해 이번 하위 메뉴에 동작하는 항목처럼 추가하지 않았다. 원본과 설치본의 실제 위치·열림·취소·결과·재열기 대조는 아직 0건이다.
 
 검증: Project 확장 시험 17/17, 전체 Workbench 시험 328/328, 최종 하위 메뉴·확장 미가용성 집중 시험 2/2, 확장 빌드와 공개 감사가 통과했다. 전체 Workbench 실행 뒤 추가된 미가용성 표시 처리는 집중 시험으로 별도 확인했다. 설치본 GUI 클릭은 Windows 잠금 해제 완료 통지 전이라 수행하지 않았다.
+
+후속 화면 경계 수정: Project 옵션 하위 메뉴는 실제 항목 높이를 측정해 화면 아래 공간이 부족하면 위로 열고, 작은 창에서는 높이를 제한해 내부 스크롤을 사용한다. 비동기 옵션 응답과 창 크기 변경 후에도 위치를 다시 계산한다. 하단 행·작은 뷰포트 DOM 회귀 시험, 전체 Workbench 시험 331/331, 확장 빌드로 확인했으며 설치본 화면 검증은 아직 수행하지 않았다.
