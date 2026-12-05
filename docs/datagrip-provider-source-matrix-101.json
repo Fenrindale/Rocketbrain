@@ -915,7 +915,7 @@
   },
   "genericJdbcFallback": {
     "path": "src/db/jdbc-vscode.js",
-    "scope": "Other JDBC driver accepts user-supplied JAR/URL in a separate route. It is not assigned to any of the 41 absent provider-specific families."
+    "scope": "Other JDBC driver accepts user-supplied JAR/URL in a separate route. It is not assigned to any of the 40 absent provider-specific families."
   },
   "sourceCandidateVersion": "0.101.0"
 }

@@ -3327,7 +3327,7 @@ class RocketbrainWorkbench {
 							'Oracle Thin with SID or Service name and User & Password is available. TNS, Long, URL only, OCI, SYSDBA, SYSOPER, Kerberos, No auth, and SSL are unavailable.';
 						general.append(note); fields.append(general);
 					} else if (h2) {
-						const connectionType = String(profile.connectionType || (derby ? 'embedded' : 'remote'));
+						const connectionType = String(profile.connectionType || 'remote');
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
@@ -3385,7 +3385,7 @@ class RocketbrainWorkbench {
 						note.textContent = 'Remote currently supports loopback TCP only. Embedded and URL only accept existing local files in read-only mode. In-memory needs a persistent JDBC worker. Test and Apply review the exact local driver JAR.';
 						general.append(note); fields.append(general);
 					} else if (hsqldb || derby) {
-						const connectionType = String(profile.connectionType || 'remote');
+						const connectionType = String(profile.connectionType || (derby ? 'embedded' : 'remote'));
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
@@ -3425,7 +3425,8 @@ class RocketbrainWorkbench {
 							})(); });
 							row(profileField('Path', 'path'), browse);
 							if (!derby) row(profileField('Database', 'database'));
-							const ifExists = makeField('If Exists', 'true', () => {}, 'text', [{ value: 'true', label: 'On' }]);
+							const ifExists = makeField(derby ? 'Create Database' : 'If Exists', derby ? 'false' : 'true',
+								() => {}, 'text', derby ? [{ value: 'false', label: 'Off' }] : [{ value: 'true', label: 'On' }]);
 							const select = ifExists.children[1] as HTMLSelectElement | undefined;
 							if (select) select.disabled = true;
 							row(ifExists);
@@ -3442,12 +3443,16 @@ class RocketbrainWorkbench {
 						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
 						if (saveSelect) saveSelect.disabled = true;
 						row(profileField('Password', 'password', 'password'), save);
-						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
+						const displayUrl = derby ? connectionType === 'embedded' ?
+							(profile.path ? 'jdbc:derby:' + String(profile.path).replaceAll('\\', '/') : '') :
+							`jdbc:derby://${profile.host || '127.0.0.1'}:${profile.port || 1527}/${profile.database || ''}` :
+							String(profile.jdbcUrl || '');
+						const url = makeField('URL', displayUrl, () => {});
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = true;
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
-							note.textContent = derby ?
+						note.textContent = derby ?
 							'Embedded opens an existing Derby database directory with one read-only JDBC session. Remote, In-memory, and URL only are unavailable.' :
 							'Embedded opens an existing database without creating files. Remote uses loopback HSQL protocol. In-memory and URL only are unavailable in this read-only route.';
 						general.append(note); fields.append(general);
