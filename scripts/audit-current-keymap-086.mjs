@@ -24,6 +24,11 @@ vm.runInNewContext(keyboardSource, {
 }, { filename: 'desktop/keyboard-defaults.cjs' });
 const { patchKeyboardDefaults } = patchModule.exports;
 const ledger = JSON.parse(read('docs/windows-keymap-audit.json'));
+const pinnedNative = baseline ? [] : JSON.parse(read('docs/pinned-native-keybindings-121.json')).rows;
+const pinnedNativeById = new Map(pinnedNative.map(row => [`${row.product}:${row.id}`, row]));
+if (pinnedNativeById.size !== pinnedNative.length) {
+  throw Error('The pinned native keybinding evidence has duplicate row IDs.');
+}
 const manifestSource = read('package.json');
 const manifest = JSON.parse(manifestSource);
 const rows = [...ledger.rows.idea.map(row => ({ ...row, product: 'idea' })),
@@ -37,7 +42,6 @@ const output = path.join(root, baseline ? 'docs/keymap-source-snapshot-083.json'
 // Desktop command with its own UI. Keep the old ledger command for provenance.
 const commandDrift = Object.freeze({
   I003: ['rocketbrain.desktop.focusProjectToolWindow'],
-  I100: ['rocketbrain.editor.quickDocumentation'],
   I009: ['rocketbrain.desktop.settingsDialog'],
   D008: ['rocketbrain.desktop.settingsDialog'],
   I015: ['rocketbrain.desktop.vcsOperationsPopup'],
@@ -47,13 +51,16 @@ const commandDrift = Object.freeze({
   I152: ['rocketbrain.desktop.pickRunConfiguration'],
   I171: ['workbench.view.extension.rocketbrain-java-run'],
   I126: ['workbench.view.extension.rocketbrain-find-panel'],
-  I133: ['rocketbrain.desktop.findInFilesDialog'],
-  I134: ['rocketbrain.desktop.replaceInFilesDialog'],
   I138: ['rocketbrain.desktop.searchEverywhereDialog'],
   I172: ['workbench.view.extension.rocketbrain-java-debug'],
   I183: ['rocketbrain.vcs.commit.show'],
   I189: ['rocketbrain.vcs.log.show'],
   I190: ['rocketbrain.vcs.commit.show']
+});
+const currentOnlyDrift = Object.freeze({
+  I100: ['rocketbrain.editor.quickDocumentation'],
+  I133: ['rocketbrain.desktop.findInFilesDialog'],
+  I134: ['rocketbrain.desktop.replaceInFilesDialog']
 });
 const directionalCommands = Object.freeze({
   I101: ['rocketbrain.java.moveStatementUp'], I102: ['rocketbrain.java.moveStatementDown'],
@@ -78,6 +85,7 @@ function keyParts(value) {
 }
 
 function commands(row) {
+  if (!baseline && currentOnlyDrift[row.id]) return currentOnlyDrift[row.id];
   if (commandDrift[row.id]) return commandDrift[row.id];
   if (directionalCommands[row.id]) return directionalCommands[row.id];
   if (row.command.includes('[0–9]')) return Array.from({ length: 10 }, (_, digit) =>
@@ -157,11 +165,23 @@ const resultRows = rows.map(row => {
     route.keys.some(key => nativeFilterAllows(key, command)))) {
     state = 'native-command-retained-key-unverified';
   } else state = route.found.length ? 'partial-command-route' : 'source-route-unlocated';
+  const nativeEvidence = pinnedNativeById.get(`${row.product}:${row.id}`);
+  if (nativeEvidence) {
+    if (state !== 'native-command-retained-key-unverified' ||
+        nativeEvidence.key !== row.key || nativeEvidence.expectedCommand !== route.expected[0] ||
+        route.expected.length !== 1 ||
+        !['pinned-native-default-declared', 'pinned-native-registration-key-mismatch'].includes(nativeEvidence.state)) {
+      throw Error(`Pinned native evidence needs review: ${row.product}:${row.id}`);
+    }
+    state = nativeEvidence.state;
+  }
   return {
     id: row.id, product: row.product, key: row.key, action: row.action,
     ledgerCommand: row.command, expectedCurrentCommands: route.expected,
-    ...(commandDrift[row.id] && { commandDrift: true }),
+    ...((commandDrift[row.id] || (!baseline && currentOnlyDrift[row.id])) && { commandDrift: true }),
     state,
+    ...(nativeEvidence && { pinnedNativeSource: `${nativeEvidence.sourcePath || nativeEvidence.nativeSourcePath}:` +
+      (nativeEvidence.sourceLine || nativeEvidence.nativeSourceLine) }),
     matchedRoutes: route.found.map(item => ({ source: item.source, key: item.key, command: item.command,
       ...(item.commandArgs !== undefined && { commandArgs: item.commandArgs }), when: item.when })),
     ...(route.missing.length && { missingCommands: route.missing }),
@@ -171,6 +191,10 @@ const resultRows = rows.map(row => {
 });
 const stateCounts = Object.fromEntries([...new Set(resultRows.map(row => row.state))].sort().map(state =>
   [state, resultRows.filter(row => row.state === state).length]));
+if (!baseline && (stateCounts['pinned-native-default-declared'] !== 40 ||
+    stateCounts['pinned-native-registration-key-mismatch'] !== 4)) {
+  throw Error('Pinned native binding evidence was not applied to exactly 44 selected rows.');
+}
 const summary = {
   denominator: resultRows.length,
   products: Object.fromEntries(['idea', 'datagrip'].map(product =>
@@ -184,7 +208,7 @@ const summary = {
   nativePairedOutcomeVerified: 0
 };
 if (summary.denominator !== 400 || summary.products.idea !== 206 || summary.products.datagrip !== 194 ||
-    summary.commandDriftRows !== 18 || resultRows.some(row =>
+    summary.commandDriftRows !== (baseline ? 15 : 18) || resultRows.some(row =>
       row.state === 'partial-command-route' || row.state === 'source-route-unlocated' ||
       row.state === 'mouse-patch-unlocated' || row.state === 'gesture-gate-unlocated')) {
   throw Error('Current keymap routes need review: ' + JSON.stringify({summary, rows: resultRows.filter(row =>
@@ -202,10 +226,13 @@ const report = {
     manifest: createHash('sha256').update(manifestSource).digest('hex')
   },
   unit: 'selected product + action + Windows input; not the full installed default keymap',
-  sourceFiles: ['docs/windows-keymap-audit.json', 'desktop/keyboard-defaults.cjs',
+  sourceFiles: ['docs/windows-keymap-audit.json', ...(!baseline ? ['docs/pinned-native-keybindings-121.json'] : []),
+    'desktop/keyboard-defaults.cjs',
     'desktop/editor-input.cjs', 'desktop/patch-workbench.cjs', 'package.json'],
-  method: 'Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; probe native-command retention with synthetic entries only.',
-  limits: 'A source route is not a pressed key, opened screen, correct action, or original-product parity. Synthetic native entries do not prove key presence or precedence in Code OSS. The old ledger linked/windowsVerified flags are historical only.',
+  method: baseline ? 'Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; probe native-command retention with synthetic entries only.' :
+    'Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; supplement 44 native rows with pinned Code OSS 1.143.1 source registration evidence.',
+  limits: baseline ? 'A source route is not a pressed key, opened screen, correct action, or original-product parity. Synthetic native entries do not prove key presence or precedence in Code OSS. The old ledger linked/windowsVerified flags are historical only.' :
+    'A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove only conditional default registration and no Rocketbrain same-key injection; other host/extension precedence remains unverified. The old ledger linked/windowsVerified flags are historical only.',
   summary, rows: baseline ? resultRows.map(row => ({
     id: row.id, product: row.product, key: row.key, state: row.state,
     ...(row.commandDrift && { commandDrift: true }),

@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const commit = 'e646868227c3e3a9e3f24277c8c7220be42c0be7';
+const sourceGitIndex = process.argv.indexOf('--source-git');
+const archiveIndex = process.argv.indexOf('--archive');
+const sourceGit = sourceGitIndex >= 0 ? process.argv[sourceGitIndex + 1] : null;
+const archive = archiveIndex >= 0 ? process.argv[archiveIndex + 1] : null;
+if (!sourceGit || sourceGit.startsWith('--') || !archive || archive.startsWith('--')) {
+  throw Error('Usage: node scripts/audit-pinned-native-keybindings-121.mjs --source-git <pinned Code OSS git repo> --archive <pinned VSCodium ZIP> [--check]');
+}
+const lock = JSON.parse(fs.readFileSync(path.join(root, 'desktop/windows-x64.json'), 'utf8'));
+assert.equal(lock.source.codeOssCommit, commit);
+assert.equal(lock.source.codeOssTag, '1.143.1');
+const archiveHash = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+assert.equal(archiveHash, lock.source.sha256, 'Pinned distribution archive hash changed');
+
+const sourcePaths = {
+  core: 'src/vs/editor/browser/coreCommands.ts',
+  word: 'src/vs/editor/contrib/wordOperations/browser/wordOperations.ts',
+  cursor: 'src/vs/editor/common/cursor/cursorWordOperations.ts',
+  registry: 'src/vs/platform/keybinding/common/keybindingsRegistry.ts'
+};
+const sources = Object.fromEntries(Object.entries(sourcePaths).map(([kind, filename]) => {
+  const content = execFileSync('git', ['-C', sourceGit, 'show', `${commit}:${filename}`],
+    { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  const blob = execFileSync('git', ['-C', sourceGit, 'rev-parse', `${commit}:${filename}`],
+    { encoding: 'utf8' }).trim();
+  return [kind, { filename, content, blob,
+    sha256: createHash('sha256').update(content).digest('hex') }];
+}));
+assert.match(sources.registry.content, /EditorCore\s*=\s*0/);
+assert.match(sources.registry.content, /EditorContrib\s*=\s*100/);
+assert.match(sources.registry.content, /this\._cachedMergedKeybindings\.sort\(sorter\)/);
+assert.match(sources.registry.content, /return a\.weight1 - b\.weight1/);
+assert.match(sources.cursor.content, /WordStartFast\s*=\s*1/);
+assert.match(sources.cursor.content, /Skip over a word made up of one single separator/);
+
+const coreCommands = new Set([
+  'tab', 'outdent', 'cursorHome', 'cursorEnd', 'cursorPageUp', 'cursorPageDown',
+  'cursorTop', 'cursorBottom', 'cursorLeftSelect', 'cursorRightSelect',
+  'cursorHomeSelect', 'cursorEndSelect', 'cursorUpSelect', 'cursorDownSelect',
+  'cursorPageUpSelect', 'cursorPageDownSelect', 'cursorTopSelect', 'cursorBottomSelect'
+]);
+const wordCommands = new Set([
+  'cursorWordLeft', 'cursorWordEndRight', 'cursorWordLeftSelect', 'cursorWordEndRightSelect'
+]);
+const mismatches = {
+  I043: { native: 'cursorWordLeft', expectedType: 'WordStart', nativeType: 'WordStartFast' },
+  I061: { native: 'cursorWordLeftSelect', expectedType: 'WordStart', nativeType: 'WordStartFast' },
+  D041: { native: 'cursorWordEndRight', expectedType: 'WordEnd', nativeType: 'WordEnd' },
+  D059: { native: 'cursorWordEndRightSelect', expectedType: 'WordEnd', nativeType: 'WordEnd' }
+};
+
+function commandRegistration(kind, command) {
+  const content = sources[kind].content;
+  const marker = `id: '${command}'`;
+  const offset = content.indexOf(marker);
+  assert.ok(offset >= 0 && content.indexOf(marker, offset + 1) < 0,
+    `Expected one pinned registration for ${command}`);
+  const next = content.indexOf("id: '", offset + marker.length);
+  const segment = content.slice(offset, next < 0 ? offset + 1500 : next);
+  const preceding = content.slice(Math.max(0, offset - 220), offset);
+  const wordNavigationType = [...preceding.matchAll(/wordNavigationType:\s*WordNavigationType\.(\w+)/g)].at(-1)?.[1] || null;
+  const options = segment.match(/kbOpts:\s*\{([\s\S]*?)\n\s*\}/)?.[1] || '';
+  const primary = options.match(/\bprimary:\s*([^,\r\n}]+)/)?.[1]?.trim() || null;
+  const weightName = options.match(/\bweight:\s*(CORE_WEIGHT|KeybindingWeight\.EditorContrib)/)?.[1] || null;
+  return { sourcePath: sources[kind].filename,
+    sourceLine: content.slice(0, offset).split('\n').length,
+    primary, weightName, wordNavigationType,
+    weight1: weightName === 'CORE_WEIGHT' ? 0 : weightName === 'KeybindingWeight.EditorContrib' ? 100 : null,
+    editorTextFocus: options.includes('EditorContextKeys.editorTextFocus'),
+    textInputFocus: options.includes('EditorContextKeys.textInputFocus'),
+    windowsAccessibilityExcluded: options.includes('CONTEXT_ACCESSIBILITY_MODE_ENABLED') &&
+      options.includes('IsWindowsContext'),
+    tabDoesNotMoveFocus: options.includes('EditorContextKeys.tabDoesNotMoveFocus'),
+    writable: segment.includes('precondition: EditorContextKeys.writable') };
+}
+
+function normalizedKey(expression) {
+  if (!expression) return null;
+  const tokens = [...expression.matchAll(/KeyMod\.(CtrlCmd|Shift|Alt|WinCtrl)|KeyCode\.([A-Za-z0-9]+)/g)];
+  const modifiers = tokens.filter(match => match[1]).map(match => match[1] === 'CtrlCmd' ? 'ctrl' : match[1].toLowerCase());
+  const key = tokens.find(match => match[2])?.[2]?.replace(/Arrow$/, '').toLowerCase();
+  return key ? [...modifiers, key].join('+') : null;
+}
+function ledgerKey(key) { return key.toLowerCase().replace(/\s+/g, ''); }
+
+const { patchKeyboardDefaults } = require('../desktop/keyboard-defaults.cjs');
+const patched = patchKeyboardDefaults('this._resolveKeybindingItems(KeybindingsRegistry.getDefaultKeybindings(), true)');
+const completionAlias = { label: 'ctrl+i', equals(other) { return this.label === other?.label; } };
+function rocketbrainRoute(key, command) {
+  const candidate = { command, keybinding: { label: key,
+    equals(other) { return this.label === other?.label; } },
+    when: { serialize: () => 'editorTextFocus' }, weight1: 0, weight2: 0 };
+  const routes = vm.runInNewContext(patched, {
+    _resolveKeybindingItems: items => items,
+    KeybindingsRegistry: { getDefaultKeybindings: () => [candidate] },
+    KeybindingParser: { parseKeybinding: label => label === 'ctrl+i' ? completionAlias :
+      { label, equals(other) { return this.label === other?.label; } } },
+    ContextKeyExpr: { deserialize: value => ({ serialize: () => value }) }
+  });
+  return { retained: routes.includes(candidate),
+    rocketbrainSameKeyInjected: routes.filter(item => item !== candidate && item.keybinding?.label === key).length };
+}
+
+const ledger = JSON.parse(fs.readFileSync(path.join(root, 'docs/windows-keymap-audit.json'), 'utf8'));
+const rows = Object.entries(ledger.rows).flatMap(([product, items]) => items.map(row => ({ ...row, product })));
+const evidence = [];
+for (const row of rows) {
+  const expected = row.command;
+  const kind = coreCommands.has(expected) ? 'core' : wordCommands.has(expected) ? 'word' : null;
+  const mismatch = mismatches[row.id];
+  if (!kind && !mismatch) continue;
+  const registration = commandRegistration(kind || 'word', expected);
+  const key = ledgerKey(row.key);
+  const route = rocketbrainRoute(key, expected);
+  assert.equal(route.retained, true, `${row.id}: Rocketbrain filtered the native candidate`);
+  if (mismatch) {
+    const actualRegistration = commandRegistration('word', mismatch.native);
+    assert.equal(registration.primary, null, `${row.id}: expected command gained a native primary key`);
+    assert.equal(registration.wordNavigationType, mismatch.expectedType);
+    assert.equal(actualRegistration.wordNavigationType, mismatch.nativeType);
+    assert.equal(normalizedKey(actualRegistration.primary), key,
+      `${row.id}: competing native command key changed`);
+    assert.equal(actualRegistration.windowsAccessibilityExcluded, true);
+    assert.equal(route.rocketbrainSameKeyInjected, 0,
+      `${row.id}: Rocketbrain now contributes this key; recheck mismatch`);
+    evidence.push({ id: row.id, product: row.product, key: row.key,
+      expectedCommand: expected, state: 'pinned-native-registration-key-mismatch',
+      expectedSourcePath: registration.sourcePath, expectedSourceLine: registration.sourceLine,
+      expectedWordNavigationType: registration.wordNavigationType,
+      nativeCommandAtKey: mismatch.native, nativeSourcePath: actualRegistration.sourcePath,
+      nativeSourceLine: actualRegistration.sourceLine, nativeWeight1: actualRegistration.weight1,
+      nativeWordNavigationType: actualRegistration.wordNavigationType,
+      nativeCondition: 'textInputFocus && !(accessibilityModeEnabled && isWindows)',
+      rocketbrainSameKeyInjected: 0 });
+    continue;
+  }
+  assert.equal(normalizedKey(registration.primary), key,
+    `${row.id}: pinned native key does not match the ledger`);
+  assert.ok(registration.weight1 === 0 || registration.weight1 === 100,
+    `${row.id}: unrecognized native weight`);
+  assert.ok(registration.textInputFocus || registration.editorTextFocus,
+    `${row.id}: editor focus condition missing`);
+  assert.equal(route.rocketbrainSameKeyInjected, 0,
+    `${row.id}: Rocketbrain contributes a same-key route; precedence needs review`);
+  evidence.push({ id: row.id, product: row.product, key: row.key,
+    expectedCommand: expected, state: 'pinned-native-default-declared',
+    sourcePath: registration.sourcePath, sourceLine: registration.sourceLine,
+    nativePrimary: registration.primary, nativeWeight1: registration.weight1,
+    condition: registration.tabDoesNotMoveFocus ? 'editorTextFocus && tabDoesNotMoveFocus && writable' :
+      registration.windowsAccessibilityExcluded ? 'textInputFocus && !(accessibilityModeEnabled && isWindows)' :
+        'textInputFocus', rocketbrainSameKeyInjected: 0 });
+}
+evidence.sort((a, b) => a.product.localeCompare(b.product) || a.id.localeCompare(b.id));
+assert.equal(evidence.filter(row => row.state === 'pinned-native-default-declared').length, 40);
+assert.equal(evidence.filter(row => row.state === 'pinned-native-registration-key-mismatch').length, 4);
+const report = {
+  asOf: '2026-12-05',
+  source: { codeOssCommit: commit, codeOssVersion: lock.source.codeOssTag,
+    vscodiumArchiveSha256: archiveHash, pinnedArchiveMatched: true,
+    files: Object.values(sources).map(({ filename, blob, sha256 }) => ({ path: filename, blob, sha256 })) },
+  method: 'Read exact pinned Code OSS git blobs, inspect command default key and weight, and run the Rocketbrain default filter with a synthetic native item. No physical key was pressed.',
+  precedenceLimit: 'No Rocketbrain same-key injection is present for these rows. Other Code OSS/extension context precedence and installed input outcomes remain unverified.',
+  summary: { nativeDefaultDeclared: 40, expectedCommandKeyMismatch: 4,
+    originalAndInstalledPairedOutcomes: 0 },
+  rows: evidence
+};
+const output = path.join(root, 'docs/pinned-native-keybindings-121.json');
+const bytes = JSON.stringify(report, null, 2) + '\n';
+if (process.argv.includes('--check')) {
+  assert.equal(fs.readFileSync(output, 'utf8'), bytes, 'Pinned native binding report is stale');
+} else fs.writeFileSync(output, bytes);
+console.log(JSON.stringify(report.summary));

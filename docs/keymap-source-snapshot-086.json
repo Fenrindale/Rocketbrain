@@ -10,13 +10,14 @@
   "unit": "selected product + action + Windows input; not the full installed default keymap",
   "sourceFiles": [
     "docs/windows-keymap-audit.json",
+    "docs/pinned-native-keybindings-121.json",
     "desktop/keyboard-defaults.cjs",
     "desktop/editor-input.cjs",
     "desktop/patch-workbench.cjs",
     "package.json"
   ],
-  "method": "Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; probe native-command retention with synthetic entries only.",
-  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Synthetic native entries do not prove key presence or precedence in Code OSS. The old ledger linked/windowsVerified flags are historical only.",
+  "method": "Evaluate current Desktop default-keybinding patch with an empty registry and actual manifest entries; supplement 44 native rows with pinned Code OSS 1.143.1 source registration evidence.",
+  "limits": "A source route is not a pressed key, opened screen, correct action, or original-product parity. Pinned native declarations prove only conditional default registration and no Rocketbrain same-key injection; other host/extension precedence remains unverified. The old ledger linked/windowsVerified flags are historical only.",
   "summary": {
     "denominator": 400,
     "products": {
@@ -29,7 +30,9 @@
         "desktop-digit-family-declared": 2,
         "desktop-gesture-gated-binding-declared": 2,
         "mouse-patch-present-input-unverified": 4,
-        "native-command-retained-key-unverified": 31,
+        "native-command-retained-key-unverified": 9,
+        "pinned-native-default-declared": 20,
+        "pinned-native-registration-key-mismatch": 2,
         "retained-extension-binding-declared": 2
       },
       "datagrip": {
@@ -37,7 +40,9 @@
         "desktop-digit-family-declared": 2,
         "desktop-gesture-gated-binding-declared": 2,
         "mouse-patch-present-input-unverified": 4,
-        "native-command-retained-key-unverified": 31,
+        "native-command-retained-key-unverified": 9,
+        "pinned-native-default-declared": 20,
+        "pinned-native-registration-key-mismatch": 2,
         "retained-extension-binding-declared": 2
       }
     },
@@ -47,7 +52,9 @@
       "desktop-digit-family-declared": 4,
       "desktop-gesture-gated-binding-declared": 4,
       "mouse-patch-present-input-unverified": 8,
-      "native-command-retained-key-unverified": 62,
+      "native-command-retained-key-unverified": 18,
+      "pinned-native-default-declared": 40,
+      "pinned-native-registration-key-mismatch": 4,
       "retained-extension-binding-declared": 4
     },
     "currentInstalledInputAndOutcomeVerified": 0,
@@ -714,7 +721,8 @@
       "expectedCurrentCommands": [
         "tab"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:2027",
       "matchedRoutes": [],
       "missingCommands": [
         "tab"
@@ -731,7 +739,8 @@
       "expectedCurrentCommands": [
         "outdent"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:2004",
       "matchedRoutes": [],
       "missingCommands": [
         "outdent"
@@ -990,7 +999,8 @@
       "expectedCurrentCommands": [
         "cursorWordStartLeft"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-registration-key-mismatch",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:128",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordStartLeft"
@@ -1007,7 +1017,8 @@
       "expectedCurrentCommands": [
         "cursorWordEndRight"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:226",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordEndRight"
@@ -1024,7 +1035,8 @@
       "expectedCurrentCommands": [
         "cursorHome"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1007",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorHome"
@@ -1041,7 +1053,8 @@
       "expectedCurrentCommands": [
         "cursorEnd"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1109",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorEnd"
@@ -1218,7 +1231,8 @@
       "expectedCurrentCommands": [
         "cursorPageUp"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:799",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageUp"
@@ -1235,7 +1249,8 @@
       "expectedCurrentCommands": [
         "cursorPageDown"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:867",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageDown"
@@ -1252,7 +1267,8 @@
       "expectedCurrentCommands": [
         "cursorTop"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1242",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorTop"
@@ -1269,7 +1285,8 @@
       "expectedCurrentCommands": [
         "cursorBottom"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1286",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorBottom"
@@ -1303,7 +1320,8 @@
       "expectedCurrentCommands": [
         "cursorLeftSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:714",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorLeftSelect"
@@ -1320,7 +1338,8 @@
       "expectedCurrentCommands": [
         "cursorRightSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:747",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorRightSelect"
@@ -1337,7 +1356,8 @@
       "expectedCurrentCommands": [
         "cursorWordStartLeftSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-registration-key-mismatch",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:167",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordStartLeftSelect"
@@ -1354,7 +1374,8 @@
       "expectedCurrentCommands": [
         "cursorWordEndRightSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:265",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordEndRightSelect"
@@ -1371,7 +1392,8 @@
       "expectedCurrentCommands": [
         "cursorHomeSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1019",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorHomeSelect"
@@ -1388,7 +1410,8 @@
       "expectedCurrentCommands": [
         "cursorEndSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1138",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorEndSelect"
@@ -1405,7 +1428,8 @@
       "expectedCurrentCommands": [
         "cursorUpSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:780",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorUpSelect"
@@ -1422,7 +1446,8 @@
       "expectedCurrentCommands": [
         "cursorDownSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:848",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorDownSelect"
@@ -1535,7 +1560,8 @@
       "expectedCurrentCommands": [
         "cursorPageUpSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:815",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageUpSelect"
@@ -1552,7 +1578,8 @@
       "expectedCurrentCommands": [
         "cursorPageDownSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:883",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageDownSelect"
@@ -1569,7 +1596,8 @@
       "expectedCurrentCommands": [
         "cursorTopSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1254",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorTopSelect"
@@ -1586,7 +1614,8 @@
       "expectedCurrentCommands": [
         "cursorBottomSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1298",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorBottomSelect"
@@ -5250,7 +5279,8 @@
       "expectedCurrentCommands": [
         "tab"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:2027",
       "matchedRoutes": [],
       "missingCommands": [
         "tab"
@@ -5267,7 +5297,8 @@
       "expectedCurrentCommands": [
         "outdent"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:2004",
       "matchedRoutes": [],
       "missingCommands": [
         "outdent"
@@ -5526,7 +5557,8 @@
       "expectedCurrentCommands": [
         "cursorWordLeft"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:128",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordLeft"
@@ -5543,7 +5575,8 @@
       "expectedCurrentCommands": [
         "cursorWordRight"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-registration-key-mismatch",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:226",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordRight"
@@ -5560,7 +5593,8 @@
       "expectedCurrentCommands": [
         "cursorHome"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1007",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorHome"
@@ -5577,7 +5611,8 @@
       "expectedCurrentCommands": [
         "cursorEnd"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1109",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorEnd"
@@ -5754,7 +5789,8 @@
       "expectedCurrentCommands": [
         "cursorPageUp"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:799",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageUp"
@@ -5771,7 +5807,8 @@
       "expectedCurrentCommands": [
         "cursorPageDown"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:867",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageDown"
@@ -5788,7 +5825,8 @@
       "expectedCurrentCommands": [
         "cursorTop"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1242",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorTop"
@@ -5805,7 +5843,8 @@
       "expectedCurrentCommands": [
         "cursorBottom"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1286",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorBottom"
@@ -5839,7 +5878,8 @@
       "expectedCurrentCommands": [
         "cursorLeftSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:714",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorLeftSelect"
@@ -5856,7 +5896,8 @@
       "expectedCurrentCommands": [
         "cursorRightSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:747",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorRightSelect"
@@ -5873,7 +5914,8 @@
       "expectedCurrentCommands": [
         "cursorWordLeftSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:167",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordLeftSelect"
@@ -5890,7 +5932,8 @@
       "expectedCurrentCommands": [
         "cursorWordRightSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-registration-key-mismatch",
+      "pinnedNativeSource": "src/vs/editor/contrib/wordOperations/browser/wordOperations.ts:265",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorWordRightSelect"
@@ -5907,7 +5950,8 @@
       "expectedCurrentCommands": [
         "cursorHomeSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1019",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorHomeSelect"
@@ -5924,7 +5968,8 @@
       "expectedCurrentCommands": [
         "cursorEndSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1138",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorEndSelect"
@@ -5941,7 +5986,8 @@
       "expectedCurrentCommands": [
         "cursorUpSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:780",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorUpSelect"
@@ -5958,7 +6004,8 @@
       "expectedCurrentCommands": [
         "cursorDownSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:848",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorDownSelect"
@@ -6071,7 +6118,8 @@
       "expectedCurrentCommands": [
         "cursorPageUpSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:815",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageUpSelect"
@@ -6088,7 +6136,8 @@
       "expectedCurrentCommands": [
         "cursorPageDownSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:883",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorPageDownSelect"
@@ -6105,7 +6154,8 @@
       "expectedCurrentCommands": [
         "cursorTopSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1254",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorTopSelect"
@@ -6122,7 +6172,8 @@
       "expectedCurrentCommands": [
         "cursorBottomSelect"
       ],
-      "state": "native-command-retained-key-unverified",
+      "state": "pinned-native-default-declared",
+      "pinnedNativeSource": "src/vs/editor/browser/coreCommands.ts:1298",
       "matchedRoutes": [],
       "missingCommands": [
         "cursorBottomSelect"
