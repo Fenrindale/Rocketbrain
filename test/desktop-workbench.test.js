@@ -7262,6 +7262,38 @@ test('no-account Enterprise Clone follows the observed Server, Token, scope, Log
   assert.equal(footer.children[0].disabled, true);
 });
 
+test('Enterprise Log In uses the signed-in GitHub CLI account when no token is entered', async () => {
+  const logins = [], listings = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+    'rocketbrain.cloneAuthenticate': request => {
+      logins.push(request);
+      return { status: 'connected', accountLabel: 'fixture-user' };
+    },
+    'rocketbrain.cloneListRepositories': request => {
+      listings.push(request);
+      return { status: 'listed', repositories: [] };
+    }
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const tab = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  tab.click();
+  field('Server').value = 'https://ghe.example.invalid'; field('Server').listeners.get('input')();
+  assert.equal(field('Token').value, '');
+  action('Log In').click();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(logins)), [{ provider: 'githubEnterprise',
+    server: 'https://ghe.example.invalid', rememberToken: false, authSource: 'cli' }]);
+  assert.equal(listings.length, 1);
+  assert.equal(listings[0].server, 'https://ghe.example.invalid');
+});
+
 test('Enterprise tab clones a direct HTTPS or SSH URL through Git credentials without account sign-in', async () => {
   const clones = [], logins = [], listings = [];
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {

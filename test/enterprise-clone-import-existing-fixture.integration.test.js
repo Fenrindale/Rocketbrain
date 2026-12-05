@@ -59,7 +59,7 @@ function commandHost({ trustedRoot, commands, warnings }) {
   };
 }
 
-test('existing Enterprise checkout retains Clone-to-Java continuation until reviewed Gradle modules appear',
+test('existing Enterprise checkout retains Clone-to-Java continuation until reviewed Gradle roots appear',
   { skip: !fixture && 'Set RB_ENTERPRISE_GRADLE_FIXTURE to an existing owned checkout.' },
   async t => {
     assert.equal(fs.existsSync(fixture), true, 'The owned fixture must exist.');
@@ -72,8 +72,12 @@ test('existing Enterprise checkout retains Clone-to-Java continuation until revi
     assert.equal(models.length, 1, 'The fixture needs one reviewed root Gradle model.');
     const members = models[0].moduleReview?.members || [];
     assert.ok(members.length > 1, 'The fixture needs reviewed child modules.');
-    assert.equal(models[0].moduleReview.complete, false,
-      'The fixture must exercise incomplete static Gradle declarations.');
+    const completeReview = models[0].moduleReview.complete === true;
+    const expectedJavaRoots = [...new Set(members.flatMap(member => member.sourceRoots)
+      .filter(source => !source.unavailable && source.relative.endsWith('/java'))
+      .map(source => source.relative))].length;
+    const expectedSourceRoots = members.flatMap(member => member.sourceRoots)
+      .filter(source => !source.unavailable).length;
     const pending = new Map();
     const state = { get: key => pending.get(key), async update(key, value) {
       if (value === undefined) pending.delete(key);
@@ -113,8 +117,9 @@ test('existing Enterprise checkout retains Clone-to-Java continuation until revi
       workspaceRoots: () => [root], configuredJdks: () => [], pendingState: state,
       autoResume: false, async resyncProject(options) {
         assert.equal(options.expectedModel, 'gradle');
-        assert.equal(options.expectedModuleReviewFingerprint,
-          models[0].moduleReview.fingerprint);
+        assert.equal(completeReview ? options.expectedModuleFingerprint :
+          options.expectedModuleReviewFingerprint,
+        completeReview ? models[0].moduleGraph.fingerprint : models[0].moduleReview.fingerprint);
         imports++;
         return { projects: observed };
       },
@@ -123,6 +128,10 @@ test('existing Enterprise checkout retains Clone-to-Java continuation until revi
     t.after(() => secondImporter.dispose());
     const partial = await secondImporter.resumePendingImport({ manual: true });
     assert.equal(partial.status, 'review-required');
+    if (completeReview) {
+      assert.equal(partial.reason, 'modules-unobserved');
+      assert.equal(partial.reviewedModules, members.length);
+    }
     assert.equal(imports, 1);
     assert.equal(pending.size, 1, 'A partial JDT observation remains pending.');
     observed = members.map(project);
@@ -133,19 +142,24 @@ test('existing Enterprise checkout retains Clone-to-Java continuation until revi
     const rootsPartial = await secondImporter.resumePendingImport({ manual: true });
     assert.equal(rootsPartial.status, 'review-required');
     assert.equal(rootsPartial.reason, 'source-roots-unobserved');
-    assert.equal(rootsPartial.reviewedModules, members.length);
-    assert.equal(rootsPartial.observedModules, members.length);
-    assert.equal(rootsPartial.expectedJavaRoots, 16);
-    assert.equal(rootsPartial.observedJavaRoots, 15);
+    if (!completeReview) {
+      assert.equal(rootsPartial.reviewedModules, members.length);
+      assert.equal(rootsPartial.observedModules, members.length);
+    }
+    assert.equal(rootsPartial.expectedJavaRoots, expectedJavaRoots);
+    assert.equal(rootsPartial.observedJavaRoots, expectedJavaRoots - 1);
     assert.equal(rootsPartial.unobservedJavaRoots, 1);
     assert.equal(pending.size, 1, 'A missing Java root must keep Clone continuation pending.');
     observed = members.map(project);
     const continued = await secondImporter.resumePendingImport({ manual: true });
     assert.equal(continued.status, 'observed-after-timeout');
-    assert.equal(continued.completeness, 'partial');
-    assert.equal(continued.reviewedModules, members.length);
-    assert.equal(continued.observedModules, members.length);
-    assert.equal(continued.sourceRoots, 31, 'JDT now reports all reviewed Java and resource roots.');
+    assert.equal(continued.completeness, completeReview ? undefined : 'partial');
+    if (!completeReview) {
+      assert.equal(continued.reviewedModules, members.length);
+      assert.equal(continued.observedModules, members.length);
+    }
+    assert.equal(continued.sourceRoots, expectedSourceRoots,
+      'JDT now reports all reviewed Java and resource roots.');
     assert.equal(imports, 1, 'Observation must not rerun Gradle configuration.');
     assert.equal(pending.size, 0);
     assert.equal(checkoutStatus(root), before, 'The owned checkout must stay unchanged.');

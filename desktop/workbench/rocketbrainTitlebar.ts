@@ -6319,9 +6319,12 @@ class RocketbrainWorkbench {
 				setError('Enter a server address.');
 				return;
 			}
-			const token = source === 'token' ? state.token : '';
-			if (source === 'token') state.token = '';
 			const provider = state.provider;
+			// The observed Enterprise form has one Log In action. When its token field
+			// is empty, use the already signed-in GitHub CLI account for that server.
+			const useCli = source === 'cli' || provider === 'githubEnterprise' && !state.token.trim();
+			const token = useCli ? '' : state.token;
+			state.token = '';
 			const server = accountServer(provider);
 			const generation = ++accountRequestGeneration;
 			state.busy = true;
@@ -6331,8 +6334,8 @@ class RocketbrainWorkbench {
 			render();
 			const result = await command('rocketbrain.cloneAuthenticate', {
 				provider, server: server || undefined,
-				token: token || undefined, rememberToken: source === 'token' && state.rememberToken,
-				...(source === 'cli' ? { authSource: 'cli' } : {})
+				token: token || undefined, rememberToken: !useCli && state.rememberToken,
+				...(useCli ? { authSource: 'cli' } : {})
 			});
 			if (closed || generation !== accountRequestGeneration || state.provider !== provider ||
 				accountServer(provider) !== server) return;
