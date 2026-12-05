@@ -1,8 +1,42 @@
 {
-  "version": "0.283.0",
+  "version": "0.283.1",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01321SourceRound": {
+    "date": "2026-12-06",
+    "status": "datagrip-copy-windows-canonical-tree-route-isolated-package-installed-input-unverified",
+    "desktopVersion": "0.132.1",
+    "extensionVersion": "0.283.1",
+    "fixedCiFailures": [
+      "Copy race tests now canonicalize Windows temporary-directory aliases before matching injected paths",
+      "Directory Copy resolves Files tree root aliases before locating and revealing the copied node"
+    ],
+    "postFixCopyAndFilesSourceTests": { "total": 18, "passed": 17, "skipped": 1, "failed": 0 },
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "baseline216RowStatusesChanged": 0,
+    "currentRoundIsolatedPackageProduced": true,
+    "currentRoundInstalledInputVerified": false,
+    "registeredAppVersionUnchanged": "0.59.0",
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "87472584a9e299c11e77c9bdbdabec2632fcbc2b8603fc5a80c6fb69784d0df1",
+      "installerSha256": "cc6d55536e3b443623a2470c5c72264819b0a35ef538b0a34f63971d4a31e537",
+      "workbenchSha256": "104081c65097479fb9c716c7b7f7eadc9f10a889d31980a8b42954fb591faf15",
+      "installedManifestSha256": "9824eab6a861189aa4a5f02a76eb9a8a4a362d9cef86cbb4e43ef4a0b2a11616",
+      "installedBundleSha256": "f8573a2e96589ad3602206ba7589d6fc696b4192abb814f3cff6bfd4b58b9673",
+      "installedGuiAccepted": false
+    },
+    "evidence": [
+      "docs/desktop-01321-source-status-20261206.md",
+      "docs/desktop-01321-package-candidate-20261206.md",
+      "test/datagrip-files-vscode.test.js",
+      "test/project-file-copy.test.js"
+    ]
+  },
   "desktop01320SourceRound": {
     "date": "2026-12-06",
     "status": "idea-project-templates-datagrip-copy-individual-control-contracts-isolated-package-installed-input-unverified",
@@ -2407,11 +2441,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.132.0",
-    "extensionVersion": "0.283.0",
-    "scope": "project-templates-datagrip-copy-individual-control-contracts-awaiting-installed-input-comparison",
+    "desktopVersion": "0.132.1",
+    "extensionVersion": "0.283.1",
+    "scope": "copy-windows-canonical-tree-route-project-templates-control-contracts-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn132": true,
     "historicalCarryForwardFieldsNotRecheckedIn131": true,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
     "historicalCarryForwardFieldsNotRecheckedIn121": true,

@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { createManagedConsoleFiles, validateName } = require('./managed-console-files');
 const { copyProjectFile, validateCopyName } = require('./project-file-copy');
@@ -363,11 +364,21 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
           if (rootsInTree[0]?.kind === 'defaultProject') {
             rootsInTree.push(...await provider.getChildren(rootsInTree[0]));
           }
-          const owner = rootsInTree.find(root => root.resourceUri &&
-            (copied === root.resourceUri.fsPath || copied.startsWith(root.resourceUri.fsPath + path.sep)));
+          let owner, ownerPath;
+          for (const root of rootsInTree) {
+            if (!root.resourceUri) continue;
+            let canonical;
+            try { canonical = await fs.realpath(root.resourceUri.fsPath); }
+            catch { continue; }
+            if ((copied === canonical || copied.startsWith(canonical + path.sep)) &&
+                (!ownerPath || canonical.length > ownerPath.length)) {
+              owner = root;
+              ownerPath = canonical;
+            }
+          }
           if (owner && view?.reveal) {
             let parent = owner;
-            for (const segment of path.relative(owner.resourceUri.fsPath, copied).split(path.sep)) {
+            for (const segment of path.relative(ownerPath, copied).split(path.sep)) {
               parent = fileNode(vscode.Uri.joinPath(parent.resourceUri, segment), segment, true, parent);
             }
             await view.reveal(parent, { expand: true, select: true, focus: true });
