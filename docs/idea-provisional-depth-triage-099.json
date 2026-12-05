@@ -1,0 +1,2279 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "sourceFile": "docs/idea-official-provisional-body-review-20261202.json",
+  "sourceSha256": "f77a1dfee14727de36744d1a86512820104aa261299b77d5568ab5930b36d2f4",
+  "meaning": "129 retained provisional mappings after official headings/opening/condition screening; no full procedure or installed parity conclusion",
+  "counts": {
+    "retainedProvisional": 129,
+    "directCloneOpenExistingSourcesTopics": 0,
+    "importModelAdjacent": 10,
+    "javaDefinitionDirect": 1,
+    "navigationOrInformationAdjacent": 3,
+    "genericViewCustomizationDirect": 0,
+    "debuggerCategory": 4,
+    "debuggerViewCustomizationOnly": 1,
+    "coreDailyCategory": 59,
+    "originalInstalledObserved": 0,
+    "pairedAccepted": 0
+  },
+  "categoryCounts": [
+    {
+      "category": "Deployment (all pages)",
+      "count": 27
+    },
+    {
+      "category": "JVM frameworks (all pages)",
+      "count": 22
+    },
+    {
+      "category": "Write and edit source code (all pages)",
+      "count": 18
+    },
+    {
+      "category": "Build tools (all pages)",
+      "count": 10
+    },
+    {
+      "category": "Analysis (all pages)",
+      "count": 8
+    },
+    {
+      "category": "Dev Containers (all pages)",
+      "count": 8
+    },
+    {
+      "category": "Testing (all pages)",
+      "count": 7
+    },
+    {
+      "category": "Run code (all pages)",
+      "count": 6
+    },
+    {
+      "category": "Understand code (all pages)",
+      "count": 6
+    },
+    {
+      "category": "Code refactoring (all pages)",
+      "count": 5
+    },
+    {
+      "category": "Remote development (all pages)",
+      "count": 5
+    },
+    {
+      "category": "Debug code (all pages)",
+      "count": 4
+    },
+    {
+      "category": "Get to know the editor (all pages)",
+      "count": 2
+    },
+    {
+      "category": "Compile and build applications with IntelliJ IDEA (all pages)",
+      "count": 1
+    }
+  ],
+  "topPriority": [
+    {
+      "number": 37,
+      "baselineIds": [
+        "IDEA-069"
+      ],
+      "topic": "Maven added to an existing Java project; import-adjacent, not the Clone wizard",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/convert-a-regular-project-into-a-maven-project.html.md"
+    },
+    {
+      "number": 46,
+      "baselineIds": [
+        "IDEA-070"
+      ],
+      "topic": "Gradle JVM choice during project model setup",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gradle-jvm-selection.html.md"
+    },
+    {
+      "number": 47,
+      "baselineIds": [
+        "IDEA-070"
+      ],
+      "topic": "Gradle project linking, modules and synchronization",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-projects.html.md"
+    },
+    {
+      "number": 1037,
+      "baselineIds": [
+        "IDEA-008"
+      ],
+      "topic": "Parameter and quick documentation popups near navigation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-reference-information.html.md"
+    },
+    {
+      "number": 1040,
+      "baselineIds": [
+        "IDEA-015"
+      ],
+      "topic": "Quick Definition and Ctrl-hover/click; type-definition popup still needs its own UI check",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-definition.html.md"
+    },
+    {
+      "number": 312,
+      "baselineIds": [
+        "IDEA-075"
+      ],
+      "topic": "Local and remote JVM process attach",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/attach-to-process.html.md"
+    },
+    {
+      "number": 315,
+      "baselineIds": [
+        "IDEA-079"
+      ],
+      "topic": "Asynchronous debugging stack display",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debug-asynchronous-code.html.md"
+    },
+    {
+      "number": 322,
+      "baselineIds": [
+        "IDEA-075"
+      ],
+      "topic": "Debugger session start and result",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/starting-the-debugger-session.html.md"
+    },
+    {
+      "number": 610,
+      "baselineIds": [
+        "IDEA-053",
+        "IDEA-055",
+        "IDEA-065"
+      ],
+      "topic": "Spring tool window Bean, MVC and Data panes; separate surface acceptance is needed",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-tool-window.html.md"
+    },
+    {
+      "number": 716,
+      "baselineIds": [
+        "IDEA-073"
+      ],
+      "topic": "Run configuration arguments, VM options and environment fields",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/program-arguments-and-environment-variables.html.md"
+    }
+  ],
+  "entries": [
+    {
+      "sourceNumber": 8,
+      "category": "Analysis (all pages)",
+      "title": "Change inspection severity",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-inspection-severities.html.md",
+      "bodySha256": "dbb14b3498c9e41f1f2130f02434b4b9e8467c78cd2ebade0e8af554aabca55e",
+      "provisionalRelatedIds": [
+        "IDEA-038"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 17,
+      "category": "Analysis (all pages)",
+      "title": "Dependency Structure Matrix",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dsm-analysis.html.md",
+      "bodySha256": "650ac13678eafa2f978de1990916be224882400ca9348a29e283e3bf9dc547ba",
+      "provisionalRelatedIds": [
+        "IDEA-023"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 18,
+      "category": "Analysis (all pages)",
+      "title": "Disable and suppress inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/disabling-and-enabling-inspections.html.md",
+      "bodySha256": "129be78e0d56ba4390266154992c1cce595008d39f86175516ab1cf933e97f7d",
+      "provisionalRelatedIds": [
+        "IDEA-038"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 20,
+      "category": "Analysis (all pages)",
+      "title": "Find vulnerable and malicious dependencies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/package-analysis.html.md",
+      "bodySha256": "7055017ed4126afa83cad96cd74d964800ef2d591c100d089395b19191005a9f",
+      "provisionalRelatedIds": [
+        "IDEA-040"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 23,
+      "category": "Analysis (all pages)",
+      "title": "Inspection profiles",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-profiles.html.md",
+      "bodySha256": "aeeef9bf9b3b21947194cd45a5d485e475aa328dd23c382a2fcbf83d0803aabe",
+      "provisionalRelatedIds": [
+        "IDEA-038"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 26,
+      "category": "Analysis (all pages)",
+      "title": "Module dependency diagrams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-module-dependencies-diagram.html.md",
+      "bodySha256": "2f6401d3b4b793bf7b5bcedbfcb514a6be1476bc4660b7f12d0616029542db90",
+      "provisionalRelatedIds": [
+        "IDEA-023"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 28,
+      "category": "Analysis (all pages)",
+      "title": "Problems tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/problems-tool-window.html.md",
+      "bodySha256": "fcdcab11c67f59f1ef4f07dec4b82029ddf28e97478531b289980df91a19ad5f",
+      "provisionalRelatedIds": [
+        "IDEA-038"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 31,
+      "category": "Analysis (all pages)",
+      "title": "Run inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-inspections.html.md",
+      "bodySha256": "ee813f5b735df1e0861c8a0c7ad1d195bcc0ce62850981c8483230d26cd64219",
+      "provisionalRelatedIds": [
+        "IDEA-038"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 37,
+      "category": "Build tools (all pages)",
+      "title": "Add Maven support to an existing Java project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/convert-a-regular-project-into-a-maven-project.html.md",
+      "bodySha256": "792907ad6e102429a59d4e2cc9db728eaf1c1b172f275ff11caac98f27cb49c2",
+      "provisionalRelatedIds": [
+        "IDEA-069"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 43,
+      "category": "Build tools (all pages)",
+      "title": "Getting Started with Gradle",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-gradle.html.md",
+      "bodySha256": "d66d700e18d1165dc6354b99dc2d59995adb91847e6d2cdcc761f3c3e68b152e",
+      "provisionalRelatedIds": [
+        "IDEA-070"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 45,
+      "category": "Build tools (all pages)",
+      "title": "Gradle dependencies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-dependency-diagram.html.md",
+      "bodySha256": "3c4fef838ac2c2ff9d12f585353f85cdd9e0c7b013fed7462b2dcb5602a2a110",
+      "provisionalRelatedIds": [
+        "IDEA-070"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 46,
+      "category": "Build tools (all pages)",
+      "title": "Gradle JVM selection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gradle-jvm-selection.html.md",
+      "bodySha256": "2316515cfa18693fafe32c43f847c3df4d81a4152deb7630c2920f54166c696e",
+      "provisionalRelatedIds": [
+        "IDEA-070"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 47,
+      "category": "Build tools (all pages)",
+      "title": "Gradle projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-projects.html.md",
+      "bodySha256": "697fa85e2ffe65f2f4a01d7b5e8ff7c444a7adff7a4a050675f136f8ea10a37f",
+      "provisionalRelatedIds": [
+        "IDEA-070"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 48,
+      "category": "Build tools (all pages)",
+      "title": "Gradle tasks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-tasks.html.md",
+      "bodySha256": "8eded3dd16492f384395b9ca07296a6abe1126b6a5688e913e64c43db4621208",
+      "provisionalRelatedIds": [
+        "IDEA-070"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 50,
+      "category": "Build tools (all pages)",
+      "title": "Maven dependencies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-maven-dependencies.html.md",
+      "bodySha256": "ad1db5d19299f0b43544fce666bc3bda67159376ae0efa2fc06c68129e4838b4",
+      "provisionalRelatedIds": [
+        "IDEA-069"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 51,
+      "category": "Build tools (all pages)",
+      "title": "Maven goals",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-maven-goals.html.md",
+      "bodySha256": "353208a624071087c1e26c5552ae70d1651cedddb2d0372e2b5dc21d38492a40",
+      "provisionalRelatedIds": [
+        "IDEA-069"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 52,
+      "category": "Build tools (all pages)",
+      "title": "Maven profiles",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-maven-profiles.html.md",
+      "bodySha256": "992e61d3fd93b1f5c28208846ce072444e74e67ee07b3928d335508674296a66",
+      "provisionalRelatedIds": [
+        "IDEA-069"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 53,
+      "category": "Build tools (all pages)",
+      "title": "Maven projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/delegate-build-and-run-actions-to-maven.html.md",
+      "bodySha256": "d6ed4fa01e338b05492a5b9e9387a4d36c2c5a74afb69f788f7e3b693c3dc260",
+      "provisionalRelatedIds": [
+        "IDEA-069"
+      ],
+      "triageTags": [
+        "import-model-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 66,
+      "category": "Code refactoring (all pages)",
+      "title": "Change Signature for Scala",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/change-signature-for-scala.html.md",
+      "bodySha256": "c490e490acc743682a8a7cc054f55400407a1541527ea9785c5c17102641d547",
+      "provisionalRelatedIds": [
+        "IDEA-029"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 71,
+      "category": "Code refactoring (all pages)",
+      "title": "Extract constant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-constant.html.md",
+      "bodySha256": "bfced21b927636719d040c5367275bed668633eb7f43edde288372224aff6e5a",
+      "provisionalRelatedIds": [
+        "IDEA-025"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 72,
+      "category": "Code refactoring (all pages)",
+      "title": "Extract field",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-field.html.md",
+      "bodySha256": "b4cc60c9fbb7edcaa834a3dd48dc1cf52318244a2d15ed5d501fb5d80f079005",
+      "provisionalRelatedIds": [
+        "IDEA-025"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 79,
+      "category": "Code refactoring (all pages)",
+      "title": "Extract/Introduce variable",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-variable.html.md",
+      "bodySha256": "7a31e75c72f186a56cc4186eb93ff15e875bec7a1cd70a4bc6b4da221a72b3a9",
+      "provisionalRelatedIds": [
+        "IDEA-025"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 82,
+      "category": "Code refactoring (all pages)",
+      "title": "Inline dialogs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inline-dialogs.html.md",
+      "bodySha256": "8663b3f58324eff41a2c779418c92427961b2f243710ccf87846a1af8c4d1ad0",
+      "provisionalRelatedIds": [
+        "IDEA-027"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 99,
+      "category": "Compile and build applications with IntelliJ IDEA (all pages)",
+      "title": "Build actions overview",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/build-overview.html.md",
+      "bodySha256": "39ccbc0223c216f882ed722faadc3fc71456434333aa784267462b0ffe380727",
+      "provisionalRelatedIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 312,
+      "category": "Debug code (all pages)",
+      "title": "Attach to process",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/attach-to-process.html.md",
+      "bodySha256": "2506c07b11a0fb91ae047d0ffd7c68f8d1df7c2a88f908e1e93d7530e26156c5",
+      "provisionalRelatedIds": [
+        "IDEA-075"
+      ],
+      "triageTags": [
+        "debugger-category",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 314,
+      "category": "Debug code (all pages)",
+      "title": "Customize views",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-views.html.md",
+      "bodySha256": "06b3309179097b5004ed5a9f304e968fd235a84c29aefe7128cd62c43e82fead",
+      "provisionalRelatedIds": [
+        "IDEA-080"
+      ],
+      "triageTags": [
+        "debugger-category",
+        "core-daily-category",
+        "debugger-view-customization-only"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 315,
+      "category": "Debug code (all pages)",
+      "title": "Debug asynchronous code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debug-asynchronous-code.html.md",
+      "bodySha256": "19fa8205b4e6519c3aa1b908a042ab4853343d557d13044d372d5ca0622704a7",
+      "provisionalRelatedIds": [
+        "IDEA-079"
+      ],
+      "triageTags": [
+        "debugger-category",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 322,
+      "category": "Debug code (all pages)",
+      "title": "Start the debugger session",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/starting-the-debugger-session.html.md",
+      "bodySha256": "e6e185fe7c6ee2d6d06651eeff3db73367b73d361b7d321b9151fa054d340a9a",
+      "provisionalRelatedIds": [
+        "IDEA-075"
+      ],
+      "triageTags": [
+        "debugger-category",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 328,
+      "category": "Deployment (all pages)",
+      "title": "Access files on servers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/accessing-files-on-remote-hosts.html.md",
+      "bodySha256": "e33b279dc80c4b9b3ba31129de780a82f75282d6044f9807288f2cfa2f9eb283",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 329,
+      "category": "Deployment (all pages)",
+      "title": "Artifacts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-artifacts.html.md",
+      "bodySha256": "d520a20f2e081141de21719f4353ee290d3a0343e118cce49fac5af5965be0ba",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-073"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 331,
+      "category": "Deployment (all pages)",
+      "title": "Compare deployed files and folders with their local versions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/comparing-deployed-files-and-folders-with-their-local-versions.html.md",
+      "bodySha256": "a4e558b7938fa9997b78818b51032c32b077c75529a20a101765165c4cd95881",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 332,
+      "category": "Deployment (all pages)",
+      "title": "Connect to a web server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-synchronization-with-a-remote-host.html.md",
+      "bodySha256": "6bc551209bf5b48ccd67e27c6978dbb3b56132e0074902e6ee64074f06125215",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 333,
+      "category": "Deployment (all pages)",
+      "title": "Create a local server configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-local-server-configuration.html.md",
+      "bodySha256": "7be5b9d49cfa7f5a346fcc04d66e4e876baa6659468a4d14eba91dba9912dc77",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 335,
+      "category": "Deployment (all pages)",
+      "title": "Create an in-place server configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-in-place-server-configuration.html.md",
+      "bodySha256": "266f71d1102788588018c8aa8a9f96524a1e5e2f3a67433b176fff2d6b084738",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 337,
+      "category": "Deployment (all pages)",
+      "title": "Create SSH configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-ssh-configurations.html.md",
+      "bodySha256": "e2652922d55d185dd5039d0e4b61f7796ea53d34737b50c039e120015b078db0",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 338,
+      "category": "Deployment (all pages)",
+      "title": "Customize upload and download",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-upload.html.md",
+      "bodySha256": "6e3cc71c8c40b0a3990fb1bc9439a8d8111f75859e616ac964feffb38a64428a",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 342,
+      "category": "Deployment (all pages)",
+      "title": "Deploy files to a server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/deploying-applications.html.md",
+      "bodySha256": "e9fdf6c54b4082594a0612d000afaf2a9a74bc002f502340aadb71e1f3c5f470",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 344,
+      "category": "Deployment (all pages)",
+      "title": "Docker Compose",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-compose.html.md",
+      "bodySha256": "2722605ce944c5ab1d96f7b9d440928fa1f8ec3ada2f4a19a5cb227183296f34",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 345,
+      "category": "Deployment (all pages)",
+      "title": "Docker compose run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-compose-run-configuration.html.md",
+      "bodySha256": "52de0925e862b18cc09aa2f0dcdea2f60e0ccedc01efda623100affb340de079",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 346,
+      "category": "Deployment (all pages)",
+      "title": "Docker containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-containers.html.md",
+      "bodySha256": "04d6807f829561f68504517ef7cac88a5f0edbb02c6b4cc2a16ef6835941941a",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 347,
+      "category": "Deployment (all pages)",
+      "title": "Docker Image run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-image-run-configuration.html.md",
+      "bodySha256": "8a2cdc2d3ed27b0f0457d4fe83ac91e085932fbdae2492cb079653f38c7d8cbf",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 348,
+      "category": "Deployment (all pages)",
+      "title": "Docker images",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-images.html.md",
+      "bodySha256": "61734331a46679622eb74da71637cffdeb379f965cb49ca2811aa88ecddcf3e1",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 349,
+      "category": "Deployment (all pages)",
+      "title": "Docker run configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-run-configurations.html.md",
+      "bodySha256": "5d53a1a525a07884dc0f7330a0723bdcf8f67b07a74ec242495b18e643180fbf",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 350,
+      "category": "Deployment (all pages)",
+      "title": "Docker run targets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-run-targets.html.md",
+      "bodySha256": "d87b3a83437b2d43eda8425ed0e3a58b9e9ed684bd414c6f40fd785f02b9a54b",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 352,
+      "category": "Deployment (all pages)",
+      "title": "Dockerfile run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dockerfile-run-configuration.html.md",
+      "bodySha256": "73daaab1e36b2b627b7aaf0c0619b2b257f5b47d3f11683c0cb49b30fcb289eb",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 353,
+      "category": "Deployment (all pages)",
+      "title": "Dockerize a Java application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dockerize-java-app.html.md",
+      "bodySha256": "25beb7dd8349d1c37b3caaf96c13a214a8afc760f2c3ecad842973f0f4075a24",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 354,
+      "category": "Deployment (all pages)",
+      "title": "Edit individual files on remote hosts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editing-individual-files-on-remote-hosts.html.md",
+      "bodySha256": "d0db9397134ba736e700e5608a25a80fe3a8b4160f373f7ccc87049cb0e64a3a",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 355,
+      "category": "Deployment (all pages)",
+      "title": "Exclude files and folders from uploading and downloading",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/excluding-files-and-folders-from-deployment.html.md",
+      "bodySha256": "d7d379e6118555f9351ee285dd2a2ad85cae26aa0b15c4079edb498a2c3d6a02",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 356,
+      "category": "Deployment (all pages)",
+      "title": "Helm",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/helm.html.md",
+      "bodySha256": "9e80f8094b70705e98d20ec5bce88ff2dd4177297bacb9cedb2be4cbe9b71ba4",
+      "provisionalRelatedIds": [
+        "IDEA-100"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 361,
+      "category": "Deployment (all pages)",
+      "title": "Organize servers into groups",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/server-groups.html.md",
+      "bodySha256": "f5921b2692a2d82f7e46f308fc51800734890872731c29808954357b1204448d",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 363,
+      "category": "Deployment (all pages)",
+      "title": "Podman",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/podman.html.md",
+      "bodySha256": "0ab1250679bda7620e20c6fcf08026ad6e0089bbc3e8561ee31b84c27c10ef71",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 364,
+      "category": "Deployment (all pages)",
+      "title": "Remote Host tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-host-tool-window.html.md",
+      "bodySha256": "c2ab97e7bd984f3e6768afd3de91c1ac3ff508051239ec0c6399744a567a6a9a",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 365,
+      "category": "Deployment (all pages)",
+      "title": "Run a database in a Docker container",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-a-dbms-image.html.md",
+      "bodySha256": "53a61ea6ab198285a4f8512714e0af2a02fc5f4a22e98087be16851625813371",
+      "provisionalRelatedIds": [
+        "IDEA-098",
+        "IDEA-099"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 368,
+      "category": "Deployment (all pages)",
+      "title": "Run SSH terminal",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-ssh-terminal.html.md",
+      "bodySha256": "3622498f269f303840ca4650696a6f2ecd10d4cafc13735c3f1daf4f4017d3bb",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 374,
+      "category": "Deployment (all pages)",
+      "title": "Upload and download files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/uploading-and-downloading-files.html.md",
+      "bodySha256": "617905785a42fbc52e616cb0063823f96604e7e6ef80f943b8afd1cc86eb758d",
+      "provisionalRelatedIds": [
+        "IDEA-068",
+        "IDEA-111"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 376,
+      "category": "Dev Containers (all pages)",
+      "title": "Connect to container registries",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connect-to-registries.html.md",
+      "bodySha256": "f45efaeeff229c10c895c257767d290b3f7c66a9811b7d862a87ffc83cdf0cf8",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 378,
+      "category": "Dev Containers (all pages)",
+      "title": "Dev Container CLI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dev-container-cli.html.md",
+      "bodySha256": "463cd64f3c2c736b04edb42ac17c33e24806198f9d36d8664976889633c75cbd",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 382,
+      "category": "Dev Containers (all pages)",
+      "title": "Open a project with Dev Container natively",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/open-project-with-dev-container-natively.html.md",
+      "bodySha256": "8aa8896abaa4c89c2e4d4db5ecdea0af07c6c684fd2f88874c6e06a031db1922",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 384,
+      "category": "Dev Containers (all pages)",
+      "title": "Recent Dev Containers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/recent-dev-containers.html.md",
+      "bodySha256": "749a6b760bd95f915db3a15b0d2c3dd521c9e8eb81602820efa0ed96de982749",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 386,
+      "category": "Dev Containers (all pages)",
+      "title": "Start Dev Container from scratch",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/start-dev-container-from-scratch.html.md",
+      "bodySha256": "de0fcd2475c3b8fe39b0937abde3f881f0806fb56467ed8b29d402c3309cd42d",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 387,
+      "category": "Dev Containers (all pages)",
+      "title": "Start Dev Container from the IDE home screen",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/start-dev-container-from-welcome-screen.html.md",
+      "bodySha256": "bdab41f6c89697acd0352f74147e8866281f57e0f791305a8f70301a2dae9fcc",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 388,
+      "category": "Dev Containers (all pages)",
+      "title": "Start Dev Container inside IDE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/start-dev-container-inside-ide.html.md",
+      "bodySha256": "8da8288bd7e94c7419e938f8dfaf1f870975f216b738b514f5be0b5e7683c502",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 389,
+      "category": "Dev Containers (all pages)",
+      "title": "Start Dev Container with Podman",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/podman-integration.html.md",
+      "bodySha256": "4354d562518f080d02988331192cdba001230b2682526656e6c79678c30375ce",
+      "provisionalRelatedIds": [
+        "IDEA-098"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 403,
+      "category": "Get to know the editor (all pages)",
+      "title": "Editor basics",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html.md",
+      "bodySha256": "1a4459162581d0938609256c04656f6fc1506c5baa9225a86a90d508ccee976c",
+      "provisionalRelatedIds": [
+        "IDEA-001",
+        "IDEA-005"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 404,
+      "category": "Get to know the editor (all pages)",
+      "title": "Editor gutter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editor-gutter.html.md",
+      "bodySha256": "efd0a35fc2baf147eef67b2de312478dc90ae93d621ae0e54eb5137a3b9f904c",
+      "provisionalRelatedIds": [
+        "IDEA-001",
+        "IDEA-005"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 494,
+      "category": "JVM frameworks (all pages)",
+      "title": "Choose Servlet Class",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/choose-servlet-class.html.md",
+      "bodySha256": "2c7b116fb40fc1f15c16669bada6cb897ba2dec3f1dc1ea5fda2183cf7a57ad0",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 497,
+      "category": "JVM frameworks (all pages)",
+      "title": "Code insight for Scala",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-code-insight.html.md",
+      "bodySha256": "2f36d253836957b744d076670dcd9f874a4600d38716afc7e1fb4b50ded45a44",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 501,
+      "category": "JVM frameworks (all pages)",
+      "title": "Compile and build Scala projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/compile-and-build-scala-projects.html.md",
+      "bodySha256": "95cc5c2409564f38d93da784a62027ea51ccdc58685dccd6510ab5b5df9f80b8",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 504,
+      "category": "JVM frameworks (all pages)",
+      "title": "Configure Web application deployment",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configure-web-app-deployment.html.md",
+      "bodySha256": "5ed7c79d99652ced96a322eebb3c3eab098f9e2880a5043968904d56e167abb1",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 505,
+      "category": "JVM frameworks (all pages)",
+      "title": "Contexts and Dependency Injection (CDI)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/context-and-dependency-injection-cdi.html.md",
+      "bodySha256": "b11c82a0e7412c0f83e6dab4cb36494521c58a903cc0387d5ad473427a988dc4",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 508,
+      "category": "JVM frameworks (all pages)",
+      "title": "Create Web application elements",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-configuring-web-application-elements.html.md",
+      "bodySha256": "4fb325681bc9346c9f44f5d42fdea7e0c8b4ea67479590ddc6f53975f7b85318",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 513,
+      "category": "JVM frameworks (all pages)",
+      "title": "Enable Web application support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/enabling-web-application-support.html.md",
+      "bodySha256": "4d754b02008232eea4323b5fb17739beaec4e1da01e793dc740e24a6c7ebae1d",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 541,
+      "category": "JVM frameworks (all pages)",
+      "title": "Hibernate",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/hibernate.html.md",
+      "bodySha256": "85fad922bbae40572ee576a234ddb23b4d1300e60e5958865b7fed4dedb62269",
+      "provisionalRelatedIds": [
+        "IDEA-059",
+        "IDEA-060",
+        "IDEA-061",
+        "IDEA-062",
+        "IDEA-063"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 549,
+      "category": "JVM frameworks (all pages)",
+      "title": "Jakarta EE",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/java-ee.html.md",
+      "bodySha256": "59b47d43f0018f04b3dd8484229b6fa11029c4efab020fca61d543f5de92a544",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 574,
+      "category": "JVM frameworks (all pages)",
+      "title": "RESTful web services",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/restful-webservices.html.md",
+      "bodySha256": "ba1ef650a105060d178856b1e1063741ec2301abf703396feb5a2125dc15c36f",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 576,
+      "category": "JVM frameworks (all pages)",
+      "title": "Run, debug, and test Groovy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-groovy.html.md",
+      "bodySha256": "942b52f44a1f00951257a2e83c19610dfa9ea33839b7b811957bc708572fa4a0",
+      "provisionalRelatedIds": [
+        "IDEA-047"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 577,
+      "category": "JVM frameworks (all pages)",
+      "title": "Run, debug, and test Scala projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-and-test-scala.html.md",
+      "bodySha256": "32bdfc09f99a49be597c950cce827279f3ba7737183bdf038f05158cc58700a3",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 586,
+      "category": "JVM frameworks (all pages)",
+      "title": "sbt",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sbt-support.html.md",
+      "bodySha256": "cfd518b7e054abf6252e5b6fdc95637352182ff7517cf982608a0e7dc52dfed9",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 587,
+      "category": "JVM frameworks (all pages)",
+      "title": "Scala classes and files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-classes.html.md",
+      "bodySha256": "0d1f985e9338ef60868eebffa69a981340da2a6f892e8d6d3f85662ae51feedb",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 588,
+      "category": "JVM frameworks (all pages)",
+      "title": "Scala code editing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/edit-scala-code.html.md",
+      "bodySha256": "587684d4f134de4a9f15c3e7393adf7a884ebc13de86af1daf4b6de8b8cae0e1",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 589,
+      "category": "JVM frameworks (all pages)",
+      "title": "Scala implicits",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-implicits.html.md",
+      "bodySha256": "460910d03a99bcea2e65594b70d8a82d547f74aeba5f45d1502d5de115c00a8a",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 590,
+      "category": "JVM frameworks (all pages)",
+      "title": "Scala worksheet and Scala REPL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-scala-worksheet.html.md",
+      "bodySha256": "594426bcef5cf3d263e00487f90d970cabbcbea1faaba067995c40afa41ca6ad",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 591,
+      "category": "JVM frameworks (all pages)",
+      "title": "Scalafmt formatter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-scala-formatter.html.md",
+      "bodySha256": "bfb19edd44306972f108d72874b1fde1aa61dedb6032a2b340dd07ebe82c350f",
+      "provisionalRelatedIds": [
+        "IDEA-046"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 606,
+      "category": "JVM frameworks (all pages)",
+      "title": "Spring diagrams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-diagrams.html.md",
+      "bodySha256": "b2faea6f82a9157884f3080b0b4d25dbd6dabf0b322cda4fd13e88496c1c79bc",
+      "provisionalRelatedIds": [
+        "IDEA-051",
+        "IDEA-053",
+        "IDEA-055",
+        "IDEA-056",
+        "IDEA-065"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 610,
+      "category": "JVM frameworks (all pages)",
+      "title": "Spring tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-tool-window.html.md",
+      "bodySha256": "e3358900d130cf76f4c864b957dc18a949937bc53cb3fe5728473a516c7ca6fc",
+      "provisionalRelatedIds": [
+        "IDEA-051",
+        "IDEA-053",
+        "IDEA-055",
+        "IDEA-056",
+        "IDEA-065"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 626,
+      "category": "JVM frameworks (all pages)",
+      "title": "Web applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/developing-web-applications.html.md",
+      "bodySha256": "1e86f2c8c5387767f3e97efc7bd45b6e4bfc5569e85a6721b8d3551fe8e59b5b",
+      "provisionalRelatedIds": [
+        "IDEA-068"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 634,
+      "category": "JVM frameworks (all pages)",
+      "title": "Work with Groovy code in the editor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/coding-assistance-in-groovy.html.md",
+      "bodySha256": "d7cdafeb3d062ee8033adfcd1ecfdfe405cf06910c489df12c7fce4abebead57",
+      "provisionalRelatedIds": [
+        "IDEA-047"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 699,
+      "category": "Remote development (all pages)",
+      "title": "Connect and work with JetBrains Gateway",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-development-a.html.md",
+      "bodySha256": "6c6ac4b61e2c2c90faa910f826619675fd0700e90ec278c111565c283767570e",
+      "provisionalRelatedIds": [
+        "IDEA-096"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 700,
+      "category": "Remote development (all pages)",
+      "title": "Connect to a remote server from IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/remote-development-starting-page.html.md",
+      "bodySha256": "691c72b4d8c08a79d8faffa2e4fa40aa59bb6bbdaff44c847bcf042129936f0f",
+      "provisionalRelatedIds": [
+        "IDEA-096"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 702,
+      "category": "Remote development (all pages)",
+      "title": "Fully offline mode",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/fully-offline-mode.html.md",
+      "bodySha256": "56a89ad3c2ed322850936c0ae7e021f9e2f1fbe3627ce3f15f658e59d6615772",
+      "provisionalRelatedIds": [
+        "IDEA-096"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 703,
+      "category": "Remote development (all pages)",
+      "title": "Install JetBrains Gateway",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jetbrains-gateway.html.md",
+      "bodySha256": "15783b9905a58d27c0aa81b35d9cbb6def39ca202d735442d8fe912f24720e42",
+      "provisionalRelatedIds": [
+        "IDEA-096"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 710,
+      "category": "Remote development (all pages)",
+      "title": "Work inside remote project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-inside-remote-project.html.md",
+      "bodySha256": "26d95fd186d06b293541952c02a6d08c6c0d15c999f5f13577c42eb02a07526d",
+      "provisionalRelatedIds": [
+        "IDEA-096"
+      ],
+      "triageTags": [],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 713,
+      "category": "Run code (all pages)",
+      "title": "List of run/debug configuration templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/list-of-run-debug-configurations.html.md",
+      "bodySha256": "e4ba0965816495ac61eb7d7404e43999507998b75d0656e3ce7368458b46459d",
+      "provisionalRelatedIds": [
+        "IDEA-073"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 714,
+      "category": "Run code (all pages)",
+      "title": "Logs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/setting-log-options.html.md",
+      "bodySha256": "b4b4f86a0c475762b32d88ae40036efbcd7c468b821ca471cbdc6d2722c88c93",
+      "provisionalRelatedIds": [
+        "IDEA-073"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 716,
+      "category": "Run code (all pages)",
+      "title": "Program arguments, VM options, environment variables",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/program-arguments-and-environment-variables.html.md",
+      "bodySha256": "a0737d2495e5ff86d72921f7cbc9fa72e3a8669bfc8a36974a3125051f6c2f2e",
+      "provisionalRelatedIds": [
+        "IDEA-073"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 718,
+      "category": "Run code (all pages)",
+      "title": "Run applications",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-applications.html.md",
+      "bodySha256": "cab2e3b90c89f35aafcf69ca73d4457e113745490530c494751732987e074cd2",
+      "provisionalRelatedIds": [
+        "IDEA-073"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 721,
+      "category": "Run code (all pages)",
+      "title": "Run targets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-targets.html.md",
+      "bodySha256": "e26c6ac38c0672325731b262c3a1334e62a96400b9d576da60057455904747ef",
+      "provisionalRelatedIds": [
+        "IDEA-096",
+        "IDEA-098"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 722,
+      "category": "Run code (all pages)",
+      "title": "Run tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-tool-window.html.md",
+      "bodySha256": "e53c908f0af53c939f0bac6ffacd093818ed8a4016539939dd83d2c467e08aa0",
+      "provisionalRelatedIds": [
+        "IDEA-073"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 731,
+      "category": "Testing (all pages)",
+      "title": "Cypress",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cypress.html.md",
+      "bodySha256": "297f05f98fba2ed91030254d49bd17694098cd2fa6d66d51c6fc84f643d7276a",
+      "provisionalRelatedIds": [
+        "IDEA-OFFICIAL-GAP-017"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 732,
+      "category": "Testing (all pages)",
+      "title": "Cypress Custom Commands",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cypress-custom-commands.html.md",
+      "bodySha256": "2d54533448908e875bc54bf78084baf0168833aabc7d948c30cd556d94487a5a",
+      "provisionalRelatedIds": [
+        "IDEA-OFFICIAL-GAP-017"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 733,
+      "category": "Testing (all pages)",
+      "title": "Explore test results",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-and-exploring-test-results.html.md",
+      "bodySha256": "89b4dd5fb3b70070872e3bd9a59b794383202768fece577976d4ef114aa375cb",
+      "provisionalRelatedIds": [
+        "IDEA-085"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 736,
+      "category": "Testing (all pages)",
+      "title": "Getting started with Spock",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spock.html.md",
+      "bodySha256": "aca64a4064583954f15680d4ab8126e7a374308f727b1d6f880dc4b1ae278e23",
+      "provisionalRelatedIds": [
+        "IDEA-047"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 739,
+      "category": "Testing (all pages)",
+      "title": "Prepare for testing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/testing.html.md",
+      "bodySha256": "08f64ad6cf7ee236cef8a879037c52daf3524df98448a6163c5338b171da164d",
+      "provisionalRelatedIds": [
+        "IDEA-084"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 744,
+      "category": "Testing (all pages)",
+      "title": "Selenium Page Objects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/selenium-page-objects.html.md",
+      "bodySha256": "cffb0d260ae5e9c2398554ad7421b733bc8e31861d498b31efe4b0d45d5d1a00",
+      "provisionalRelatedIds": [
+        "IDEA-OFFICIAL-GAP-017"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 746,
+      "category": "Testing (all pages)",
+      "title": "TestNG",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/testng.html.md",
+      "bodySha256": "90001f30231c918432d5cfd2a7c9986f0e1dc1f8de93dd8dee10d597446d0889",
+      "provisionalRelatedIds": [
+        "IDEA-084"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1036,
+      "category": "Understand code (all pages)",
+      "title": "Class diagram toolbar, context menu, and legend",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/class-diagram-toolbar-and-context-menu.html.md",
+      "bodySha256": "fb0fd94989df5f0a2097e80ceaecfa44b5cdcf3af4b3c93ff7e8e713b4aa04d6",
+      "provisionalRelatedIds": [
+        "IDEA-022"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1037,
+      "category": "Understand code (all pages)",
+      "title": "Code reference information",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-reference-information.html.md",
+      "bodySha256": "8e3ac466e93da105a42bca53e1fa77ef781073f7c4724ec1a4095abf42402671",
+      "provisionalRelatedIds": [
+        "IDEA-008"
+      ],
+      "triageTags": [
+        "navigation-or-information-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1040,
+      "category": "Understand code (all pages)",
+      "title": "Definition and type definition",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-definition.html.md",
+      "bodySha256": "4b6f94c2b575e607c124a474b9e899509a18042b69f2f080fba00b21a9730ed6",
+      "provisionalRelatedIds": [
+        "IDEA-015",
+        "IDEA-018"
+      ],
+      "triageTags": [
+        "java-definition-direct",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1041,
+      "category": "Understand code (all pages)",
+      "title": "Diagram toolbar and context menu",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/diagram-toolbar-and-context-menu.html.md",
+      "bodySha256": "ebf261641fa8cf1f7495ea8a606e07833d2d3a06c4e67f0e052374f9ccf59e48",
+      "provisionalRelatedIds": [
+        "IDEA-022"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1042,
+      "category": "Understand code (all pages)",
+      "title": "File navigation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/file-navigation.html.md",
+      "bodySha256": "9667a1dade50d517c9a1a617af6b001afa465b7c8c2bf00ab228ed9440bae9cc",
+      "provisionalRelatedIds": [
+        "IDEA-004"
+      ],
+      "triageTags": [
+        "navigation-or-information-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1046,
+      "category": "Understand code (all pages)",
+      "title": "Recent files and changes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/recent-files-and-changes.html.md",
+      "bodySha256": "eeea5a734e6e6ae2e751721480b983d500c28edbc5017c8112a4ef486e059c80",
+      "provisionalRelatedIds": [
+        "IDEA-004"
+      ],
+      "triageTags": [
+        "navigation-or-information-adjacent",
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1191,
+      "category": "Write and edit source code (all pages)",
+      "title": "Advanced completion",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/advanced-code-completion.html.md",
+      "bodySha256": "076951472575c926c13276e4bdc028bb4f1cce1822080788c338b75666fde817",
+      "provisionalRelatedIds": [
+        "IDEA-007"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1192,
+      "category": "Write and edit source code (all pages)",
+      "title": "Auto import",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-optimizing-imports.html.md",
+      "bodySha256": "40729ca62743e7e98858e741e6a354c478fe2691af9b69a66eac87b8f8b77e24",
+      "provisionalRelatedIds": [
+        "IDEA-011"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1194,
+      "category": "Write and edit source code (all pages)",
+      "title": "Code style and formatting",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-style.html.md",
+      "bodySha256": "057657ed552f52ba7a121cff57043a47159184c6e820b8502f687f2a958d61b2",
+      "provisionalRelatedIds": [
+        "IDEA-010"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1195,
+      "category": "Write and edit source code (all pages)",
+      "title": "Code style schemes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html.md",
+      "bodySha256": "98170e813f3cfea72f725239f379d9705c60a99e1629345239ef796277e129d1",
+      "provisionalRelatedIds": [
+        "IDEA-010"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1199,
+      "category": "Write and edit source code (all pages)",
+      "title": "Create live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-editing-live-templates.html.md",
+      "bodySha256": "ee1ddf13a8cd381afeab63ae223b935ec5679ca0cc5412a2462778012c992e3c",
+      "provisionalRelatedIds": [
+        "IDEA-009"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1200,
+      "category": "Write and edit source code (all pages)",
+      "title": "EditorConfig",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editorconfig.html.md",
+      "bodySha256": "a2f631f5261ce0ebb668b571dd87bb5b5f8f781aca7a2dca623f5505990767ae",
+      "provisionalRelatedIds": [
+        "IDEA-010"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1207,
+      "category": "Write and edit source code (all pages)",
+      "title": "Generate custom code constructs using live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-custom-code-constructs-using-live-templates.html.md",
+      "bodySha256": "5e6def5a7bb3a0632a0ef5a00c977e3474749804cd3eb7c6dc22d75875b87e69",
+      "provisionalRelatedIds": [
+        "IDEA-009"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1208,
+      "category": "Write and edit source code (all pages)",
+      "title": "Generate equals() and hashCode() wizard",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-equals-and-hashcode-wizard.html.md",
+      "bodySha256": "3bedf93e1937fd0cbca179deeff4ef675785c19c7827073ac85a834ad8ec8057",
+      "provisionalRelatedIds": [
+        "IDEA-035"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1212,
+      "category": "Write and edit source code (all pages)",
+      "title": "Indentation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/indentation.html.md",
+      "bodySha256": "d2503f418a499a508ab90ee27cc5269081fe212719c68e0d8dc05a9af267e81f",
+      "provisionalRelatedIds": [
+        "IDEA-010"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1213,
+      "category": "Write and edit source code (all pages)",
+      "title": "Intention actions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/intention-actions.html.md",
+      "bodySha256": "898d3eb7bab962fffeb4153b76d290df020be6ae3029f43e88211e5a6128f7aa",
+      "provisionalRelatedIds": [
+        "IDEA-037"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1218,
+      "category": "Write and edit source code (all pages)",
+      "title": "Live template variables",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/template-variables.html.md",
+      "bodySha256": "2c143a654cb06b28fcc9399ae4be2c7411c76150a9baa824186b3435043a22da",
+      "provisionalRelatedIds": [
+        "IDEA-009"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1221,
+      "category": "Write and edit source code (all pages)",
+      "title": "Multiple cursors and selection ranges",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/multicursor.html.md",
+      "bodySha256": "d52a05d1374fb4ec021e239b2d7d9fc56e7a6ebc61163e9e5293115704d793d3",
+      "provisionalRelatedIds": [
+        "IDEA-005"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1223,
+      "category": "Write and edit source code (all pages)",
+      "title": "Postfix completion",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/postfix-code-completion.html.md",
+      "bodySha256": "8d74283213fb191bb4d43b6480b74ff562d4463b2134b8fb1de4aa1aca59de53",
+      "provisionalRelatedIds": [
+        "IDEA-007"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1225,
+      "category": "Write and edit source code (all pages)",
+      "title": "Rearrange code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/rearrange-code.html.md",
+      "bodySha256": "f75f61397e1eaa3c93a6332b12d6c3337a3c4dffcb8d4d3866c4e17d0ba82f1b",
+      "provisionalRelatedIds": [
+        "IDEA-010"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1233,
+      "category": "Write and edit source code (all pages)",
+      "title": "Search templates, modifiers, and script constraints",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/search-templates.html.md",
+      "bodySha256": "c0445e51cbe3fcfead8c95cfd0483b43135386e578ea55ceb708a8a6d79afd67",
+      "provisionalRelatedIds": [
+        "IDEA-021"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1234,
+      "category": "Write and edit source code (all pages)",
+      "title": "Share live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sharing-live-templates.html.md",
+      "bodySha256": "2809b29891b35fb316b5d5b2c319d1c2f8d59d06899867d3cecf49d4afc4ea02",
+      "provisionalRelatedIds": [
+        "IDEA-009"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1236,
+      "category": "Write and edit source code (all pages)",
+      "title": "Structural search and replace dialogs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/structural-search-and-replace-dialogs.html.md",
+      "bodySha256": "ddbab4c046fec613929dba329988a5d36a97ddf9dfce3d7dc5a5586e9fafb154",
+      "provisionalRelatedIds": [
+        "IDEA-021"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    },
+    {
+      "sourceNumber": 1244,
+      "category": "Write and edit source code (all pages)",
+      "title": "Work with structural search and replace",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-work-with-structural-search-and-replace.html.md",
+      "bodySha256": "46699b9c8cff8c958328141176ab5327f7e7ca7c1adeedc212355f9611d026e9",
+      "provisionalRelatedIds": [
+        "IDEA-021"
+      ],
+      "triageTags": [
+        "core-daily-category"
+      ],
+      "procedureReview": "pending",
+      "originalInstalledObservation": "pending",
+      "rocketbrainInstalledObservation": "pending",
+      "pairedAcceptance": "pending"
+    }
+  ]
+}
