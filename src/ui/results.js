@@ -4,6 +4,7 @@
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   const centralTable = document.body.dataset.resultSurface === 'table';
   const inEditorResult = document.body.dataset.resultSurface === 'inline';
+  const detachedResult = document.body.dataset.resultSurface === 'query-tab';
   let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let workspaceTrusted = false;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
@@ -492,7 +493,7 @@
   }
   function send(type, payload = {}) {
     const record = current(); if (!record) return;
-    if (['copy', 'export', 'closeResult', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
+    if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
@@ -3461,6 +3462,11 @@
     $('running-result-tools').hidden = !(active?.state === 'running' && active.canCancelQuery);
     renderExportAction(active);
     $('close-result').disabled = !active || active.state === 'running' || active.editBusy || Boolean(editingCell || active && draft(active).pendingRequestId);
+    const openEditor = $('open-result-editor');
+    openEditor.hidden = centralTable || detachedResult;
+    openEditor.disabled = !active || active.state !== 'done' || !active.result?.columns?.length ||
+      active.editBusy || active.hasDraft || active.review || active.draftRecoveryPending ||
+      Boolean(editingCell || draft(active).pendingRequestId);
     const pin = $('pin-result'), statement = $('script-result-selection'), captured = active?.result?.scriptStatements;
     pin.disabled = $('rename-result').disabled = $('close-result').disabled;
     pin.textContent = active?.tabPinned ? 'Unpin Result' : 'Pin Result';
@@ -4178,6 +4184,7 @@
     saveColumnLayout(record, layout);
   });
   $('close-result').onclick = () => send('closeResult');
+  $('open-result-editor').onclick = () => send('openResultInEditor');
   $('cancel-result-query').onclick = cancelRunningResult;
   function cancelShortcut(event) {
     const record = current();

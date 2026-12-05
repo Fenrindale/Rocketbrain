@@ -32,6 +32,63 @@ function browserRuntime() {
 
 const runtime = browserRuntime();
 
+test('Database Output opens one live query result in an editor tab and recovers its draft on close', async () => {
+  const posted = [], panels = [];
+  const uri = value => ({ path: value, toString: () => value });
+  const makePanel = () => {
+    const panel = { visible: true, webview: {
+      cspSource: 'https://webview.test', asWebviewUri: value => value.toString(),
+      onDidReceiveMessage(listener) { panel.receive = listener; return { dispose() {} }; },
+      postMessage(message) { panel.messages.push(message); return true; }
+    }, messages: [], onDidDispose(listener) { panel.onClose = listener; },
+    reveal() { panel.revealed = true; }, dispose() { panel.onClose?.(); } };
+    panels.push(panel);
+    return panel;
+  };
+  const vscode = {
+    Uri: { joinPath: (base, ...parts) => uri([base.path, ...parts].join('/')) },
+    ViewColumn: { Active: 1 },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, fallback) => fallback }) },
+    commands: { executeCommand: async (...args) => { posted.push(args); } },
+    window: { createWebviewPanel: makePanel, showErrorMessage(message) { throw Error(message); } }
+  };
+  let host;
+  host = new ResultsView(vscode, { extensionUri: uri('file:///extension'), subscriptions: [] }, {
+    editAction(id, message) {
+      if (message.type === 'draftChanged') host.editState(id,
+        { hasDraft: message.count > 0, draftRevision: message.draftRevision });
+    }
+  });
+  const output = makePanel();
+  host.resolveWebviewView(output);
+  await output.receive({ type: 'ready' });
+  const id = host.begin('SELECT id FROM people', 'MySQL console');
+  host.finish(id, { columns: ['id'], rows: [[1]], rowCount: 1,
+    edit: { modelId: 'people-1', table: 'people', columns: [{ name: 'id' }] } });
+  await output.receive({ type: 'openResultInEditor', id });
+  const detached = panels[1];
+  assert.equal(host.queryPanels.get(id).panel, detached);
+  assert.deepEqual(output.messages.findLast(message => message.type === 'results').visibleResultIds, []);
+  await detached.receive({ type: 'ready' });
+  assert.deepEqual(detached.messages.findLast(message => message.type === 'results').visibleResultIds, [id]);
+  await output.receive({ type: 'closeResult', id });
+  assert.equal(host.hasResult(id), true, 'the hidden Output surface cannot close the editor-owned result');
+  const draft = { modelId: 'people-1', revision: 1, updates: [['row-1', { id: 2 }]], deletes: [], inserts: [] };
+  await detached.receive({ type: 'draftChanged', id, modelId: 'people-1', count: 1,
+    draftRevision: 1, localDraft: draft });
+  assert.equal(host.history.find(item => item.id === id).hasDraft, true);
+  detached.dispose();
+  assert.equal(host.queryPanels.has(id), false);
+  assert.equal(host.history.find(item => item.id === id).draftRecoveryPending, true);
+  assert.deepEqual(output.messages.findLast(message => message.type === 'results').visibleResultIds, undefined);
+  assert.deepEqual(host.history.find(item => item.id === id).localDraft, draft);
+  const lastDraft = { ...draft, revision: 2, updates: [['row-1', { id: 3 }]] };
+  await detached.receive({ type: 'draftChanged', id, modelId: 'people-1', count: 1,
+    draftRevision: 2, localDraft: lastDraft });
+  assert.deepEqual(host.history.find(item => item.id === id).localDraft, lastDraft,
+    'a final draft message from the closing editor is retained for recovery');
+});
+
 test('Editor result bridge retains a separate grid per SQL result and blocks location changes with drafts', async () => {
   let location = 'editor', active = 'file:///one.sql', sqlChanged;
   const calls = [], copiedPlans = [], openedPlans = [], handlers = new Map();
@@ -699,6 +756,19 @@ test('actual result Webview renders database values as text and routes history/c
     fields: [253, 6, 253, 253].map(type => ({ type, characterSet: 45 })), rowCount: 1, truncated: true, durationMs: 2.35 };
   host.finish(firstId, firstResult);
   await lastPost;
+
+  await t.test('Open in Editor Tab button uses the current completed result', async () => {
+    let opened;
+    const original = host.openQueryPanel;
+    host.openQueryPanel = id => { opened = id; };
+    try {
+      const button = page.getByRole('button', { name: 'Open in Editor Tab' });
+      assert.equal(await button.isEnabled(), true);
+      await button.click();
+      await lastPost;
+      assert.equal(opened, firstId);
+    } finally { host.openQueryPanel = original; }
+  });
 
   await t.test('a narrow Database Output panel keeps the first SQL row above its status footer', async () => {
     await page.setViewportSize({ width: 660, height: 300 });
