@@ -5364,7 +5364,7 @@
       "sourceHash": "af66a12e6f2205d399fc2133fb9f390590900e04cafc12ff87b8916a2ed3a769",
       "documentedEntry": "Window > Layouts or a tool-window header/icon menu.",
       "documentedInteraction": "Move/resize/change mode, save a named layout, apply another, restore Default, then restart.",
-      "documentedResult": "Positions, sizes, modes, toolbar pin state and visibility return according to the selected layout; Default remains immutable.",
+      "documentedResult": "Positions, sizes and view modes reappear according to the selected layout; Default remains immutable.",
       "sourceBoundary": "DG-095 and the View-mode gap name the UI surface but do not enumerate its persistent transitions.",
       "sourceWorkGroup": null,
       "gapRationale": "DG-095 and the View-mode gap name the UI surface but do not enumerate its persistent transitions.",

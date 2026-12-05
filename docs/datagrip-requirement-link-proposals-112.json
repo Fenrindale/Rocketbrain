@@ -823,7 +823,7 @@
       "sourceSlug": "tool-window-layouts.html",
       "entry": "Window > Layouts or a tool-window header/icon menu.",
       "input": "Move/resize/change mode, save a named layout, apply another, restore Default, then restart.",
-      "result": "Positions, sizes, modes, toolbar pin state and visibility return according to the selected layout; Default remains immutable.",
+      "result": "Positions, sizes and view modes reappear according to the selected layout; Default remains immutable.",
       "boundary": "DG-095 and the View-mode gap name the UI surface but do not enumerate its persistent transitions.",
       "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/tool-window-layouts.html"
     },
