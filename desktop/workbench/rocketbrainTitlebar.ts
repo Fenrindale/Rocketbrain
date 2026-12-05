@@ -3075,9 +3075,11 @@ class RocketbrainWorkbench {
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
 		let resolveSessionModeReview: ((choice: 'keep' | 'disconnect' | null) => void) | undefined;
+		let dismissTrustReview: (() => void) | undefined;
 		const finish = () => {
 			if (closed) return;
 			resolveSessionModeReview?.(null);
+			dismissTrustReview?.();
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
 			templateOverlay?.remove(); templateOverlay = undefined;
@@ -3186,8 +3188,86 @@ class RocketbrainWorkbench {
 			});
 			no.focus();
 		});
+		const reviewConnectionTrust = async (): Promise<boolean> => {
+			if (!state?.restricted) return true;
+			const folders = [...this.workspace.getWorkspace().folders];
+			if (!folders.length || folders.some(folder => folder.uri.scheme !== 'file' || !folder.uri.fsPath)) {
+				localError = 'Open a local project folder before connecting to a database in Safe Mode.';
+				render(); return false;
+			}
+			const sameWorkspace = () => {
+				const current = this.workspace.getWorkspace().folders;
+				return current.length === folders.length && current.every((folder, index) =>
+					folder.uri.scheme === 'file' && folder.uri.fsPath === folders[index].uri.fsPath);
+			};
+			return new Promise(resolve => {
+				const previousFocus = document.activeElement as HTMLElement | null;
+				const overlay = this.element('div', 'rb-datasources-template-overlay rb-datasources-trust-overlay');
+				const box = this.element('div', 'rb-datasources-template-dialog rb-datasources-trust-dialog');
+				box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+				box.setAttribute('aria-label', 'Trust Project to Connect');
+				const heading = this.element('h3', 'rb-datasources-heading');
+				heading.textContent = 'Trust Project to Connect';
+				const explanation = this.element('p', 'rb-datasources-note');
+				explanation.textContent = 'Connection settings, driver files, or startup scripts can run code. Trust the open project to continue, or stay in Safe Mode with database connections disabled.';
+				const message = this.element('p', 'rb-datasources-template-error');
+				message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite');
+				const buttons = this.element('div', 'rb-clone-actions');
+				const trust = this.element('button', 'rb-clone-button rb-clone-primary');
+				trust.type = 'button'; trust.textContent = 'Trust Project';
+				const safe = this.element('button', 'rb-clone-button');
+				safe.type = 'button'; safe.textContent = 'Stay in Safe Mode';
+				buttons.append(trust, safe); box.append(heading, explanation, message, buttons);
+				overlay.append(box); backdrop.append(overlay); dialog.inert = true;
+				let done = false, working = false;
+				const close = (approved: boolean) => {
+					if (done || working) return;
+					done = true; dismissTrustReview = undefined; overlay.remove(); dialog.inert = false;
+					previousFocus?.focus?.(); resolve(approved);
+				};
+				dismissTrustReview = () => { working = false; close(false); };
+				trust.addEventListener('click', () => { void (async () => {
+					if (done || working) return;
+					working = true; busy = true; trust.disabled = safe.disabled = true;
+					message.textContent = 'Checking project trust…';
+					try {
+						if (!sameWorkspace()) throw new Error('The open project changed. Reopen Data Sources and Drivers.');
+						const untrusted = [];
+						for (const folder of folders) {
+							if (!(await this.workspaceTrust.getUriTrustInfo(folder.uri)).trusted) untrusted.push(folder.uri);
+						}
+						if (untrusted.length) await this.workspaceTrust.setUrisTrust(untrusted, true);
+						for (const folder of folders) {
+							if (!(await this.workspaceTrust.getUriTrustInfo(folder.uri)).trusted)
+								throw new Error('Project trust could not be confirmed.');
+						}
+						if (!sameWorkspace()) throw new Error('The open project changed. Reopen Data Sources and Drivers.');
+						if (!await command('snapshot') || state?.restricted)
+							throw new Error('Project trust is still pending. Try again.');
+						if (!sameWorkspace()) throw new Error('The open project changed. Reopen Data Sources and Drivers.');
+						working = false;
+						close(!cancelWhenIdle && !closed);
+					} catch (error) {
+						message.textContent = error instanceof Error ? error.message : 'Project trust could not be confirmed.';
+					} finally {
+						working = false; busy = false; trust.disabled = safe.disabled = false;
+						if (cancelWhenIdle && !closed) { cancelWhenIdle = false; void cancel(); }
+					}
+				})(); });
+				safe.addEventListener('click', () => close(false));
+				overlay.addEventListener('click', event => { if (event.target === overlay) close(false); });
+				box.addEventListener('keydown', event => {
+					if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(false); }
+					else if (event.key === 'Tab') {
+						if (event.shiftKey && document.activeElement === trust) { event.preventDefault(); safe.focus(); }
+						else if (!event.shiftKey && document.activeElement === safe) { event.preventDefault(); trust.focus(); }
+					}
+				});
+				trust.focus();
+			});
+		};
 		const act = async (action: string, details: Record<string, unknown> = {}) => {
-			if (busy || closed || !await flush()) return;
+			if (busy || closed || !await reviewConnectionTrust() || closed || !await flush()) return;
 			const changes = (action === 'apply' || action === 'ok') ? state?.pendingSessionModeChanges || [] : [];
 			let sessionModeApplyById: Record<string, 'keep' | 'disconnect'> = {};
 			if (changes.length) {
@@ -3522,14 +3602,14 @@ class RocketbrainWorkbench {
 						await command('addCustomSource', { driverId: state?.selectedDriverId });
 					})(); }, false, state.restricted || busy));
 					if (!driver.created) content.append(makeButton('Open Connection', () => { void (async () => {
-						if (!await flush()) return;
+						if (!await reviewConnectionTrust() || !await flush()) return;
 						if (state?.actions.apply) { localError = 'Apply pending driver changes before opening a connection.'; render(); return; }
 						const id = state?.selectedDriverId;
 						if (id && await command('cancel')) {
 							try { await this.commands.executeCommand('rocketbrain.jdbc.openProfile', { profileId: id }); }
 							catch { this.notifications.error('Could not open the saved JDBC connection.'); }
 						}
-					})(); }, false, state.restricted || busy));
+					})(); }, false, busy));
 				} else {
 					const provider = state.drivers.find(row => row.id === state.driverId);
 					const heading = this.element('h3', 'rb-datasources-heading'); heading.textContent = provider?.name || 'Drivers';
@@ -3697,14 +3777,14 @@ class RocketbrainWorkbench {
 						fields.append(general);
 						const saved = state.dataSources.find(item => item.id === state?.selectedId);
 						if (saved && !saved.created) fields.append(makeButton('Open Connection', () => { void (async () => {
-							if (!await flush()) return;
+							if (!await reviewConnectionTrust() || !await flush()) return;
 							if (state?.actions.apply) { localError = 'Apply pending data source changes before opening a connection.'; render(); return; }
 							const id = state?.selectedId;
 							if (id && await command('cancel')) {
 								try { await this.commands.executeCommand('rocketbrain.jdbc.openSource', { sourceId: id }); }
 								catch { this.notifications.error('Could not open the saved JDBC data source.'); }
 							}
-						})(); }, false, state.restricted || busy || saved.driverStatus !== 'ready'));
+						})(); }, false, busy || saved.driverStatus !== 'ready'));
 					} else if (sqlite || duckdb) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
@@ -3777,14 +3857,14 @@ class RocketbrainWorkbench {
 						if (duckdb) {
 							const saved = state.dataSources.find(row => row.id === state.selectedId);
 							fields.append(makeButton('Open Read-Only Query', () => { void (async () => {
-								if (!await flush()) return;
+								if (!await reviewConnectionTrust() || !await flush()) return;
 								if (state?.actions.apply) {
 									localError = 'Apply pending data source changes before opening a query.'; render(); return;
 								}
 								const target = { profileId: state?.selectedId, revision: state?.selected?.revision };
 								if (await command('cancel')) await this.commands.executeCommand('rocketbrain.duckdb.openSavedQuery', target);
 							})(); },
-								false, !saved || saved.created || saved.dirty || state.restricted || busy));
+								false, !saved || saved.created || saved.dirty || busy));
 						}
 					} else if (sqlServer || oracle) {
 						const connectionType = oracle && profile.connectionType === 'service' ? 'service' : 'sid';
@@ -4431,9 +4511,11 @@ class RocketbrainWorkbench {
 					state.restricted ? 'Trust this project before managing data sources.' : '');
 			status.classList.toggle('rb-datasources-error', Boolean(localError || state.problem ||
 				state.selected?.problems.length || state.selectedDriver?.test?.problem));
+			const canReviewTrust = state.restricted && (state.section === 'Drivers' ?
+				Boolean(state.selectedDriver) : Boolean(state.selected));
 			testAction.append(makeButton('Test Connection', () => {
 				void act(state?.section === 'Drivers' ? 'driverTest' : 'test');
-			}, false, !state.actions.test || busy || state.section === 'Drivers' && !state.selectedDriver));
+			}, false, !state.actions.test && !canReviewTrust || busy));
 			actions.append(makeButton('OK', () => { void act('ok'); }, true, !state.actions.ok || busy));
 			const pendingChanges = state.dataSources.some(row => row.dirty) ||
 				Boolean(state.pendingRemovals?.length) || state.customDrivers?.some(row => row.dirty) || state.actions.apply;
@@ -5357,7 +5439,7 @@ class RocketbrainWorkbench {
 		});
 	}
 
-	private async projectTrustDialog(request: { path: string; verifyOnly?: boolean }): Promise<{ status: 'trusted' | 'safe-mode' | 'cancelled'; path: string }> {
+	private async projectTrustDialog(request: { path: string; verifyOnly?: boolean; purpose?: 'database' }): Promise<{ status: 'trusted' | 'safe-mode' | 'cancelled'; path: string }> {
 		const raw = request?.path;
 		if (typeof raw !== 'string' || raw.length < 4 || raw.length > 4096 ||
 			(isWindows ? !/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(raw) : !raw.startsWith('/'))) {
@@ -5372,23 +5454,30 @@ class RocketbrainWorkbench {
 		const current = await this.workspaceTrust.getUriTrustInfo(target);
 		if (request.verifyOnly === true) return { status: current.trusted ? 'trusted' : 'safe-mode', path: projectPath };
 		if (current.trusted) return { status: 'trusted', path: projectPath };
-		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before opening a project.');
+		const databaseConnection = request.purpose === 'database';
+		if (this.closeDialog || this.disposed) throw new Error(databaseConnection
+			? 'Finish the current dialog before connecting to a database.'
+			: 'Finish the current dialog before opening a project.');
 
 		const document = this.root.ownerDocument;
 		const previous = document.activeElement as HTMLElement | null;
 		const backdrop = this.element('div', 'rb-clone-backdrop rb-project-trust-backdrop');
 		const dialog = this.element('div', 'rb-project-trust-dialog');
 		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
-		dialog.setAttribute('aria-label', "Trust and Open Project '" + projectName + "'?");
+		const headingText = databaseConnection ? "Trust Project '" + projectName + "' to Connect?" :
+			"Trust and Open Project '" + projectName + "'?";
+		dialog.setAttribute('aria-label', headingText);
 		const heading = this.element('div', 'rb-project-trust-heading');
 		const warning = this.element('span', 'rb-project-trust-warning');
 		warning.textContent = '⚠'; warning.setAttribute('aria-hidden', 'true');
 		const title = this.element('h2', 'rb-project-trust-title');
-		title.textContent = "Trust and Open Project '" + projectName + "'?";
+		title.textContent = headingText;
 		heading.append(warning, title);
 		const body = this.element('div', 'rb-project-trust-body');
 		const explanation = this.element('p', 'rb-project-trust-description');
-		explanation.textContent = 'Projects can run build scripts and other code. Trust this folder to enable all IDE features, or preview it in Safe Mode.';
+		explanation.textContent = databaseConnection
+			? 'Database connection settings, driver files, or startup scripts can run code. Trust this project to connect, or stay in Safe Mode with database connections disabled.'
+			: 'Projects can run build scripts and other code. Trust this folder to enable all IDE features, or preview it in Safe Mode.';
 		body.append(explanation);
 		const parentLabel = this.element('label', 'rb-project-trust-choice');
 		const parentCheck = this.element('input', '');
@@ -5416,8 +5505,8 @@ class RocketbrainWorkbench {
 			item.type = 'button'; item.textContent = label; return item;
 		};
 		const trustButton = button('Trust Project', true);
-		const safeButton = button('Preview in Safe Mode');
-		const cancelButton = button("Don't Open");
+		const safeButton = button(databaseConnection ? 'Stay in Safe Mode' : 'Preview in Safe Mode');
+		const cancelButton = button(databaseConnection ? 'Cancel' : "Don't Open");
 		actions.append(trustButton, safeButton, cancelButton);
 		footer.append(help, status, actions);
 		dialog.append(heading, body, footer); backdrop.append(dialog); this.root.append(backdrop);
@@ -5453,7 +5542,9 @@ class RocketbrainWorkbench {
 			safeButton.addEventListener('click', () => { void choose('safe-mode'); });
 			cancelButton.addEventListener('click', () => finish('cancelled'));
 			help.addEventListener('click', () => {
-				status.textContent = 'Trust allows project code and build scripts to run. Safe Mode opens the folder without Java import.';
+				status.textContent = databaseConnection
+					? 'Trust allows this project to connect to databases. Safe Mode keeps database connections disabled.'
+					: 'Trust allows project code and build scripts to run. Safe Mode opens the folder without Java import.';
 			});
 			dialog.addEventListener('keydown', event => {
 				if (event.key === 'Escape') {

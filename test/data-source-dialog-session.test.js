@@ -766,6 +766,61 @@ test('extension command bridge opens, mutates, applies, and closes one dialog se
  }finally{await api.dispose();}
 });
 
+test('Explorer Connect and Test wait for the DataGrip project trust decision',async()=>{
+ const commands=new Map(),state=new Map([
+  ['rocketbrain.database.profiles.v1',[{profile:base(),revision:1,rememberPassword:false}]]
+ ]);
+ const calls=[],answers=['safe-mode','trusted'];
+ const noOp=()=>({dispose(){}});
+ const folder={uri:{scheme:'file',fsPath:'C:\\owned\\project',path:'C:\\owned\\project'}};
+ const view={visible:true,activeItem:null,onDidChangeActiveItem:noOp,onDidChangeVisibility:noOp,dispose(){}};
+ const vscode={workspace:{isTrusted:false,workspaceFolders:[folder]},
+  EventEmitter:class{event=noOp;fire(){}dispose(){}},
+  TreeItemCollapsibleState:{Expanded:2,Collapsed:1,None:0},
+  commands:{registerCommand(id,handler){commands.set(id,handler);return noOp();},
+   async executeCommand(id,...args){
+    if(id==='setContext')return;
+    if(id==='rocketbrain.desktop.projectTrustDialog'){
+     assert.deepEqual(args[0],{path:folder.uri.fsPath,purpose:'database'});
+     const status=answers.shift();calls.push(['trust',status]);
+     if(status==='trusted')vscode.workspace.isTrusted=true;
+     return {status,path:folder.uri.fsPath};
+    }
+    return commands.get(id)?.(...args);
+   }},
+  window:{registerTreeDataProvider:noOp,createTreeView:()=>view,
+   async showInputBox(){calls.push(['password']);return 'temporary';},
+   async showInformationMessage(){calls.push(['verified']);},
+   showErrorMessage(message){assert.fail(message);}}
+ };
+ const context={subscriptions:[],workspaceState:{get:(key,fallback)=>state.get(key)??fallback,
+  async update(key,value){state.set(key,structuredClone(value));}},
+  secrets:{async get(){},async store(){},async delete(){}}};
+ const database={async connectMysql(config){calls.push(['connect',config.id]);},
+  disconnectMysql(){},activeConnectionProfile:()=>null,onDidChangeDatabase:noOp};
+ const createService=()=>({
+  async metadata(){return {database:'app',tables:[],views:[]};},
+  async _metadataQuery(sql){
+   if(sql.startsWith('SELECT VERSION()'))return {rows:[['8.4','app','dev@localhost']]};
+   if(sql.startsWith('SHOW SESSION STATUS'))return {rows:[['Ssl_cipher','']]};
+   if(sql.startsWith('SELECT SCHEMA_NAME'))return {rows:[['app']]};
+   assert.fail('Unexpected verification query: '+sql);
+  },
+  async dispose(){}
+ });
+ const api=registerConnectionProfiles(context,vscode,{database,desktop:true,createService});
+ try{
+  await vscode.commands.executeCommand('rocketbrain.connections.connect',base().id);
+  assert.deepEqual(calls,[['trust','safe-mode']]);
+  await vscode.commands.executeCommand('rocketbrain.connections.connect',base().id);
+  assert.deepEqual(calls.slice(0,3),[['trust','safe-mode'],['trust','trusted'],['password']]);
+  assert.equal(calls.filter(row=>row[0]==='connect').length,1);
+  await vscode.commands.executeCommand('rocketbrain.connections.test',base().id);
+  assert.equal(calls.filter(row=>row[0]==='trust').length,2);
+  assert.equal(calls.filter(row=>row[0]==='verified').length,1);
+ }finally{await api.dispose();}
+});
+
 test('Desktop Explorer Add, Edit, and Ctrl+D route to central drafts while legacy Duplicate remains direct',async()=>{
  const commands=new Map(),dialogCalls=[],settings=new Map([
   ['rocketbrain.database.profiles.v1',[{profile:base(),revision:1,rememberPassword:false}]]

@@ -449,6 +449,30 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const pass=async record=>promptProfileCredentials(vscode,{...record,
   hasAvailablePassword:await manager.availablePassword(record.id)});
  function trusted(){if(closed||!vscode.workspace.isTrusted)throw Error('Trust this open workspace before managing connections.');}
+ async function reviewConnectionTrust(){
+  if(closed)return false;
+  if(vscode.workspace.isTrusted)return true;
+  const folders=vscode.workspace.workspaceFolders;
+  if(!Array.isArray(folders)||!folders.length)return false;
+  const sameWorkspace=()=>{
+   const current=vscode.workspace.workspaceFolders;
+   return Array.isArray(current)&&current.length===folders.length&&current.every((folder,index)=>
+    folder.uri?.scheme===folders[index].uri?.scheme&&folder.uri?.fsPath===folders[index].uri?.fsPath);
+  };
+  if(desktop){
+   for(const folder of folders){
+    if(!sameWorkspace())return false;
+    if(folder.uri?.scheme!=='file'||!folder.uri.fsPath)return false;
+    const result=await vscode.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+     {path:folder.uri.fsPath,purpose:'database'});
+    if(result?.status!=='trusted'||!sameWorkspace())return false;
+   }
+  }else if(typeof vscode.workspace.requestWorkspaceTrust==='function'){
+   await vscode.workspace.requestWorkspaceTrust({message:
+    'Trust this project before connecting to a database. Connection settings and drivers can execute code.'});
+  }
+  return !closed&&sameWorkspace()&&vscode.workspace.isTrusted;
+ }
  async function chooseSchemaComparisonOrigin({includeStoredObjects=false}={}){
   trusted();
   const choices=manager.list().map(row=>({label:row.profile.name,
@@ -1065,8 +1089,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const copy=await manager.duplicate({id:selected.id,revision:selected.revision});
   return openEditor(copy.id);
  });
- command('rocketbrain.connections.connect',async value=>{trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;return manager.connect({id:r.id,...credentials});});
+ command('rocketbrain.connections.connect',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;return manager.connect({id:r.id,...credentials});});
  command('rocketbrain.connections.openDedicatedConsole',async value=>{
+  if(!await reviewConnectionTrust())return;
   trusted();
   const requestedId=typeof value==='string'?value:value?.profileId;
   const focused=database.selectedDatabaseExplorerItem?.();
@@ -1176,7 +1201,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return result==='Close Profile Session';
   });
  });
- command('rocketbrain.connections.test',async value=>{trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;const result=await manager.test({profile:r.profile,...credentials});await vscode.window.showInformationMessage('Verified '+result.database+' · '+result.serverVersion+(result.tls?' · TLS':'')+(result.transport?' · '+transportLabel(result.transport):''));return result;});
+ command('rocketbrain.connections.test',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;const result=await manager.test({profile:r.profile,...credentials});await vscode.window.showInformationMessage('Verified '+result.database+' · '+result.serverVersion+(result.tls?' · TLS':'')+(result.transport?' · '+transportLabel(result.transport):''));return result;});
  command('rocketbrain.connections.reviewTlsTrust',async value=>{
   trusted();const row=await choose(value);if(!row)return;
   const credentials=await pass(row);if(!credentials)return;

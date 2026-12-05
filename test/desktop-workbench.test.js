@@ -9846,6 +9846,37 @@ test('Open Project trust dialog keeps cancel free of trust changes and supports 
   assert.deepEqual(calls, [['C:\\Projects\\maven-two', false]]);
 });
 
+test('DataGrip Connect trust dialog uses connection wording and requires effective trust', async () => {
+  let trusted = false;
+  const calls = [];
+  const workbench = createWorkbench('datagrip', false, 0, [], {
+    trustService: {
+      async setUrisTrust(uris, value) { calls.push([uris[0].fsPath, value]); trusted = value; },
+      async getUriTrustInfo(uri) { return { uri, trusted }; },
+    },
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const path = 'C:\\Projects\\database-app';
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path, purpose: 'database' });
+  await flush();
+  let dialog = descendants(workbench.root).find(item => item.className === 'rb-project-trust-dialog');
+  assert.equal(dialog.attributes.get('aria-label'), "Trust Project 'database-app' to Connect?");
+  assert.ok(descendants(dialog).some(item => String(item.textContent || '').includes('startup scripts')));
+  assert.ok(descendants(dialog).some(item => item.textContent === 'Stay in Safe Mode'));
+  descendants(dialog).find(item => item.textContent === 'Cancel').click();
+  assert.equal((await pending).status, 'cancelled');
+  assert.deepEqual(calls, []);
+
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.projectTrustDialog',
+    { path, purpose: 'database' });
+  await flush();
+  dialog = descendants(workbench.root).find(item => item.className === 'rb-project-trust-dialog');
+  descendants(dialog).find(item => item.textContent === 'Trust Project').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await pending)), { status: 'trusted', path });
+  assert.deepEqual(calls, [[path, true]]);
+});
+
 test('DataGrip clone verifies an already reviewed trust choice without a second dialog', async () => {
   const workbench = createWorkbench('datagrip', false, 0, [], {
     trustService: {
@@ -10690,6 +10721,82 @@ test('Data Sources and Drivers opens a separate window and discards drafts on bo
   assert.equal(cancelled, 2);
   assert.equal(dataSourcesBackdrop(workbench), undefined);
   assert.notEqual(workbench.root.inert, true);
+});
+
+test('DataGrip Test Connection asks to trust an untrusted project and resumes only after approval', async () => {
+  const uri = { scheme: 'file', fsPath: 'C:\\owned\\project', path: 'C:\\owned\\project' };
+  const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Local dev', group: '',
+    color: 'none', provider: 'mysql', host: '127.0.0.1', port: 3306, user: 'dev',
+    database: 'app', tls: { mode: 'disabled' }, ssh: null };
+  let trusted = false, trustApplies = false, tests = 0, session, workbench;
+  const trustScopes = [];
+  const workspaceFolders = [{ uri }];
+  const manager = {
+    list: () => [{ id: profile.id, profile: structuredClone(profile), revision: 1, hasSavedPassword: false }],
+    async test({ profile: requested }) { tests++; assert.equal(requested.id, profile.id);
+      return { database: requested.database, serverVersion: '8.4' }; },
+    async save() { assert.fail('Test Connection must not save a profile.'); },
+    async remove() { assert.fail('Test Connection must not remove a profile.'); }
+  };
+  const trustService = {
+    async getUriTrustInfo(requested) { assert.equal(requested, uri); return { uri: requested, trusted }; },
+    async setUrisTrust(uris, value) {
+      trustScopes.push([uris, value]);
+      if (trustApplies) { trusted = value; workbench.updateContext('isWorkspaceTrusted', value); }
+    }
+  };
+  workbench = createWorkbench('datagrip', false, 1, [], {
+    workspaceFolders, trustService, externalCommands: {
+      'rocketbrain.connections.dialogOpen'(options) {
+        session = createDataSourceDialogSession(manager,
+          { selectedId: options.selectedId, isTrusted: () => trusted });
+        return { sessionId: 'untrusted-connection-session', ...session.snapshot() };
+      },
+      'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+    }
+  });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const backdrop = () => dataSourcesBackdrop(workbench);
+  const dialog = () => backdrop()?.children[0];
+  const button = (root, label) => descendants(root).find(child => child.tag === 'button' && child.textContent === label);
+  const review = () => backdrop()?.querySelector('.rb-datasources-trust-overlay');
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  assert.equal(session.snapshot().restricted, true);
+  assert.equal(button(dialog(), 'Test Connection').disabled, false);
+
+  button(dialog(), 'Test Connection').click(); await flush();
+  assert.equal(review().children[0].attributes.get('aria-label'), 'Trust Project to Connect');
+  assert.equal(tests, 0);
+  button(review(), 'Stay in Safe Mode').click(); await flush();
+  assert.equal(review(), undefined);
+  assert.equal(trusted, false);
+  assert.equal(tests, 0);
+
+  button(dialog(), 'Test Connection').click(); await flush();
+  workspaceFolders[0] = { uri: { scheme: 'file', fsPath: 'C:\\different', path: 'C:\\different' } };
+  button(review(), 'Trust Project').click();
+  for (let index = 0; index < 4; index++) await flush();
+  assert.match(descendants(review()).map(child => child.textContent || '').join(' '),
+    /open project changed/);
+  assert.equal(trustScopes.length, 0);
+  assert.equal(tests, 0);
+  workspaceFolders[0] = { uri };
+  button(review(), 'Trust Project').click();
+  for (let index = 0; index < 6; index++) await flush();
+  assert.ok(review());
+  assert.match(descendants(review()).map(child => child.textContent || '').join(' '),
+    /Project trust could not be confirmed/);
+  assert.equal(tests, 0);
+  trustApplies = true;
+  button(review(), 'Trust Project').click();
+  for (let index = 0; index < 8; index++) await flush();
+  assert.equal(review(), undefined);
+  assert.deepEqual(trustScopes.map(([uris, value]) => [Array.from(uris, item => item.fsPath), value]),
+    [[[uri.fsPath], true], [[uri.fsPath], true]]);
+  assert.equal(session.snapshot().restricted, false);
+  assert.equal(session.snapshot().selected.test.ok, true);
+  assert.equal(tests, 1);
+  button(dialog(), 'Cancel').click(); await flush();
 });
 
 test('Data Sources and Drivers vetoes native close while a session action is pending', async () => {
