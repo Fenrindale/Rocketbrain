@@ -4421,6 +4421,12 @@
           "scope": "window",
           "description": "Use a local Maven installation or the project Maven wrapper for explicit build tasks. This does not change the JDT Maven importer."
         },
+        "rocketbrain.java.mavenRunnerJavaHome": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "Optional absolute path to an independent JDK for Maven goals. Leave blank to use the imported project's JDK. This does not change the JDT Maven importer."
+        },
         "rocketbrain.java.maven.showSettingsDialogForNewProjects": {
           "type": "boolean",
           "default": false,

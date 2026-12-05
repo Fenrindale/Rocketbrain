@@ -774,6 +774,10 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'rocketbrain.java.mavenHome', label: 'Maven home path', kind: 'text',
 			description: 'Apache Maven distribution for explicit build tasks; JDT import uses its embedded Maven runtime.' },
 	], note: 'Build task distribution does not change JDT import. JDT uses its embedded Maven runtime and Java engine JDK.' },
+	{ id: 'build-tools-maven-runner', path: ['Build, Execution, Deployment', 'Build Tools', 'Maven', 'Runner'], fields: [
+		{ key: 'rocketbrain.java.mavenRunnerJavaHome', label: 'JRE', kind: 'text',
+			description: 'Absolute path to an independent JDK for Maven goals. Leave blank to use the project JDK.' },
+	], note: 'This selection applies to explicit Maven goals. The JDT Maven importer still runs in the Java language engine JVM.' },
 	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], fields: [
 		{ key: 'rocketbrain.java.gradleDistribution', label: 'Distribution', kind: 'select',
 			description: 'Use the project wrapper or a configured local Gradle distribution for Java import.',

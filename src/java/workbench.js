@@ -31,7 +31,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if(gradle?.issue&&(gradle.javaHome||!projectJdk||gradle.findings.some(item=>projectJdk.major>item.maxJava)))throw M.fail(gradle.issue);
   return {javaHome:gradle?.javaHome||p.jdk||engineJavaHome,
    gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome'),
-   mavenDistribution:config().get('mavenDistribution','local')};
+   mavenDistribution:config().get('mavenDistribution','local'),
+   mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')};
  }});
  async function requestOnce(name,args,cancellation,operation){trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{timer=setTimeout(()=>{source.cancel();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);sub?.dispose();source.dispose();}}
 
@@ -548,14 +549,14 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(state&&state!=='running')throw M.fail('Start Java support and import the component before inspecting its source build target.');
    return request(name,args,cancellation);
   },
-  getTools:target=>({javaHome:target.javaHome||java.getState().javaHome,gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome')}),
+  getTools:target=>({javaHome:target.javaHome||java.getState().javaHome,gradleHome:config().get('gradleHome'),mavenHome:config().get('mavenHome'),mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')}),
   executePrepared(prepare,options){
    if(busy)throw M.fail('Finish the current managed Java operation first.');
    return tasks.executePrepared(prepare,options);
   }});
  subscriptions.push(sourceTarget);
  const mavenResolution=registerMavenResolution(vscode,{trusted,ensureProject,generation:()=>generation,
-  getTools:p=>({javaHome:p.jdk||java.getState().javaHome,mavenHome:config().get('mavenHome')}),
+  getTools:p=>({javaHome:p.jdk||java.getState().javaHome,mavenHome:config().get('mavenHome'),mavenRunnerJavaHome:config().get('mavenRunnerJavaHome','')}),
   async chooseProject(arg){
    if(arg){const selected=await chooseProject(arg);if(selected?.tool==='maven')return selected;}
    if(!snapshot.projects.length)await refresh();

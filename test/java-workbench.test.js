@@ -538,6 +538,29 @@ test('project metadata excludes outside roots and refuses oversized source and m
 test('logical browsing bounds deep directories even when they contain no Java files',async t=>{const f=F.fixture(t),s=F.fakeVscode(f);fs.mkdirSync(path.join(f.source,...Array(65).fill('d')),{recursive:true});await assert.rejects(M.collectProjects({folders:s.vscode.workspace.workspaceFolders,request:s.java.requestWorkspaceCommand}),/64 directory levels/);});
 test('Maven goals parse only local declared plugin executions and never expand XML entities',t=>{const f=F.fixture(t),p={root:f.root};fs.writeFileSync(path.join(f.root,'pom.xml'),'<project><properties><plugin.version>1.2.3</plugin.version></properties><build><plugins><plugin><groupId>example</groupId><artifactId>tool</artifactId><version>${plugin.version}</version><executions><execution><goals><goal>check</goal></goals></execution></executions></plugin></plugins></build></project>');const tasks=T.mavenTasks(p);assert.ok(tasks.some(t=>t.name==='compile'));assert.ok(tasks.some(t=>t.name==='example:tool:1.2.3:check'));fs.writeFileSync(path.join(f.root,'pom.xml'),'<!DOCTYPE project [<!ENTITY x SYSTEM "file:///private">]><project/>');assert.throws(()=>T.mavenTasks(p),/entity|DTD/);});
 test('build specs use direct independent Java launchers and observed finite task names',t=>{const f=F.fixture(t),project={root:f.root,uri:f.uri,name:'fixture',jdk:f.javaHome,tool:'maven'},spec=T.buildSpec(project,{mavenHome:f.mavenHome},['compile']);assert.equal(path.basename(spec.command),process.platform==='win32'?'java.exe':'java');assert.ok(spec.args.includes('org.codehaus.plexus.classworlds.launcher.Launcher'));assert.equal(Object.hasOwn(spec,'shell'),false);assert.throws(()=>T.buildSpec(project,{mavenHome:f.mavenHome},['compile;echo evil']),/unsupported name/);fs.writeFileSync(path.join(f.javaHome,'release'),'JAVA_VERSION="25.0.5"\nIMPLEMENTOR="JetBrains"');assert.throws(()=>T.buildSpec(project,{mavenHome:f.mavenHome},['compile']),/independent/);});
+test('Maven Runner JRE selects the JVM and JAVA_HOME for goals without changing Gradle',t=>{
+ const f=F.fixture(t),runnerJdk=path.join(f.parent,'runner-jdk');fs.cpSync(f.javaHome,runnerJdk,{recursive:true});
+ const project={root:f.root,uri:f.uri,name:'fixture',jdk:f.javaHome,tool:'maven'};
+ const tools={javaHome:f.javaHome,mavenHome:f.mavenHome,mavenRunnerJavaHome:runnerJdk};
+ const spec=T.buildSpec(project,tools,['compile']);
+ assert.equal(spec.command,path.join(runnerJdk,'bin',process.platform==='win32'?'java.exe':'java'));
+ assert.equal(spec.env.JAVA_HOME,runnerJdk);
+ assert.equal(T.buildSpec(project,{javaHome:f.javaHome,mavenHome:f.mavenHome,mavenRunnerJavaHome:''},['compile']).env.JAVA_HOME,f.javaHome);
+ assert.equal(T.buildSpec({...project,tool:'gradle'}, {...tools,gradleHome:f.gradleHome},[':classes']).env.JAVA_HOME,f.javaHome);
+ assert.throws(()=>T.buildSpec(project,{...tools,mavenRunnerJavaHome:path.join(f.parent,'missing')},['compile']),/ENOENT/);
+ assert.throws(()=>T.buildSpec(project,{...tools,mavenRunnerJavaHome:42},['compile']),/absolute JDK path/);
+ fs.writeFileSync(path.join(runnerJdk,'release'),'JAVA_VERSION="25.0.5"\nIMPLEMENTOR="JetBrains"');
+ assert.throws(()=>T.buildSpec(project,tools,['compile']),/independent/);
+});
+test('Java Projects Maven task uses the configured Runner JRE',async t=>{
+ const f=F.fixture(t),runnerJdk=path.join(f.parent,'runner-jdk');fs.cpSync(f.javaHome,runnerJdk,{recursive:true});
+ const s=F.fakeVscode(f),original=s.vscode.workspace.getConfiguration;
+ s.vscode.workspace.getConfiguration=()=>({get:(key,fallback)=>key==='mavenRunnerJavaHome'?runnerJdk:original().get(key,fallback)});
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});t.after(()=>api.dispose());
+ await api.refresh();const task=(await api.discoverTasks({projectUri:f.uri})).find(item=>item.name==='compile');
+ assert.ok(task);await api.runTask({projectUri:f.uri,taskId:task.id,allowProjectExecution:true});
+ assert.equal(s.specs.at(-1).env.JAVA_HOME,runnerJdk);
+});
 test('explicit Maven task uses the project wrapper and project JDK',t=>{
  const f=F.fixture(t),root=path.join(f.parent,'workspace & wrapper');
  fs.mkdirSync(path.join(root,'.mvn','wrapper'),{recursive:true});

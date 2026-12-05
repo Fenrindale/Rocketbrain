@@ -9775,11 +9775,12 @@ test('Maven and Gradle first-import settings keep Back, Cancel, and selected val
 
 test('Build Tools settings stages Maven preference and Gradle distribution at their expected routes', async () => {
   const mavenToggle = 'rocketbrain.java.maven.showSettingsDialogForNewProjects';
+  const runnerJre = 'rocketbrain.java.mavenRunnerJavaHome';
   const gradleDistribution = 'rocketbrain.java.gradleDistribution';
   const gradleUserHome = 'rocketbrain.java.gradleUserHome';
   const writes = [];
   const configurationService = {
-    keys: () => ({ default: [mavenToggle, gradleDistribution, gradleUserHome] }),
+    keys: () => ({ default: [mavenToggle, runnerJre, gradleDistribution, gradleUserHome] }),
     inspect: key => ({ defaultValue: key === mavenToggle ? false :
       key === gradleDistribution ? 'wrapper' : '',
       userValue: undefined, workspaceValue: undefined }),
@@ -9807,6 +9808,13 @@ test('Build Tools settings stages Maven preference and Gradle distribution at th
   all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
   await flush();
   assert.deepEqual(writes.at(-1), [gradleUserHome, 'C:\\Gradle\\cache', 2]);
+  all().find(item => item.attributes.get('aria-label') ===
+    'Build, Execution, Deployment > Build Tools > Maven > Runner').click();
+  const jre = all().find(item => item.attributes.get('aria-label') === 'JRE');
+  jre.value = 'C:\\JDK\\maven-runner'; jre.listeners.get('input')();
+  all().find(item => item.tag === 'button' && item.textContent === 'Apply').click();
+  await flush();
+  assert.deepEqual(writes.at(-1), [runnerJre, 'C:\\JDK\\maven-runner', 2]);
 });
 
 test('Settings for New Projects keeps a separate application scope and initializes later Java projects', async () => {
