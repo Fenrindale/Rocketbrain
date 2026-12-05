@@ -1,0 +1,1015 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 425,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 465,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 810,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 6
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-110-001",
+      "title": "메뉴·툴바 항목 추가·이동·숨김·복원",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-110-002",
+      "title": "파일 유형 연결·사용자 정의 유형",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html",
+      "relatedRequirementIds": [
+        "IDEA-014"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-110-003",
+      "title": "프로젝트 탐색기의 파일 중첩 규칙",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/file-nesting-dialog.html",
+      "relatedRequirementIds": [
+        "IDEA-002"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-110-004",
+      "title": "편집기 파일 읽기 전용 잠금 전환",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/read-only-files.html",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-110-005",
+      "title": "IntelliJ 프로젝트의 Eclipse 형식 내보내기",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html",
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-110-006",
+      "title": "명령행 프로젝트·파일 열기와 커서 위치 지정",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html",
+      "relatedRequirementIds": [
+        "IDEA-002"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "configure-modules.html",
+      "officialTitle": "Module structure settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configure-modules.html",
+      "markdownBodySha256": "09e1a4d2dff279b5d39a29572db5cb956f17328189e8b35dcca67debfda2c9fd",
+      "markdownBodyBytes": 7252,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open File > Project Structure > Modules for a selected module.",
+        "interaction": "Set a module SDK, language level, compiler output and Javadoc locations separately from project defaults.",
+        "result": "The selected module uses its configured JDK, language level and output paths."
+      },
+      "nextSameInputCheck": "Compare Project Structure tree, module tabs, inherited versus explicit SDK, Apply and reopened values.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-code-style.html",
+      "officialTitle": "Code style schemes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-code-style.html",
+      "markdownBodySha256": "98170e813f3cfea72f725239f379d9705c60a99e1629345239ef796277e129d1",
+      "markdownBodyBytes": 11243,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Editor > Code Style.",
+        "interaction": "Create or select a code style scheme, apply a predefined style, copy another language's settings, and import/export schemes.",
+        "result": "The active scheme controls formatting of matching files."
+      },
+      "nextSameInputCheck": "Compare scheme selector, duplicate/import/export dialogs, project versus IDE scheme and format result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-colors-and-fonts.html",
+      "officialTitle": "Colors and fonts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-colors-and-fonts.html",
+      "markdownBodySha256": "b46b912ac8656cfcceb7d8391fc14cdb83be688013c82fdb9d838d4eac2daab9",
+      "markdownBodyBytes": 14554,
+      "relatedRequirementIds": [
+        "IDEA-012",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Editor > Color Scheme.",
+        "interaction": "Select or duplicate a scheme, edit font/color attributes, enable semantic highlighting and export the scheme.",
+        "result": "Editor token colors and fonts change under the chosen scheme."
+      },
+      "nextSameInputCheck": "Compare scheme picker, duplicate dialog, color preview, semantic highlighting and export file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-keyboard-and-mouse-shortcuts.html",
+      "officialTitle": "Configure keyboard shortcuts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-keyboard-and-mouse-shortcuts.html",
+      "markdownBodySha256": "6923f1b9e073c8c8e52881b26c40285acae7347f624e7b6792e0d9c07f3d1857",
+      "markdownBodyBytes": 11154,
+      "relatedRequirementIds": [
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Keymap and search for an action.",
+        "interaction": "Add keyboard or mouse shortcuts and abbreviations, resolve conflicts, reset an action, or change double-modifier shortcuts.",
+        "result": "The selected action responds to its saved binding in the relevant context."
+      },
+      "nextSameInputCheck": "Compare action search, Add Keyboard/Mouse dialog, conflict prompt, reset and double-modifier behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-line-endings-and-line-separators.html",
+      "officialTitle": "Line separators",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-line-endings-and-line-separators.html",
+      "markdownBodySha256": "fda02ee854cc94c3594f74623ed5bf8792f77782a789295831d6667e502baf0f",
+      "markdownBodyBytes": 4012,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Editor > Code Style for new-file separators or use the current file's status-bar separator widget.",
+        "interaction": "Select LF, CRLF or CR for new files, current file, or a selected file/directory in Project.",
+        "result": "The file's line separators update and the status-bar widget reflects the choice."
+      },
+      "nextSameInputCheck": "Compare settings default, status widget menu, Project context action and saved bytes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-scopes-and-file-colors.html",
+      "officialTitle": "Scopes and file colors",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-scopes-and-file-colors.html",
+      "markdownBodySha256": "73a3dfa7adfe24c59caaca6aa1672e4c019494a2135a9cd9826bf2afdd460038",
+      "markdownBodyBytes": 16800,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > Scopes or File Colors.",
+        "interaction": "Define a named scope pattern, associate it with a color and change scope order.",
+        "result": "Matching files receive the configured color in supported project/editor views."
+      },
+      "nextSameInputCheck": "Compare scope editor, pattern preview, color association, ordering and project tree/tab result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "customize-actions-menus-and-toolbars.html",
+      "officialTitle": "Menus and toolbars",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customize-actions-menus-and-toolbars.html",
+      "markdownBodySha256": "c2813b8c43030e40009e467d87c784415b7e8fbef08ea9f001eceffe8175ddee",
+      "markdownBodyBytes": 15041,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-110-001",
+        "title": "메뉴·툴바 항목 추가·이동·숨김·복원"
+      },
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > Menus and Toolbars or right-click the main toolbar.",
+        "interaction": "Add, remove, reorder or restore actions and separators, change icons, and toggle toolbar visibility through View > Appearance.",
+        "result": "The chosen action appears at the configured menu or toolbar location."
+      },
+      "nextSameInputCheck": "Compare settings tree, toolbar context menu, add/move/remove/restore, View toggle and persisted layout.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "customizing-profiles.html",
+      "officialTitle": "Inspection profiles",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customizing-profiles.html",
+      "markdownBodySha256": "aeeef9bf9b3b21947194cd45a5d485e475aa328dd23c382a2fcbf83d0803aabe",
+      "markdownBodyBytes": 7667,
+      "relatedRequirementIds": [
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Editor > Inspections and select the current profile.",
+        "interaction": "Create or reset a profile, copy it between IDE and project levels, and synchronize or share it.",
+        "result": "The selected profile controls inspection severity and availability at its chosen scope."
+      },
+      "nextSameInputCheck": "Compare profile menu, create/reset, level copy, shared file and source inspection result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "editorconfig.html",
+      "officialTitle": "EditorConfig",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editorconfig.html",
+      "markdownBodySha256": "a2f631f5261ce0ebb668b571dd87bb5b5f8f781aca7a2dca623f5505990767ae",
+      "markdownBodyBytes": 9016,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Enable EditorConfig plugin and create an .editorconfig file from Project or export Code Style settings to one.",
+        "interaction": "Edit section patterns and properties, or disable EditorConfig support from Code Style settings.",
+        "result": "Matching files use .editorconfig formatting preferences."
+      },
+      "nextSameInputCheck": "Compare plugin state, New file entry, export action, editor highlighting, format result and disable toggle.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "reference-keymap-win-default.html",
+      "officialTitle": "Predefined Windows keymap",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/reference-keymap-win-default.html",
+      "markdownBodySha256": "c85f0d08c893fb0cd97ead7ecaac3893baf2f269840a2e1a5cd8d68f3e6c3584",
+      "markdownBodyBytes": 16483,
+      "relatedRequirementIds": [
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open the Windows default keymap reference and Settings > Keymap in the installed IDE.",
+        "interaction": "Locate documented build, editing, navigation, refactoring and tool-window keys, then test representative bindings in their contexts.",
+        "result": "The reference supplies default action-to-key mappings; installed behavior remains a separate check."
+      },
+      "nextSameInputCheck": "Compare selected official keys against Keymap entries and actual editor, Project and Database focus contexts.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "restore-default-settings.html",
+      "officialTitle": "Restore default IDE settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/restore-default-settings.html",
+      "markdownBodySha256": "3b8db899c91fd0cbfe796ba8ecc8823d65e7a9e142c5a7271e27d99beffca3ae",
+      "markdownBodyBytes": 2750,
+      "relatedRequirementIds": [
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Choose File > Manage IDE Settings > Restore Default Settings.",
+        "interaction": "Back up settings before restoring, and use Import Settings to apply a saved backup afterward.",
+        "result": "IDE preferences return to defaults and can be restored from the backup."
+      },
+      "nextSameInputCheck": "Compare backup prompt, restart/result, import dialog and recovered keymap/theme settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sharing-your-ide-settings.html",
+      "officialTitle": "IDE settings backup and sync",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sharing-your-ide-settings.html",
+      "markdownBodySha256": "4d9f82547c0d7c08fd7eee1bde5ecfa926a77aeaeb5040b6338b496aa3bcc44e",
+      "markdownBodyBytes": 11810,
+      "relatedRequirementIds": [
+        "IDEA-112"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Enable Backup and Sync plugin and open its settings, or choose File > Manage IDE Settings > Export Settings.",
+        "interaction": "Sign in and select synchronized categories, disable sync, or export settings as a ZIP archive.",
+        "result": "Selected preferences are backed up/synchronized or saved for manual import."
+      },
+      "nextSameInputCheck": "Compare plugin/sign-in condition, category selection, sync state, exported ZIP and import result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "user-interface-themes.html",
+      "officialTitle": "User interface themes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/user-interface-themes.html",
+      "markdownBodySha256": "086474b2eb4e48099c1dc4c11a5db9a6f73589de0f44f282236fa5c150916797",
+      "markdownBodyBytes": 3298,
+      "relatedRequirementIds": [
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Appearance & Behavior > Appearance, or View > Quick Switch Scheme.",
+        "interaction": "Select a UI theme and confirm it through Settings or the quick switcher.",
+        "result": "The IDE chrome and tool windows adopt the selected theme."
+      },
+      "nextSameInputCheck": "Compare Appearance picker, quick-switch popup, theme change, restart condition and persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-file-and-code-templates.html",
+      "officialTitle": "File templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-file-and-code-templates.html",
+      "markdownBodySha256": "7f90a3ac2577efc837ddadd3d702ce14dd41d6c921018c110356aa4f7d45c85c",
+      "markdownBodyBytes": 8201,
+      "relatedRequirementIds": [
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Editor > File and Code Templates.",
+        "interaction": "Create/copy templates, edit variables and includes, or save the current editor file as a template.",
+        "result": "File > New exposes the template and generated files contain expanded variables."
+      },
+      "nextSameInputCheck": "Compare template tabs, variable prompt, New menu entry, expanded file and project/IDE scope.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-and-registering-file-types.html",
+      "officialTitle": "File type associations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-registering-file-types.html",
+      "markdownBodySha256": "c6361b5590414662a8f64d548201d15e67713c5525ccac654505e7dfce634e54",
+      "markdownBodyBytes": 13226,
+      "relatedRequirementIds": [
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-110-002",
+        "title": "파일 유형 연결·사용자 정의 유형"
+      },
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Settings > Editor > File Types or the Register New File Type Association prompt for an unknown file.",
+        "interaction": "Create a custom type, associate name patterns, configure system application handling, or override one file's type.",
+        "result": "The file opens with the chosen type's parser, icon and editor behavior."
+      },
+      "nextSameInputCheck": "Compare unknown-file popup, pattern conflict, custom type, per-file override and reopened editor.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "file-nesting-dialog.html",
+      "officialTitle": "File nesting rules",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/file-nesting-dialog.html",
+      "markdownBodySha256": "4a1c7836d060899e263ea5787395f1a6bfb6ef2cd1173536b94302d604f331cc",
+      "markdownBodyBytes": 2526,
+      "relatedRequirementIds": [
+        "IDEA-002"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-110-003",
+        "title": "프로젝트 탐색기의 파일 중첩 규칙"
+      },
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open Project view options and choose File Nesting.",
+        "interaction": "Add, edit, remove or reorder parent/child filename patterns.",
+        "result": "Matching related files appear nested under their parent in Project."
+      },
+      "nextSameInputCheck": "Compare View Options entry, rule dialog, sample matching, tree layout and persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "read-only-files.html",
+      "officialTitle": "Read-only files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/read-only-files.html",
+      "markdownBodySha256": "a57a5fc150b31d1f358a534e20c6a82be028c43fc27357e82f7c94fc087f7713",
+      "markdownBodyBytes": 3609,
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-110-004",
+        "title": "편집기 파일 읽기 전용 잠금 전환"
+      },
+      "workGroup": "settings-and-layout",
+      "documented": {
+        "entry": "Open a file and click the lock icon in the editor status area.",
+        "interaction": "Toggle writable/read-only state and attempt to edit the file.",
+        "result": "Editing is blocked while read-only and resumes when unlocked."
+      },
+      "nextSameInputCheck": "Compare lock icon location, toggle menu, failed edit feedback and disk permission interaction.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "searching-everywhere.html",
+      "officialTitle": "Search everywhere",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/searching-everywhere.html",
+      "markdownBodySha256": "e8a22133222cf8848c9707dbb52026458b7803a3ff29605e3ad9f7bfc5e5996b",
+      "markdownBodyBytes": 11282,
+      "relatedRequirementIds": [
+        "IDEA-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "Choose Navigate > Search Everywhere or press Shift twice.",
+        "interaction": "Search files, classes, symbols, actions, settings and Git; switch tabs, include non-project items and filter or open results in Find.",
+        "result": "The popup narrows results and selection opens the corresponding item or action."
+      },
+      "nextSameInputCheck": "Compare default recents, tabs, double-Shift expansion, filters, keyboard navigation and result target.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "recent-files-and-changes.html",
+      "officialTitle": "Recent files and changes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/recent-files-and-changes.html",
+      "markdownBodySha256": "eeea5a734e6e6ae2e751721480b983d500c28edbc5017c8112a4ef486e059c80",
+      "markdownBodyBytes": 5047,
+      "relatedRequirementIds": [
+        "IDEA-004",
+        "IDEA-013"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "Invoke Recent Files, Recent Locations or View > Recent Changes.",
+        "interaction": "Select a prior file/location or step between recorded change markers.",
+        "result": "The editor navigates to the selected file, caret position or change."
+      },
+      "nextSameInputCheck": "Compare three popups, ordering, speed search, selected caret position and next/previous change.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "viewing-structure-of-a-source-file.html",
+      "officialTitle": "File structure",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-structure-of-a-source-file.html",
+      "markdownBodySha256": "29e6956915a78caa9789af149306cf893f6b836b516efc762befd72465558f10",
+      "markdownBodyBytes": 12976,
+      "relatedRequirementIds": [
+        "IDEA-019",
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "Choose Navigate > File Structure or open the Structure tool window.",
+        "interaction": "Filter, sort and group members; navigate to a symbol or run a selected method/test from Structure.",
+        "result": "The popup or pane follows the active file and acts on the chosen symbol."
+      },
+      "nextSameInputCheck": "Compare popup and docked tree, filters, source jump, runnable context menu and multi-test selection.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "finding-and-replacing-text-in-file.html",
+      "officialTitle": "Search for a target within a file",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/finding-and-replacing-text-in-file.html",
+      "markdownBodySha256": "42de1475a3116a5e56b251332b940c5d8743677d72ae3b260fcdd2a1153da948",
+      "markdownBodyBytes": 9391,
+      "relatedRequirementIds": [
+        "IDEA-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "In an open editor use Find or Edit > Find > Replace.",
+        "interaction": "Search inside the file or current selection, adjust case/word/regex options, navigate hits and replace one or all.",
+        "result": "The editor highlights matches and updates accepted replacements."
+      },
+      "nextSameInputCheck": "Compare Find and Replace bars, selection scope, filters, next/previous match and replacement result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "local-history.html",
+      "officialTitle": "Local History",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/local-history.html",
+      "markdownBodySha256": "f0eced310532a1a61853fd43de286bb9c747f5bc9af2278d9ddfd2052b28a704",
+      "markdownBodyBytes": 7856,
+      "relatedRequirementIds": [
+        "IDEA-013"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "Right-click an editor or Project item and choose Local History > Show History.",
+        "interaction": "Compare revisions, restore file or deleted-file changes, add labels, create a patch and adjust retention.",
+        "result": "The selected local revision restores content or produces a shareable patch."
+      },
+      "nextSameInputCheck": "Compare file/folder history dialog, diff, deleted-file restore, label, patch and reopened content.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-files.html",
+      "officialTitle": "File management",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-files.html",
+      "markdownBodySha256": "0a01d6478e41e374564cfc33276c10cad0517f29ab1c338378f4f348460472df",
+      "markdownBodyBytes": 4414,
+      "relatedRequirementIds": [
+        "DG-053",
+        "DG-084",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-ui",
+      "documented": {
+        "entry": "With Database Tools and SQL enabled, create a query file, console, scratch or open a user SQL file.",
+        "interaction": "Choose project storage versus external scratch/console context, attach a data source if needed and use resolution scope for user files.",
+        "result": "Each file type has a distinct project context, attachment and SQL resolve behavior."
+      },
+      "nextSameInputCheck": "Compare New Query File/Console/Scratch entries, Project tree placement, data-source selector and resolve mode.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scratches.html",
+      "officialTitle": "Scratch files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scratches.html",
+      "markdownBodySha256": "63c1975f2ed35c3b4c1699f41cfb2df2583b711d2a481fb86fe496ac49510f64",
+      "markdownBodyBytes": 9585,
+      "relatedRequirementIds": [
+        "IDEA-049",
+        "DG-053"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "Choose File > New > Scratch File or create a buffer through Find Action.",
+        "interaction": "Select a language, inspect Scratches and Consoles in Project, link module dependencies or move a scratch into the project.",
+        "result": "An editable temporary file or buffer opens outside the project until included."
+      },
+      "nextSameInputCheck": "Compare Scratch File popup, buffer action, Project tree, language switch and Move result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "database-tool-window.html",
+      "officialTitle": "Database tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/database-tool-window.html",
+      "markdownBodySha256": "70a690db49fceb38aeca680c4db560f4706ec9fad2bbb98d7a4a871255769f00",
+      "markdownBodyBytes": 56647,
+      "relatedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-095",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-ui",
+      "documented": {
+        "entry": "Open the Database tool window with Database Tools and SQL enabled.",
+        "interaction": "Create/connect data sources, browse schemas, use speed search and filters, change View Options, reorder groups and invoke object context actions.",
+        "result": "The tree shows selected introspected objects and changes according to view settings."
+      },
+      "nextSameInputCheck": "Compare rail button, empty state, New popup, tree search/filter, View Options, context menu and persistence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "database-output-tool-window.html",
+      "officialTitle": "Database Output tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/database-output-tool-window.html",
+      "markdownBodySha256": "dfe376b96deaa7c0f079fdc5010be28957629157eaec03a1e3e383c410f130a5",
+      "markdownBodyBytes": 37220,
+      "relatedRequirementIds": [
+        "DG-052",
+        "DG-054",
+        "DG-055",
+        "DG-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-ui",
+      "documented": {
+        "entry": "Execute a database query and open Database Output for its session.",
+        "interaction": "Switch Output, Result and Query Plan tabs; inspect session details, toolbar actions and context menus.",
+        "result": "The pane retains execution messages, result sets and available plan details per session."
+      },
+      "nextSameInputCheck": "Compare tool-window entry, session selector, three tabs, result toolbar, error output and plan controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "database-changes-tool-window.html",
+      "officialTitle": "Database Changes tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/database-changes-tool-window.html",
+      "markdownBodySha256": "c11337430441a0525baae50d938f0ecc7f9d5086d4e773de1175237c9c1b31a4",
+      "markdownBodyBytes": 2899,
+      "relatedRequirementIds": [
+        "DG-081",
+        "DG-083",
+        "DG-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-ui",
+      "documented": {
+        "entry": "Modify source code of a view, routine or trigger; then open View > Tool Windows > Database Changes.",
+        "interaction": "Inspect pending objects, Show Diff, group by type, Submit or Roll back in manual mode.",
+        "result": "The window appears after source edits and lists changes for review before database submission."
+      },
+      "nextSameInputCheck": "Compare conditional visibility, object grouping, diff, Submit Ctrl+K, Roll back and server state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "data-editor-and-viewer.html",
+      "officialTitle": "Data editor and viewer",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/data-editor-and-viewer.html",
+      "markdownBodySha256": "6266d57f7e2ae9802df885281fdbba50062ad7852a43c96a592a4f75645f301a",
+      "markdownBodyBytes": 40615,
+      "relatedRequirementIds": [
+        "DG-059",
+        "DG-060",
+        "DG-061",
+        "DG-062",
+        "DG-067",
+        "DG-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-ui",
+      "documented": {
+        "entry": "Open table data, a query result set or supported user file as a table.",
+        "interaction": "View, sort, filter, compare and export rows; use row/column controls and close the data editor.",
+        "result": "The data tab displays records and exposes editing and presentation controls."
+      },
+      "nextSameInputCheck": "Compare object context action, result tab, toolbar layout, row edit/submit, sorting, filter and close behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "class-diagram-toolbar-and-context-menu.html",
+      "officialTitle": "Class diagram toolbar, context menu, and legend",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/class-diagram-toolbar-and-context-menu.html",
+      "markdownBodySha256": "fb0fd94989df5f0a2097e80ceaecfa44b5cdcf3af4b3c93ff7e8e713b4aa04d6",
+      "markdownBodyBytes": 10930,
+      "relatedRequirementIds": [
+        "IDEA-022"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "diagram-ui",
+      "documented": {
+        "entry": "Open a UML class diagram and use its toolbar or node context menu.",
+        "interaction": "Toggle fields, constructors, methods, visibility and scope, create edges, inspect dependencies, zoom, lay out and export the diagram.",
+        "result": "The graph changes displayed members/links and can be copied or saved."
+      },
+      "nextSameInputCheck": "Compare each toolbar group, node menu, edge mode, layout, export dialog and source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "diagram-toolbar-and-context-menu.html",
+      "officialTitle": "Diagram toolbar and context menu",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/diagram-toolbar-and-context-menu.html",
+      "markdownBodySha256": "ebf261641fa8cf1f7495ea8a606e07833d2d3a06c4e67f0e052374f9ccf59e48",
+      "markdownBodyBytes": 10758,
+      "relatedRequirementIds": [
+        "IDEA-022",
+        "IDEA-023",
+        "DG-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "diagram-ui",
+      "documented": {
+        "entry": "Open a supported dependency or database diagram and inspect its common toolbar and context menu.",
+        "interaction": "Change layout, zoom, refresh, show relationships, navigate source, copy or export.",
+        "result": "The diagram updates presentation and preserves selected export output."
+      },
+      "nextSameInputCheck": "Compare toolbar placement, context action availability, layout, source jump and export format.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "structural-search-and-replace-dialogs.html",
+      "officialTitle": "Structural search and replace dialogs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/structural-search-and-replace-dialogs.html",
+      "markdownBodySha256": "ddbab4c046fec613929dba329988a5d36a97ddf9dfce3d7dc5a5586e9fafb154",
+      "markdownBodyBytes": 6589,
+      "relatedRequirementIds": [
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-navigation",
+      "documented": {
+        "entry": "Open Structural Search or Structural Replace dialog from Edit > Find.",
+        "interaction": "Enter search/replacement templates, modifiers, file type, case and scope; save/import templates and choose preview or new results tab.",
+        "result": "Matches appear in Find and accepted structural replacements rewrite selected code."
+      },
+      "nextSameInputCheck": "Compare search/replace modal fields, template chooser, filter popup, scope selector, preview and changed source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "fork-github-projects.html",
+      "officialTitle": "Fork GitHub projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/fork-github-projects.html",
+      "markdownBodySha256": "289f9e48b24713c893e32eef067d77f2cf5b2c613a351da29a162f771afed8af",
+      "markdownBodyBytes": 3398,
+      "relatedRequirementIds": [
+        "IDEA-093",
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Create a fork on GitHub and clone that fork into the IDE.",
+        "interaction": "After local commits choose Git > GitHub > Sync Fork; handle origin/upstream account and remote validation before a pull request.",
+        "result": "The fork branch rebases on the original default branch when remotes and account match."
+      },
+      "nextSameInputCheck": "Compare browser fork, clone selection, Sync Fork menu, account chooser, upstream conflict and resulting history.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "start-dev-container-from-welcome-screen.html",
+      "officialTitle": "Start Dev Container from the IDE home screen",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/start-dev-container-from-welcome-screen.html",
+      "markdownBodySha256": "bdab41f6c89697acd0352f74147e8866281f57e0f791305a8f70301a2dae9fcc",
+      "markdownBodyBytes": 3551,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "On the home screen choose Connect to Remote > Dev Containers.",
+        "interaction": "Choose a local devcontainer.json or VCS repository, build the container, then choose same/new window; alternatively open an existing container project.",
+        "result": "The selected project opens inside the Dev Container."
+      },
+      "nextSameInputCheck": "Compare home button, Local/VCS forms, Docker prerequisite, build progress, container picker and window choice.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exporting-an-intellij-idea-project-to-eclipse.html",
+      "officialTitle": "Export an IntelliJ IDEA project to Eclipse",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exporting-an-intellij-idea-project-to-eclipse.html",
+      "markdownBodySha256": "18f5c7398a45b5b6871900cf81d926da397031a5a07df573c8a1262cd59f38bb",
+      "markdownBodyBytes": 3059,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-110-005",
+        "title": "IntelliJ 프로젝트의 Eclipse 형식 내보내기"
+      },
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Choose File > Export > Project to Eclipse or change a module format in Project Structure.",
+        "interaction": "Select modules and output location, then inspect generated Eclipse-compatible project files.",
+        "result": "The chosen project or module is exported for Eclipse use."
+      },
+      "nextSameInputCheck": "Compare Export menu/dialog, module format selector, generated metadata and reopen compatibility.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "opening-files-from-command-line.html",
+      "officialTitle": "Open files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/opening-files-from-command-line.html",
+      "markdownBodySha256": "1270b193dd39d7e0d6326800d36d516732127d72f52f02b2c5b769fc3482bdf4",
+      "markdownBodyBytes": 2370,
+      "relatedRequirementIds": [
+        "IDEA-002"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-110-006",
+        "title": "명령행 프로젝트·파일 열기와 커서 위치 지정"
+      },
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "On Windows invoke idea64.exe with a project or file path.",
+        "interaction": "Optionally add --line and --column to place the caret at a specific source location.",
+        "result": "The IDE opens the path and positions the editor caret when requested."
+      },
+      "nextSameInputCheck": "Compare launcher resolution, project versus file open, same/new window behavior and caret coordinates.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-github.html",
+      "officialTitle": "GitHub",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-github.html",
+      "markdownBodySha256": "e48adaaa249f4fef4cbefcc93f3e8ff53f98287865516a57f2a96684713204f4",
+      "markdownBodyBytes": 2199,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Open File > Settings > Version Control > GitHub.",
+        "interaction": "Add or choose an account, select SSH cloning, and configure pull-request viewed markers and connection timeout.",
+        "result": "GitHub operations use the registered account and selected transport preferences."
+      },
+      "nextSameInputCheck": "Compare account add/default picker, host identity, SSH toggle, timeout, clone and PR marker result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-gitlab.html",
+      "officialTitle": "GitLab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-gitlab.html",
+      "markdownBodySha256": "9e92a1d6df694631a7e1180bc24d202f53bca3912eb53c1442a4616076a18a7a",
+      "markdownBodyBytes": 1691,
+      "relatedRequirementIds": [
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Open File > Settings > Version Control > GitLab.",
+        "interaction": "Add an account, choose SSH cloning, configure viewed markers or register a custom self-managed server OAuth client.",
+        "result": "GitLab operations use the selected account/server and transport settings."
+      },
+      "nextSameInputCheck": "Compare account add, self-managed OAuth form, SSH toggle, clone and merge-request marker result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-directory-mappings.html",
+      "officialTitle": "Directory Mappings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-directory-mappings.html",
+      "markdownBodySha256": "68159bf9ca59fccf1ec8c21e11b772cf9b445e43f62162b037b4d8915e104d5b",
+      "markdownBodyBytes": 2917,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Open File > Settings > Version Control > Directory Mappings.",
+        "interaction": "Register an untracked root, add/edit/remove a path-to-VCS mapping and inspect invalid roots.",
+        "result": "The mapped project directories are tracked by their selected VCS plugin."
+      },
+      "nextSameInputCheck": "Compare unregistered/invalid root markers, Add/Edit dialogs, project-wide mapping and VCS tree result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control-git.html",
+      "officialTitle": "Git",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control-git.html",
+      "markdownBodySha256": "a1779995d9f8825085ced7be4479294b868ddfee13c0a3cb4cfd306754f475ce",
+      "markdownBodyBytes": 11256,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Open File > Settings > Version Control > Git.",
+        "interaction": "Set and test Git executable, choose staging, update/rebase, fetch, credentials, stash and CRLF warning behavior.",
+        "result": "Subsequent Git actions follow these project Git preferences."
+      },
+      "nextSameInputCheck": "Compare executable Test, staging switch warning, update strategy, credential helper and Git action result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "settings-version-control.html",
+      "officialTitle": "Version control settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-version-control.html",
+      "markdownBodySha256": "fd46f31e1dcee68f37c9e461aab589d5b15fd4d25b7c9c50933d5737ed5f466f",
+      "markdownBodyBytes": 1559,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "import-and-vcs",
+      "documented": {
+        "entry": "Open File > Settings > Version Control.",
+        "interaction": "Navigate common Confirmation, Directory Mappings and Changelists settings or specific Git/GitHub nodes.",
+        "result": "The selected VCS settings apply to mapped project files and connected services."
+      },
+      "nextSameInputCheck": "Compare settings tree order, child pages, Apply/Cancel and reopened values.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
