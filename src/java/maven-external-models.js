@@ -36,7 +36,7 @@ function optionalFile(file, limit) {
  }
 }
 
-function repositorySettings(reactor, roots, repository, snapshot) {
+function repositorySettings(reactor, roots, repository, snapshot, userSettings) {
  for (const name of ['MAVEN_OPTS','MAVEN_ARGS','JAVA_TOOL_OPTIONS','JDK_JAVA_OPTIONS','_JAVA_OPTIONS']) {
   if (snapshot && name === 'MAVEN_ARGS' && process.env[name]?.trim()) {
    throw Error('MAVEN_ARGS overrides require separate Maven SNAPSHOT model verification.');
@@ -62,23 +62,61 @@ function repositorySettings(reactor, roots, repository, snapshot) {
    }
   }
  }
- if (snapshot) return snapshot.identity;
- const settings = optionalFile(path.join(path.dirname(repository),'settings.xml'), maxBytes);
+ if (snapshot) {
+  if (userSettings) throw Error('Maven SNAPSHOT review uses its own explicit settings files.');
+  return snapshot.identity;
+ }
+ const settingsFile = userSettings || path.join(path.dirname(repository),'settings.xml');
+ const settings = userSettings ? boundedPhysicalFile(settingsFile, maxBytes) : optionalFile(settingsFile, maxBytes);
  if (!settings) return null;
- const text = settings.toString('utf8');
+ let text;
+ try { text = new TextDecoder('utf-8', { fatal: true }).decode(settings).replace(/^\uFEFF/, ''); }
+ catch { throw Error('Unreviewed Maven settings prevent external model verification.'); }
  if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw Error('Unreviewed Maven settings prevent external model verification.');
  const parser = new SaxesParser({ xmlns: true });
- let replacement = false;
+ let depth = 0, repositoryValue = null, readingRepository = false;
  parser.on('opentag', tag => {
-  if (tag.local === 'localRepository' || /^aether\.(?:enhancedLocalRepository|localRepository|lrm)/i.test(tag.local)) replacement = true;
+  depth++;
+  if (readingRepository && depth > 2) throw Error('Unreviewed Maven settings prevent external model verification.');
+  if (depth === 1 && tag.local !== 'settings') throw Error('Unreviewed Maven settings prevent external model verification.');
+  if (/^aether\.(?:enhancedLocalRepository|localRepository|lrm)/i.test(tag.local)) {
+   throw Error('A Maven repository override requires separate external model verification.');
+  }
+  if (tag.local === 'localRepository') {
+   if (depth !== 2 || repositoryValue !== null) throw Error('Unreviewed Maven settings prevent external model verification.');
+   repositoryValue = '';
+   readingRepository = true;
+  }
+ });
+ parser.on('text', value => { if (readingRepository) repositoryValue += value; });
+ parser.on('cdata', () => { if (readingRepository) throw Error('Unreviewed Maven settings prevent external model verification.'); });
+ parser.on('closetag', tag => {
+  if (depth === 2 && tag.local === 'localRepository') readingRepository = false;
+  depth--;
  });
  try {
   parser.write(text).close();
  } catch {
   throw Error('Unreviewed Maven settings prevent external model verification.');
  }
- if (replacement) throw Error('A custom Maven localRepository requires separate external model verification.');
- return hash(settings);
+ if (repositoryValue !== null) {
+  const configured = repositoryValue.trim();
+  if (!path.isAbsolute(configured) || /\$\{|[\u0000-\u001f\u007f]/u.test(configured)) {
+   throw Error('A custom Maven localRepository requires separate external model verification.');
+  }
+  let selected;
+  try {
+   const stat = fs.lstatSync(configured);
+   if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error();
+   selected = fs.realpathSync.native(configured);
+  } catch {
+   throw Error('A custom Maven localRepository requires separate external model verification.');
+  }
+  if (!samePath(selected, repository)) {
+   throw Error('A custom Maven localRepository differs from the reviewed external model repository.');
+  }
+ }
+ return hash(JSON.stringify([settingsFile, hash(settings)]));
 }
 
 function repositoryTracking(file) {
@@ -126,7 +164,8 @@ function readSnapshotModel(alias, pin, snapshot) {
   evidenceFiles:[alias,exact,metadata,trackingFile,localMetadata],resolvedVersion:pin.resolvedVersion,repositoryId:pin.repositoryId};
 }
 
-function openExternalMavenModels(reactor, roots, { repository = path.join(os.homedir(),'.m2','repository') } = {}) {
+function openExternalMavenModels(reactor, roots, { repository = path.join(os.homedir(),'.m2','repository'),
+ userSettings = '' } = {}) {
  const lock = path.join(reactor, lockName);
  const pins = new Map(), observed = new Map();
  let lockHash, settingsHash, snapshot;
@@ -172,7 +211,7 @@ function openExternalMavenModels(reactor, roots, { repository = path.join(os.hom
    repository = snapshot.repository;
   }
   lockHash = hash(input);
-  settingsHash = repositorySettings(reactor,roots,repository,snapshot);
+  settingsHash = repositorySettings(reactor,roots,repository,snapshot,userSettings);
  }
 
  function inspect(dependency) {
@@ -202,7 +241,7 @@ function openExternalMavenModels(reactor, roots, { repository = path.join(os.hom
    const validate = () => {
     const input = optionalFile(lock, 16 * 1024);
     const configuration = snapshot && modelSnapshotSettings({reactor,read:optionalFile,hash});
-    if (!input || hash(input) !== lockHash || repositorySettings(reactor,roots,repository,configuration) !== settingsHash) {
+    if (!input || hash(input) !== lockHash || repositorySettings(reactor,roots,repository,configuration,userSettings) !== settingsHash) {
      throw Error('External Maven model pins or settings changed after review.');
     }
     for (const {dependency,trackingHash} of records) {

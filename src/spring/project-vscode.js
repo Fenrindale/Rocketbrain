@@ -16,7 +16,9 @@ function registerSpringProjectTools(context,vscode,{java,fetchImpl}={}){
  const aot = registerSpringAot(vscode);
  const controller=new SpringProjectTools({
   fetchImpl,getWorkspaceRoots:()=>vscode.workspace.workspaceFolders?.map(folder=>folder.uri.fsPath)||[],assertTrusted:trusted,documentSnapshot,
-  getMavenRepository:root=>vscode.workspace.getConfiguration('rocketbrain.spring',vscode.Uri.file(root)).get('mavenModelRepository',''),
+  getMavenRepository:root=>vscode.workspace.getConfiguration('rocketbrain.spring',vscode.Uri.file(root)).get('mavenModelRepository','') ||
+   vscode.workspace.getConfiguration('rocketbrain.java',vscode.Uri.file(root)).get('maven.localRepository',''),
+  getMavenUserSettings:root=>vscode.workspace.getConfiguration('rocketbrain.java',vscode.Uri.file(root)).get('maven.userSettings',''),
   async writeBuildFile(change){
    trusted();
    const uri=vscode.Uri.parse(change.uri),doc=await vscode.workspace.openTextDocument(uri);

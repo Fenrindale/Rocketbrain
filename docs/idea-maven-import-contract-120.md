@@ -13,7 +13,7 @@
 - `src/java/build-import-settings.js`의 Maven 경로는 `maven.userSettings`와 `maven.localRepository`를 경로 검증 후 반환한다. `src/java/project-import-vscode.js`는 두 값을 최종 승인 전까지 보류한다. `src/java/maven-import-settings.js`는 선택한 로컬 저장소를 Maven 설정 XML에 합성하고, `src/java/index.js`·`src/java/runtime.js`가 승인 뒤 JDT LS 설정에 투영한다. `desktop/workbench/rocketbrainTitlebar.ts`의 선택적 창과 Maven 설정 화면도 두 값을 노출한다.
 - `src/java/workbench-tasks.js`의 Maven 배포판 선택은 **명시적 빌드 작업**에 한정된다. 이 경로가 JDT LS의 Maven 모델 가져오기 배포판을 선택한다는 근거는 없다.
 - [Red Hat Java 확장의 공개 설정 목록](https://github.com/redhat-developer/vscode-java/blob/main/package.json)은 Maven user/global settings 파일을 명시하지만 Maven 가져오기용 별도 home, wrapper, importer JDK, local repository 키를 공개하지 않는다. 이 목록만으로 JDT LS 내부에서 해당 선택이 절대 불가능하다고 단정하지는 않는다. 미확인 키를 서버 설정에 추가해 기능으로 계산하지 않는다.
-- [Apache Maven 설정 명세](https://maven.apache.org/settings.html)는 사용자 `settings.xml`의 `<localRepository>`를 규정한다. 소유 JDK 25/JDT LS 1.63.0에서 별도 저장소만 가진 합성 의존성의 프로젝트 클래스패스 편입과 선언 이동을 실측했다. `src/java/maven-external-models.js`의 외부 모델 분석은 사용자 정의 `<localRepository>`를 여전히 차단하므로 그 경로까지 동일하게 작동한다고 계산하지 않는다.
+- [Apache Maven 설정 명세](https://maven.apache.org/settings.html)는 사용자 `settings.xml`의 `<localRepository>`를 규정한다. 소유 JDK 25/JDT LS 1.63.0에서 별도 저장소만 가진 합성 의존성의 프로젝트 클래스패스 편입과 선언 이동을 실측했다. 고정 외부 부모 POM·BOM의 정적 검토는 설정 파일의 저장소가 선택한 물리 저장소와 같은 경우 허용한다. [별도 소스 범위](idea-maven-external-repository-source-20261206.md)는 JDT 가져오기 전체의 동일성을 뜻하지 않는다.
 
 ## 다음 증거와 수용 기준
 
