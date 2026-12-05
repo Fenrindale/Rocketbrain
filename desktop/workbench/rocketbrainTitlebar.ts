@@ -1460,6 +1460,7 @@ class RocketbrainWorkbench {
 	private readonly runConfigurationWidget: HTMLButtonElement;
 	private readonly runConfigurationGroup: HTMLElement;
 	private readonly javaTools: HTMLElement;
+	private readonly toolWindowRail: HTMLElement;
 	private readonly javaRightTools: HTMLElement;
 	private readonly javaBottomTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
@@ -1598,8 +1599,10 @@ class RocketbrainWorkbench {
 	private zenModeActive = false;
 	private readonly defaultSideBarWidths = new Map<WorkspaceMode, number>();
 	private toolWindowBarsHidden = false;
+	private temporaryToolWindowBarsVisible = false;
+	private temporaryToolWindowBarFocus: HTMLElement | null = null;
 	private singleToolWindowBar = true;
-	private showDatabaseToolWindowNames = false;
+	private showToolWindowNames = false;
 	private databaseExplorerToolbarVisible = true;
 	private appliedMode: WorkspaceMode | undefined;
 	private restoreStructure = false;
@@ -1734,8 +1737,8 @@ class RocketbrainWorkbench {
 			const savedStatusBar = layoutStorage.getItem('rocketbrain.workbench.statusBarHidden');
 			if (savedStatusBar === 'true' || savedStatusBar === 'false') this.statusBarHidden = savedStatusBar === 'true';
 			this.singleToolWindowBar = layoutStorage.getItem('rocketbrain.workbench.singleToolWindowBar') !== 'false';
-			this.showDatabaseToolWindowNames =
-				layoutStorage.getItem('rocketbrain.workbench.databaseToolWindowNames') === 'true';
+			this.showToolWindowNames = (layoutStorage.getItem('rocketbrain.workbench.toolWindowNames') ??
+				layoutStorage.getItem('rocketbrain.workbench.databaseToolWindowNames')) === 'true';
 			this.databaseExplorerToolbarVisible =
 				layoutStorage.getItem('rocketbrain.workbench.databaseExplorerToolbarVisible') !== 'false';
 			for (const mode of ['java', 'database'] as const) {
@@ -1936,7 +1939,10 @@ class RocketbrainWorkbench {
 		this.toolbarState = this.loadToolbarState();
 		this.renderToolbar();
 		const rail = this.element('nav', 'rb-workbench-tool-rail');
+		this.toolWindowRail = rail;
 		rail.setAttribute('aria-label', 'Tool windows');
+		rail.tabIndex = -1;
+		rail.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
@@ -1981,7 +1987,7 @@ class RocketbrainWorkbench {
 			for (const id of databaseToolIds) this.pinnedDatabaseTools.add(id);
 		}
 		this.databaseTopTools = this.group('Database tool window bar', 'rb-database-top-tools');
-		this.databaseTopTools.classList.toggle('rb-show-tool-window-names', this.showDatabaseToolWindowNames);
+		this.databaseTopTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.databasePinnedTools = this.group('Pinned database tool windows', 'rb-database-pinned-tools');
 		this.databaseTopActions = this.databaseToolActions.map((action, index) => {
 			const id = databaseToolIds[index];
@@ -2003,7 +2009,7 @@ class RocketbrainWorkbench {
 		const databaseBarContext = (event: MouseEvent) => {
 			if (this.currentMode() !== 'database' || !this.singleToolWindowBar) return;
 			event.preventDefault(); event.stopPropagation();
-			this.showDatabaseToolWindowBarMenu({ x: event.clientX, y: event.clientY });
+			this.showToolWindowBarMenu(this.databaseTopTools, { x: event.clientX, y: event.clientY });
 		};
 		this.databaseTopTools.addEventListener('contextmenu', databaseBarContext);
 		this.disposables.add({ dispose: () => this.databaseTopTools.removeEventListener('contextmenu', databaseBarContext) });
@@ -2038,6 +2044,8 @@ class RocketbrainWorkbench {
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
 		this.javaTools.append(...this.javaToolActions.slice(0, 3).map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
+		this.javaRightTools.tabIndex = -1;
+		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
 			.filter(action => action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
 			.map(action => this.button(action)));
@@ -2053,6 +2061,15 @@ class RocketbrainWorkbench {
 		rail.append(this.javaTools, this.databaseTools,
 			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }),
 			this.javaBottomTools, this.databaseBottomTools);
+		for (const bar of [rail, this.javaRightTools]) {
+			const contextMenu = (event: MouseEvent) => {
+				if (bar === this.javaRightTools && this.currentMode() !== 'java') return;
+				event.preventDefault(); event.stopPropagation();
+				this.showToolWindowBarMenu(bar, { x: event.clientX, y: event.clientY });
+			};
+			bar.addEventListener('contextmenu', contextMenu);
+			this.disposables.add({ dispose: () => bar.removeEventListener('contextmenu', contextMenu) });
+		}
 
 		const style = this.element('style', 'rb-workbench-style');
 		style.textContent = shellStyles;
@@ -2071,6 +2088,7 @@ class RocketbrainWorkbench {
 		const fileColorWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => void this.refreshFileColoredTab());
 		if (fileColorWorkspace) this.disposables.add(fileColorWorkspace);
 		activityBar?.append(rail);
+		this.installTemporaryToolWindowBarReveal(window);
 		this.installHome(window);
 		this.bindJavaGutterEditor();
 		javaGutterOnTargetsChanged = () => this.applyJavaGutterDecorations();
@@ -8563,7 +8581,8 @@ class RocketbrainWorkbench {
 		this.runConfigurationWidget.disabled = !workspaceName || this.context.getContextKeyValue('isWorkspaceTrusted') !== true;
 		this.javaNavigation.hidden = database || !hasProject;
 		for (const element of [this.javaTools, this.javaBottomTools]) element.hidden = database;
-		this.javaRightTools.hidden = database || !hasProject || this.toolWindowBarsHidden;
+		this.javaRightTools.hidden = database || !hasProject ||
+			(this.toolWindowBarsHidden && !this.temporaryToolWindowBarsVisible);
 		for (const element of [this.databaseNavigation, this.databaseTools, this.databaseBottomTools]) {
 			element.hidden = !database;
 		}
@@ -10153,7 +10172,70 @@ class RocketbrainWorkbench {
 		return items;
 	}
 
+	private installTemporaryToolWindowBarReveal(window: Window): void {
+		let firstAltDown = false;
+		let firstAltReleasedAt = 0;
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key !== 'Alt' || event.ctrlKey || event.shiftKey || event.metaKey) {
+				firstAltDown = false;
+				firstAltReleasedAt = 0;
+				this.cancelTemporaryToolWindowBarReveal();
+				return;
+			}
+			if (event.repeat || firstAltDown) return;
+			firstAltDown = true;
+			const secondPress = firstAltReleasedAt > 0 && Date.now() - firstAltReleasedAt <= 700;
+			firstAltReleasedAt = 0;
+			if (!secondPress || !this.toolWindowBarsHidden || this.disposed) return;
+			this.temporaryToolWindowBarFocus = this.root.ownerDocument.activeElement as HTMLElement | null;
+			this.temporaryToolWindowBarsVisible = true;
+			if (!this.layout.isVisible(Parts.ACTIVITYBAR_PART)) {
+				this.layout.setPartHidden(false, Parts.ACTIVITYBAR_PART);
+			}
+			this.javaRightTools.hidden = this.currentMode() !== 'java' ||
+				!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
+			event.preventDefault();
+		};
+		const keyup = (event: KeyboardEvent) => {
+			if (event.key !== 'Alt') return;
+			const revealed = this.temporaryToolWindowBarsVisible;
+			this.cancelTemporaryToolWindowBarReveal();
+			firstAltReleasedAt = firstAltDown && !revealed ? Date.now() : 0;
+			firstAltDown = false;
+		};
+		const blur = () => {
+			firstAltDown = false;
+			firstAltReleasedAt = 0;
+			this.cancelTemporaryToolWindowBarReveal();
+		};
+		window.addEventListener('keydown', keydown, true);
+		window.addEventListener('keyup', keyup, true);
+		window.addEventListener('blur', blur);
+		this.disposables.add({ dispose: () => {
+			blur();
+			window.removeEventListener('keydown', keydown, true);
+			window.removeEventListener('keyup', keyup, true);
+			window.removeEventListener('blur', blur);
+		} });
+	}
+
+	private cancelTemporaryToolWindowBarReveal(): void {
+		if (!this.temporaryToolWindowBarsVisible) return;
+		this.temporaryToolWindowBarsVisible = false;
+		if (this.toolWindowBarsHidden && this.layout.isVisible(Parts.ACTIVITYBAR_PART)) {
+			this.layout.setPartHidden(true, Parts.ACTIVITYBAR_PART);
+		}
+		this.javaRightTools.hidden = this.toolWindowBarsHidden || this.currentMode() !== 'java' ||
+			!(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0);
+		const focused = this.root.ownerDocument.activeElement;
+		if (focused && (this.toolWindowRail.contains(focused) || this.javaRightTools.contains(focused))) {
+			this.temporaryToolWindowBarFocus?.focus();
+		}
+		this.temporaryToolWindowBarFocus = null;
+	}
+
 	private toggleToolWindowBars(): void {
+		this.cancelTemporaryToolWindowBarReveal();
 		this.toolWindowBarsHidden = this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 		this.sideToolWindowBarsHidden.set(this.currentMode(), this.toolWindowBarsHidden);
 		this.sideToolWindowBarsExplicit.set(this.currentMode(), true);
@@ -10183,6 +10265,7 @@ class RocketbrainWorkbench {
 	}
 
 	private applySideToolWindowBars(mode: WorkspaceMode): void {
+		this.cancelTemporaryToolWindowBarReveal();
 		this.toolWindowBarsHidden = this.effectiveSideToolWindowBarsHidden(mode);
 		if (this.layout.isVisible(Parts.ACTIVITYBAR_PART) === this.toolWindowBarsHidden) {
 			this.layout.setPartHidden(this.toolWindowBarsHidden, Parts.ACTIVITYBAR_PART);
@@ -10735,13 +10818,15 @@ class RocketbrainWorkbench {
 		else { close(); focusAfterClose?.focus(); }
 	}
 
-	private showDatabaseToolWindowBarMenu(point: { x: number; y: number }): void {
+	private showToolWindowBarMenu(bar: HTMLElement, point: { x: number; y: number }): void {
 		this.closeToolWindowMenu?.();
-		const opener = this.databaseTopTools.lastElementChild as HTMLButtonElement | null;
+		const opener = bar === this.databaseTopTools
+			? this.databaseTopTools.lastElementChild as HTMLElement | null : bar;
 		if (!opener) return;
-		const document = this.databaseTopTools.ownerDocument;
+		const document = bar.ownerDocument;
 		const viewport = document.defaultView!;
-		const menu = this.element('div', 'rb-tool-window-context-menu rb-database-bar-context-menu');
+		const menu = this.element('div', 'rb-tool-window-context-menu ' +
+			(bar === this.databaseTopTools ? 'rb-database-bar-context-menu' : 'rb-side-bar-context-menu'));
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', 'Tool window bar');
 		menu.style.left = `${Math.max(8, Math.min(point.x, viewport.innerWidth - 234))}px`;
@@ -10749,7 +10834,7 @@ class RocketbrainWorkbench {
 		const names = this.element('button', 'rb-tool-window-context-item');
 		names.type = 'button'; names.textContent = 'Show Tool Window Names';
 		names.setAttribute('role', 'menuitemcheckbox');
-		names.setAttribute('aria-checked', String(this.showDatabaseToolWindowNames));
+		names.setAttribute('aria-checked', String(this.showToolWindowNames));
 		const close = () => {
 			menu.remove();
 			document.removeEventListener('pointerdown', outside, true);
@@ -10770,12 +10855,16 @@ class RocketbrainWorkbench {
 			} else if (event.key === 'Tab') close();
 		};
 		names.addEventListener('click', () => {
-			this.showDatabaseToolWindowNames = !this.showDatabaseToolWindowNames;
-			this.databaseTopTools.classList.toggle('rb-show-tool-window-names', this.showDatabaseToolWindowNames);
-			try { this.layoutStorage?.setItem('rocketbrain.workbench.databaseToolWindowNames',
-				String(this.showDatabaseToolWindowNames)); }
+			this.showToolWindowNames = !this.showToolWindowNames;
+			for (const windowBar of [this.databaseTopTools, this.toolWindowRail, this.javaRightTools]) {
+				windowBar.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
+			}
+			try {
+				this.layoutStorage?.setItem('rocketbrain.workbench.toolWindowNames', String(this.showToolWindowNames));
+				this.layoutStorage?.setItem('rocketbrain.workbench.databaseToolWindowNames', String(this.showToolWindowNames));
+			}
 			catch { /* Keep the current window choice. */ }
-			this.finishCheckedMenuItem(names, this.showDatabaseToolWindowNames, close, opener);
+			this.finishCheckedMenuItem(names, this.showToolWindowNames, close, opener);
 		});
 		menu.append(names); this.root.append(menu);
 		document.addEventListener('pointerdown', outside, true);

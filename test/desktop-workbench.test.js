@@ -4943,6 +4943,99 @@ test('DataGrip header tool window bar right-click toggles names and persists the
   assert.match(css, /\.rb-database-top-tools\.rb-show-tool-window-names/);
 });
 
+test('side tool window bars open the names menu in place and share the header preference', async () => {
+  const first = createWorkbench('intellij');
+  await flush();
+  let prevented = false;
+  first.rail.listeners.get('contextmenu')({ clientX: 19, clientY: 100,
+    preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  const menu = () => first.root.children.find(child => child.className.includes('rb-side-bar-context-menu'));
+  assert.equal(menu().children[0].textContent, 'Show Tool Window Names');
+  assert.equal(menu().children[0].attributes.get('aria-checked'), 'false');
+  menu().children[0].click();
+  assert.equal(menu(), undefined);
+  assert.equal(first.rail.classList.contains('rb-show-tool-window-names'), true);
+  assert.equal(first.javaRightTools.classList.contains('rb-show-tool-window-names'), true);
+  assert.equal(first.profileStorage.get('rocketbrain.workbench.toolWindowNames'), 'true');
+  first.javaRightTools.listeners.get('contextmenu')({ clientX: 1410, clientY: 100,
+    preventDefault() {}, stopPropagation() {} });
+  assert.equal(menu().children[0].attributes.get('aria-checked'), 'true');
+  first.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(menu(), undefined);
+  assert.equal(first.activeElement, first.javaRightTools, 'Escape returns focus to the clicked side bar');
+
+  const restored = createWorkbench('datagrip', false, 1, [], { profileStorage: first.profileStorage });
+  await flush();
+  const header = restored.header.children.find(group => group.className.includes('rb-database-top-tools'));
+  assert.equal(header.classList.contains('rb-show-tool-window-names'), true);
+  assert.equal(restored.rail.classList.contains('rb-show-tool-window-names'), true);
+  await restored.commands.executeCommand('rocketbrain.desktop.toggleSingleToolWindowBar');
+  assert.equal(restored.activityBarVisible, true);
+  restored.rail.listeners.get('contextmenu')({ clientX: 19, clientY: 100,
+    preventDefault() {}, stopPropagation() {} });
+  const sideMenu = restored.root.children.find(child => child.className.includes('rb-side-bar-context-menu'));
+  assert.equal(sideMenu.children[0].attributes.get('aria-checked'), 'true');
+  sideMenu.children[0].click();
+  assert.equal(restored.rail.classList.contains('rb-show-tool-window-names'), false);
+  assert.equal(header.classList.contains('rb-show-tool-window-names'), false);
+  const css = fs.readFileSync(path.join(__dirname, '../desktop/workbench/rocketbrainWorkbench.css'), 'utf8');
+  assert.match(css, /\.rb-workbench-tool-rail\.rb-show-tool-window-names \.rb-workbench-button > \.rb-workbench-label/);
+});
+
+test('double Alt hold temporarily reveals hidden side bars without persisting or changing focus', async () => {
+  const workbench = createWorkbench('intellij');
+  await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleToolWindowBars');
+  assert.equal(workbench.activityBarVisible, false);
+  const saved = workbench.profileStorage.get('rocketbrain.workbench.toolWindowBarsHidden.java');
+  const position = workbench.sidebarPosition;
+  const visibleTools = [...workbench.visible];
+  const editor = workbench.part('workbench.parts.editor');
+  editor.focus();
+  const keydown = (key, options = {}) => workbench.windowListeners.get('keydown')({ key,
+    repeat: false, ctrlKey: false, shiftKey: false, metaKey: false,
+    preventDefault() {}, ...options });
+  const keyup = key => workbench.windowListeners.get('keyup')({ key });
+  keydown('Alt'); keyup('Alt');
+  assert.equal(workbench.activityBarVisible, false, 'one Alt press leaves the saved state intact');
+  keydown('Alt');
+  assert.equal(workbench.activityBarVisible, true);
+  assert.equal(workbench.javaRightTools.hidden, false);
+  assert.equal(workbench.activeElement, editor);
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.toolWindowBarsHidden.java'), saved);
+  assert.equal(workbench.sidebarPosition, position);
+  assert.deepEqual([...workbench.visible], visibleTools, 'the gesture does not open a tool window');
+  workbench.rail.focus();
+  keyup('Alt');
+  assert.equal(workbench.activityBarVisible, false);
+  assert.equal(workbench.javaRightTools.hidden, true);
+  assert.equal(workbench.activeElement, editor, 'release restores focus if the temporary bar held it');
+  keydown('Alt'); keyup('Alt'); keydown('4', { altKey: true });
+  assert.equal(workbench.activityBarVisible, false, 'an Alt shortcut does not trigger the gesture');
+  keydown('Alt'); keyup('Alt'); keydown('Alt');
+  await workbench.commands.executeCommand('rocketbrain.desktop.toggleToolWindowBars');
+  keyup('Alt');
+  assert.equal(workbench.activityBarVisible, true, 'an explicit toggle replaces the temporary state');
+  assert.equal(workbench.profileStorage.get('rocketbrain.workbench.toolWindowBarsHidden.java'), 'false');
+
+  const database = createWorkbench('datagrip');
+  await flush();
+  const dbDown = key => database.windowListeners.get('keydown')({ key, repeat: false,
+    ctrlKey: false, shiftKey: false, metaKey: false, preventDefault() {} });
+  const dbUp = key => database.windowListeners.get('keyup')({ key });
+  dbDown('Alt'); dbUp('Alt'); dbDown('Alt');
+  assert.equal(database.activityBarVisible, true);
+  assert.equal(database.javaRightTools.hidden, true, 'the Java right bar stays out of Database mode');
+  database.windowListeners.get('blur')();
+  assert.equal(database.activityBarVisible, false);
+  assert.equal(database.profileStorage.get('rocketbrain.workbench.toolWindowBarsHidden.database'), undefined);
+  dbDown('Alt'); dbUp('Alt'); dbDown('Alt');
+  database.button('Java Mode').click(); await flush();
+  assert.equal(database.activityBarVisible, true, 'switching modes applies the Java bar preference');
+  assert.equal(database.javaRightTools.hidden, false);
+});
+
 test('DataGrip top tool buttons retain their dragged order across a profile restart', async () => {
   const first = createWorkbench('datagrip');
   await flush();

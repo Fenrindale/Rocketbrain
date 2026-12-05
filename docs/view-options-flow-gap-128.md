@@ -30,3 +30,9 @@
 | 재열기·재시작 | 팝업 재열기에서 체크와 보기, 격리 프로필 재시작 후 Project/Packages·옵션·트리 결과를 확인하고 기본값으로 돌린다. | 같은 연결에서 팝업 재열기·재연결·격리 프로필 재시작 후 메뉴 체크와 트리 결과를 확인하고 기본값으로 돌린다. | Java/Database 전환, 같은 프로필 재시작 후 바 위치·고정·이름·툴바 배열과 메뉴 값을 확인하고 기본값으로 돌린다. |
 
 이 계획은 [기존 7관문 원장](idea-view-settings-seven-gate-20261203.json), [DataGrip View 상태](datagrip-functional-inventory-20261202.json), [설치본 쌍 관찰 절차](clean-room-cli-paired-observation.md)에 연결한다. 공식 도움말의 화면 설명과 소스 검사만으로 어느 관문도 통과 처리하지 않는다. 현재 이번 조사에서 추가로 수락한 원본·Rocketbrain 설치본 동일 입력은 **0건**이다.
+
+## VIEW-128-05 후속 소스 작업 (2026-12-06)
+
+[DataGrip 2026.3 도구창 도움말](https://www.jetbrains.com/help/datagrip/tool-windows.html)의 측면 바 우클릭 `Show Tool Window Names`와 숨긴 측면 바에서 Alt 두 번 누르고 유지하는 경로를 `desktop/workbench/rocketbrainTitlebar.ts`의 실제 Activity Bar 레일과 Java 오른쪽 레일에 연결했다. 이름 선택은 헤더·측면 레일에 함께 적용되고 프로필에 저장된다. Alt 유지는 바의 가시성만 임시로 바꾸며 저장된 Java/Database 숨김 값과 도구창 자체의 열림 상태를 변경하지 않는다. Alt 해제, 창 포커스 상실, 다른 키 입력, 모드 전환 때 원래 가시성으로 돌아간다. 임시 레일에 포커스가 남아 있으면 이전 포커스로 돌아간다. `desktop/workbench/rocketbrainWorkbench.css`에서 고정 폭 측면 레일의 이름을 세로 방향으로 표시한다.
+
+`node --test test/desktop-workbench.test.js`의 소스 UI 모형 테스트 **336/336 통과**. 원본·설치본의 동일 입력, Windows Alt 메뉴 가로채기 여부, 실제 화면의 측면 이름 방향·팝업 위치·키 타이밍은 이 작업에서 새로 확인하지 않았다. 따라서 위 7관문 중 설치본 쌍 수락은 여전히 **0건**이다.

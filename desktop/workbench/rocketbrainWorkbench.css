@@ -825,6 +825,24 @@
 	color: var(--vscode-activityBar-inactiveForeground, var(--vscode-foreground));
 }
 
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail.rb-show-tool-window-names .rb-workbench-button {
+	flex-direction: column;
+	min-height: 34px;
+	height: auto;
+	gap: 4px;
+	padding-block: 5px;
+}
+
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail.rb-show-tool-window-names .rb-workbench-button > .rb-workbench-label {
+	display: block;
+	max-height: 128px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	writing-mode: vertical-rl;
+	transform: rotate(180deg);
+	font-size: 11px;
+}
+
 .monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button[aria-pressed='true'],
 .monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button:hover {
 	color: var(--vscode-activityBar-foreground, var(--vscode-foreground));
