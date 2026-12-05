@@ -314,7 +314,7 @@
       "evidence": [
         {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "line": 826,
+          "line": 830,
           "anchor": "key: 'rocketbrain.database.dataEditor.paginationPosition'"
         },
         {
