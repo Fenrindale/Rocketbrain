@@ -1198,6 +1198,104 @@ test('DataGrip Code Folding stages arrow visibility and Java import folding unti
   assert.equal(button(java, 'Code Folding'), undefined, 'the DataGrip page stays in database mode');
 });
 
+test('DataGrip File Colors stages a local scope color and applies it to the active project tab', async () => {
+  const profileStorage = new Map();
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    profileStorage, workspaceFolders: [folder], activeEditor: { resource }
+  });
+  const document = workbench.root.ownerDocument;
+  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = 'initial';
+  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
+  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const stored = () => [...profileStorage].filter(([key]) => key.startsWith('rocketbrain.workbench.fileColors.v1:'));
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  await flush();
+  assert.equal(field('Enable file colors').checked, true);
+  assert.equal(field('Use in editor tabs').checked, true);
+  assert.equal(field('Use in project view').disabled, true);
+  assert.ok(button('Manage Scopes…'), 'the scope-management entry stays in the File Colors page');
+  button('Add').click();
+  assert.equal(field('Color for Files').value, '#b8cbe8');
+  field('Color for Files').value = '#3377aa';
+  field('Color for Files').listeners.get('change')();
+  assert.deepEqual(stored(), []);
+  assert.equal(activeTab.style.backgroundColor, 'initial', 'staged color is not painted');
+  button('Cancel').click();
+  assert.deepEqual(stored(), []);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  button('Add').click();
+  field('Color for Files').value = '#3377aa';
+  field('Color for Files').listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(stored().length, 1);
+  assert.deepEqual(JSON.parse(stored()[0][1]).associations, [{ scopeId: 'files', color: '#3377aa' }]);
+  assert.equal(activeTab.style.backgroundColor, '#3377aa');
+  field('Enable file colors').checked = false;
+  field('Enable file colors').listeners.get('change')();
+  button('Cancel').click();
+  assert.equal(activeTab.style.backgroundColor, '#3377aa', 'Cancel keeps the last applied color');
+  assert.equal(JSON.parse(stored()[0][1]).enabled, true);
+
+  const reopened = createWorkbench('datagrip', false, 1, [], {
+    profileStorage, workspaceFolders: [folder], activeEditor: { resource }
+  });
+  await reopened.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  const savedFields = descendants(reopened.root.querySelector('.rb-settings-backdrop').children[0]);
+  assert.equal(savedFields.find(element => element.attributes.get('aria-label') === 'Color for Files').value, '#3377aa');
+});
+
+test('DataGrip File Colors respects named-scope order and withholds a stale match', async () => {
+  const profileStorage = new Map();
+  const folder = { name: 'demo', uri: { scheme: 'file', authority: '', path: '/workspace/demo' } };
+  const resource = { scheme: 'file', authority: '', path: '/workspace/demo/src/query.sql' };
+  let stale = false;
+  const calls = [];
+  const workbench = createWorkbench('datagrip', false, 1, [], {
+    profileStorage, workspaceFolders: [folder], activeEditor: { resource },
+    externalCommands: {
+      'rocketbrain.db.fileScopesState': () => ({ revision: 'r1', scopes: [{ id: 'scope:sql', name: 'SQL files' }] }),
+      'rocketbrain.db.fileScopeMatches': request => {
+        calls.push(request); return stale ? undefined : request.scopeId === 'scope:sql' && request.relativePath === 'src/query.sql';
+      }
+    }
+  });
+  const document = workbench.root.ownerDocument;
+  const activeTab = document.createElement('div'); activeTab.style.backgroundColor = '';
+  const nativeQuery = workbench.root.querySelectorAll.bind(workbench.root);
+  workbench.root.querySelectorAll = selector => selector.includes('.tab.active') ? [activeTab] : nativeQuery(selector);
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-colors' });
+  await flush(); await flush();
+  button('Add').click();
+  field('Color for Files').value = '#cc5544'; field('Color for Files').listeners.get('change')();
+  button('Add').click();
+  field('Color for SQL files').value = '#2255bb'; field('Color for SQL files').listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '#2255bb');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),
+    { scopeId: 'scope:sql', relativePath: 'src/query.sql', expectedRevision: 'r1' });
+  const list = descendants(dialog()).find(element => element.className === 'rb-file-colors-list');
+  list.children[1].children.find(element => element.tag === 'button' && element.textContent === 'Up').click();
+  button('Apply').click(); await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '#cc5544', 'the final matching association wins');
+  stale = true;
+  workbench.updateContext('rocketbrain.workspaceMode', 'intellij');
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip');
+  await flush(); await flush();
+  assert.equal(activeTab.style.backgroundColor, '', 'stale scope matching does not retain a misleading color');
+});
+
 test('Keymap exposes active bindings and Menus stages real toolbar edits while Advanced lists its remaining limit', async () => {
   const workbench = createWorkbench('intellij');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);

@@ -3153,6 +3153,13 @@
 .monaco-workbench.rb-workbench .rb-settings-plugin-name { margin: 0 0 8px; font-size: 15px; }
 .monaco-workbench.rb-workbench .rb-settings-plugin-description { line-height: 1.45; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-settings-footer { min-height: 49px; }
+.monaco-workbench.rb-workbench .rb-file-colors-list { display: grid; gap: 6px; margin: 8px 0; }
+.monaco-workbench.rb-workbench .rb-file-color-columns { display: flex; gap: 8px; color: var(--vscode-descriptionForeground); font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-file-color-columns span:first-child { flex: 1 1 auto; }
+.monaco-workbench.rb-workbench .rb-file-color-row,
+.monaco-workbench.rb-workbench .rb-file-color-add { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-file-color-row .rb-settings-field-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-file-color-picker { width: 42px; height: 28px; padding: 0; border: 0; background: transparent; }
 .monaco-workbench.rb-workbench .rb-settings-status { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-settings-footer .rb-clone-actions { flex-wrap: wrap; }
 .monaco-workbench.rb-workbench .rb-project-structure-navigation {
