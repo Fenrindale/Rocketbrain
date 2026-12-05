@@ -145,6 +145,24 @@ test('DataGrip Copy dialog copies a named file to a chosen directory and opens i
   } finally { await ui.dispose(); }
 });
 
+test('DataGrip editor title Copy accepts the clicked URI even when another editor is active', async () => {
+  const ui = await host({ onCommand(id, request) {
+    if (id === 'rocketbrain.desktop.copyProjectFileDialog') return {
+      action: 'copy', values: { newName: 'clicked-copy.sql', directory: request.directory,
+        openInEditor: false },
+    };
+  } });
+  try {
+    const clicked = path.join(ui.project, 'clicked.sql');
+    await fs.writeFile(clicked, 'SELECT clicked;');
+    await fs.writeFile(path.join(ui.project, 'active.sql'), 'SELECT active;');
+    ui.vscode.window.activeTextEditor = { document: { uri: uri(path.join(ui.project, 'active.sql')) } };
+    const copied = await ui.handlers.get(commands.copyItem)(uri(clicked));
+    assert.equal(await fs.readFile(copied.fsPath, 'utf8'), 'SELECT clicked;');
+    assert.deepEqual(ui.calls.errors, []);
+  } finally { await ui.dispose(); }
+});
+
 test('DataGrip Copy cancellation preserves files and collision can reopen with retained inputs', async () => {
   let call = 0;
   const ui = await host({ onCommand(id, request) {

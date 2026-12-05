@@ -52,21 +52,37 @@ async function copyProjectFile({ source, directory, name, roots, allowExternalDi
   if (inside(realSource, destination) && sourceStat.isDirectory()) {
     throw Error('A directory cannot be copied into itself or a child directory.');
   }
-  try {
-    await fs.lstat(destination);
+  const collision = () => {
     const error = Error('A file or directory with that name already exists.');
     error.code = 'EEXIST';
-    throw error;
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    return error;
+  };
+  if (sourceStat.isDirectory()) {
+    try { await fs.mkdir(destination); }
+    catch (error) { if (error.code === 'EEXIST') throw collision(); throw error; }
+    try {
+      for (const entry of await fs.readdir(source)) {
+        await fs.cp(path.join(source, entry), path.join(destination, entry),
+          { recursive: true, force: false, errorOnExist: true, dereference: false });
+      }
+    } catch (error) {
+      throw Error(`Directory copy failed. Inspect the incomplete destination at ${destination}: ${error.message}`);
+    }
+    return destination;
+  }
   const staging = path.join(realDirectory, `.rocketbrain-copy-${randomUUID()}`);
   try {
-    await fs.cp(source, staging, { recursive: true, force: false, errorOnExist: true, dereference: false });
-    await fs.rename(staging, destination);
-    return destination;
+    await fs.cp(source, staging, { force: false, errorOnExist: true, dereference: false });
+    try { await fs.link(staging, destination); }
+    catch (error) { if (error.code === 'EEXIST') throw collision(); throw error; }
   } catch (error) {
     await fs.rm(staging, { recursive: true, force: true });
     throw error;
   }
+  // The hard link publishes a complete file without replacing a name created concurrently.
+  // A failed cleanup can leave only an extra staged link, not a failed copy.
+  await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+  return destination;
 }
 
 module.exports = { copyProjectFile, validateCopyName };

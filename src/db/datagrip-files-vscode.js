@@ -314,7 +314,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     trusted();
     if (!isDataGripMode()) throw Error('Switch to DataGrip mode before copying a project file.');
     const active = vscode.window.activeTextEditor?.document.uri;
-    const item = target || (active?.scheme === 'file' ? { kind: 'file', resourceUri: active } : selected());
+    const explicit = target?.scheme === 'file' && typeof target.fsPath === 'string' ?
+      { kind: 'file', resourceUri: target } : target;
+    const item = explicit || (active?.scheme === 'file' ? { kind: 'file', resourceUri: active } : selected());
     if (!item || !['file', 'directory'].includes(item.kind) || item.resourceUri?.scheme !== 'file') {
       throw Error('Choose a project file or directory in Files.');
     }

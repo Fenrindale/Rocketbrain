@@ -46,6 +46,57 @@ test('copyProjectFile refuses collisions, traversal, nested destination, and out
     await fs.rm(outside, { recursive: true, force: true }); }
 });
 
+test('copyProjectFile never replaces a file created while staging the copy', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-'));
+  const originalLink = fs.link;
+  try {
+    const source = path.join(root, 'source.sql'), destination = path.join(root, 'copy.sql');
+    await fs.writeFile(source, 'SELECT source;');
+    fs.link = async (staging, target) => {
+      assert.equal(target, destination);
+      await fs.writeFile(destination, 'SELECT concurrent;');
+      return originalLink(staging, target);
+    };
+    await assert.rejects(copyProjectFile({ source, directory: root, name: 'copy.sql', roots: [root] }),
+      /already exists/);
+    assert.equal(await fs.readFile(destination, 'utf8'), 'SELECT concurrent;');
+    assert.equal(await fs.readFile(source, 'utf8'), 'SELECT source;');
+    assert.deepEqual((await fs.readdir(root)).sort(), ['copy.sql', 'source.sql']);
+  } finally { fs.link = originalLink; await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('copyProjectFile reserves a directory name before writing and leaves an incomplete copy visible on failure', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-'));
+  const originalMkdir = fs.mkdir, originalCp = fs.cp;
+  try {
+    const source = path.join(root, 'source'), destination = path.join(root, 'copy');
+    await fs.mkdir(source);
+    await fs.writeFile(path.join(source, 'a.sql'), 'SELECT a;');
+    await fs.writeFile(path.join(source, 'b.sql'), 'SELECT b;');
+    fs.mkdir = async (target, ...args) => {
+      if (target === destination) {
+        await originalMkdir(destination);
+        await fs.writeFile(path.join(destination, 'concurrent.sql'), 'SELECT concurrent;');
+      }
+      return originalMkdir(target, ...args);
+    };
+    await assert.rejects(copyProjectFile({ source, directory: root, name: 'copy', roots: [root] }),
+      /already exists/);
+    assert.deepEqual(await fs.readdir(destination), ['concurrent.sql']);
+    fs.mkdir = originalMkdir;
+    await fs.rm(destination, { recursive: true, force: true });
+    fs.cp = async (from, to, options) => {
+      if (path.basename(from) === 'b.sql') throw Error('disk error');
+      return originalCp(from, to, options);
+    };
+    await assert.rejects(copyProjectFile({ source, directory: root, name: 'copy', roots: [root] }),
+      /incomplete destination/);
+    assert.deepEqual(await fs.readdir(destination), ['a.sql']);
+    assert.equal(await fs.readFile(path.join(source, 'b.sql'), 'utf8'), 'SELECT b;');
+  } finally { fs.mkdir = originalMkdir; fs.cp = originalCp;
+    await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('copyProjectFile rejects a nested symbolic link before creating a destination', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-'));
   try {
