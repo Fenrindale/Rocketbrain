@@ -18,7 +18,9 @@
     "duckdbPersistentWritableMemorySupported": false,
     "duckdbArbitraryJdbcUrlSupported": false,
     "realMysqlMariaDbTrustFlowVerified": false,
-    "fullOfflineSuiteCompleted": false,
+    "fullOfflineSuiteCompleted": true,
+    "codeAndPackageCommitCi": { "commit": "9321aff73424cbdb425025255eef96d27a7f50ca",
+      "workflowsPassed": 10, "workflowsTotal": 10, "windowsOfflineAndVsixPassed": true },
     "isolatedPackage": {
       "vsixFilesVerified": 41,
       "vsixSha256": "eaf990bee0eb7829979b53f5179dc383816b917fb2d2e00a97c6662388c1c615",
