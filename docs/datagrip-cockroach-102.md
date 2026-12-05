@@ -4,6 +4,8 @@ The [DataGrip 2026.3 CockroachDB article](https://www.jetbrains.com/help/datagri
 
 Rocketbrain implements a separate CockroachDB route in the central Data Sources dialog. It never treats an ordinary PostgreSQL source as CockroachDB. It uses a user approved local PostgreSQL JDBC JAR for the documented PostgreSQL wire protocol, then checks the selected database and schema and requires `SELECT version()` to identify the server as CockroachDB. The result view and Explorer use a bounded, read-only persistent JDBC session.
 
+The verified TLS source approval cache includes the root CA file's SHA-256. A replacement at the same path requires a new approval; a change during approval or connection is rejected. This check passed with an owned local CA fixture. A secure CockroachDB server was not available for a live TLS handshake test.
+
 | Route | State in this slice |
 | --- | --- |
 | Default Host, Port, Database, one schema | Live fixture passed Add, Test, Apply, reopen, Explorer table and columns, SQL console and result; no installed GUI interaction. |

@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createCockroachDialogAdapter } = require('../src/db/cockroach-dialog-adapter');
 const { cockroachProfile, cockroachJdbcUrl } = require('../src/db/cockroach-jdbc-route');
@@ -47,6 +49,48 @@ test('a PostgreSQL wire endpoint must identify as CockroachDB before Test succee
   await assert.rejects(adapter.test({ profile, password: '' }), /did not identify itself as CockroachDB/);
   assert.equal(closed, true);
   await adapter.dispose();
+});
+
+test('verified TLS source approval is tied to the root CA bytes, including changes during approval', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-cockroach-ca-'));
+  assert.equal(path.dirname(directory), os.tmpdir());
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const ca = path.join(directory, 'root.crt');
+  fs.writeFileSync(ca, 'first owned root CA');
+  const jar = path.resolve('test', 'fixtures', 'pgjdbc.jar');
+  const profile = { id: randomUUID(), name: 'Owned TLS fixture', host: 'localhost',
+    port: 26257, database: 'defaultdb', schema: 'public', user: 'root', jar,
+    connectionType: 'default', authMode: 'no-auth', tlsMode: 'verify-full', ca };
+  let approvals = 0, opens = 0, changeDuringApproval = false;
+  const adapter = createCockroachDialogAdapter({
+    state: { get: () => undefined, update: async () => {} },
+    getJavaHome: () => path.resolve('test', 'jdk'), approve: async () => true,
+    approveSource: async () => {
+      approvals++;
+      if (changeDuringApproval) fs.writeFileSync(ca, 'changed while approval was open');
+      return true;
+    },
+    inspect: async () => ({ jar, driverClass: 'org.postgresql.Driver',
+      sha256: 'a'.repeat(64), classpathFingerprint: 'b'.repeat(64), size: 1024, libraries: [] }),
+    open: async () => {
+      opens++;
+      return { catalog: { connection: { product: 'PostgreSQL',
+        catalog: 'defaultdb', schema: 'public' }, objects: [] },
+        run: async () => ({ rows: [['CockroachDB fixture']] }), close: async () => {} };
+    }
+  });
+  t.after(() => adapter.dispose());
+  await adapter.test({ profile });
+  assert.equal(approvals, 1);
+  fs.writeFileSync(ca, 'second owned root CA');
+  await adapter.test({ profile });
+  assert.equal(approvals, 2, 'replacing a CA at the same path requires renewed approval');
+  assert.equal(opens, 2);
+  fs.writeFileSync(ca, 'third owned root CA');
+  changeDuringApproval = true;
+  await assert.rejects(adapter.test({ profile }), /changed during approval/);
+  assert.equal(approvals, 3);
+  assert.equal(opens, 2, 'a CA changed during approval cannot reach the JDBC connector');
 });
 
 test('central Add, Test, Apply, Explorer and SQL read owned CockroachDB',

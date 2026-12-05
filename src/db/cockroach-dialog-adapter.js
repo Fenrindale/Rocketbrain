@@ -1,6 +1,7 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
+const fs = require('node:fs/promises');
 const { examineJdbcDriver, openJdbcSession } = require('./jdbc');
 const { validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { cockroachProfile, cockroachJdbcUrl } = require('./cockroach-jdbc-route');
@@ -63,16 +64,29 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
   }
   async function sourceApproval(profile) {
     trusted();
+    const caSha256 = await caFingerprint(profile);
     const endpoint = `${profile.host}:${profile.port}/${profile.database}`;
     const cached = sourceApprovals.get(profile.id);
     if (cached?.endpoint === endpoint && cached.tlsMode === profile.tlsMode &&
-        cached.ca === profile.ca && cached.expires > Date.now()) return;
+        cached.ca === profile.ca && cached.caSha256 === caSha256 && cached.expires > Date.now()) return;
     if (!await approveSource({ name: profile.name, endpoint, tlsMode: profile.tlsMode,
-      ca: profile.ca, warning: 'Connect only to a CockroachDB cluster you trust.' }))
+      ca: profile.ca, caSha256, warning: 'Connect only to a CockroachDB cluster you trust.' }))
       throw fail('CockroachDB source approval was cancelled.');
     trusted();
-    sourceApprovals.set(profile.id, { endpoint, tlsMode: profile.tlsMode, ca: profile.ca,
+    if (await caFingerprint(profile) !== caSha256)
+      throw fail('The CockroachDB root CA file changed during approval. Review it again.');
+    sourceApprovals.set(profile.id, { endpoint, tlsMode: profile.tlsMode, ca: profile.ca, caSha256,
       expires: Date.now() + 5 * 60 * 1000 });
+  }
+  async function caFingerprint(profile) {
+    if (profile.tlsMode !== 'verify-full') return undefined;
+    try {
+      const details = await fs.stat(profile.ca);
+      if (!details.isFile() || details.size < 1 || details.size > 1024 * 1024) throw Error();
+      const bytes = await fs.readFile(profile.ca);
+      if (!bytes.length || bytes.length > 1024 * 1024) throw Error();
+      return createHash('sha256').update(bytes).digest('hex');
+    } catch { throw fail('Choose a readable CockroachDB root CA file of at most 1 MiB.'); }
   }
   function details(catalog, profile) {
     const connection = catalog?.connection;
@@ -85,11 +99,18 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
     return connection;
   }
   async function connect(profile, approved, password) {
+    trusted();
     if (profile.authMode === 'no-auth' && password) throw fail('No auth does not accept a password.');
     if (typeof password !== 'string') throw fail('Enter a CockroachDB password or leave it empty.');
+    const caSha256 = sourceApprovals.get(profile.id)?.caSha256;
+    if (profile.tlsMode === 'verify-full' && await caFingerprint(profile) !== caSha256)
+      throw fail('The CockroachDB root CA file changed. Review the source again.');
+    trusted();
     const jdbc = await open({ javaHome: getJavaHome(), profile: approved,
       credential: { url: cockroachJdbcUrl(profile), user: profile.user, password } });
     try {
+      if (profile.tlsMode === 'verify-full' && await caFingerprint(profile) !== caSha256)
+        throw fail('The CockroachDB root CA file changed while connecting.');
       details(jdbc.catalog, profile);
       const identity = await jdbc.run({ operation: 'query', sql: 'SELECT version()', maxRows: 1 });
       if (typeof identity.rows?.[0]?.[0] !== 'string' ||
