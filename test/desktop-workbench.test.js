@@ -5477,6 +5477,49 @@ test('existing-sources creation reviews libraries, module, SDK and frameworks wi
   });
 });
 
+test('existing-sources Frameworks selection is preserved through Back and committed only on Create', async () => {
+  const workbench = createWorkbench('intellij');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const request = { path: 'C:\\Projects\\spring-source', name: 'spring-source', creation: true,
+    sourceRoots: [{ relative: 'src/main/java', role: 'main source' }],
+    libraryCandidates: [], sdkChoices: [{ name: 'JavaSE-25', path: 'C:\\JDK\\25' }],
+    frameworkCandidates: [{ id: 'spring', label: 'Spring', incomplete: false,
+      files: [{ relative: 'src/main/java/AppConfig.java', kind: 'spring-configuration-java',
+        sha256: 'a'.repeat(64) }] }] };
+  const pending = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  const dialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  for (let index = 0; index < 5; index++) action('Next').click();
+  assert.equal(field('Framework Spring').disabled, false);
+  assert.equal(field('Framework Spring').checked, false);
+  field('Framework Spring').checked = true;
+  assert.ok(descendants(dialog).some(element => element.textContent === 'Java configuration'));
+  field('Group configuration files by Type').checked = false;
+  field('Group configuration files by Directory').checked = true;
+  field('Group configuration files by Directory').listeners.get('change')();
+  assert.ok(descendants(dialog).some(element => element.textContent === 'src/main/java'));
+  action('Back').click();
+  action('Next').click();
+  assert.equal(field('Framework Spring').checked, true);
+  action('Create').click();
+  assert.deepEqual((await pending).frameworks, ['spring']);
+
+  const cancelled = workbench.commands.executeCommand('rocketbrain.desktop.existingSourcesConfigurationDialog', request);
+  await flush();
+  const nextDialog = descendants(workbench.root).find(element =>
+    element.className.split(' ').includes('rb-existing-sources-config-dialog'));
+  const nextField = label => descendants(nextDialog).find(element => element.attributes.get('aria-label') === label);
+  const nextAction = label => descendants(nextDialog).find(element => element.tag === 'button' && element.textContent === label);
+  for (let index = 0; index < 5; index++) nextAction('Next').click();
+  assert.equal(nextField('Framework Spring').checked, false);
+  nextField('Framework Spring').checked = true;
+  nextAction('Cancel').click();
+  assert.equal((await cancelled).status, 'cancelled');
+});
+
 test('existing-sources wizard splits physical source folders and accepts a newly picked SDK', async () => {
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
     'rocketbrain.java.existingSources.pickSdk': request => {

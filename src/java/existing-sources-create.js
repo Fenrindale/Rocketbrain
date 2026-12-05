@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { inspectJdk } = require('./new-project-core');
 const { verifyProjectReview, reviewExistingSourcesConfiguration } = require('./project-import');
+const { detectExistingSourcesFrameworks } = require('./existing-sources-frameworks');
 
 const LIBRARY_LIMIT = 32;
 const LIBRARY_BYTES = 128 * 1024 * 1024;
@@ -190,10 +191,21 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
   if (!choices || typeof choices !== 'object' ||
       !Array.isArray(choices.libraries) || new Set(choices.libraries).size !== choices.libraries.length ||
       choices.libraries.length > LIBRARY_LIMIT || !Array.isArray(choices.frameworks) ||
-      choices.frameworks.length) {
+      choices.frameworks.length > 1 || new Set(choices.frameworks).size !== choices.frameworks.length ||
+      choices.frameworks.some(value => value !== 'spring')) {
     throw fail('options', 'Review Java modules, local libraries and available framework support before creating.');
   }
   const modules = reviewedModules(current, config, choices);
+  if (choices.frameworks.length && modules.length !== 1) {
+    throw fail('frameworks', 'Select Spring support in a project with one reviewed Java module.');
+  }
+  const frameworkCandidate = choices.frameworks.length
+    ? detectExistingSourcesFrameworks(review, config.sourceRoots).find(item => item.id === 'spring') : null;
+  if (choices.frameworks.length && !frameworkCandidate) {
+    throw fail('frameworks', 'Spring configuration is no longer detected in the selected sources. Review the Frameworks page again.');
+  }
+  const frameworkFiles = frameworkCandidate?.files.map(item => ({
+    relative: item.relative, kind: item.kind, sha256: item.sha256 })) || [];
   const available = existingSourceLibraries(review);
   const selected = choices.libraries.map(relative => available.find(item => item.relative === relative));
   if (selected.some(item => !item)) throw fail('libraries', 'A selected library changed. Review local JARs again.');
@@ -214,7 +226,10 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
     sourceRoots: [...config.sourceRoots], libraries: selected.map(item => item.relative),
     ...(modules.length === 1 && { moduleName: modules[0].name }),
     modules: modules.map(item => ({ ...item })), sdk: sdk.name, sdkPath: fs.realpathSync.native(sdk.path),
-    frameworks: [] };
+    frameworks: [...choices.frameworks],
+    ...(frameworkCandidate && { frameworkFiles: frameworkFiles.map(item => ({
+      relative: item.relative, kind: item.kind })),
+    frameworkScanIncomplete: frameworkCandidate.incomplete }) };
   const moduleByRoot = new Map(modules.map(module => [module.root, module]));
   const moduleFiles = modules.flatMap(module => {
     const directory = path.resolve(current.root, module.root);
@@ -244,12 +259,14 @@ async function prepareExistingSourcesProject(review, configuration, choices) {
   });
   const files = Object.freeze([...moduleFiles, [projectFile, JSON.stringify(project, null, 2) + '\n']]);
   const reviewId = crypto.createHash('sha256').update(JSON.stringify([current.reviewId, config,
-    selected.map(item => [item.relative, item.sha256]), sdk.name, fs.realpathSync.native(sdk.path),
+    selected.map(item => [item.relative, item.sha256]), frameworkFiles,
+    sdk.name, fs.realpathSync.native(sdk.path),
     files.map(([name, data]) => [name, crypto.createHash('sha256').update(data).digest('hex')])])).digest('hex');
   return Object.freeze({ status: 'ready', root: current.root, name: config.name, format: config.format,
     sourceRoots: Object.freeze([...config.sourceRoots]), libraries: Object.freeze(selected),
     modules,
     sdk: Object.freeze({ name: sdk.name, path: fs.realpathSync.native(sdk.path) }),
+    frameworks: Object.freeze([...choices.frameworks]),
     projectFile, files, reviewId });
 }
 
@@ -299,7 +316,8 @@ async function createExistingSourcesProject(review, configuration, choices, expe
     } else fs.linkSync(stagedMetadata, targetMetadata);
     return { status: 'created', root, name: plan.name, format: plan.format,
       sourceRoots: plan.sourceRoots, libraries: plan.libraries.map(item => item.relative),
-      modules: plan.modules, sdk: plan.sdk, metadataPath: targetMetadata };
+      modules: plan.modules, sdk: plan.sdk, frameworks: plan.frameworks,
+      metadataPath: targetMetadata };
   } catch (error) {
     for (const [staged, target] of linked.reverse()) {
       try {

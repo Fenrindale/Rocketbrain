@@ -439,6 +439,8 @@ interface ProjectStructureDialogState {
 		jdk: string | null; languageLevel: string | null; outputRoots: string[];
 		sourceRoots: { path: string; name: string; scope: string; generated: boolean; unavailable: boolean }[];
 		libraries: { name: string; path: string | null; kind: string | null }[];
+		facets?: { id: string; name: string; files: { relative: string; kind: string }[];
+			scanIncomplete: boolean }[];
 		editableSources: boolean; revision: string }[];
 	restricted: boolean; problem: string | null;
 }
@@ -4184,7 +4186,10 @@ class RocketbrainWorkbench {
 
 	private existingSourcesConfigurationDialog(request: { path: string; name: string; sourceRoots: { relative: string; role: string; moduleRoot?: string }[];
 		creation?: boolean; libraryCandidates?: { relative: string; size: number }[];
-		sdkChoices?: { name: string; path: string }[]; reviewId?: string; creationBlocker?: string }):
+		sdkChoices?: { name: string; path: string }[];
+		frameworkCandidates?: { id: 'spring'; label: 'Spring'; files: { relative: string;
+			kind: 'spring-configuration-java' | 'spring-beans-xml'; sha256: string }[]; incomplete: boolean }[];
+		reviewId?: string; creationBlocker?: string }):
 		Promise<{ status: 'selected'; name: string; location: string; format: 'directory' | 'file'; sourceRoots: string[];
 			create?: boolean; libraries?: string[]; moduleName?: string; output?: string;
 			modules?: { root: string; name: string; sourceRoots: string[]; output: string; dependsOn: string[] }[];
@@ -4196,6 +4201,7 @@ class RocketbrainWorkbench {
 		const advanced = request.creation === true;
 		const libraryCandidates = request.libraryCandidates || [];
 		const sdkChoices = [...(request.sdkChoices || [])];
+		const frameworkCandidates = request.frameworkCandidates || [];
 		if (!physicalPath || typeof request.name !== 'string' || !request.name || request.name.length > 120 ||
 			!Array.isArray(roots) || !roots.length || roots.length > 16 ||
 			roots.some(item => !item || typeof item.relative !== 'string' || !item.relative || item.relative.length > 256 ||
@@ -4212,7 +4218,16 @@ class RocketbrainWorkbench {
 					item.relative.length > 256 || !Number.isSafeInteger(item.size) || item.size < 0) ||
 				!Array.isArray(sdkChoices) || sdkChoices.length > 32 ||
 				sdkChoices.some(item => !item || !/^JavaSE-(?:1\.8|\d{1,2})$/.test(item.name) ||
-					typeof item.path !== 'string' || item.path.length > 4096)))) {
+					typeof item.path !== 'string' || item.path.length > 4096) ||
+				!Array.isArray(frameworkCandidates) || frameworkCandidates.length > 1 ||
+				frameworkCandidates.some(item => item?.id !== 'spring' || item.label !== 'Spring' ||
+					!Array.isArray(item.files) || !item.files.length || item.files.length > 16 ||
+					typeof item.incomplete !== 'boolean' || item.files.some(file =>
+						typeof file.relative !== 'string' || !file.relative || file.relative.length > 4096 ||
+						/^(?:[a-z]:|[\\/])/.test(file.relative) ||
+						file.relative.split(/[\\/]/).some(segment => !segment || segment === '.' || segment === '..') ||
+						!['spring-configuration-java', 'spring-beans-xml'].includes(file.kind) ||
+						!/^[a-f0-9]{64}$/.test(file.sha256)))))) {
 			throw new Error('Choose reviewed project source folders before configuring the project.');
 		}
 		if (this.closeDialog || this.disposed) throw new Error('Finish the current dialog before importing another project.');
@@ -4381,8 +4396,63 @@ class RocketbrainWorkbench {
 		const frameworks = this.element('section', 'rb-existing-sources-config-page');
 		frameworks.setAttribute('aria-label', 'Frameworks'); frameworks.hidden = true;
 		const frameworksHeading = this.element('p', 'rb-existing-sources-description');
-		frameworksHeading.textContent = 'No framework configuration is available for this Java source project.';
+		frameworksHeading.textContent = frameworkCandidates.length
+			? 'Enable support for detected frameworks and review their configuration files.'
+			: 'No supported framework configuration was detected in this Java source project.';
 		frameworks.append(frameworksHeading);
+		const frameworkCheckboxes = frameworkCandidates.map(candidate => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const input = this.element('input', ''); input.type = 'checkbox'; input.value = candidate.id;
+			input.setAttribute('aria-label', 'Framework ' + candidate.label);
+			const caption = this.element('span', ''); caption.textContent = candidate.label;
+			label.append(input, caption); frameworks.append(label);
+			return input;
+		});
+		const frameworkGrouping = this.element('div', 'rb-existing-sources-root-choices');
+		const groupingInputs = (['Type', 'Directory'] as const).map((caption, index) => {
+			const label = this.element('label', 'rb-existing-sources-choice');
+			const input = this.element('input', ''); input.type = 'radio';
+			input.name = 'rb-existing-sources-framework-group'; input.value = caption.toLowerCase();
+			input.checked = index === 0; input.setAttribute('aria-label', 'Group configuration files by ' + caption);
+			const text = this.element('span', ''); text.textContent = 'Group by ' + caption;
+			label.append(input, text); frameworkGrouping.append(label);
+			return input;
+		});
+		const frameworkFiles = this.element('div', 'rb-existing-sources-root-choices');
+		frameworks.append(frameworkGrouping, frameworkFiles);
+		const activeFrameworkFiles = () => frameworkCandidates.flatMap(candidate => candidate.files.filter(file =>
+			file.kind === 'spring-beans-xml' || roots.some((item, index) => checkboxes[index].checked &&
+				(item.relative === '.' || file.relative === item.relative || file.relative.startsWith(item.relative + '/')))));
+		const renderFrameworkFiles = () => {
+			frameworkFiles.replaceChildren();
+			const files = activeFrameworkFiles();
+			for (const [index, input] of frameworkCheckboxes.entries()) {
+				input.disabled = !frameworkCandidates[index].files.some(file => files.includes(file)) ||
+				separateModules.checked && !separateModules.disabled;
+				if (input.disabled) input.checked = false;
+			}
+			if (!files.length) return;
+			const byDirectory = groupingInputs[1].checked;
+			const groups = new Map<string, string[]>();
+			for (const file of files) {
+				const group = byDirectory ? file.relative.split('/').slice(0, -1).join('/') || '.' :
+					file.kind === 'spring-beans-xml' ? 'Spring XML' : 'Java configuration';
+				groups.set(group, [...(groups.get(group) || []), file.relative]);
+			}
+			for (const [group, paths] of [...groups].sort((left, right) => left[0].localeCompare(right[0]))) {
+				const heading = this.element('p', 'rb-existing-sources-description'); heading.textContent = group;
+				frameworkFiles.append(heading);
+				for (const relative of paths.sort()) {
+					const item = this.element('p', 'rb-existing-sources-description'); item.textContent = relative;
+					frameworkFiles.append(item);
+				}
+			}
+		};
+		for (const input of checkboxes) input.addEventListener('change', renderFrameworkFiles);
+		for (const input of groupingInputs) input.addEventListener('change', renderFrameworkFiles);
+		oneModule.addEventListener('change', renderFrameworkFiles);
+		separateModules.addEventListener('change', renderFrameworkFiles);
+		renderFrameworkFiles();
 		const status = this.element('p', 'rb-existing-sources-error');
 		status.setAttribute('role', 'alert'); status.hidden = true;
 		const actions = this.element('div', 'rb-existing-sources-actions');
@@ -4416,11 +4486,12 @@ class RocketbrainWorkbench {
 			const pages = advanced ? [details, sources, libraries, modules, sdks, frameworks] : [details, sources];
 			let currentPage = 0;
 			const focusTargets = [name, checkboxes[0] || back, libraryCheckboxes[0] || back,
-				moduleName, sdkSelect, next];
+				moduleName, sdkSelect, frameworkCheckboxes[0] || next];
 			const showPage = (index: number) => {
 				currentPage = index;
 				pages.forEach((page, position) => { page.hidden = position !== index; });
 				if (advanced && index === 3) syncModuleChoices();
+				if (advanced && index === 5) renderFrameworkFiles();
 				next.textContent = advanced && index === pages.length - 1 ? 'Create' : 'Next';
 				const focus = index === 3 && separateModules.checked && !separateModules.disabled
 					? selectedGroups()[0]?.nameInput : focusTargets[index];
@@ -4460,7 +4531,9 @@ class RocketbrainWorkbench {
 									output: group.outputInput.value,
 									dependsOn: group.dependencyInputs.filter(item => item.input.checked).map(item => item.root) }))
 							}),
-							sdk: sdkChoices[Number(sdkSelect.value)], frameworks: [] }) });
+							sdk: sdkChoices[Number(sdkSelect.value)],
+							frameworks: frameworkCheckboxes.filter(input => input.checked && !input.disabled)
+								.map(input => input.value) }) });
 					return;
 				}
 				if (currentPage === 1 && advanced && !checkboxes.some(input => input.checked)) {
@@ -7581,9 +7654,16 @@ class RocketbrainWorkbench {
 				} else if (section === 'libraries') {
 					content.append(note('Libraries observed in the imported Java model. Edit build-managed dependencies in the build file.'));
 					for (const library of project.libraries) content.append(field(library.name, library.path || library.kind || 'Observed library'));
-				} else content.append(note(section === 'facets'
-					? 'Facet configuration is not available in this dialog yet.'
-					: 'Artifact configuration is not available in this dialog yet.'));
+				} else if (section === 'facets') {
+					if (!project.facets?.length) content.append(note('No created-source framework metadata is available for this project.'));
+					for (const facet of project.facets || []) {
+						content.append(field('Framework', facet.name));
+						for (const file of facet.files) content.append(field(
+							file.kind === 'spring-beans-xml' ? 'Spring XML at import' : 'Java configuration at import',
+							file.relative));
+						if (facet.scanIncomplete) content.append(note('The framework scan reached its review limit.'));
+					}
+				} else content.append(note('Artifact configuration is not available in this dialog yet.'));
 			}
 			if (pending) {
 				const staged = this.element('div', 'rb-project-structure-pending');

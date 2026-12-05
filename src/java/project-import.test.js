@@ -786,6 +786,42 @@ test('plain-source Create writes a reviewed JDT project and hands its descriptor
   assert.equal(fs.readFileSync(path.join(root, 'src/main/java/Example.java'), 'utf8'), 'class Example {}\n');
 });
 
+test('plain-source Create offers detected Spring support and persists it through import handoff', async t => {
+  const root = fixture(t, []);
+  fs.writeFileSync(path.join(root, 'src/main/java/SpringConfig.java'),
+    'import org.springframework.context.annotation.Configuration;\n' +
+    '@Configuration public class SpringConfig {}\n');
+  const jdk = fs.mkdtempSync(path.join(os.tmpdir(), 'rocketbrain-import-spring-jdk-'));
+  t.after(() => fs.rmSync(jdk, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(jdk, 'bin'));
+  fs.writeFileSync(path.join(jdk, 'release'), 'JAVA_VERSION="25.0.5"\n');
+  for (const tool of ['java', 'javac']) fs.writeFileSync(path.join(jdk, 'bin',
+    tool + (process.platform === 'win32' ? '.exe' : '')), 'fixture');
+  let refreshes = 0;
+  const { vscode, commands } = fakeVscode(root, {
+    executeCommand: id => id === EXISTING_SOURCES_CHOICE_COMMAND
+      ? { status: 'selected', branch: 'sources' } : id === 'vscode.openFolder' ? true : undefined,
+    configure: (_id, request) => {
+      assert.deepEqual(request.frameworkCandidates.map(item => item.id), ['spring']);
+      assert.deepEqual(request.frameworkCandidates[0].files.map(item => item.relative),
+        ['src/main/java/SpringConfig.java']);
+      return { status: 'selected', create: true, name: 'Standalone', location: root,
+        format: 'directory', sourceRoots: ['src/main/java'], libraries: [],
+        moduleName: 'Core', sdk: request.sdkChoices[0], frameworks: ['spring'] };
+    }
+  });
+  const controller = registerProjectImport(vscode, {
+    java: { getState: () => ({ state: 'stopped' }), spring: { async refresh() { refreshes++; } } },
+    workspaceRoots: () => [], configuredJdks: () => [{ name: 'JavaSE-25', path: jdk }],
+    pendingState: pendingState(), output: { appendLine() {} }, autoResume: false
+  });
+  t.after(() => controller.dispose());
+  const result = await commands.get(EXISTING_SOURCES_COMMAND)({ uri: root });
+  assert.equal(result.status, 'created');
+  assert.equal(refreshes, 0, 'the new workspace refreshes its own Spring model after opening');
+  assert.deepEqual(JSON.parse(fs.readFileSync(result.metadataPath, 'utf8')).frameworks, ['spring']);
+});
+
 test('plain-source Add SDK accepts a newly reviewed physical JDK and creates the selected output path', async t => {
   const root = fixture(t, []);
   fs.writeFileSync(path.join(root, 'src/main/java/Example.java'), 'class Example {}\n');
