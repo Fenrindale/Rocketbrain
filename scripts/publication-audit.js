@@ -69,6 +69,7 @@ function publicPath(name) {
   if (name === 'scripts/audit-desktop-feature-status-099.mjs' ||
       name === 'scripts/build-datagrip-official-topic-overlay-105.mjs' ||
       name === 'scripts/build-datagrip-screen-flow-dedupe-105.mjs' ||
+      name === 'scripts/build-datagrip-requirement-links-106.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-106.mjs' ||
       name === 'scripts/build-idea-official-body-overlay-107.mjs' ||
       name === 'scripts/build-idea-official-topic-census-103.mjs' ||
