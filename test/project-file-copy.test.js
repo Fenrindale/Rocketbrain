@@ -47,7 +47,7 @@ test('copyProjectFile refuses collisions, traversal, nested destination, and out
 });
 
 test('copyProjectFile never replaces a file created while staging the copy', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-')));
   const originalLink = fs.link;
   try {
     const source = path.join(root, 'source.sql'), destination = path.join(root, 'copy.sql');
@@ -66,7 +66,7 @@ test('copyProjectFile never replaces a file created while staging the copy', asy
 });
 
 test('copyProjectFile reserves a directory name before writing and leaves an incomplete copy visible on failure', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rb-copy-')));
   const originalMkdir = fs.mkdir, originalCp = fs.cp;
   try {
     const source = path.join(root, 'source'), destination = path.join(root, 'copy');
