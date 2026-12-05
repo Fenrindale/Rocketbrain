@@ -2416,6 +2416,28 @@ test('IntelliJ Run Anything keeps the query through directory choice and cancels
   assert.equal(opened[0].uri, recent.folderUri);
 });
 
+test('Run Anything opens the selected remote recent workspace with its authority', async () => {
+  const uri = { fsPath: 'C:\\Projects\\Remote.code-workspace', path: '/C:/Projects/Remote.code-workspace',
+    toString: () => 'file:///C:/Projects/Remote.code-workspace' };
+  const workbench = createWorkbench('intellij', false, 1, [], { recentProjects: [
+    { workspace: { configPath: uri }, remoteAuthority: 'ssh-remote+host', label: 'Remote workspace' }
+  ], externalCommands: {
+    'rocketbrain.java.workbench.runAnythingCatalog': () => ({ sessionId: 'remote', directories: [], rows: [] }),
+    'rocketbrain.searchEverywhere.closeSession': () => {},
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.runAnythingDialog'); await flush();
+  const popup = workbench.root.querySelector('.rb-run-anything-backdrop');
+  const input = popup.children[0].children.find(element => element.attributes.get('aria-label') === 'Run Anything query');
+  input.value = 'open'; input.listeners.get('input')();
+  popup.children[0].listeners.get('keydown')({ key: 'Enter', shiftKey: false, altKey: false,
+    preventDefault() {}, stopPropagation() {} });
+  await flush();
+  const opened = workbench.events.find(event => event[0] === 'open-window');
+  assert.equal(opened?.[1]?.[0]?.workspaceUri, uri);
+  assert.deepEqual(JSON.parse(JSON.stringify(opened?.[2])), { remoteAuthority: 'ssh-remote+host' });
+  assert.equal(workbench.events.some(event => event[0] === 'command' && event[1] === 'workbench.action.openRecent'), false);
+});
+
 test('IntelliJ Run Anything completes a suggestion with Space and lists IDE commands from question mark', async () => {
   const selected = [], actions = [];
   const workbench = createWorkbench('intellij', false, 1, [], { externalCommands: {
@@ -3293,6 +3315,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     YR: decorate,
     gh: decorate,
     zf: searchIdentifier,
+    mi: decorate,
     URL,
   });
   // Code OSS registers this built-in after the workbench contribution loads.
@@ -3542,6 +3565,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     actionWidgetService,
     settings.webviewService,
     settings.searchService ?? { async textSearch() { return { results: [], limitHit: false }; } },
+    settings.hostService ?? { async openWindow(openables, options) { events.push(['open-window', openables, options]); } },
   );
 
   const header = title.querySelector('.rb-workbench-header');
@@ -7412,7 +7436,9 @@ test('empty Java window shows Home actions and recent projects, then yields to a
   assert.ok(events.some(event => event[1] === 'rocketbrain.java.openProject' && event[2]?.uri === folderUri));
   recentButtons[1].click();
   await flush();
-  assert.ok(events.some(event => event[1] === 'workbench.action.openRecent'));
+  const remoteOpen = events.find(event => event[0] === 'open-window');
+  assert.equal(remoteOpen?.[1]?.[0]?.workspaceUri, remoteUri);
+  assert.deepEqual(JSON.parse(JSON.stringify(remoteOpen?.[2])), { remoteAuthority: 'ssh-remote+host' });
   const search = descendants(homeSidebar).find(element => element.className === 'rb-home-search');
   search.value = 'absent';
   search.listeners.get('input')();

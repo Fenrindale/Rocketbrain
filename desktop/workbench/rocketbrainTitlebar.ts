@@ -23,6 +23,7 @@ import { IWorkspaceTrustManagementService } from '../../platform/workspace/commo
 import { ISearchService } from '../services/search/common/search.js';
 import type { ISearchConfiguration, ITextQuery } from '../services/search/common/search.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
+import { IHostService } from '../services/host/browser/host.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
 import { EditorsOrder } from '../common/editor.js';
 import { EditorInput } from '../common/editor/editorInput.js';
@@ -1451,6 +1452,7 @@ class RocketbrainWorkbench {
 		@IActionWidgetService private readonly actionWidgets: IActionWidgetService,
 		@IWebviewService private readonly webviews: IWebviewService,
 		@ISearchService private readonly searchService: ISearchService,
+		@IHostService private readonly hostService: IHostService,
 	) {
 		this.root = layout.mainContainer;
 		this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
@@ -6922,6 +6924,12 @@ class RocketbrainWorkbench {
 		}
 	}
 
+	private openRemoteRecentProject(recent: { uri: URI; remoteAuthority?: string; workspaceFile: boolean }): Promise<void> {
+		return this.hostService.openWindow([
+			recent.workspaceFile ? { workspaceUri: recent.uri } : { folderUri: recent.uri }
+		], { remoteAuthority: recent.remoteAuthority || null });
+	}
+
 	private renderHomeRecents(): void {
 		const list = this.homeRecentList;
 		if (!list) return;
@@ -6940,7 +6948,7 @@ class RocketbrainWorkbench {
 			button.append(label, path);
 			button.addEventListener('click', () => {
 				const open = recent.remoteAuthority
-					? this.commands.executeCommand('workbench.action.openRecent')
+					? this.openRemoteRecentProject(recent)
 					: recent.workspaceFile
 						? this.commands.executeCommand('vscode.openFolder', recent.uri)
 						: this.commands.executeCommand('rocketbrain.java.openProject', { uri: recent.uri });
@@ -11588,7 +11596,7 @@ class RocketbrainWorkbench {
 			try {
 				if (selected.kind === 'recent' && selected.recent) {
 					await (selected.recent.remoteAuthority
-						? this.commands.executeCommand('workbench.action.openRecent')
+						? this.openRemoteRecentProject(selected.recent)
 						: selected.recent.workspaceFile
 							? this.commands.executeCommand('vscode.openFolder', selected.recent.uri)
 							: this.commands.executeCommand('rocketbrain.java.openProject', { uri: selected.recent.uri }));
