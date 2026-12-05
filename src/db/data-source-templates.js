@@ -9,7 +9,7 @@ const fields=Object.freeze({
  mariadb:['provider','host','port','database','connectionType','jdbcUrl','transport','auth'],
  postgresql:['host','port','database','connectionType','jdbcUrl','jar'],
  sqlite:['file','connectionType'],
- duckdb:['client','file','connectionType'],
+ duckdb:['client','file','connectionType','jdbcUrl'],
  sqlserver:['host','port','database','jar','connectionType'],
  oracle:['host','port','sid','service','jar','connectionType'],
  h2:['host','port','database','file','jar','connectionType','jdbcUrl'],

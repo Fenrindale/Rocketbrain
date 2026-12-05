@@ -21,7 +21,7 @@ const editable=new Set(['name','group','color','comment','host','port','user','d
 const postgresEditable=new Set(['name','host','port','user','database','schema','postgresqlTls','ca','jar',
  'connectionType','jdbcUrl']);
 const sqliteEditable=new Set(['name','file','connectionType']);
-const duckDbEditable=new Set(['name','client','file','connectionType']);
+const duckDbEditable=new Set(['name','client','file','connectionType','jdbcUrl']);
 const sqlServerEditable=new Set(['name','host','port','instance','database','user','jar','connectionType']);
 const oracleEditable=new Set(['name','host','port','user','sid','service','jar','connectionType']);
 const h2Editable=new Set(['name','host','port','database','file','user','jar','connectionType','jdbcUrl']);
@@ -641,8 +641,21 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    }
    if(row.engine==='sqlite'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('Only an existing SQLite file in default connection mode is supported.');
-   if(row.engine==='duckdb'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
-    throw dialogFail('Only an existing DuckDB file in default connection mode is supported.');
+   if(row.engine==='duckdb'){
+    const next=values.connectionType??row.profile.connectionType??'default';
+    if(!['default','in-memory','url-only'].includes(next))
+     throw dialogFail('Choose default, In-memory or URL only DuckDB connection type.');
+    if(next==='url-only'){
+     if(Object.hasOwn(values,'file'))throw dialogFail('Edit the DuckDB URL instead of File in URL only mode.');
+     if(row.profile.connectionType!=='url-only'&&!Object.hasOwn(values,'jdbcUrl'))
+      values.jdbcUrl=row.profile.file&&row.profile.file!==':memory:'?'jdbc:duckdb:'+row.profile.file:'jdbc:duckdb:';
+    }else if(Object.hasOwn(values,'jdbcUrl'))
+     throw dialogFail('Choose URL only before editing the DuckDB URL.');
+    if(next==='in-memory'){
+     if(Object.hasOwn(values,'file'))throw dialogFail('In-memory DuckDB does not use a file.');
+     values.file=':memory:';
+    }else if(next==='default'&&row.profile.file===':memory:'&&!Object.hasOwn(values,'file'))values.file='';
+   }
    if(row.engine==='sqlserver'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('Only default SQL Server connection mode is supported.');
    if(row.engine==='oracle'){
@@ -693,6 +706,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     throw dialogFail('The Firebird JDBC URL is computed from the connection fields.');
     row.profile=registry.dedicated(row.engine)?
     {...row.profile,...values}:editMysqlProfile(row,values);
+   if(row.engine==='duckdb'&&row.profile.connectionType!=='url-only')delete row.profile.jdbcUrl;
    if(clearComment)delete row.profile.comment;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
     if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';

@@ -10287,6 +10287,44 @@ test('DuckDB central dialog saves a CLI file source and opens its query after cl
   assert.equal(opened[0].revision, 'revision-1');
 });
 
+test('DuckDB central dialog switches between file, memory and local URL fields', async () => {
+  const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
+  const adapter = { list: () => [], normalize: value => value,
+    async test({ profile }) { return { database: profile.connectionType, serverVersion: '1.5.6' }; } };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, duckDbAdapter: adapter });
+      return { sessionId: 'duckdb-mode-session', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => dataSourcesBackdrop(workbench)?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.newDataSourceDialog');
+  button('DuckDB').click(); await flush();
+  assert.equal(input('File').value, '');
+  assert.equal(button('default').attributes.get('aria-pressed'), 'true');
+  button('In-memory').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.profile.connectionType, 'in-memory');
+  assert.equal(input('File'), undefined);
+  assert.equal(input('URL'), undefined);
+  assert.equal(button('In-memory').attributes.get('aria-pressed'), 'true');
+  button('URL only').click(); await flush(); await flush();
+  assert.equal(input('URL').value, 'jdbc:duckdb:');
+  assert.equal(input('File'), undefined);
+  input('URL').value = 'jdbc:duckdb:C:\\owned\\fixture.duckdb';
+  input('URL').listeners.get('input')();
+  button('Test Connection').click(); await flush(); await flush();
+  assert.equal(session.snapshot().selected.test.database, 'url-only');
+  button('default').click(); await flush(); await flush();
+  assert.equal(input('File').value, '');
+  assert.equal(input('URL'), undefined);
+  button('Cancel').click(); await flush();
+});
+
 test('PostgreSQL with a JDBC adapter stays in Data Sources and exposes driver selection in Advanced', async () => {
   const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const stored = new Map();

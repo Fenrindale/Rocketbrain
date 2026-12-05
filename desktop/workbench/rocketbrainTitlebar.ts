@@ -3721,12 +3721,25 @@ class RocketbrainWorkbench {
 						const connectionLabel = this.element('span', 'rb-datasources-field-label');
 						connectionLabel.textContent = 'Connection type';
 						const choices = this.element('div', 'rb-datasources-connection-choices');
-						const defaultMode = makeButton('default', () => {});
-						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
-						const urlMode = makeButton('URL only', () => {}, false, true);
-						urlMode.title = duckdb ? 'DuckDB URL-only and in-memory connections are unavailable here.' :
-							'URL only and in-memory SQLite databases are not available in this release.';
-						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices); general.append(connectionRow);
+						const duckdbType = duckdb ? String(profile.connectionType || 'default') : 'default';
+						if (duckdb) {
+							for (const choice of [{ value: 'default', label: 'default' },
+								{ value: 'in-memory', label: 'In-memory' }, { value: 'url-only', label: 'URL only' }]) {
+								const button = makeButton(choice.label, () => { void (async () => {
+									if (await flush()) await command('edit', { values: { connectionType: choice.value } });
+								})(); }, false, state.restricted || busy);
+								button.setAttribute('aria-pressed', String(duckdbType === choice.value));
+								if (duckdbType === choice.value) button.classList.add('rb-datasources-selected');
+								choices.append(button);
+							}
+						} else {
+							const defaultMode = makeButton('default', () => {});
+							defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
+							const urlMode = makeButton('URL only', () => {}, false, true);
+							urlMode.title = 'URL only and in-memory SQLite databases are not available in this release.';
+							choices.append(defaultMode, urlMode);
+						}
+						connectionRow.append(connectionLabel, choices); general.append(connectionRow);
 						if (duckdb) {
 							const client = profileField('DuckDB CLI', 'client');
 							const pickClient = makeButton('Choose CLI…', () => { void (async () => {
@@ -3736,14 +3749,17 @@ class RocketbrainWorkbench {
 							})(); });
 							row(client, pickClient);
 						}
-						const file = profileField('File', 'file');
-						const browse = makeButton('Choose File…', () => { void (async () => {
-							if (!await flush()) return;
-							const picked = await this.commands.executeCommand<string>(duckdb ?
-								'rocketbrain.connections.duckDbPickFile' : 'rocketbrain.connections.sqlitePickFile');
-							if (picked) { pendingPatch.file = picked; await flush(); }
-						})(); });
-						row(file, browse);
+						if (!duckdb || duckdbType === 'default') {
+							const file = profileField('File', 'file');
+							const browse = makeButton('Choose File…', () => { void (async () => {
+								if (!await flush()) return;
+								const picked = await this.commands.executeCommand<string>(duckdb ?
+									'rocketbrain.connections.duckDbPickFile' : 'rocketbrain.connections.sqlitePickFile');
+								if (picked) { pendingPatch.file = picked; await flush(); }
+							})(); });
+							row(file, browse);
+						}
+						if (duckdb && duckdbType === 'url-only') row(profileField('URL', 'jdbcUrl'));
 						if (sqlite) {
 							const url = makeField('URL', 'jdbc:sqlite:' + String(profile.file || ''), () => {});
 							const urlInput = url.children[1] as HTMLInputElement | undefined;
@@ -3751,7 +3767,10 @@ class RocketbrainWorkbench {
 							row(url);
 						}
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = duckdb ?
+						note.textContent = duckdb ? duckdbType === 'in-memory' ?
+							'Open an empty in-memory DuckDB for bounded read-only queries. Each query is isolated; tables created in one query are not retained.' :
+							duckdbType === 'url-only' ?
+							'Use jdbc:duckdb:<absolute local file> or jdbc:duckdb: for bounded read-only queries. Other URL options are unavailable.' :
 							'Choose an existing local DuckDB file and installed DuckDB CLI. Test and Apply verify a bounded read-only connection.' :
 							'Choose an existing local SQLite file. Test and Save verify a bounded read-only snapshot; new files, WAL mode and URL-only connections are unavailable.';
 						general.append(note); fields.append(general);
