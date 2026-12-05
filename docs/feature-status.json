@@ -5,17 +5,17 @@
   "fullProductParityVerified": false,
   "desktop01080SourceRound": {
     "date": "2026-12-05",
-    "status": "integrated-source-package-pending-installed-input-unverified",
+    "status": "integrated-source-isolated-package-hash-verified-installed-input-unverified",
     "desktopVersion": "0.108.0",
     "extensionVersion": "0.259.0",
     "datagripJdbcLogSettings": "Diagnostics menu and dialog; approved MySQL/MariaDB/pgJDBC in-memory JUL event provider/level/time capture with fixed level filters and bounded optional attempt summary; raw messages, files, custom paths and JUL configuration unsupported",
     "datagripIntrospectorDiagnostics": "active MySQL/MariaDB source writes bounded redacted dataSource.txt, introspector.txt and model.xml into extension storage with Open Directory notification; original file format and other providers unsupported",
     "datagripSixScreenCandidateSourceAssessmentAfter": { "presentBounded": 4, "partial": 2, "noDedicatedRouteFoundInScopedInspection": 0 },
     "datagripExisting25CandidateSourceAssessment": { "presentBounded": 12, "partial": 9, "noDedicatedRouteFoundInScopedInspection": 4 },
-    "datagripPreviouslyUnlinkedOfficialTopicsProposedCumulative": 387,
-    "datagripPreviouslyUnlinkedOfficialTopicsRemaining": 87,
-    "ideaOfficialUniqueBodyTopicsReviewedCumulative": 705,
-    "ideaOfficialBodyTopicsWithoutRecordedReview": 570,
+    "datagripPreviouslyUnlinkedOfficialTopicsProposedCumulative": 427,
+    "datagripPreviouslyUnlinkedOfficialTopicsRemaining": 47,
+    "ideaOfficialUniqueBodyTopicsReviewedCumulative": 745,
+    "ideaOfficialBodyTopicsWithoutRecordedReview": 530,
     "focusedPostIntegrationTests": { "total": 59, "passed": 59, "failed": 0 },
     "reviewCorrections": "Saved MariaDB provider or observed catalog dialect now labels diagnostic files; changed JDBC source scope and reenabled captures invalidate old attempt summaries; live MySQL driver test requires catalog success",
     "wholeOfflineSuiteStartedBeforeFinalJdbcAndOutputCap": { "total": 3858, "passed": 3541, "skipped": 317, "failed": 0 },
@@ -24,11 +24,21 @@
     "ownedJdbcJulDriverProbe": { "mysqlConnectorVersion": "9.7.0", "mysqlCatalogSucceeded": true, "mysqlJulRecords": 100, "mariaDbConnectorVersion": "3.5.10", "mariaDbJulRecords": 5, "mariaDbCatalogSqlState": "S1009", "sameFailureWithLoggingOff": true, "installedInputVerified": false },
     "enterpriseSpringJavaBackend": { "gradleProjects": 15, "sourceRoots": 44, "definitionResults": 1, "importModel": "partial", "installedInputVerified": false },
     "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "isolatedPackage": {
+      "vsixSha256": "e639c78f4d02b157edf9686932bea9485b7dbcfc9e13e0323b3895a05ea4465f",
+      "installerSha256": "bcd87ca7a1a56dbe21378a794ddce86429f4484e6977f3fb859afd49cf275394",
+      "workbenchSha256": "5b80e0f44928c07c3b9bc3ac9b42fff4216d9744206dfdfcb3038a91f335126b",
+      "installedManifestSha256": "08d6a9944dc0e7e1753d99a2184105ba9c0c5cdc9174cf1b91927096388ef5ca",
+      "installedBundleSha256": "b821ae0a1f153b8c17ce573af2ee28ceb404bd13aab0f6870a6dab8566289bca",
+      "installedBundleMatchesVsix": true,
+      "installedInputVerified": false
+    },
     "sameInputPairedScreenGates": 0,
     "sameInputPairedProviderConnectionGates": 0,
     "sameInputPairedSelectedKeymapPairs": 0,
     "evidence": [
       "docs/desktop-01080-source-status-20261205.md",
+      "docs/desktop-01080-package-candidate-20261205.md",
       "docs/datagrip-jdbc-log-settings-source-107.md",
       "docs/datagrip-introspector-diagnostics-source-108.md",
       "docs/datagrip-six-screen-source-delta-108.json",
@@ -37,9 +47,11 @@
       "docs/datagrip-requirement-link-proposals-114.json",
       "docs/datagrip-requirement-link-proposals-115.json",
       "docs/datagrip-requirement-link-proposals-116.json",
+      "docs/datagrip-requirement-link-proposals-117.json",
       "docs/idea-official-body-review-addendum-114.json",
       "docs/idea-official-body-review-addendum-115.json",
-      "docs/idea-official-body-review-addendum-116.json"
+      "docs/idea-official-body-review-addendum-116.json",
+      "docs/idea-official-body-review-addendum-117.json"
     ]
   },
   "desktop01070SourceRound": {
