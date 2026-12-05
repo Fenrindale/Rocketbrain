@@ -27,7 +27,9 @@ const scopedEntries = new Map([
   ['Filter history size', 'rocketbrain.database.dataEditor.filterHistorySize'],
   ['Enable local filter by default', 'rocketbrain.database.dataEditor.localFilterByDefault'],
   ['Sort via ORDER BY', 'rocketbrain.database.dataEditor.sortViaOrderBy'],
-  ['Submit changes immediately', 'rocketbrain.database.dataEditor.submitChangesImmediately']
+  ['Submit changes immediately', 'rocketbrain.database.dataEditor.submitChangesImmediately'],
+  ['Show quick actions popup toolbar for grid cells', 'rocketbrain.database.dataEditor.showQuickActionsPopupToolbar'],
+  ['Enable customization of the quick actions popup toolbar', 'rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar']
 ]);
 assert.deepEqual(formKeys, [...scopedEntries.values()], 'Review the source route mapping after changing the settings form.');
 

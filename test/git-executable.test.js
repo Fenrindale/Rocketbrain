@@ -17,15 +17,15 @@ test('Git executable selection accepts an absolute native path and rejects comma
 
 test('WSL Git selection translates only paths inside the same WSL distribution', () => {
   const selected = String.raw`\\wsl$\Ubuntu\usr\bin\git`;
-  const destination = String.raw`\\wsl$\Ubuntu\home\dev\project`;
+  const destination = String.raw`\\wsl$\Ubuntu\home\runner\project`;
   assert.deepEqual(wslLocation(selected), { distribution: 'Ubuntu', linuxPath: '/usr/bin/git' });
   const plan = gitInvocation(selected, destination, 'win32');
   assert.equal(plan.file, 'wsl.exe');
   assert.deepEqual(plan.argsBeforeGit,
-    ['--distribution', 'Ubuntu', '--cd', '/home/dev', '--exec', '/usr/bin/git']);
-  assert.equal(plan.convertPath(String.raw`\\wsl$\Ubuntu\home\dev\.project.rocketbrain-clone-123`),
-    '/home/dev/.project.rocketbrain-clone-123');
-  assert.throws(() => plan.convertPath(String.raw`\\wsl$\Debian\home\dev\project`),
+    ['--distribution', 'Ubuntu', '--cd', '/home/runner', '--exec', '/usr/bin/git']);
+  assert.equal(plan.convertPath(String.raw`\\wsl$\Ubuntu\home\runner\.project.rocketbrain-clone-123`),
+    '/home/runner/.project.rocketbrain-clone-123');
+  assert.throws(() => plan.convertPath(String.raw`\\wsl$\Debian\home\runner\project`),
     { code: 'wsl-destination-required' });
   assert.throws(() => gitInvocation(selected, String.raw`C:\Projects\project`, 'win32'),
     { code: 'wsl-destination-required' });
@@ -34,11 +34,11 @@ test('WSL Git selection translates only paths inside the same WSL distribution',
 });
 
 test('WSL project destination selects Git in its distribution when no custom executable is configured', () => {
-  const destination = String.raw`\\wsl.localhost\Debian\home\dev\repo`;
+  const destination = String.raw`\\wsl.localhost\Debian\home\runner\repo`;
   const plan = gitInvocation('', destination, 'win32');
   assert.equal(plan.file, 'wsl.exe');
   assert.deepEqual(plan.argsBeforeGit,
-    ['--distribution', 'Debian', '--cd', '/home/dev', '--exec', '/usr/bin/git']);
+    ['--distribution', 'Debian', '--cd', '/home/runner', '--exec', '/usr/bin/git']);
   assert.equal(plan.windowsGit, false);
 });
 

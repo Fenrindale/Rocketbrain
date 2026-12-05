@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-06",
   "product": "DataGrip 2026.3",
-  "reviewedIntegrationRevision": "d1dbb3c3",
+  "reviewedIntegrationRevision": "013e2174",
   "officialReference": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
   "referenceLedger": "docs/datagrip-data-editor-viewer-control-requirements-20261205.json",
   "reviewedRepositoryPaths": [
@@ -18,8 +18,8 @@
   "summary": {
     "rows": 34,
     "sourceAssessments": {
-      "bounded-setting-and-runtime": 7,
-      "no-matched-data-editor-route-in-reviewed-source": 23,
+      "bounded-setting-and-runtime": 9,
+      "no-matched-data-editor-route-in-reviewed-source": 21,
       "related-runtime-without-equivalent-setting": 4
     },
     "pairedAcceptedGateCells": 0,
@@ -77,12 +77,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 131,
+          "line": 133,
           "anchor": "get?.('dataEditor.filterHistorySize', 20)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 794,
+          "line": 805,
           "anchor": "slice(0, dataEditorPreferences.filterHistorySize)"
         }
       ],
@@ -172,12 +172,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 365,
+          "line": 372,
           "anchor": "<option value=\"transpose\">"
         },
         {
           "path": "src/ui/results.js",
-          "line": 2471,
+          "line": 2579,
           "anchor": "table.className = 'result-transpose';"
         }
       ],
@@ -197,7 +197,7 @@
       "evidence": [
         {
           "path": "src/ui/results.js",
-          "line": 720,
+          "line": 731,
           "anchor": "column.kind === 'binary' ? ['hex', 'base64']"
         }
       ],
@@ -218,12 +218,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 136,
+          "line": 138,
           "anchor": "get?.('dataEditor.localFilterByDefault', false)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 1544,
+          "line": 1555,
           "anchor": "enabled: dataEditorPreferences.localFilterByDefault"
         }
       ],
@@ -300,17 +300,17 @@
       "evidence": [
         {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "line": 834,
+          "line": 853,
           "anchor": "key: 'rocketbrain.database.dataEditor.inEditorPagingByDefault'"
         },
         {
           "path": "src/results.js",
-          "line": 139,
+          "line": 141,
           "anchor": "get?.('dataEditor.inEditorPagingByDefault', false)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 990,
+          "line": 1001,
           "anchor": "state = { enabled: inEditorResult ? dataEditorPreferences.inEditorPagingByDefault : true,"
         }
       ],
@@ -331,22 +331,22 @@
       "evidence": [
         {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "line": 836,
+          "line": 855,
           "anchor": "key: 'rocketbrain.database.dataEditor.paginationPosition'"
         },
         {
           "path": "src/results.js",
-          "line": 132,
+          "line": 134,
           "anchor": "get?.('dataEditor.paginationPosition', 'gridBottom')"
         },
         {
           "path": "src/ui/results.js",
-          "line": 187,
+          "line": 197,
           "anchor": "function positionPagination() {"
         },
         {
           "path": "src/ui/results.css",
-          "line": 331,
+          "line": 359,
           "anchor": "body[data-pagination-position=\"gridBottomRight\"] #browse-pagination"
         }
       ],
@@ -362,9 +362,26 @@
       "referenceLabel": "Show quick actions popup toolbar for grid cells",
       "officialBehavior": "Visibility of the cell quick actions popup toolbar.",
       "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
-      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
-      "evidence": [],
-      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.showQuickActionsPopupToolbar",
+      "evidence": [
+        {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "line": 871,
+          "anchor": "key: 'rocketbrain.database.dataEditor.showQuickActionsPopupToolbar'"
+        },
+        {
+          "path": "src/results.js",
+          "line": 142,
+          "anchor": "get?.('dataEditor.showQuickActionsPopupToolbar', true)"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 1782,
+          "anchor": "if (!dataEditorPreferences.showQuickActionsPopupToolbar || !cell?.isConnected"
+        }
+      ],
+      "boundary": "Visible toolbar for supported selected cells. Original action inventory and installed presentation are unpaired.",
       "reviewPriority": "P0",
       "originalInstalledObserved": false,
       "rocketbrainInstalledObserved": false,
@@ -376,9 +393,31 @@
       "referenceLabel": "Enable customization of the quick actions popup toolbar",
       "officialBehavior": "Whether the cell quick actions popup toolbar can be customized.",
       "officialEvidence": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
-      "sourceAssessment": "no-matched-data-editor-route-in-reviewed-source",
-      "evidence": [],
-      "boundary": "No corresponding setting or equivalent grid route was found in the reviewed repository paths.",
+      "sourceAssessment": "bounded-setting-and-runtime",
+      "setting": "rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar",
+      "evidence": [
+        {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "line": 873,
+          "anchor": "key: 'rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar'"
+        },
+        {
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "line": 643,
+          "anchor": "id: 'quick-actions-popup-toolbar'"
+        },
+        {
+          "path": "src/results.js",
+          "line": 143,
+          "anchor": "get?.('dataEditor.customizeQuickActionsPopupToolbar', true)"
+        },
+        {
+          "path": "src/ui/results.js",
+          "line": 1815,
+          "anchor": "choice('Customize This Toolbar', () =>"
+        }
+      ],
+      "boundary": "Customize entry opens three bounded action toggles. Original user-created groups and installed behavior are unpaired.",
       "reviewPriority": "P0",
       "originalInstalledObserved": false,
       "rocketbrainInstalledObserved": false,
@@ -465,12 +504,12 @@
       "evidence": [
         {
           "path": "src/results.js",
-          "line": 137,
+          "line": 139,
           "anchor": "get?.('dataEditor.sortViaOrderBy', true)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 2330,
+          "line": 2438,
           "anchor": "if (!local.sortViaOrderBy) {"
         }
       ],
@@ -515,12 +554,12 @@
       "evidence": [
         {
           "path": "src/ui/results.js",
-          "line": 3175,
+          "line": 3283,
           "anchor": "Alt+click keeps other sort columns."
         },
         {
           "path": "src/ui/results.js",
-          "line": 3180,
+          "line": 3288,
           "anchor": "sortTableColumn(active, info.name, event.altKey)"
         }
       ],
@@ -541,17 +580,17 @@
       "evidence": [
         {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
-          "line": 850,
+          "line": 869,
           "anchor": "key: 'rocketbrain.database.dataEditor.submitChangesImmediately'"
         },
         {
           "path": "src/results.js",
-          "line": 138,
+          "line": 140,
           "anchor": "get?.('dataEditor.submitChangesImmediately', false)"
         },
         {
           "path": "src/ui/results.js",
-          "line": 525,
+          "line": 536,
           "anchor": "function submitCompletedCellImmediately(record, previousCount, previousRevision) {"
         }
       ],

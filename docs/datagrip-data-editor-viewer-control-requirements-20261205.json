@@ -487,10 +487,10 @@
       "controlType": "unknown",
       "behavior": "unknown-until-original-input",
       "currentSourceEntry": {
-        "status": "not-linked-in-current-settings-form",
+        "status": "possible-bounded-correspondence",
         "path": "desktop/workbench/rocketbrainTitlebar.ts",
-        "setting": null,
-        "note": "This scoped form check is not a whole-repository implementation verdict."
+        "setting": "rocketbrain.database.dataEditor.showQuickActionsPopupToolbar",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
       },
       "originalInstalledObservation": "not-observed",
       "rocketbrainInstalledObservation": "not-observed",
@@ -514,10 +514,10 @@
       "controlType": "unknown",
       "behavior": "unknown-until-original-input",
       "currentSourceEntry": {
-        "status": "not-linked-in-current-settings-form",
+        "status": "possible-bounded-correspondence",
         "path": "desktop/workbench/rocketbrainTitlebar.ts",
-        "setting": null,
-        "note": "This scoped form check is not a whole-repository implementation verdict."
+        "setting": "rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
       },
       "originalInstalledObservation": "not-observed",
       "rocketbrainInstalledObservation": "not-observed",

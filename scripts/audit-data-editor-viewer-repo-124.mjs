@@ -72,6 +72,17 @@ const direct = {
     ['src/ui/results.js', 'function positionPagination() {'],
     ['src/ui/results.css', 'body[data-pagination-position="gridBottomRight"] #browse-pagination']
   ], boundary: 'Four positions for bounded table grids and captured query result pages. Installed same-input behavior remains unverified.' },
+  18: { key: 'showQuickActionsPopupToolbar', evidence: [
+    ['desktop/workbench/rocketbrainTitlebar.ts', "key: 'rocketbrain.database.dataEditor.showQuickActionsPopupToolbar'"],
+    ['src/results.js', "get?.('dataEditor.showQuickActionsPopupToolbar', true)"],
+    ['src/ui/results.js', 'if (!dataEditorPreferences.showQuickActionsPopupToolbar || !cell?.isConnected']
+  ], boundary: 'Visible toolbar for supported selected cells. Original action inventory and installed presentation are unpaired.' },
+  19: { key: 'customizeQuickActionsPopupToolbar', evidence: [
+    ['desktop/workbench/rocketbrainTitlebar.ts', "key: 'rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar'"],
+    ['desktop/workbench/rocketbrainTitlebar.ts', "id: 'quick-actions-popup-toolbar'"],
+    ['src/results.js', "get?.('dataEditor.customizeQuickActionsPopupToolbar', true)"],
+    ['src/ui/results.js', "choice('Customize This Toolbar', () =>"]
+  ], boundary: 'Customize entry opens three bounded action toggles. Original user-created groups and installed behavior are unpaired.' },
   25: { key: 'sortViaOrderBy', evidence: [
     ['src/results.js', "get?.('dataEditor.sortViaOrderBy', true)"],
     ['src/ui/results.js', 'if (!local.sortViaOrderBy) {']
@@ -115,11 +126,19 @@ const formStart = workbench.indexOf("{ id: 'data-editor-viewer'");
 const formEnd = workbench.indexOf("{ id: 'sql-format'", formStart);
 if (formStart < 0 || formEnd < 0) throw Error('The Data Editor settings form moved.');
 const formKeys = [...workbench.slice(formStart, formEnd).matchAll(/key: '([^']+)'/gu)].map(match => match[1]);
+const quickPageStart = workbench.indexOf("{ id: 'quick-actions-popup-toolbar'");
+const quickPageEnd = workbench.indexOf("{ id: 'quick-lists'", quickPageStart);
+if (quickPageStart < 0 || quickPageEnd < 0) throw Error('The quick actions customization page moved.');
+const quickPageKeys = [...workbench.slice(quickPageStart, quickPageEnd)
+  .matchAll(/key: '([^']+)'/gu)].map(match => match[1]);
 const configurationKeys = Object.keys(manifest.contributes.configuration.properties)
   .filter(key => key.startsWith('rocketbrain.database.dataEditor.'));
 const expectedKeys = Object.values(direct).map(row => 'rocketbrain.database.dataEditor.' + row.key).sort();
+const expectedQuickKeys = ['quickActionRelatedRows', 'quickActionOpenUrl', 'quickActionOpenFile']
+  .map(key => 'rocketbrain.database.dataEditor.' + key).sort();
 if (JSON.stringify(formKeys.sort()) !== JSON.stringify(expectedKeys) ||
-    JSON.stringify(configurationKeys.sort()) !== JSON.stringify(expectedKeys)) {
+    JSON.stringify(quickPageKeys.sort()) !== JSON.stringify(expectedQuickKeys) ||
+    JSON.stringify(configurationKeys.sort()) !== JSON.stringify([...expectedKeys, ...expectedQuickKeys].sort())) {
   throw Error('The Data Editor form or declared configuration changed; re-audit all rows.');
 }
 
@@ -143,7 +162,7 @@ const rows = baseline.rows.map((row, index) => {
 const counts = Object.fromEntries([...new Set(rows.map(row => row.sourceAssessment))].sort()
   .map(status => [status, rows.filter(row => row.sourceAssessment === status).length]));
 const report = {
-  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: 'd1dbb3c3',
+  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: '013e2174',
   officialReference: baseline.referenceUrl, referenceLedger: 'docs/datagrip-data-editor-viewer-control-requirements-20261205.json',
   reviewedRepositoryPaths: ['desktop/workbench/rocketbrainTitlebar.ts', 'package.json',
     'src/database-workbench.js', 'src/results.js', 'src/ui/results.js', 'src/ui/results.css',

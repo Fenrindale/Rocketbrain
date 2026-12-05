@@ -1,13 +1,13 @@
 # Data Editor and Viewer 설정 34행 소스 대조
 
-2026-12-06. [DataGrip 2026.3 공식 설정 설명](https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html)을 기존 `DG-DV-001`~`034` 행에 맞추고, Rocketbrain의 Settings 폼·설정 선언·결과 그리드·테이블 탐색·정렬 코드를 다시 확인했다. `DG-DV-016`·`017`은 [질의 결과 페이지 구현](datagrip-query-result-paging-source-126.md), `028`은 [단일 셀 즉시 제출](datagrip-immediate-submit-source-126.md)을 반영했다. 각 행의 공식 동작 요약, 소스 위치와 판정은 [JSON 대조표](datagrip-data-editor-viewer-repo-audit-124.json)에 있다. 이 조사는 원본 또는 Rocketbrain 설치본의 입력 결과가 아니다.
+2026-12-06. [DataGrip 2026.3 공식 설정 설명](https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html)을 기존 `DG-DV-001`~`034` 행에 맞추고, Rocketbrain의 Settings 폼·설정 선언·결과 그리드·테이블 탐색·정렬 코드를 다시 확인했다. `DG-DV-016`·`017`은 [질의 결과 페이지 구현](datagrip-query-result-paging-source-126.md), `018`·`019`는 [셀 빠른 작업 툴바](datagrip-cell-quick-toolbar-source-127.md), `028`은 [단일 셀 즉시 제출](datagrip-immediate-submit-source-126.md)을 반영했다. 각 행의 공식 동작 요약, 소스 위치와 판정은 [JSON 대조표](datagrip-data-editor-viewer-repo-audit-124.json)에 있다. 이 조사는 원본 또는 Rocketbrain 설치본의 입력 결과가 아니다.
 
 | 현재 소스 판정 | 행 | 범위 |
 | --- | ---: | --- |
-| 설정과 제한된 런타임 경로 | 7 | `DG-DV-001` 페이지 크기, `003` 필터 이력, `011` 기본 로컬 필터, `016` 편집기 내 결과 페이지 기본값, `017` 페이지 탐색 위치, `025` 기본 서버 정렬, `028` 단일 셀 즉시 제출. 원본의 모든 선택지·상태와 같은 계약은 아니다. |
+| 설정과 제한된 런타임 경로 | 9 | `DG-DV-001` 페이지 크기, `003` 필터 이력, `011` 기본 로컬 필터, `016` 편집기 내 결과 페이지 기본값, `017` 페이지 탐색 위치, `018` 셀 빠른 작업 표시, `019` 툴바 사용자 지정, `025` 기본 서버 정렬, `028` 단일 셀 즉시 제출. 원본의 모든 선택지·상태와 같은 계약은 아니다. |
 | 관련 동작은 있으나 동일 설정이 없음 | 4 | `009` 수동 전치, `010` 바이너리 수동 형식, `026` 고정 오름차순 PK 순서, `027` 고정 Alt+클릭 누적 정렬. |
-| 검토한 데이터 편집 경로에서 대응을 찾지 못함 | 23 | 나머지 표시·제어·숫자·날짜 형식 옵션. 이는 전체 저장소의 모든 기능 부재 판정이 아니다. |
+| 검토한 데이터 편집 경로에서 대응을 찾지 못함 | 21 | 나머지 표시·제어·숫자·날짜 형식 옵션. 이는 전체 저장소의 모든 기능 부재 판정이 아니다. |
 
 우선 같은 화면에서 확인할 것은 `DG-DV-016`·`017`의 페이지 제어·설정 변경 결과, `018`·`019`의 셀 빠른 작업 팝업과 사용자 지정, `028`의 자동 제출과 수동 트랜잭션 결과다. `001`은 원본의 제한 해제 선택과 현재 25~500행 상한이 다르다. `009`의 테이블 자동 전치와 `025`·`027`의 정렬 선택·수정 키도 독립 입력으로 확인한다.
 
-공식 설명은 Settings 항목의 뜻을 제공한다. 실제 원본 화면의 위치·초기값·활성 조건·Apply/Cancel·재열기·오류 결과와 Rocketbrain 설치본의 같은 입력 결과는 관찰하지 않았다. 따라서 후보 관문 **0/238**, 정식 P0 화면 관문 **0/322**를 유지한다. `node scripts/audit-data-editor-viewer-repo-124.mjs --check`는 34행, 현재 일곱 설정 필드와 명시한 런타임 근거가 바뀌면 재검토를 요구한다.
+공식 설명은 Settings 항목의 뜻을 제공한다. 실제 원본 화면의 위치·초기값·활성 조건·Apply/Cancel·재열기·오류 결과와 Rocketbrain 설치본의 같은 입력 결과는 관찰하지 않았다. 따라서 후보 관문 **0/238**, 정식 P0 화면 관문 **0/322**를 유지한다. `node scripts/audit-data-editor-viewer-repo-124.mjs --check`는 34행, 현재 아홉 설정 필드와 명시한 런타임 근거가 바뀌면 재검토를 요구한다.

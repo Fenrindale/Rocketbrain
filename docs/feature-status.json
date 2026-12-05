@@ -1,8 +1,39 @@
 {
-  "version": "0.276.0",
+  "version": "0.277.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01260SourceRound": {
+    "date": "2026-12-06",
+    "status": "source-settings-git-maven-cell-actions-official-body-audit-installed-input-unverified",
+    "desktopVersion": "0.126.0",
+    "extensionVersion": "0.277.0",
+    "scope": [
+      "DataGrip query-result captured-row paging, immediate single-cell submission, and selected-cell quick actions",
+      "IDEA Git executable selection and Maven Runner JRE selection",
+      "Official IDEA body digest completion and 25 additional DataGrip document-based flow reviews",
+      "TODO Settings and Git executable Test regression corrections"
+    ],
+    "dataEditor34SourceAssessment": { "boundedSettings": 9, "relatedRuntimeOnly": 4, "noMatchedRouteInReviewedPaths": 21 },
+    "ideaOfficialReferenceBodyDigests": { "reviewed": 1275, "withDigest": 1275, "installedParityAccepted": 0 },
+    "datagripOfficialReferenceAddendum": { "reviewed": 25, "directCanonicalLinksAdded": 0, "installedParityAccepted": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "sameInputPairedSeparatePopupGates": 0,
+    "dataEditorCandidatePairedGates": 0,
+    "evidence": [
+      "docs/idea-git-executable-source-126.md",
+      "docs/idea-maven-runner-jre-source-126.md",
+      "docs/datagrip-query-result-paging-source-126.md",
+      "docs/datagrip-immediate-submit-source-126.md",
+      "docs/datagrip-cell-quick-toolbar-source-127.md",
+      "docs/datagrip-data-editor-viewer-repo-audit-124.md",
+      "docs/idea-official-body-digest-backfill-133.md",
+      "docs/datagrip-official-body-addendum-126.md"
+    ]
+  },
   "desktop01250SourceRound": {
     "date": "2026-12-06",
     "status": "source-github-ssh-clone-grid-pagination-multi-pojo-and-ctrl-click-diagnostic-isolated-package-verified-installed-input-unverified",
@@ -2081,10 +2112,10 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.125.0",
-    "extensionVersion": "0.276.0",
-    "scope": "github-ssh-clone-grid-pagination-multi-pojo-ctrl-click-diagnostic-isolated-package-awaiting-installed-input-comparison",
-    "currentRoundIsolatedPackageProduced": true,
+    "desktopVersion": "0.126.0",
+    "extensionVersion": "0.277.0",
+    "scope": "git-executable-maven-runner-query-paging-immediate-cell-submit-quick-cell-actions-source-awaiting-installed-input-comparison",
+    "currentRoundIsolatedPackageProduced": false,
     "currentRoundInstalledInputVerified": false,
     "historicalCarryForwardFieldsNotRecheckedIn122": true,
     "historicalCarryForwardFieldsNotRecheckedIn121": true,
