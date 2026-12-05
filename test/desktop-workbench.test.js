@@ -6286,6 +6286,96 @@ test('Enterprise tab accepts same-server SSH remotes with the configured Git key
   ]);
 });
 
+test('Enterprise host and HTTPS server forms enable token generation and identify the same account', async () => {
+  for (const server of ['ghe.example.invalid', 'https://ghe.example.invalid']) {
+    const logins = [], listings = [], clones = [], opened = [];
+    const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+      'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+      'rocketbrain.cloneAuthenticate': request => {
+        logins.push(request); return { status: 'connected', accountLabel: 'Team' };
+      },
+      'rocketbrain.cloneListRepositories': request => {
+        listings.push(request); return { status: 'listed', repositories: [
+          { name: 'team/project', url: 'https://ghe.example.invalid/team/project.git' }
+        ] };
+      },
+      'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+      'rocketbrain.cloneStatus': () => ({ phase: 'starting' }),
+      'vscode.open': uri => { opened.push(uri.toString()); }
+    } });
+    await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+    await flush();
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+    const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+    const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+      descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+    enterprise.click();
+    field('Server').value = 'http://ghe.example.invalid'; field('Server').listeners.get('input')();
+    assert.equal(action('Generate…').disabled, true);
+    field('Server').value = server; field('Server').listeners.get('input')();
+    assert.equal(action('Generate…').disabled, false);
+    action('Generate…').click(); await flush();
+    assert.deepEqual(opened, ['https://ghe.example.invalid/settings/tokens/new']);
+    field('Token').value = 'fixture-token'; field('Token').listeners.get('input')();
+    action('Log In').click(); await flush(); await flush(); await flush();
+    assert.equal(logins[0].server, 'https://ghe.example.invalid');
+    assert.equal(logins[0].token, 'fixture-token');
+    assert.equal(listings[0].server, 'https://ghe.example.invalid');
+    action('team/project').click();
+    field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+    assert.equal(action('Clone').disabled, false);
+    action('Clone').click(); await flush(); await flush();
+    assert.equal(clones.length, 1);
+    assert.equal(clones[0].server, 'https://ghe.example.invalid');
+    assert.equal(clones[0].url, 'https://ghe.example.invalid/team/project.git');
+    assert.equal(clones[0].token, undefined, 'token stays in the account authentication command');
+    assert.equal(JSON.stringify(clones).includes('fixture-token'), false);
+  }
+});
+
+test('Enterprise host and HTTPS server forms enable only same-server HTTPS and Git SSH clones', async () => {
+  const remotes = ['https://ghe.example.invalid/team/project.git',
+    'git@ghe.example.invalid:team/project.git', 'ssh://git@ghe.example.invalid/team/project.git'];
+  for (const server of ['ghe.example.invalid', 'https://ghe.example.invalid']) {
+    const clones = [];
+    const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+      'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [] }),
+      'rocketbrain.cloneRepository': request => { clones.push(request); return { status: 'cancelled' }; },
+      'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+    } });
+    await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+    await flush();
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+    const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+    const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+    const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+      descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+    enterprise.click();
+    const method = field('Authentication method');
+    method.value = 'git'; method.listeners.get('change')();
+    field('Server').value = server; field('Server').listeners.get('input')();
+    field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+    const remote = field('Enterprise repository URL');
+    for (const invalid of ['https://other.example.invalid/team/project.git',
+      'https://user:secret@ghe.example.invalid/team/project.git',
+      'ssh://user:secret@ghe.example.invalid/team/project.git']) {
+      remote.value = invalid; remote.listeners.get('input')();
+      assert.equal(action('Clone').disabled, true, `must reject ${invalid}`);
+    }
+    for (const url of remotes) {
+      remote.value = url; remote.listeners.get('input')();
+      assert.equal(action('Clone').disabled, false, `must accept ${url} with ${server}`);
+      action('Clone').click(); await flush(); await flush();
+    }
+    assert.deepEqual(clones.map(item => item.url), remotes);
+    assert.ok(clones.every(item => item.server === 'https://ghe.example.invalid' &&
+      item.credentialMode === 'git' && item.token === undefined && item.accountId === undefined));
+  }
+});
+
 test('Enterprise GCM selection stays separate from a saved account and restores its repository selection', async () => {
   const clones = [], listings = [];
   const accountId = 'a'.repeat(64);

@@ -5317,8 +5317,19 @@ class RocketbrainWorkbench {
 		let accountRequestGeneration = 0;
 		const accountSelectionTouched = new Set<CloneProvider>();
 		const win = document.defaultView;
+		const enterpriseServerUrl = (): URL | undefined => {
+			try {
+				const raw = state.server.trim();
+				if (!raw) return undefined;
+				const server = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+				if (server.protocol !== 'https:' || server.username || server.password || server.search || server.hash ||
+					server.pathname !== '/' && server.pathname !== '') return undefined;
+				return server;
+			} catch { return undefined; }
+		};
 		const accountServer = (provider: CloneProvider) =>
-			provider === 'github' ? 'https://github.com' : state.server.trim();
+			provider === 'github' ? 'https://github.com' :
+				provider === 'githubEnterprise' ? enterpriseServerUrl()?.origin ?? state.server.trim() : state.server.trim();
 		const connectedAccount = (provider: CloneProvider) =>
 			Boolean(state.accountLabels[provider] && state.accountServers[provider] === accountServer(provider) &&
 				state.connectedAccountIds[provider] === state.selectedAccountIds[provider]);
@@ -5326,9 +5337,8 @@ class RocketbrainWorkbench {
 		const validEnterpriseGitRemote = () => {
 			if (!enterpriseGit()) return false;
 			try {
-				const server = new URL(state.server.trim());
-				if (server.protocol !== 'https:' || server.pathname !== '/' && server.pathname !== '' ||
-					server.username || server.password || server.search || server.hash) return false;
+				const server = enterpriseServerUrl();
+				if (!server) return false;
 				const rawRemote = state.url.trim();
 				const scpRemote = /^([^@\s]+)@([^:\s]+):([^\s]+)$/.exec(rawRemote);
 				if (scpRemote) return scpRemote[2].toLowerCase() === server.hostname.toLowerCase();
@@ -5497,7 +5507,7 @@ class RocketbrainWorkbench {
 			const result = await command('rocketbrain.cloneRepository', {
 				provider: state.provider, url: state.url.trim(), destination: state.destination.trim(),
 				shallow: state.shallow, depth: state.depth, recurseSubmodules: state.recurseSubmodules,
-				server: state.server.trim() || undefined,
+				server: accountServer(state.provider) || undefined,
 				...(state.provider !== 'url' && { credentialMode: enterpriseGit() ? 'git' : 'account',
 					...(!enterpriseGit() && { accountId: state.selectedAccountIds[state.provider] }) }),
 				openAfterClone: false
@@ -6006,7 +6016,8 @@ class RocketbrainWorkbench {
 								renderStatus();
 								login.disabled = false;
 							}
-							generate.disabled = !/^https:\/\//i.test(value.trim());
+						generate.disabled = state.provider === 'githubEnterprise' ? !enterpriseServerUrl() :
+							!/^https:\/\//i.test(value.trim());
 						});
 						const serverRow = makeRow('Server:', serverInput);
 						content.append(serverRow);
@@ -6021,13 +6032,14 @@ class RocketbrainWorkbench {
 						const tokenRow = this.element('div', 'rb-clone-token-row');
 						const generate = makeButton('Generate…', () => {
 							try {
-								const target = new URL(state.server.trim());
-								if (target.protocol !== 'https:') throw new Error('Use an HTTPS server address.');
+							const target = state.provider === 'githubEnterprise' ? enterpriseServerUrl() : new URL(state.server.trim());
+							if (!target || target.protocol !== 'https:') throw new Error('Use an HTTPS server address.');
 								const path = state.provider === 'githubEnterprise' ? '/settings/tokens/new' : '/-/user_settings/personal_access_tokens';
 								void this.commands.executeCommand('vscode.open', URI.parse(new URL(path, target).toString())).catch(() =>
 									setError('Could not open the token settings page.'));
 							} catch { setError('Use an HTTPS server address.'); }
-						}, false, !/^https:\/\//i.test(state.server.trim()));
+						}, false, state.provider === 'githubEnterprise' ? !enterpriseServerUrl() :
+							!/^https:\/\//i.test(state.server.trim()));
 						generate.classList.add('rb-clone-generate');
 						tokenRow.append(tokenInput, generate);
 						content.append(makeRow('Token:', tokenRow));
