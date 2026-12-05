@@ -10756,6 +10756,75 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(stored.size, 2);
 });
 
+test('central Data Sources Options renders session control and reviews connected Apply Changes', async () => {
+  const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Shared MySQL',
+    provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306, user: 'dev',
+    database: 'app', tls: { mode: 'disabled' }, ssh: null, sessionControl: 'single-shared' };
+  let saved = { id: profile.id, profile, revision: 1, hasSavedPassword: false, passwordPolicy: 'never' };
+  const decisions = [];
+  const manager = { list: () => [structuredClone(saved)],
+    async test() { return { database: 'app', serverVersion: '8.4' }; },
+    async save(request) {
+      decisions.push(request.sessionModeApply);
+      saved = { ...saved, profile: structuredClone(request.profile), revision: saved.revision + 1 };
+      return structuredClone(saved);
+    }, async remove() { throw Error('No removal expected.'); } };
+  const database = { activeConnectionProfile: () => ({ id: profile.id }), hasProfileConsole: () => false };
+  let session;
+  const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.connections.dialogOpen'(options) {
+      session = createDataSourceDialogSession(manager, { selectedId: options?.selectedId,
+        engine: options?.engine, database });
+      return { sessionId: 'session-control-central', ...session.snapshot() };
+    },
+    'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const backdrop = () => dataSourcesBackdrop(workbench);
+  const dialog = () => backdrop()?.children[0];
+  const button = label => descendants(dialog()).find(child => child.tag === 'button' && child.textContent === label);
+  const input = label => descendants(dialog()).find(child => child.attributes.get('aria-label') === label);
+  const review = () => backdrop()?.children.find(child => child.className.includes('rb-datasources-session-overlay'));
+  const reviewButton = label => descendants(review()).find(child => child.tag === 'button' && child.textContent === label);
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  button('Options').click(); await flush();
+  assert.equal(input('Session control').value, 'single-shared');
+  assert.ok(descendants(dialog()).some(child => child.textContent === 'Connection settings'));
+  input('Session control').value = 'shared-introspection'; input('Session control').listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  assert.ok(review()); assert.equal(review().children[0].attributes.get('aria-label'), 'Apply Changes');
+  reviewButton('Cancel').click(); await flush();
+  assert.deepEqual(decisions, []); assert.equal(saved.profile.sessionControl, 'single-shared');
+  button('Apply').click(); await flush(); await flush();
+  reviewButton('No').click(); await flush(); await flush();
+  assert.deepEqual(decisions, ['keep']);
+  assert.equal(saved.profile.sessionControl, 'shared-introspection');
+  assert.equal(review(), undefined);
+  const mode = input('Session control'); mode.value = 'dedicated'; mode.listeners.get('change')();
+  button('Apply').click(); await flush(); await flush();
+  reviewButton('Yes').click(); await flush(); await flush();
+  assert.deepEqual(decisions, ['keep', 'disconnect']);
+  assert.equal(saved.profile.sessionControl, 'dedicated');
+  button('Close').click(); await flush();
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MySQL' });
+  button('Options').click(); await flush();
+  assert.equal(input('Session control').value, 'single-shared');
+  button('Cancel').click(); await flush();
+
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MariaDB' });
+  button('Options').click(); await flush();
+  assert.equal(input('Session control').value, 'single-shared');
+  button('Cancel').click(); await flush();
+
+  delete saved.profile.sessionControl;
+  await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
+  button('Options').click(); await flush();
+  assert.equal(input('Session control').value, 'legacy');
+  button('Cancel').click(); await flush();
+});
+
 test('Data Sources and Drivers Schemas checkboxes share the connected catalog and honor Cancel and Apply', async () => {
   const profile = { id: '11111111-1111-4111-8111-111111111111', name: 'Local MySQL',
     provider: 'mysql', group: '', color: 'none', host: '127.0.0.1', port: 3306, user: 'dev',

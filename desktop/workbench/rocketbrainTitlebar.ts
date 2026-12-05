@@ -433,6 +433,7 @@ interface DataSourceDialogState {
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
 		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
 	pendingRemovals?: string[];
+	pendingSessionModeChanges?: { id: string; name: string; from: string; to: string }[];
 	drivers: { id: string; name: string; referenceTier: string; dialogAdapter: string | null; legacyCommand: string | null;
 		rocketbrainDialogStatus: string }[];
 	customDrivers?: { id: string; name: string; dirty: boolean; created: boolean }[];
@@ -3062,8 +3063,10 @@ class RocketbrainWorkbench {
 		const passwords = new Map<string, string>();
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
+		let resolveSessionModeReview: ((choice: 'keep' | 'disconnect' | null) => void) | undefined;
 		const finish = () => {
 			if (closed) return;
+			resolveSessionModeReview?.(null);
 			closed = true; passwords.clear(); openComments.clear(); pendingPatch = {}; pendingDriverPatch = {}; pendingPolicy = undefined;
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
 			templateOverlay?.remove(); templateOverlay = undefined;
@@ -3129,8 +3132,58 @@ class RocketbrainWorkbench {
 			}
 			return true;
 		};
+		const reviewSessionModeChanges = (changes: NonNullable<DataSourceDialogState['pendingSessionModeChanges']>):
+			Promise<'keep' | 'disconnect' | null> => new Promise(resolve => {
+			const previousFocus = document.activeElement as HTMLElement | null;
+			const overlay = this.element('div', 'rb-datasources-template-overlay rb-datasources-session-overlay');
+			const box = this.element('div', 'rb-datasources-template-dialog rb-datasources-session-dialog');
+			box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+			box.setAttribute('aria-label', 'Apply Changes');
+			const heading = this.element('h3', 'rb-datasources-heading'); heading.textContent = 'Apply Changes';
+			const summary = this.element('p', 'rb-datasources-note');
+			summary.textContent = changes.length === 1 ?
+				`Session control changed for ${changes[0].name}.` :
+				`Session control changed for ${changes.length} connected data sources.`;
+			const list = this.element('ul', 'rb-datasources-session-changes');
+			for (const change of changes) {
+				const row = this.element('li', '');
+				row.textContent = `${change.name}: ${change.from} → ${change.to}`; list.append(row);
+			}
+			const detail = this.element('p', 'rb-datasources-note');
+			detail.textContent = 'No keeps connected sessions and their current mode until reconnect. Yes disconnects affected sessions; uncommitted transactions will roll back. Finish active or uncertain work first.';
+			const buttons = this.element('div', 'rb-clone-actions');
+			let done = false;
+			const choose = (choice: 'keep' | 'disconnect' | null) => {
+				if (done) return; done = true; resolveSessionModeReview = undefined;
+				overlay.remove(); dialog.inert = false; previousFocus?.focus?.(); resolve(choice);
+			};
+			const button = (label: string, choice: 'keep' | 'disconnect' | null) => {
+				const item = this.element('button', 'rb-clone-button'); item.type = 'button';
+				item.textContent = label; item.addEventListener('click', () => choose(choice)); return item;
+			};
+			const no = button('No', 'keep'), yes = button('Yes', 'disconnect'), cancel = button('Cancel', null);
+			buttons.append(no, yes, cancel); box.append(heading, summary, list, detail, buttons);
+			overlay.append(box); backdrop.append(overlay); dialog.inert = true;
+			resolveSessionModeReview = choose;
+			overlay.addEventListener('click', event => { if (event.target === overlay) choose(null); });
+			box.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); choose(null); }
+				else if (event.key === 'Tab') {
+					if (event.shiftKey && document.activeElement === no) { event.preventDefault(); cancel.focus(); }
+					else if (!event.shiftKey && document.activeElement === cancel) { event.preventDefault(); no.focus(); }
+				}
+			});
+			no.focus();
+		});
 		const act = async (action: string, details: Record<string, unknown> = {}) => {
 			if (busy || closed || !await flush()) return;
+			const changes = (action === 'apply' || action === 'ok') ? state?.pendingSessionModeChanges || [] : [];
+			let sessionModeApplyById: Record<string, 'keep' | 'disconnect'> = {};
+			if (changes.length) {
+				const decision = await reviewSessionModeChanges(changes);
+				if (!decision || closed) return;
+				sessionModeApplyById = Object.fromEntries(changes.map(change => [change.id, decision]));
+			}
 			busy = true;
 			if (action === 'test' || action === 'driverTest') status.textContent = 'Testing connection…';
 			if (action === 'apply' || action === 'ok') status.textContent = 'Applying data sources…';
@@ -3144,7 +3197,7 @@ class RocketbrainWorkbench {
 			try {
 				await command(action, action === 'test' ? { password: passwords.get(state?.selectedId ?? '') } :
 					action === 'driverTest' ? { url: driverTestUrl, user: driverTestUser, password: driverTestPassword } :
-					(action === 'apply' || action === 'ok') ? { credentialsById } : details);
+					(action === 'apply' || action === 'ok') ? { credentialsById, sessionModeApplyById } : details);
 				if (action === 'driverTest') driverTestPassword = '';
 				if (action === 'apply' || action === 'ok') {
 					for (const id of [...passwords.keys()]) if (!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
@@ -4147,6 +4200,24 @@ class RocketbrainWorkbench {
 							'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
 						fields.append(note);
 					} else {
+						const connectionSettings = this.element('div', 'rb-datasources-general');
+						const heading = this.element('h3', 'rb-datasources-heading');
+						heading.textContent = 'Connection settings';
+						connectionSettings.append(heading);
+						const selectedMode = String(preserveDrafts && Object.hasOwn(pendingPatch, 'sessionControl') ?
+							pendingPatch.sessionControl : profile.sessionControl || 'legacy');
+						const mode = makeField('Session control', selectedMode,
+							value => { pendingPatch.sessionControl = value; }, 'text', [
+								{ value: 'legacy', label: 'Existing distribution', disabled: true },
+								{ value: 'single-shared', label: 'Single shared session' },
+								{ value: 'shared-introspection', label: 'Two sessions: shared and introspection' },
+								{ value: 'dedicated', label: 'Dedicated sessions' }
+							]);
+						connectionSettings.append(mode);
+						const note = this.element('p', 'rb-datasources-note');
+						note.textContent = 'Changing this setting for a connected data source asks whether to keep or disconnect its current sessions.';
+						connectionSettings.append(note);
+						fields.append(connectionSettings);
 						field('Group', 'group');
 						fields.append(makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
