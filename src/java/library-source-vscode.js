@@ -5,7 +5,7 @@ const {libraryClass,archiveFile,inspectSourceArchive,attachment,contentMode,norm
 
 const COMMAND='rocketbrain.java.manageLibrarySources';
 const PROJECT_COMMAND='rocketbrain.java.openProjectLibraryClass';
-const CLASS_PATH=/^(?:[$\p{ID_Start}][$\p{ID_Continue}]*\/)*[$\p{ID_Start}][$\p{ID_Continue}]*\.class$/u;
+const CLASS_PATH=/^(?:[$_\p{ID_Start}][$\p{ID_Continue}]*\/)*[$_\p{ID_Start}][$\p{ID_Continue}]*\.class$/u;
 const jdtJavaDocument=document=>{
   const uri=document?.uri;
   return !document.isClosed&&document.languageId!=='java'&&uri?.scheme==='jdt'&&

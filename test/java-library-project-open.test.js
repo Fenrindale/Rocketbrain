@@ -8,8 +8,8 @@ const path = require('node:path');
 const { archiveFile } = require('../src/java/library-source');
 const { registerLibrarySources } = require('../src/java/library-source-vscode');
 
-async function storedJar(file) {
-  const name = Buffer.from('org/example/Service.class');
+async function storedJar(file, className) {
+  const name = Buffer.from(`org/example/${className}.class`);
   const local = Buffer.alloc(30), record = Buffer.alloc(46), end = Buffer.alloc(22);
   local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x800, 6);
   local.writeUInt16LE(name.length, 26);
@@ -20,7 +20,7 @@ async function storedJar(file) {
   await fs.writeFile(file, Buffer.concat([local, name, record, name, end]));
 }
 
-async function fixture(t) {
+async function fixture(t, className = 'Service') {
   const parent = await fs.realpath(os.tmpdir());
   const root = await fs.mkdtemp(path.join(parent, 'rb-library-project-open-'));
   t.after(async () => {
@@ -30,9 +30,9 @@ async function fixture(t) {
     await fs.rm(real, { recursive: true, force: true });
   });
   const first = path.join(root, 'first.jar'), second = path.join(root, 'second.jar');
-  await storedJar(first); await storedJar(second);
+  await storedJar(first, className); await storedJar(second, className);
   const makeUri = jar => {
-    const value = `jdt://contents/${path.basename(jar)}/org.example/Service.class?=Project`;
+    const value = `jdt://contents/${path.basename(jar)}/org.example/${className}.class?=Project`;
     return { scheme: 'jdt', authority: 'contents', path: new URL(value).pathname, toString: () => value };
   };
   const firstUri = makeUri(first), secondUri = makeUri(second);
@@ -45,7 +45,7 @@ async function fixture(t) {
       registerCommand(name, callback) { commands.set(name, callback); return { dispose() { commands.delete(name); } }; },
       async executeCommand(name) {
         assert.equal(name, 'vscode.executeWorkspaceSymbolProvider');
-        return [firstUri, secondUri].map(uri => ({ name: 'Service', location: { uri } }));
+        return [firstUri, secondUri].map(uri => ({ name: className, location: { uri } }));
       }
     },
     languages: { async setTextDocumentLanguage() {} },
@@ -74,6 +74,13 @@ test('Project library class opens the JDT URI for the selected JAR when class na
   assert.deepEqual(h.opened.map(uri => uri.toString()), [h.secondUri.toString()]);
   assert.equal(h.shown[0].options.preview, false);
   assert.ok(h.commands.has('rocketbrain.java.openProjectLibraryClass'));
+});
+
+test('Project library class accepts a Java class name beginning with underscore', async t => {
+  const h = await fixture(t, '_Helper');
+  await h.service.openProjectClass({ libraryPath: h.second, classPath: 'org/example/_Helper.class',
+    expectedIdentity: (await archiveFile(h.second)).identity });
+  assert.deepEqual(h.opened.map(uri => uri.toString()), [h.secondUri.toString()]);
 });
 
 test('Project library class without an attached source opens JDT decompiled text', async t => {

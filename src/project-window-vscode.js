@@ -123,7 +123,7 @@ function registerProjectWindow(context, vscode, { project, projectView }) {
   project.restoreState(context.workspaceState?.get(STORAGE_KEY));
   project.setActivateCommand(COMMANDS.activate);
   const persist = () => context.workspaceState?.update(STORAGE_KEY, project.getState());
-  const current = item => item?.resourceUri ? item : projectView.activeItem;
+  const current = item => (item?.resourceUri || item?.nodeKind === 'libraryEntry') ? item : projectView.activeItem;
   const requireCurrent = item => {
     if (disposed || !projectView.visible || item?.viewMode !== project.viewMode || !localUri(item?.resourceUri) ||
         !project.containingFolder(item.resourceUri)) throw Error('Select a current local Project item.');

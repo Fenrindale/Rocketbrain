@@ -19,6 +19,8 @@ const configuration=process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 test('library source inspection recognizes pinned JDT URI shapes and refuses unrelated documents',()=>{
   const target='jdt://contents/meter.jar/library.fixture/Meter%24Nested.java?=Fixture%3CClass';
   assert.deepEqual(libraryClass(target).entries,['library/fixture/Meter$Nested.java','library/fixture/Meter.java']);
+  assert.deepEqual(libraryClass('jdt://contents/meter.jar/org._internal/_Helper.java?=Fixture').entries,
+    ['org/_internal/_Helper.java']);
   assert.throws(()=>libraryClass('file:///project/Meter.java'),/resolved by JDT/);
   assert.throws(()=>libraryClass('jdt://contents/meter.jar/xx%2Fyy/Meter.java?x'),/resolved by JDT/);
   assert.throws(()=>libraryClass('jdt://contents/meter.jar/library.fixture/Meter.java'),/resolved by JDT/);

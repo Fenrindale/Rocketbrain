@@ -409,6 +409,12 @@ test('Library Contents reveals imported JAR packages only in Packages view', asy
   await h.commands.get(COMMANDS.openLibraryEntry)(classEntry);
   assert.deepEqual(routed, [{ libraryPath: jar, classPath: 'org/example/Service.class',
     expectedIdentity: classEntry.libraryIdentity }]);
+  h.projectView.activeItem = await h.project.findFile(uri(h.file));
+  await h.commands.get(COMMANDS.openRight)(classEntry);
+  assert.deepEqual(routed.at(-1), { libraryPath: jar, classPath: 'org/example/Service.class',
+    expectedIdentity: classEntry.libraryIdentity, right: true },
+  'the context action must open the clicked JAR class rather than the previously selected file');
+  assert.equal(h.opened.length, 0);
   h.project.setOption('modules', true);
   assert.ok((await h.project.getChildren()).some(row => row.label === 'Libraries'),
     'module grouping must not hide an enabled Library Contents node');
