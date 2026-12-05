@@ -150,12 +150,14 @@ test('Maven first-import settings stay staged when the final review is cancelled
 
 test('Maven first-import settings reach the JDT sync only after approval', async t => {
   const root = fixture(t), userSettings = path.join(root, 'settings.xml');
+  const localRepository = path.join(root, 'local-repository');
+  fs.mkdirSync(localRepository);
   fs.writeFileSync(userSettings, '<settings/>');
   const selected = fakeVscode(root, { executeCommand: (id, request) => {
     if (id === 'rocketbrain.desktop.projectTrustDialog') return { status: 'trusted', path: root };
     if (id === 'rocketbrain.desktop.buildImportSettingsDialog') {
       assert.equal(request.model, 'maven');
-      return { status: 'continue', userSettings };
+      return { status: 'continue', userSettings, localRepository };
     }
   } });
   const settings = new Map([['maven.showSettingsDialogForNewProjects', true], ['maven.userSettings', '']]);
@@ -165,13 +167,15 @@ test('Maven first-import settings reach the JDT sync only after approval', async
     java: { getState: () => ({ state: 'running', javaHome: 'configured' }),
       configureImportSettings: async values => {
         sequence.push('configure');
-        assert.deepEqual(values, { 'maven.userSettings': userSettings });
+        assert.deepEqual(values, { 'maven.userSettings': userSettings,
+          'maven.localRepository': localRepository });
         for (const [key, value] of Object.entries(values)) settings.set(key, value);
       } },
     workspaceRoots: () => [root], configuredJdks: () => [], autoResume: false,
     resyncProject: async options => {
       sequence.push('sync');
       assert.equal(settings.get('maven.userSettings'), userSettings);
+      assert.equal(settings.get('maven.localRepository'), localRepository);
       assert.equal(options.expectedModel, 'maven');
       return { projects: [selected.project] };
     }, chooseProject: async () => selected.project,

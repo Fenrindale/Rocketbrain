@@ -19,8 +19,11 @@ async function reviewBuildImportSettings(model, choice) {
   if (!choice || choice.status !== 'continue') throw Error('Choose build import settings before continuing.');
   if (model === 'maven') {
     const userSettings = String(choice.userSettings || '').trim();
+    const localRepository = String(choice.localRepository || '').trim();
     return { 'maven.userSettings': userSettings
-      ? physicalPath(userSettings, 'file', 'Maven user settings') : '' };
+      ? physicalPath(userSettings, 'file', 'Maven user settings') : '',
+    'maven.localRepository': localRepository
+      ? physicalPath(localRepository, 'directory', 'Maven local repository') : '' };
   }
   if (model === 'gradle') {
     const distribution = choice.distribution;

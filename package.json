@@ -4431,6 +4431,12 @@
           "scope": "machine-overridable",
           "description": "Optional absolute path to Maven user settings.xml for the JDT Maven importer."
         },
+        "rocketbrain.java.maven.localRepository": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Optional existing absolute directory for the Maven local repository used during JDT import."
+        },
         "rocketbrain.kotlinEditor.serverHome": {
           "type": "string",
           "default": "",

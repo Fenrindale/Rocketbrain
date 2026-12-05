@@ -3,6 +3,7 @@ const path = require('node:path');
 const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
+const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { desktopJavaHome, discoverDesktopJdk, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
 const { registerDesktopJavaSetup } = require('./desktop-setup-vscode');
 const { isRocketbrainDesktop } = require('../workspace-mode');
@@ -280,6 +281,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
           gradleImport.findings.map(item => item.gradleVersion).join(', ')}. The JDT language server keeps its configured JDK.`);
       }
       if (gradleImport.issue) output.appendLine(`Gradle import: ${gradleImport.issue}`);
+      const mavenLocalRepository = config.get('maven.localRepository', '');
+      const mavenUserSettings = resolveMavenImportSettings({
+        userSettings: config.get('maven.userSettings', ''),
+        localRepository: mavenLocalRepository, storagePath: index.storage
+      });
       const launch = resolveLaunch({
         serverPath,javaHome,debugBundlePath:bundle,
         storagePath:index.storage,trustedWorkspace:vscode.workspace.isTrusted,
@@ -290,14 +296,14 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
             ? config.get('gradleImportHome','') || config.get('gradleHome','') : config.get('gradleHome',''),
           gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome:gradleJavaHome || '',
           gradleUserHome:config.get('gradleUserHome',''),
-          mavenUserSettings:config.get('maven.userSettings','')}
+          mavenUserSettings,mavenLocalRepository}
       });
       const extractInterfaceReplaceUsages = config.get('extractInterface.replaceUsages', false) === true;
       const settings = serverSettings(config.get('projectJdks', []), { gradleHome: config.get('gradleHome'),
         gradleImportHome:config.get('gradleImportHome',''),
         gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
         gradleUserHome:config.get('gradleUserHome',''),
-        mavenUserSettings:config.get('maven.userSettings',''),extractInterfaceReplaceUsages,gradleAnnotationProcessing,
+        mavenUserSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing,
         favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
       if (sourceFallbackRecord) {
         settings.java.import.gradle.enabled = false;
@@ -526,7 +532,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     }),
     configureImportSettings: async values => {
       const allowed = new Set(['gradleDistribution', 'gradleImportHome', 'gradleJavaHome',
-        'gradleUserHome', 'maven.userSettings']);
+        'gradleUserHome', 'maven.userSettings', 'maven.localRepository']);
       if (!values || Object.keys(values).some(key => !allowed.has(key))) {
         throw Error('Unexpected build import setting.');
       }
@@ -962,7 +968,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks } = {}) {
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings',
+    const restartSettings = ['enabled', 'serverPath', 'javaHome', 'debugBundlePath', 'projectJdks', 'gradleHome', 'gradleImportHome', 'gradleDistribution', 'gradleJavaHome', 'gradleUserHome', 'maven.userSettings', 'maven.localRepository',
       'extractInterface.replaceUsages', 'staticImport.favorites', 'annotationProcessing.gradleEnabled', 'annotationProcessing.lombokJar'];
     if (configuring || !restartSettings.some(key => event.affectsConfiguration(`rocketbrain.java.${key}`))) return;
     setup?.refresh();

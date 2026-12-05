@@ -21,7 +21,7 @@ test('Maven user settings are validated and projected into the JDT importer', as
   fs.writeFileSync(settingsFile, '<settings/>');
   const values = await reviewBuildImportSettings('maven',
     { status: 'continue', userSettings: settingsFile });
-  assert.deepEqual(values, { 'maven.userSettings': settingsFile });
+  assert.deepEqual(values, { 'maven.userSettings': settingsFile, 'maven.localRepository': '' });
   assert.equal(serverSettings([], { mavenUserSettings: values['maven.userSettings'] })
     .java.configuration.maven.userSettings, settingsFile);
   await assert.rejects(reviewBuildImportSettings('maven',

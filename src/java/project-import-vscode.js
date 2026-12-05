@@ -878,6 +878,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
           choice = await vscode.commands.executeCommand('rocketbrain.desktop.buildImportSettingsDialog', {
             path: review.root, model: selectedModel.model,
             userSettings: config?.get('maven.userSettings', ''),
+            localRepository: config?.get('maven.localRepository', ''),
             distribution: config?.get('gradleDistribution', 'wrapper'),
             gradleHome: config?.get('gradleImportHome', '') || config?.get('gradleHome', ''),
             javaHome: config?.get('gradleJavaHome', ''),
@@ -940,7 +941,8 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
         ? `${buildImportSettings.gradleDistribution === 'local' ? 'local Gradle' : 'wrapper'}, ${
           buildImportSettings.gradleJavaHome ? 'selected Gradle JVM' : 'automatic Gradle JVM'}, ${
           buildImportSettings.gradleUserHome ? 'selected Gradle user home' : 'default Gradle user home'}`
-        : buildImportSettings['maven.userSettings'] ? 'selected Maven user settings' : 'default Maven user settings'}.` : '',
+        : `${buildImportSettings['maven.userSettings'] ? 'selected Maven user settings' : 'default Maven user settings'}, ${
+          buildImportSettings['maven.localRepository'] ? 'selected local repository' : 'default local repository'}`}.` : '',
       review.ambiguous && selectedModel.model !== 'eclipse' && !existingSources
         ? 'If Java already imported this folder through another build model, continuing replaces only its Java engine registration; project files remain on disk.'
         : ''
@@ -959,7 +961,7 @@ function registerProjectImport(vscode, { java, workspaceRoots, resyncProject, ch
       if (!buildImportSettings) return null;
       const config = vscode.workspace?.getConfiguration?.('rocketbrain.java');
       const defaults = { gradleDistribution: 'wrapper', gradleImportHome: '', gradleJavaHome: '',
-        gradleUserHome: '', 'maven.userSettings': '' };
+        gradleUserHome: '', 'maven.userSettings': '', 'maven.localRepository': '' };
       if (Object.entries(buildImportSettings).some(([key, value]) => config?.get(key, defaults[key]) !== value)) {
         if (!java.configureImportSettings) throw Error('The Java engine cannot apply build import settings.');
         const previous = Object.fromEntries(Object.keys(buildImportSettings).map(key => {

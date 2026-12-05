@@ -766,7 +766,11 @@ const settingsPages: SettingsPage[] = [
 			description: 'Review Maven user settings before each new Maven project import.' },
 		{ key: 'rocketbrain.java.maven.userSettings', label: 'User settings file', kind: 'text',
 			description: 'Absolute path to settings.xml used by the JDT Maven importer.' },
-	], note: 'Maven distribution, local repository and a separate importer JDK are not configurable through JDT here.' },
+		{ key: 'rocketbrain.java.maven.localRepository', label: 'Local repository', kind: 'text',
+			description: 'Existing absolute directory for Maven dependencies used during Java import.' },
+		{ key: 'rocketbrain.java.mavenHome', label: 'Maven home path', kind: 'text',
+			description: 'Apache Maven distribution for explicit build tasks; JDT import uses its embedded Maven runtime.' },
+	], note: 'JDT import uses its embedded Maven runtime and Java engine JDK. A separate importer JDK is not available.' },
 	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], fields: [
 		{ key: 'rocketbrain.java.gradleDistribution', label: 'Distribution', kind: 'select',
 			description: 'Use the project wrapper or a configured local Gradle distribution for Java import.',
@@ -4596,8 +4600,9 @@ class RocketbrainWorkbench {
 	}
 
 	private buildImportSettingsDialog(request: { path: string; model: 'maven' | 'gradle'; userSettings?: string;
+		localRepository?: string;
 		distribution?: string; gradleHome?: string; javaHome?: string; userHome?: string }): Promise<
-		{ status: 'continue'; userSettings?: string; distribution?: string; gradleHome?: string; javaHome?: string; userHome?: string } |
+		{ status: 'continue'; userSettings?: string; localRepository?: string; distribution?: string; gradleHome?: string; javaHome?: string; userHome?: string } |
 		{ status: 'back' | 'cancelled' }> {
 		if (!request || typeof request.path !== 'string' || request.path.length > 4096 ||
 			!['maven', 'gradle'].includes(request.model) ||
@@ -4629,6 +4634,7 @@ class RocketbrainWorkbench {
 			row.append(label, input, note); body.append(row); return input;
 		};
 		let userSettings: HTMLInputElement | undefined;
+		let localRepository: HTMLInputElement | undefined;
 		let distribution: HTMLSelectElement | undefined;
 		let gradleHome: HTMLInputElement | undefined;
 		let javaHome: HTMLInputElement | undefined;
@@ -4636,8 +4642,10 @@ class RocketbrainWorkbench {
 		if (request.model === 'maven') {
 			userSettings = addText('User settings file', request.userSettings || '',
 				'Optional absolute path to settings.xml. Leave blank for Maven defaults.');
+			localRepository = addText('Local repository', request.localRepository || '',
+				'Existing absolute directory for downloaded and cached Maven dependencies. Leave blank for Maven defaults.');
 			const note = this.element('p', 'rb-project-model-description');
-			note.textContent = 'A separate importer JDK, Maven distribution and local repository cannot be selected in this JDT import flow.';
+			note.textContent = 'JDT uses its embedded Maven runtime and the Java engine JDK. Maven home applies only to explicit build tasks.';
 			body.append(note);
 		} else {
 			const row = this.element('label', 'rb-settings-field');
@@ -4671,7 +4679,7 @@ class RocketbrainWorkbench {
 		dialog.append(heading, body, footer); backdrop.append(dialog); this.root.append(backdrop);
 		return new Promise(resolve => {
 			let done = false;
-			const finish = (result: { status: 'continue'; userSettings?: string; distribution?: string;
+			const finish = (result: { status: 'continue'; userSettings?: string; localRepository?: string; distribution?: string;
 				gradleHome?: string; javaHome?: string; userHome?: string } | { status: 'back' | 'cancelled' }) => {
 				if (done) return;
 				done = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.(); resolve(result);
@@ -4680,7 +4688,7 @@ class RocketbrainWorkbench {
 			back.addEventListener('click', () => finish({ status: 'back' }));
 			cancel.addEventListener('click', () => finish({ status: 'cancelled' }));
 			next.addEventListener('click', () => finish(request.model === 'maven'
-				? { status: 'continue', userSettings: userSettings!.value }
+				? { status: 'continue', userSettings: userSettings!.value, localRepository: localRepository!.value }
 				: { status: 'continue', distribution: distribution!.value,
 					gradleHome: gradleHome!.value, javaHome: javaHome!.value, userHome: userHome!.value }));
 			dialog.addEventListener('keydown', event => {
