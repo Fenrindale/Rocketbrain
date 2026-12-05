@@ -11,11 +11,12 @@
     "ideaRunAnything": "bounded working-directory selector, current-file Alt context for terminal commands, named workspace HTTP request selection and environment choice; popup and key input unpaired",
     "ideaFindReplace": "Java Find/Replace in Files dialog with bounded preview, search settings and native Search View handoff; seven same-input gates remain open",
     "datagripEditorTabs": "Window and tab context entry to Editor Tabs settings; Top and None source routes only; original and installed input unpaired",
-    "enterpriseImport": "existing authorized checkout Clone-to-Java handoff tested without server call; one Gradle root and 15 statically reviewed modules; JDT responses mocked; reported user failure unresolved",
+    "enterpriseImport": "existing checkout Clone-to-Java handoff tested with mocked JDT, then actual Enterprise shallow backend clone recovered from Windows EPERM publish lock; fresh clone had 5015 tracked Java files, managed Gradle/JDT found 15 projects and 44 source roots, one real method definition resolved; full model and installed UI unresolved",
     "cockroachDb": "central read-only route with owned numeric-loopback CockroachDB 25.4.4 fixture; TLS source approval and concurrent saved-session ownership tested locally; no secure server handshake or installed GUI input",
     "javaCtrlClick": "registered 0.59 user-wide failure unresolved; current profile and source paths audited read-only",
     "offlineTestsBeforeFindHttpCockroachFixes": { "total": 3784, "passed": 3467, "skipped": 317, "failed": 0 },
     "postFindHttpIntegratedFocusedTests": { "total": 307, "passed": 307, "failed": 0 },
+    "postEnterprisePublishFocusedTests": { "total": 333, "passed": 333, "failed": 0 },
     "postCockroachConcurrencyFocusedTests": { "total": 6, "passed": 5, "skipped": 1, "failed": 0 },
     "ownedCockroachLiveTests": { "total": 3, "passed": 3, "failed": 0 },
     "ownedCockroachCommandBridgeTests": { "total": 1, "passed": 1, "failed": 0 },
@@ -37,6 +38,7 @@
       "docs/idea-find-replace-files-source-102.md",
       "docs/datagrip-appearance-tabs-control-requirements-20261205.md",
       "docs/enterprise-existing-checkout-handoff-102-source.md",
+      "docs/enterprise-ghe-live-backend-102.md",
       "docs/datagrip-cockroach-102.md",
       "docs/java-ctrl-click-user-profile-102-audit.md"
     ]
