@@ -127,15 +127,35 @@ test('native completion Tab binding survives the desktop keymap filter', () => {
   }
 });
 
-test('Ctrl+B keeps Java and SQL declaration-or-usages after generic definition in both desktop profiles', () => {
+test('Ctrl+B resolves to one declaration route per editor context in both desktop profiles', () => {
   for (const compiled of [false, true]) {
     const bindings = evaluateProfile(compiled).filter(row => row[0] === 'ctrl+b');
-    const generic = bindings.findIndex(row => row[1] === 'editor.action.revealDefinition');
-    const language = bindings.findIndex(row => row[1] === 'rocketbrain.goToDeclarationOrUsages');
-    assert.ok(generic >= 0 && language > generic,
-      'Code OSS evaluates the later matching default rule first');
-    assert.match(bindings[language][2], /editorTextFocus.*!listFocus.*\(editorLangId == java \|\| editorLangId == sql\)/);
-    assert.match(bindings[language][2], /isWorkspaceTrusted.*\(editorHasDefinitionProvider \|\| editorHasReferenceProvider\)/);
+    const generic = bindings.find(row => row[1] === 'editor.action.revealDefinition');
+    const language = bindings.find(row => row[1] === 'rocketbrain.goToDeclarationOrUsages');
+    assert.ok(generic && language);
+    assert.match(generic[2], /!\(isWorkspaceTrusted && \(editorLangId == java \|\| editorLangId == sql\)\)/);
+    assert.match(language[2], /editorTextFocus.*!listFocus.*\(editorLangId == java \|\| editorLangId == sql\)/);
+    assert.match(language[2], /isWorkspaceTrusted.*\(editorHasDefinitionProvider \|\| editorHasReferenceProvider\)/);
+    const base = {
+      editorTextFocus: true, listFocus: false, webviewId: 'text',
+      rocketbrain: { results: 'rocketbrain.results' },
+      inQuickOpen: false, inQuickInput: false, renameInputVisible: false,
+      suggestWidgetVisible: false, codeActionMenuVisible: false,
+      isWorkspaceTrusted: true, editorLangId: 'java',
+      editorHasDefinitionProvider: true, editorHasReferenceProvider: true,
+      java: 'java', sql: 'sql'
+    };
+    const active = changes => [generic, language].filter(row =>
+      vm.runInNewContext(row[2], { ...base, ...changes })).map(row => row[1]);
+    for (const editorLangId of ['java', 'sql']) {
+      assert.deepEqual(active({ editorLangId }), ['rocketbrain.goToDeclarationOrUsages']);
+      assert.deepEqual(active({ editorLangId, editorHasDefinitionProvider: false }),
+        ['rocketbrain.goToDeclarationOrUsages']);
+    }
+    assert.deepEqual(active({ editorLangId: 'kotlin' }), ['editor.action.revealDefinition']);
+    assert.deepEqual(active({ isWorkspaceTrusted: false }), ['editor.action.revealDefinition']);
+    assert.deepEqual(active({ editorHasDefinitionProvider: false, editorHasReferenceProvider: false }), []);
+    assert.deepEqual(active({ editorTextFocus: false, listFocus: true }), []);
     for (const command of ['rocketbrain.openSelectedTableSource', 'rocketbrain.schemaCatalog.openFocused']) {
       const row = bindings.find(item => item[1] === command);
       assert.match(row?.[2] || '', /listFocus && !editorTextFocus/);

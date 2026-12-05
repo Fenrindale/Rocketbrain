@@ -195,7 +195,7 @@ const newBindings = [
   ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && !editorHasSelection && editorHasDocumentFormattingProvider'],
   ['ctrl+alt+l', 'editor.action.formatSelection', editable + ' && editorHasSelection && editorHasDocumentSelectionFormattingProvider'],
   ['ctrl+shift+backspace', 'workbench.action.navigateToLastEditLocation', workspace],
-  ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider'],
+  ['ctrl+b', 'editor.action.revealDefinition', editor + ' && !codeActionMenuVisible && editorHasDefinitionProvider && !(isWorkspaceTrusted && (editorLangId == java || editorLangId == sql))'],
   ['ctrl+b', 'rocketbrain.goToDeclarationOrUsages', editor + ' && !codeActionMenuVisible && isWorkspaceTrusted && (editorLangId == java || editorLangId == sql) && (editorHasDefinitionProvider || editorHasReferenceProvider)'],
   ['ctrl+q', 'editor.action.showHover', editor +
     ' && !codeActionMenuVisible && !(rocketbrain.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible) && (rocketbrain.workspaceMode != intellij || (editorLangId != java && editorLangId != kotlin) || resourceScheme != file || !isWorkspaceTrusted || workspaceFolderCount == 0)'],
