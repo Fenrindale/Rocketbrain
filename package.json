@@ -4381,6 +4381,13 @@
           "scope": "machine-overridable",
           "description": "Optional Apache Maven home for explicit Java project tasks. Maven is not bundled."
         },
+        "rocketbrain.java.mavenDistribution": {
+          "type": "string",
+          "enum": ["local", "wrapper"],
+          "default": "local",
+          "scope": "window",
+          "description": "Use a local Maven installation or the project Maven wrapper for explicit build tasks. This does not change the JDT Maven importer."
+        },
         "rocketbrain.java.maven.showSettingsDialogForNewProjects": {
           "type": "boolean",
           "default": false,

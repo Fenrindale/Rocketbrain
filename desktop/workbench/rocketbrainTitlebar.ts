@@ -768,9 +768,12 @@ const settingsPages: SettingsPage[] = [
 			description: 'Absolute path to settings.xml used by the JDT Maven importer.' },
 		{ key: 'rocketbrain.java.maven.localRepository', label: 'Local repository', kind: 'text',
 			description: 'Existing absolute directory for Maven dependencies used during Java import.' },
+		{ key: 'rocketbrain.java.mavenDistribution', label: 'Build task distribution', kind: 'select',
+			description: 'Use a local Maven installation or the project wrapper for explicit build tasks.',
+			options: [{ value: 'local', label: 'Specified location' }, { value: 'wrapper', label: 'Project Maven wrapper' }] },
 		{ key: 'rocketbrain.java.mavenHome', label: 'Maven home path', kind: 'text',
 			description: 'Apache Maven distribution for explicit build tasks; JDT import uses its embedded Maven runtime.' },
-	], note: 'JDT import uses its embedded Maven runtime and Java engine JDK. A separate importer JDK is not available.' },
+	], note: 'Build task distribution does not change JDT import. JDT uses its embedded Maven runtime and Java engine JDK.' },
 	{ id: 'build-tools-gradle', path: ['Build, Execution, Deployment', 'Build Tools', 'Gradle'], fields: [
 		{ key: 'rocketbrain.java.gradleDistribution', label: 'Distribution', kind: 'select',
 			description: 'Use the project wrapper or a configured local Gradle distribution for Java import.',

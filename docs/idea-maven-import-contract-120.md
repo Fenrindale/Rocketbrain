@@ -5,7 +5,7 @@
 | 화면 | 공식 문서의 진입·항목 | Rocketbrain 소스 상태 | 원본·설치본 비교 |
 | --- | --- | --- | --- |
 | 첫 Maven 프로젝트 열기 전 선택적 `Maven Settings` 창 | `File > New Projects Setup > Settings for New Projects > Build Tools > Maven`에서 `Show settings dialog for new Maven projects`를 켠다. 이후 처음 여는 기존 Maven 프로젝트에서 **Local repository**와 **User settings file**을 지정한다. [IntelliJ Maven 도움말](https://www.jetbrains.com/help/idea/2026.3/maven-support.html) | 선택적 창에서 사용자 설정 파일과 로컬 저장소를 받는다. 별도 저장소에만 있는 합성 JAR이 JDT 프로젝트 클래스패스에 포함되고 해당 선언으로 이동하는 실측을 통과했다. | 미관찰 |
-| 일반 Maven 설정 | `Settings > Build, Execution, Deployment > Build Tools > Maven`의 **Maven home path**에서 별도 설치 배포판 또는 프로젝트 **Maven wrapper**를 고른다. [IntelliJ Maven 도움말](https://www.jetbrains.com/help/idea/2026.3/maven-support.html) | `rocketbrain.java.mavenHome`은 명시적 빌드 작업의 별도 Maven 실행에 쓰인다. JDT 가져오기에는 배포판·wrapper 선택이 전달되지 않는다. | 미관찰 |
+| 일반 Maven 설정 | `Settings > Build, Execution, Deployment > Build Tools > Maven`의 **Maven home path**에서 별도 설치 배포판 또는 프로젝트 **Maven wrapper**를 고른다. [IntelliJ Maven 도움말](https://www.jetbrains.com/help/idea/2026.3/maven-support.html) | `rocketbrain.java.mavenDistribution`에서 로컬 배포판 또는 프로젝트 wrapper를 선택해 명시적 빌드 작업에 사용한다. JDT 가져오기에는 선택이 전달되지 않는다. | 미관찰 |
 | Maven 가져오기 상세 설정 | `Settings > Build, Execution, Deployment > Build Tools > Maven > Importing`의 **JDK for importer**는 내부 JRE, 프로젝트 JDK 버전, `JAVA_HOME` 선택을 제공한다. [IntelliJ Maven Importing](https://www.jetbrains.com/help/idea/2026.3/maven-importing.html) | JDT LS 실행 JDK와 프로젝트 JDK 목록은 있으나 Maven 가져오기 전용 JDK 선택은 없다. | 미관찰 |
 
 ## 구현 경계
