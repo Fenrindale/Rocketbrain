@@ -28,3 +28,7 @@ Craft Anything CLI의 클린룸 캡처를 원본 IntelliJ IDEA 2026.3과 Rocketb
 ## 2026-12-05 소스 재점검
 
 [빌드 파일 수정 뒤 Reload 조사](idea-import-reload-after-build-edit-115.md)는 `IMP-010`, `IMP-011`, `IMP-022`, `IMP-024`를 현재 소스에 다시 대조했다. Maven·Gradle 도구창에서 빌드 파일 수정 뒤 Reload가 이전 파일 지문 때문에 막히던 흐름을 수정하고, 확인창에서 승인한 현재 지문을 JDT 재동기화에 전달한다. 원장의 26개 분기 소스 판정은 **구현 4·부분 구현 22**, 원본과 Rocketbrain 설치본의 동일 조건 완료는 **0**으로 유지한다.
+
+## 2026-12-06 Enterprise 로그인 연결
+
+[빈 토큰의 기존 GitHub CLI 인증 경로](enterprise-clone-cli-login-124.md)를 Clone 화면의 Log In에 연결했다. 이 컴퓨터에서 Enterprise 인증·저장소 조회와 기존 사본의 Java 가져오기 연속성을 헤드리스로 확인했다. `IMP-017`~`IMP-024`의 실제 설치본 전체 여정 수락은 여전히 **0**이다.
