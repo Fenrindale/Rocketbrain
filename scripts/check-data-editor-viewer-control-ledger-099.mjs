@@ -22,9 +22,12 @@ assert(formEnd > start, 'The current Data Editor and Viewer settings form could 
 const formKeys = [...source.slice(start, formEnd).matchAll(/\bkey:\s*'([^']+)'/g)].map(match => match[1]);
 const scopedEntries = new Map([
   ['Limit page size to', 'rocketbrain.database.dataEditor.pageSize'],
+  ['Enable paging in in-editor results by default', 'rocketbrain.database.dataEditor.inEditorPagingByDefault'],
+  ['Position of the grid pagination control', 'rocketbrain.database.dataEditor.paginationPosition'],
   ['Filter history size', 'rocketbrain.database.dataEditor.filterHistorySize'],
   ['Enable local filter by default', 'rocketbrain.database.dataEditor.localFilterByDefault'],
-  ['Sort via ORDER BY', 'rocketbrain.database.dataEditor.sortViaOrderBy']
+  ['Sort via ORDER BY', 'rocketbrain.database.dataEditor.sortViaOrderBy'],
+  ['Submit changes immediately', 'rocketbrain.database.dataEditor.submitChangesImmediately']
 ]);
 assert.deepEqual(formKeys, [...scopedEntries.values()], 'Review the source route mapping after changing the settings form.');
 
@@ -60,7 +63,7 @@ const rows = page.rows.map((row, index) => ({
 }));
 const ledger = {
   schemaVersion: 1,
-  asOf: '2026-12-05',
+  asOf: '2026-12-06',
   product: 'DataGrip 2026.3',
   referencePage: 'Data Editor and Viewer',
   referenceUrl: page.officialUrl,

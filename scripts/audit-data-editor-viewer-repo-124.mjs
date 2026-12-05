@@ -61,16 +61,26 @@ const direct = {
     ['src/results.js', "get?.('dataEditor.localFilterByDefault', false)"],
     ['src/ui/results.js', 'enabled: dataEditorPreferences.localFilterByDefault']
   ], boundary: 'Default for new grids, using loaded rows; original scope and installed behavior are unpaired.' },
+  16: { key: 'inEditorPagingByDefault', evidence: [
+    ['desktop/workbench/rocketbrainTitlebar.ts', "key: 'rocketbrain.database.dataEditor.inEditorPagingByDefault'"],
+    ['src/results.js', "get?.('dataEditor.inEditorPagingByDefault', false)"],
+    ['src/ui/results.js', 'state = { enabled: inEditorResult ? dataEditorPreferences.inEditorPagingByDefault : true,']
+  ], boundary: 'Default for new in-editor captured query grids; pages do not fetch additional server rows.' },
   17: { key: 'paginationPosition', evidence: [
     ['desktop/workbench/rocketbrainTitlebar.ts', "key: 'rocketbrain.database.dataEditor.paginationPosition'"],
     ['src/results.js', "get?.('dataEditor.paginationPosition', 'gridBottom')"],
     ['src/ui/results.js', 'function positionPagination() {'],
     ['src/ui/results.css', 'body[data-pagination-position="gridBottomRight"] #browse-pagination']
-  ], boundary: 'Four positions for bounded MySQL/MariaDB table grids. Query result pagination and installed same-input behavior remain unverified.' },
+  ], boundary: 'Four positions for bounded table grids and captured query result pages. Installed same-input behavior remains unverified.' },
   25: { key: 'sortViaOrderBy', evidence: [
     ['src/results.js', "get?.('dataEditor.sortViaOrderBy', true)"],
     ['src/ui/results.js', 'if (!local.sortViaOrderBy) {']
-  ], boundary: 'Server versus loaded-page sorting for newly opened supported table grids.' }
+  ], boundary: 'Server versus loaded-page sorting for newly opened supported table grids.' },
+  28: { key: 'submitChangesImmediately', evidence: [
+    ['desktop/workbench/rocketbrainTitlebar.ts', "key: 'rocketbrain.database.dataEditor.submitChangesImmediately'"],
+    ['src/results.js', "get?.('dataEditor.submitChangesImmediately', false)"],
+    ['src/ui/results.js', 'function submitCompletedCellImmediately(record, previousCount, previousRevision) {']
+  ], boundary: 'Opt-in immediate submission only for a completed single-cell edit with no older local draft; other edit operations and installed parity remain unverified.' }
 };
 
 const related = {
@@ -84,10 +94,7 @@ const related = {
     boundary: 'Primary keys are appended ascending for stable paging; no numeric-key direction choice.' },
   27: { evidence: [['src/ui/results.js', 'Alt+click keeps other sort columns.'],
     ['src/ui/results.js', 'sortTableColumn(active, info.name, event.altKey)']],
-    boundary: 'Alt+click stacked sort exists; the modifier is hard-coded, not a setting.' },
-  28: { evidence: [['src/results.js', '<button type="submit">Stage Cell</button>'],
-    ['src/ui/results.js', 'Use Enter to edit a cell and Ctrl+Enter to submit pending changes.']],
-    boundary: 'Changes are staged and submitted separately; no immediate-submit option.' }
+    boundary: 'Alt+click stacked sort exists; the modifier is hard-coded, not a setting.' }
 };
 
 const highPriority = new Set([1, 9, 16, 17, 18, 19, 25, 27, 28]);
@@ -136,7 +143,7 @@ const rows = baseline.rows.map((row, index) => {
 const counts = Object.fromEntries([...new Set(rows.map(row => row.sourceAssessment))].sort()
   .map(status => [status, rows.filter(row => row.sourceAssessment === status).length]));
 const report = {
-  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: '9ba37623',
+  asOf: '2026-12-06', product: 'DataGrip 2026.3', reviewedIntegrationRevision: 'd1dbb3c3',
   officialReference: baseline.referenceUrl, referenceLedger: 'docs/datagrip-data-editor-viewer-control-requirements-20261205.json',
   reviewedRepositoryPaths: ['desktop/workbench/rocketbrainTitlebar.ts', 'package.json',
     'src/database-workbench.js', 'src/results.js', 'src/ui/results.js', 'src/ui/results.css',
