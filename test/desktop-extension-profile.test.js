@@ -123,12 +123,15 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     ['rocketbrain.databases', 'rocketbrain.schemaCatalog', 'rocketbrain.connections']);
   assert.equal(contributes.views['rocketbrain-database'].find(view => view.id === 'rocketbrain.connections').when,
     'rocketbrain.workspaceMode == all');
-  for (const command of ['rocketbrain.connections.add', 'rocketbrain.connections.openDedicatedConsole',
+  for (const command of ['rocketbrain.db.explorer.newObject', 'rocketbrain.connections.openDedicatedConsole',
     'rocketbrain.connections.edit', 'rocketbrain.connections.refresh', 'rocketbrain.connections.import',
     'rocketbrain.connections.export', 'rocketbrain.connections.disconnect', 'rocketbrain.jdbc.addDriver']) {
     assert.ok(contributes.menus['view/title'].some(entry => entry.command === command &&
       entry.when.includes('view == rocketbrain.databases')), command);
   }
+  assert.ok(!contributes.menus['view/title'].some(entry =>
+    entry.command === 'rocketbrain.connections.add' && entry.when.includes('view == rocketbrain.databases')),
+  'Database Explorer keeps one New button instead of a second Add button');
   for (const command of ['rocketbrain.connections.connect', 'rocketbrain.connections.openDedicatedConsole',
     'rocketbrain.connections.copyReference', 'rocketbrain.connections.edit', 'rocketbrain.connections.remove']) {
     assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
@@ -139,7 +142,8 @@ test('Desktop projection preserves Java, database, navigation, settings and upda
     'rocketbrain.db.explorer.copyReference']) {
     assert.ok(contributes.menus['view/item/context'].some(entry => entry.command === command &&
       entry.when.includes('view == rocketbrain.databases') &&
-      entry.when.includes('viewItem == rocketbrain.connectionProfile')), command);
+      (entry.when.includes('viewItem == rocketbrain.connectionProfile') ||
+        entry.when.includes('connectionProfile(?:Active)?'))), command);
   }
   for (const [command, contextValue] of [
     ['rocketbrain.jdbc.openProfile', 'rocketbrain.jdbcProfile'],

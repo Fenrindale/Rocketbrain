@@ -20,7 +20,41 @@ const revision = project => createHash('sha256').update(JSON.stringify([
   project.buildFingerprint, project.sourceRoots.map(root => [root.path, root.scope, root.generated, root.unavailable])
 ])).digest('hex');
 
-function publicProject(project) {
+function createdSourceFacets(project, workspaceRoots) {
+  if (!editable(project)) return [];
+  let root;
+  try { root = physicalWorkspacePath(project.root, workspaceRoots); }
+  catch { return []; }
+  const candidates = [path.join(root, '.rocketbrain', 'project.json')];
+  try {
+    candidates.push(...fs.readdirSync(root).filter(name => name.endsWith('.rbproject')).slice(0, 16)
+      .map(name => path.join(root, name)));
+  } catch { return []; }
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.lstatSync(candidate);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 128 * 1024 ||
+          !same(candidate, fs.realpathSync.native(candidate))) continue;
+      const data = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      if (!Array.isArray(data.modules) || data.modules.length !== 1 ||
+          data.modules[0]?.root !== '.' || data.modules[0]?.name !== project.name ||
+          !Array.isArray(data.frameworks) || data.frameworks.length !== 1 ||
+          data.frameworks[0] !== 'spring' || !Array.isArray(data.frameworkFiles) ||
+          data.frameworkFiles.length > 16) continue;
+      const files = data.frameworkFiles.filter(file => file && typeof file.relative === 'string' &&
+        file.relative.length <= 4096 && !path.isAbsolute(file.relative) &&
+        !file.relative.split(/[\\/]/).some(segment => !segment || segment === '.' || segment === '..') &&
+        ['spring-configuration-java', 'spring-beans-xml'].includes(file.kind));
+      if (files.length !== data.frameworkFiles.length) continue;
+      return [{ id: 'spring', name: 'Spring',
+        files: files.map(file => ({ relative: file.relative, kind: file.kind })),
+        scanIncomplete: data.frameworkScanIncomplete === true }];
+    } catch { /* Invalid or unavailable metadata is not a project facet. */ }
+  }
+  return [];
+}
+
+function publicProject(project, workspaceRoots = []) {
   return {
     id: project.id, uri: project.uri, root: project.root, name: project.name,
     tool: project.tool, buildOnly: Boolean(project.buildOnly), jdk: project.jdk || null,
@@ -31,6 +65,7 @@ function publicProject(project) {
       generated: Boolean(root.generated), unavailable: Boolean(root.unavailable) })),
     libraries: (project.libraries || []).map(library => ({ name: library.name || library.path || 'Library',
       path: library.path || null, kind: library.kind || null })),
+    facets: createdSourceFacets(project, workspaceRoots),
     editableSources: editable(project), revision: revision(project)
   };
 }
@@ -54,9 +89,10 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       snapshot = getSnapshot();
       problem = error instanceof Error ? error.message : String(error);
     }
-    return { projects: snapshot.projects.map(publicProject), restricted: !vscode.workspace.isTrusted,
+    return { projects: snapshot.projects.map(project => publicProject(project, workspaceRoots())), restricted: !vscode.workspace.isTrusted,
       problem, supported: { projectSdk: 'observed', languageLevel: 'observed',
-        sourceRoots: 'general-java-only', libraries: 'observed', facets: false, artifacts: false } };
+        sourceRoots: 'general-java-only', libraries: 'observed',
+        facets: 'created-source-metadata-only', artifacts: false } };
   }
 
   async function pickSourceRoot(request) {
@@ -131,7 +167,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!after || confirmed !== (request.action === 'add')) {
       return { status: 'not-confirmed', message: 'The Java engine accepted the change, but the refreshed model did not confirm it.' };
     }
-    return { status: 'applied', model: { projects: refreshed.projects.map(publicProject), restricted: false,
+    return { status: 'applied', model: { projects: refreshed.projects.map(project => publicProject(project, workspaceRoots())), restricted: false,
       problem: null }, projectUri: project.uri };
     } finally { applying = false; }
   }

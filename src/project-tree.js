@@ -1,8 +1,9 @@
 'use strict';
 
 const path = require('node:path');
+const { normalizeScopes, scopeVisible } = require('./project-scopes');
 
-const HIDDEN = new Set(['.git', '.idea', 'node_modules', 'dist', 'target', '.vscode-test']);
+const HIDDEN = new Set(['.git', 'node_modules', 'dist', 'target', '.vscode-test']);
 const EXCLUDED = new Set(['dist', 'target']);
 const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'openFiles']);
 const DEFAULT_OPTIONS = Object.freeze({
@@ -25,23 +26,30 @@ const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query &
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 
 class ProjectTree {
-  constructor(vscode, { sourceRoots = () => [] } = {}) {
+  constructor(vscode, { sourceRoots = () => [], importedProjects = () => [] } = {}) {
     this.vscode = vscode;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
     this.viewMode = 'project';
+    this.scopes = [];
     this.options = { ...DEFAULT_OPTIONS };
     this.sourceRoots = sourceRoots;
+    this.importedProjects = importedProjects;
     this.activateCommand = 'vscode.open';
   }
 
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
 
-  getState() { return { viewMode: this.viewMode, options: { ...this.options } }; }
+  getState() { return { viewMode: this.viewMode, options: { ...this.options },
+    scopes: this.scopes.map(scope => ({ ...scope, include: [...scope.include], exclude: [...scope.exclude] })) }; }
   restoreState(value) {
     if (!value || typeof value !== 'object') return false;
-    const viewMode = VIEW_MODES.includes(value.viewMode) ? value.viewMode : 'project';
+    let scopes = [];
+    try { scopes = normalizeScopes(value.scopes || []); }
+    catch { /* Ignore an invalid or outdated saved scope instead of exposing its paths. */ }
+    const viewMode = VIEW_MODES.includes(value.viewMode) || scopes.some(scope => scope.id === value.viewMode)
+      ? value.viewMode : 'project';
     const options = { ...DEFAULT_OPTIONS };
     for (const [key, original] of Object.entries(DEFAULT_OPTIONS)) {
       const next = value.options?.[key];
@@ -50,16 +58,35 @@ class ProjectTree {
     }
     if (options.previewTab) options.openSingleClick = true;
     this.viewMode = viewMode;
+    this.scopes = scopes;
     this.options = options;
     this.refresh();
     return true;
   }
   setViewMode(value) {
-    if (!VIEW_MODES.includes(value)) throw Error('Choose a current Project view.');
+    if (!this.hasView(value)) throw Error('Choose a current Project view.');
     if (this.viewMode === value) return false;
     this.viewMode = value;
     this.refresh();
     return true;
+  }
+  hasView(value) { return VIEW_MODES.includes(value) || this.scopes.some(scope => scope.id === value); }
+  views() { return [...VIEW_MODES.map(id => ({ id, label: {
+    project: 'Project', packages: 'Packages', projectFiles: 'Project Files', openFiles: 'Open Files'
+  }[id] })), ...this.scopes.map(scope => ({ id: scope.id, label: scope.name }))]; }
+  setScopes(value) {
+    const scopes = normalizeScopes(value);
+    this.scopes = scopes;
+    if (!this.hasView(this.viewMode)) this.viewMode = 'projectFiles';
+    this.refresh();
+    return this.getState();
+  }
+  currentScope() { return this.scopes.find(scope => scope.id === this.viewMode); }
+  inScope(uri, directory) {
+    const scope = this.currentScope(), folder = this.containingFolder(uri);
+    if (!scope || !folder) return false;
+    const relative = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join('/');
+    return scopeVisible(scope, relative, directory);
   }
   setOption(name, value) {
     if (!Object.hasOwn(DEFAULT_OPTIONS, name)) throw Error('Choose a Project view option.');
@@ -79,6 +106,28 @@ class ProjectTree {
     if (typeof provider !== 'function') throw Error('Provide a current Java source root provider.');
     this.sourceRoots = provider;
     this.refresh();
+  }
+  setImportedProjects(provider) {
+    if (typeof provider !== 'function') throw Error('Provide a current imported Java project provider.');
+    this.importedProjects = provider;
+    this.refresh();
+  }
+  externalLibraries() {
+    let projects;
+    try { projects = this.importedProjects(); }
+    catch { return []; }
+    if (!Array.isArray(projects)) return [];
+    const seen = new Set(), libraries = [];
+    for (const project of projects) {
+      for (const library of Array.isArray(project?.libraries) ? project.libraries : []) {
+        if (library?.unavailable || typeof library?.path !== 'string' || !path.isAbsolute(library.path)) continue;
+        const key = path.normalize(library.path).toLocaleLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        libraries.push(library);
+      }
+    }
+    return libraries.sort((a, b) => path.basename(a.path).localeCompare(path.basename(b.path)));
   }
   setActivateCommand(command) {
     if (typeof command !== 'string' || !command) throw Error('Choose a Project activation command.');
@@ -231,13 +280,34 @@ class ProjectTree {
           return row;
         });
       }
-      return (this.vscode.workspace.workspaceFolders || []).map(folder => {
+      const folders = this.currentScope() ? this.workspaceFolders().filter(folder => this.inScope(folder.uri, true))
+        : (this.vscode.workspace.workspaceFolders || []);
+      const roots = folders.map(folder => {
         const item = this.item(folder.uri, true, folder.name);
         item.collapsibleState = TreeItemCollapsibleState.Expanded;
         return item;
       });
+      if (this.viewMode === 'project' && roots.length && this.externalLibraries().length) {
+        const libraries = new this.vscode.TreeItem('External Libraries', TreeItemCollapsibleState.Collapsed);
+        libraries.id = 'rocketbrain.project.externalLibraries';
+        libraries.nodeKind = 'externalLibraries';
+        libraries.contextValue = 'rocketbrain.project.externalLibraries';
+        roots.push(libraries);
+      }
+      return roots;
     }
     try {
+      if (parent.nodeKind === 'externalLibraries') return this.externalLibraries().map(library => {
+        const row = new this.vscode.TreeItem(path.basename(library.path), TreeItemCollapsibleState.None);
+        row.id = `rocketbrain.project.library:${path.normalize(library.path)}`;
+        row.nodeKind = 'library';
+        row.contextValue = 'rocketbrain.project.library';
+        row.resourceUri = Uri.file(library.path);
+        row.description = library.kind === 'modulepath' ? 'Module path' : 'Class path';
+        row.tooltip = library.path;
+        row.parent = parent;
+        return row;
+      });
       if (this.viewMode === 'packages') {
         if (parent.nodeKind === 'module') return (await this.availableSourceRoots())
           .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
@@ -247,10 +317,13 @@ class ProjectTree {
       if (this.viewMode === 'openFiles') return (await this.openFileUris())
         .filter(uri => this.containingFolder(uri)?.uri.toString() === parent.resourceUri.toString())
         .map(uri => this.item(uri, false, path.relative(parent.resourceUri.fsPath, uri.fsPath), parent));
-      return (await this.readEntries(parent.resourceUri)).map(([name, kind, stat]) => {
-        return this.withFileDetails(this.item(Uri.joinPath(parent.resourceUri, name),
-          Boolean(kind & FileType.Directory), name, parent), stat);
-      });
+      return (await this.readEntries(parent.resourceUri))
+        .filter(([name, kind]) => !this.currentScope() ||
+          this.inScope(Uri.joinPath(parent.resourceUri, name), Boolean(kind & FileType.Directory)))
+        .map(([name, kind, stat]) => {
+          return this.withFileDetails(this.item(Uri.joinPath(parent.resourceUri, name),
+            Boolean(kind & FileType.Directory), name, parent), stat);
+        });
     } catch {
       return [];
     }
@@ -282,6 +355,24 @@ class ProjectTree {
       if (direct) return direct;
       const ancestors = nodes.filter(item => item.contextValue === 'rocketbrain.project.directory' &&
         !path.isAbsolute(path.relative(item.resourceUri.fsPath, uri.fsPath)) &&
+        !path.relative(item.resourceUri.fsPath, uri.fsPath).startsWith('..' + path.sep) &&
+        path.relative(item.resourceUri.fsPath, uri.fsPath) !== '..');
+      if (!ancestors.length) return;
+      const next = ancestors.sort((a, b) => b.resourceUri.fsPath.length - a.resourceUri.fsPath.length)[0];
+      nodes = await this.getChildren(next);
+    }
+  }
+
+  async findPath(uri) {
+    const folder = localUri(uri) && this.containingFolder(uri);
+    if (!folder || !localUri(folder.uri)) return;
+    let nodes = await this.getChildren();
+    for (let depth = 0; depth < 64; depth++) {
+      const direct = nodes.find(item => localUri(item.resourceUri) &&
+        samePath(item.resourceUri.fsPath, uri.fsPath));
+      if (direct) return direct;
+      const ancestors = nodes.filter(item => item.contextValue === 'rocketbrain.project.directory' &&
+        localUri(item.resourceUri) && !path.isAbsolute(path.relative(item.resourceUri.fsPath, uri.fsPath)) &&
         !path.relative(item.resourceUri.fsPath, uri.fsPath).startsWith('..' + path.sep) &&
         path.relative(item.resourceUri.fsPath, uri.fsPath) !== '..');
       if (!ancestors.length) return;

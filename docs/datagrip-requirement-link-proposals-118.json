@@ -1,0 +1,1313 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json",
+    "docs/datagrip-requirement-link-proposals-110.json",
+    "docs/datagrip-requirement-link-proposals-111.json",
+    "docs/datagrip-requirement-link-proposals-112.json",
+    "docs/datagrip-requirement-link-proposals-113.json",
+    "docs/datagrip-requirement-link-proposals-114.json",
+    "docs/datagrip-requirement-link-proposals-115.json",
+    "docs/datagrip-requirement-link-proposals-116.json",
+    "docs/datagrip-requirement-link-proposals-117.json"
+  ],
+  "sourceMethod": "A thirteenth bounded review of official help page bodies without direct requirement URLs. Previously catalogued 25 supplemental screens and eight flow-dedupe rows are linked to requirement candidates without creating duplicate UI candidates. Seven other reference/troubleshooting/plugin/runtime pages are classified separately. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 427,
+    "remainingBeforeThisBatch": 47,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 7,
+    "existingRequirementGapOrCandidateLinksProposed": 46,
+    "newRequirementCandidates": 0,
+    "existingScreenCandidatesReferenced": 25,
+    "priorFlowReviewsReferenced": 8,
+    "sourceOnlyWithoutApplicableRequirement": 1,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "add-edit-filter.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-filter.html",
+      "title": "Add / Edit Filter Dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-TODO",
+      "recordedOfficialHtmlSha256": "c9d0635dd8a170ef21e2779e1e1f57098cb2e757b0c8d0ff179f26a19d1df203",
+      "proposedRequirementIds": [
+        "DG-NEW-TODO"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-ADD_EDIT_FILTER"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > TODO > Filters > Add/Edit",
+      "documentedInput": "Name a filter and select TODO patterns by checkbox.",
+      "documentedResult": "The filter includes exactly the chosen patterns.",
+      "reviewFinding": "Already covered by the TODO filter screen candidate; this adds a direct requirement URL, not another dialog candidate.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Select one or several pattern checkboxes",
+          "result": "The saved filter includes the chosen pattern set."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "add-edit-pattern-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/add-edit-pattern-dialog.html",
+      "title": "Add / Edit Pattern Dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-TODO",
+      "recordedOfficialHtmlSha256": "f3f1857d242c097070613b3d7e11e44fce4320de504bdec1a15891e9d3180ae6",
+      "proposedRequirementIds": [
+        "DG-NEW-TODO"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-ADD_EDIT_PATTERN_DIALOG"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > TODO > Patterns > Add/Edit",
+      "documentedInput": "Enter a regex, icon, case flag and optional font/foreground/background/error-stripe/effect choices.",
+      "documentedResult": "Matching comments appear as TODO items with the chosen marker style.",
+      "reviewFinding": "The existing TODO pattern editor candidate covers this child dialog and its visual controls.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Toggle Case sensitive for the same regular expression",
+          "result": "The TODO matcher includes or excludes differently cased comments accordingly."
+        },
+        {
+          "input": "Choose icon and visual effects",
+          "result": "Matching TODO items show the selected marker and style."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-folding-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-folding-settings.html",
+      "title": "Code Folding | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-CODE-FOLDING",
+      "recordedOfficialHtmlSha256": "0a23e066f65014097e8db8e02c8e6a068927f021ce33a76f3b3bbac45009d12f",
+      "proposedRequirementIds": [
+        "DG-NEW-CODE-FOLDING"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-CODE_FOLDING_SETTINGS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > General > Code Folding",
+      "documentedInput": "Choose always/hover gutter arrows, bottom arrows and fragments folded on first opening.",
+      "documentedResult": "The gutter and initial folding state follow the settings.",
+      "reviewFinding": "This direct URL belongs to the prior code-folding settings candidate; no new candidate is needed.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "code-style-markdown.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/code-style-markdown.html",
+      "title": "Markdown code style settings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-CODE-STYLE-SCHEMES",
+      "recordedOfficialHtmlSha256": "e1c82bea85c7e32e498f763cbe3f8d0639a5e33b63b83bd315cc9f0c56ee5493",
+      "proposedRequirementIds": [
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-CODE_STYLE_MARKDOWN"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > Code Style > Markdown",
+      "documentedInput": "Adjust wrapping, quote/table formatting, indentation, blank lines and spaces while viewing Preview.",
+      "documentedResult": "Formatting and preview reflect the selected Markdown code style.",
+      "reviewFinding": "The prior code-style scheme screen covers the settings page; it is distinct from Markdown preview editing.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Change hard wrap or table style",
+          "result": "The Preview pane and subsequent reformatting reflect the chosen rule."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "configuring-scopes-and-file-colors.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/configuring-scopes-and-file-colors.html",
+      "title": "Scopes and file colors | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-NEW-FILE-SCOPES-COLORS",
+      "recordedOfficialHtmlSha256": "734d794eb0d301445c1cb90ebc16f7dc35ffbc8b2a98aee849fbf34e63804046",
+      "proposedRequirementIds": [
+        "DG-NEW-FILE-SCOPES-COLORS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "same-flow-existing-supplemental-candidate",
+      "documentedEntry": "Settings > Appearance & Behavior > Scopes and File Colors",
+      "documentedInput": "Create local/shared file pattern, then associate a color with the scope.",
+      "documentedResult": "Files, tabs and search results show the configured scope color.",
+      "reviewFinding": "Already deduplicated against the two supplemental scope/color screens; do not count a third screen.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Include folder versus Include Recursively",
+          "result": "Only direct files or all nested descendants enter the scope."
+        },
+        {
+          "input": "Change order of overlapping color scopes",
+          "result": "The last matching color in processing order wins."
+        },
+        {
+          "input": "Choose local versus Share through VCS",
+          "result": "Scope/color configuration stays local or is stored with project files for sharing."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "confirm-drop-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/confirm-drop-dialog.html",
+      "title": "Confirm Drop dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-DROP-OBJECT",
+      "recordedOfficialHtmlSha256": "9d3bf343496b5dc5f2d5fc13a2d178f5ec25ea7ab01b9d8d3fe8af632ef080ce",
+      "proposedRequirementIds": [
+        "DG-NEW-DROP-OBJECT"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "distinct-screen-review-candidate",
+      "documentedEntry": "Database Explorer > Object Actions > Drop or Delete",
+      "documentedInput": "Review/edit generated DROP SQL; choose qualification, IF EXISTS and CASCADE; choose OK or Open query in console.",
+      "documentedResult": "OK executes the previewed SQL; console action copies SQL for separate review.",
+      "reviewFinding": "Prior 0.105 flow review already marks this as a distinct destructive popup, not a completed UI gate.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Open query in console",
+          "result": "Generated SQL opens in a console without dropping the object."
+        },
+        {
+          "input": "Edit Preview or set IF EXISTS/CASCADE, then OK",
+          "result": "The edited SQL executes and may remove dependent objects when CASCADE applies."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "custom-plugin-repositories.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/custom-plugin-repositories.html",
+      "title": "Custom Plugin Repositories Dialog | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-PLUGIN-MANAGEMENT",
+      "recordedOfficialHtmlSha256": "074cb040e35c8d6ff0625bca4686b842576f45e41d1a235dd50cdcdf4c13479a",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-CUSTOM_PLUGIN_REPOSITORIES"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Plugins > plugin settings > Manage Plugin Repositories",
+      "documentedInput": "Add/edit/remove repository URL and use Check Now.",
+      "documentedResult": "The repository list and source filtering update; Check Now attempts a connection.",
+      "reviewFinding": "Existing plugin-repository screen candidate covers this dialog.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Alt+Insert > URL > Check Now",
+          "result": "The repository endpoint is probed before keeping it."
+        },
+        {
+          "input": "Enter on selected URL or Alt+Delete",
+          "result": "The repository entry is edited or removed respectively."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "customize-actions-menus-and-toolbars.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/customize-actions-menus-and-toolbars.html",
+      "title": "Menus and toolbars | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "recordedOfficialHtmlSha256": "430817d6a12a6d8f51f7fdf4ef67215dde3b144318a733b323aa636554029b37",
+      "proposedRequirementIds": [
+        "DG-NEW-MENU-TOOLBAR-CUSTOM"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "same-flow-existing-supplemental-candidate",
+      "documentedEntry": "Settings > Appearance & Behavior > Menus and Toolbars or toolbar context menu",
+      "documentedInput": "Add/move/remove/restore actions and choose icons or header presentation.",
+      "documentedResult": "The actual menu or toolbar order changes after OK.",
+      "reviewFinding": "Already deduplicated with the supplemental Menus and Toolbars screen; the toolbar context entry extends that same flow. The article names a DataGrip Community Edition icon repository despite the FAQ saying no Community edition.",
+      "documentedInteractionBranches": [
+        {
+          "input": "View > Appearance > Main Menu > merged, hamburger or above toolbar",
+          "result": "The menu appears in the selected header arrangement."
+        },
+        {
+          "input": "Right-click toolbar > Customize Toolbar",
+          "result": "The same action customization controls open from the toolbar."
+        },
+        {
+          "input": "Alt+backslash when menu is hidden",
+          "result": "The hamburger main menu expands for keyboard use."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "documentation-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/documentation-tool-window.html",
+      "title": "Documentation tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-DOCUMENTATION-WINDOW",
+      "recordedOfficialHtmlSha256": "038a464282ea8a7511656a30cd8110aba04e614bc3a5260a2dc7244b54ebc570",
+      "proposedRequirementIds": [
+        "DG-NEW-DOCUMENTATION-WINDOW"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-DOCUMENTATION_TOOL_WINDOW"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Ctrl+Q twice or Quick Documentation popup > Open in Documentation Tool Window",
+      "documentedInput": "Navigate history, F4 to source, choose popup-first/hover/auto-update and window placement.",
+      "documentedResult": "Documentation follows the selected symbol/cell and chosen presentation settings.",
+      "reviewFinding": "The prior Documentation screen candidate is the same popup-to-tool-window flow.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+Q twice",
+          "result": "Quick Documentation moves from popup to Documentation tool window."
+        },
+        {
+          "input": "F4 in Documentation tool window",
+          "result": "The documented symbol source opens."
+        },
+        {
+          "input": "Enable Auto-update from Source",
+          "result": "Documentation changes as editor focus or mouse position changes under the configured hover rule."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "faq-about-datagrip.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/faq-about-datagrip.html",
+      "title": "FAQ about DataGrip | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Existing provider, Explorer, grid, file and VCS contracts",
+      "recordedOfficialHtmlSha256": "2fc77b8ab86ad5982a9866779dc3a7c001546d42755463c7912d045cdce83318",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-004",
+        "DG-GAP-PER-VENDOR-CAPABILITY-001",
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "reference",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "DataGrip FAQ > database and plugin questions",
+      "documentedInput": "Read JDBC-driver and VCS-plugin conditions.",
+      "documentedResult": "The FAQ distinguishes generic JDBC connectivity from vendor-specific deep assistance.",
+      "reviewFinding": "The FAQ also says stored-code debugging and NoSQL are future plans, which conflicts with current Oracle debugger and MongoDB pages; treat that sentence as stale, not a 2026.3 capability boundary.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "generating-code.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/generating-code.html",
+      "title": "Generate code | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-GENERATE-DB-ENTITY-CODE",
+      "recordedOfficialHtmlSha256": "4743d96bd956fef23771dbd05ed82e90650a8aa68a3f750aa2c2094108bed30d",
+      "proposedRequirementIds": [
+        "DG-NEW-GENERATE-DB-ENTITY-CODE"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "distinct-screen-review-candidate",
+      "documentedEntry": "Code > Generate or Alt+Insert; database object > Tools > Scripted Extensions > Generate POJOs.groovy",
+      "documentedInput": "Select a database entity type or tables/views and a Java output directory.",
+      "documentedResult": "The entity creation action or generated Java files appear.",
+      "reviewFinding": "The 0.105 review already recorded a distinct Generate popup/output flow; this direct URL does not assert it was implemented.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Alt+Insert > database entity > Enter",
+          "result": "The selected database entity generation starts in its context."
+        },
+        {
+          "input": "Generate POJOs.groovy > choose directory",
+          "result": "Java entity class files are written to the selected destination."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "glossary.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/glossary.html",
+      "title": "Glossary | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Reference index",
+      "recordedOfficialHtmlSha256": "586cb1e58b3a7506f6c923fe255aec4ee5b1102fa06d5ab40426a46e03692295",
+      "proposedRequirementIds": [
+        "DG-003",
+        "DG-047",
+        "DG-019"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "reference",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "Glossary > data source, session, DDL source and data editor definitions",
+      "documentedInput": "Follow a term and its linked feature page.",
+      "documentedResult": "The glossary clarifies that a session wraps one connection and a data editor can be its client.",
+      "reviewFinding": "This is terminology and cross-reference, not an additional UI command or proof of all vendor capabilities.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "icon-reference.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/icon-reference.html",
+      "title": "Icon reference | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Settings or icon reference index",
+      "recordedOfficialHtmlSha256": "06fce5b54c3c3072a9d9b308186761d6abbb8d08621dc67b59502efa31a90a73",
+      "proposedRequirementIds": [
+        "DG-095",
+        "DG-GAP-ADDITIONAL-UI-001"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "reference",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "Icon reference in official help",
+      "documentedInput": "Hover an icon or use its location-specific toolbar, gutter or status context.",
+      "documentedResult": "Tooltips explain icon action/status and tool-window icons open their windows.",
+      "reviewFinding": "The index identifies icon placement and affordance; exact JetBrains icon artwork is not an independent Rocketbrain requirement.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Hover a toolbar or status icon",
+          "result": "A tooltip explains the action or status."
+        },
+        {
+          "input": "Click a tool-window bar icon",
+          "result": "Its corresponding tool window opens."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "inlay-hints.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/inlay-hints.html",
+      "title": "Inlay Hints | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-INLAY-HINTS",
+      "recordedOfficialHtmlSha256": "291e9a7ef40454758e4b9841fecf5da20c0ceae7324d50d7b17f602096e16258",
+      "proposedRequirementIds": [
+        "DG-NEW-INLAY-HINTS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-INLAY_HINTS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Editor hint context menu or Settings > Editor > Inlay Hints",
+      "documentedInput": "Toggle one hint, a group or all; inspect SQL INSERT/SELECT parameter and JOIN-cardinality hints.",
+      "documentedResult": "Only enabled hint types appear in eligible SQL contexts.",
+      "reviewFinding": "The prior inlay-hints screen covers the settings; SQL parameter hints here are explicitly limited to query consoles, not injected SQL.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Right-click hint or Alt+Enter > disable specific type",
+          "result": "That hint type disappears under the chosen scope."
+        },
+        {
+          "input": "Search Everywhere > Toggle Inlay Hints Globally",
+          "result": "All inlay hints are globally shown or hidden."
+        },
+        {
+          "input": "Open INSERT values in query console versus injected SQL",
+          "result": "Parameter hints are eligible only in the query console."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "menus-and-toolbars-appearance-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/menus-and-toolbars-appearance-settings.html",
+      "title": "Menus and Toolbars | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-MENU-TOOLBAR-CUSTOM",
+      "recordedOfficialHtmlSha256": "0d31e2623207aea597f9e5a153bc4048d4a49b6fa7bbeb0a4b55e8536591c1f6",
+      "proposedRequirementIds": [
+        "DG-NEW-MENU-TOOLBAR-CUSTOM"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-MENUS_AND_TOOLBARS_APPEARANCE_SETTINGS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Appearance & Behavior > Menus and Toolbars",
+      "documentedInput": "Select menu/toolbar node and add, remove, move, edit icon or restore action.",
+      "documentedResult": "The action list changes and appears at the selected location after saving.",
+      "reviewFinding": "This is the same customization screen linked by the longer guide, so the existing screen candidate is reused.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "notifications.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/notifications.html",
+      "title": "Notifications | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-NOTIFICATIONS",
+      "recordedOfficialHtmlSha256": "94f25a6a92784ae05b6b16c4ae270cc6a91f12e4b80fe1393edd6eddd4a97ca0",
+      "proposedRequirementIds": [
+        "DG-CAND-NOTIFICATIONS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "distinct-screen-review-candidate",
+      "documentedEntry": "Settings > Appearance & Behavior > Notifications; View > Tool Windows > Notifications",
+      "documentedInput": "Choose event-group popup type/location/tool-window/sound and manage suggestions or timeline.",
+      "documentedResult": "Notifications appear in the configured place or remain only in the tool window.",
+      "reviewFinding": "The 0.105 flow review already marks Notifications settings plus timeline as one distinct screen family, not yet installed-verified.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Set Balloon, Tool window balloon, Sticky balloon or No popup",
+          "result": "The event group uses the selected popup behavior; tool-window balloon requires a corresponding window."
+        },
+        {
+          "input": "Hide a suggestion globally or for this project",
+          "result": "The suggestion is suppressed at the chosen scope and can be restored in settings."
+        },
+        {
+          "input": "Click status-bar message or Notifications icon",
+          "result": "The Notifications timeline opens for the event."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "plugins-settings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/plugins-settings.html",
+      "title": "Plugins | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-PLUGIN-MANAGEMENT",
+      "recordedOfficialHtmlSha256": "8851f9ca79e4f6d67fc06148ff515529b571b898cf0fd504b77c3934dd78cebb",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-PLUGINS_SETTINGS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Plugins",
+      "documentedInput": "Filter Installed/Bundled/Suggested/Marketplace or custom repository; enable, disable, install, update or configure plugin sources.",
+      "documentedResult": "The plugin list and eligible actions change; some changes require restart.",
+      "reviewFinding": "The preexisting plugin-management screen candidate covers the settings page, including bundled versus downloaded restrictions.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Install Plugin from Disk > ZIP or JAR",
+          "result": "The selected plugin archive is offered for installation."
+        },
+        {
+          "input": "Disable all downloaded plugins",
+          "result": "Only downloaded plugins are deactivated, while bundled plugins remain installed."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "project-analysis.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/project-analysis.html",
+      "title": "Project analysis | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-NEW-PROJECT-ANALYSIS",
+      "recordedOfficialHtmlSha256": "f5a6cc5e3faa2799522a57c11d2c5b106518b729264791f8d048677d1f10301c",
+      "proposedRequirementIds": [
+        "DG-NEW-PROJECT-ANALYSIS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "distinct-screen-review-candidate",
+      "documentedEntry": "Open/clone project or change plugins/branches > status-bar analysis indicator",
+      "documentedInput": "Open Processes; pause/resume analyzing phase; exclude file/folder from future analysis.",
+      "documentedResult": "Smart features become ready when scanning and analysis finish.",
+      "reviewFinding": "The 0.105 review marks progress/Processes as a distinct flow. Scanning cannot be paused or canceled; analysis can be paused but not canceled.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Click status-bar analysis indicator",
+          "result": "Processes shows scanning and analyzing tasks or queue."
+        },
+        {
+          "input": "Pause analyzing phase then Resume",
+          "result": "Analysis pauses and continues; scanning has no pause control."
+        },
+        {
+          "input": "Files > Exclude from Project",
+          "result": "The folder remains in project but is omitted from future analysis and smart features."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reference-keymap-mac-default.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reference-keymap-mac-default.html",
+      "title": "Predefined macOS keymap | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "macOS keymap reference",
+      "recordedOfficialHtmlSha256": "be04fc97694c1ac727bef936282f4121c4db4e77cf882e8f059b01a8296c49a4",
+      "proposedRequirementIds": [
+        "DG-096"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "reference",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "Official predefined macOS keymap reference",
+      "documentedInput": "Read macOS chord mapping or open Settings > Keymap to modify it.",
+      "documentedResult": "The document lists Command/Option/Control variants, including macOS Run Anything double Control.",
+      "reviewFinding": "Rocketbrain acceptance is for Windows keymap; macOS chords must not be counted as implemented Windows shortcuts.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reporting-connection-issues.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-connection-issues.html",
+      "title": "Report connection issues | DataGrip Documentation",
+      "priorWorkGroup": "connection-auth",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "d16e85649340a51165deac49304687982658ac72a5d6fa3bc86fc4bee3973b27",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "distinct-screen-review-candidate",
+      "documentedEntry": "Database Explorer > data source > Diagnostics > Show JDBC Log Settings",
+      "documentedInput": "Enable driver logging, choose level/path or support-supplied java.util.logging config, then retry connection.",
+      "documentedResult": "Driver log output is written to the selected applicable location.",
+      "reviewFinding": "The 0.105 review already identified this diagnostic dialog; Help > Contact Support is an external service path.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Enable logging > choose level/path > OK > retry connection",
+          "result": "The driver writes diagnostic events when it supports the selected logging path."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/reporting-database-objects-list-in-the-database-tree-is-not-accurate.html",
+      "title": "Database objects list in the database tree is not accurate | DataGrip Documentation",
+      "priorWorkGroup": "schema-objects",
+      "priorTriageTarget": "DG-CAND-HELP-DIAGNOSTICS",
+      "recordedOfficialHtmlSha256": "41cb74424fc1f2e084365da44ac7ff9b01a765e864df87e73da99f4490bedc4a",
+      "proposedRequirementIds": [
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-flow-review",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": "distinct-screen-review-candidate",
+      "documentedEntry": "Database Explorer > data source > Diagnostics > Generate Introspector Diagnostic Files",
+      "documentedInput": "Generate metadata diagnostics and use the notification link.",
+      "documentedResult": "dataSource.txt, introspector.txt and model.xml are created; the file directory opens.",
+      "reviewFinding": "The 0.105 flow review already covers this separate diagnostic output; sharing these files is a distinct external action.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Generate Introspector Diagnostic Files",
+          "result": "Three diagnostic files are saved and a location notification appears."
+        },
+        {
+          "input": "Click diagnostic notification link",
+          "result": "The file browser opens the generated-file directory."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "run-debug-configuration-xslt.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/run-debug-configuration-xslt.html",
+      "title": "Run/Debug configuration: XSLT | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-XSLT-RUN",
+      "recordedOfficialHtmlSha256": "f83bd7fcb85ec9015bc6e23d9b080d1dfbdebba89f9de24478d471bcbcaa8671",
+      "proposedRequirementIds": [
+        "DG-CAND-XSLT-RUN"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-RUN_DEBUG_CONFIGURATION_XSLT"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Run > Edit Configurations > Add > XSLT",
+      "documentedInput": "Choose stylesheet/XML input, parameters, output mode, before-launch tasks and logs.",
+      "documentedResult": "The saved configuration transforms XML and displays or writes output.",
+      "reviewFinding": "The earlier XSLT candidate and screen candidate cover this dialog. Save to File overwrites an existing file without confirmation.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Choose Show in Default Console versus Extra Console Tab",
+          "result": "Transformation output appears in the selected console location."
+        },
+        {
+          "input": "Choose Save to File and run",
+          "result": "Output is written, overwriting an existing file without an additional prompt."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "schema-objects-are-duplicated.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/schema-objects-are-duplicated.html",
+      "title": "Schema objects are duplicated | DataGrip Documentation",
+      "priorWorkGroup": "schema-objects",
+      "priorTriageTarget": "Introspection troubleshooting workaround",
+      "recordedOfficialHtmlSha256": "ac292cf3ef163cb5bfc5ef815994e9325fb5d42be67404cfcd1cc8d3e0192720",
+      "proposedRequirementIds": [
+        "DG-019",
+        "DG-CAND-HELP-DIAGNOSTICS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "reference",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "Duplicate schema objects in Database Explorer > Registry workaround",
+      "documentedInput": "Disable a JetBrains internal Registry key, restart, then Diagnostics > Force Refresh.",
+      "documentedResult": "Full introspection reloads the tree; the article warns the workaround slows introspection.",
+      "reviewFinding": "This is an original implementation workaround, not a Rocketbrain Registry requirement. The page prints the key once with an extra space before .child, so the exact key should not be copied from that step.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-accessibility.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-accessibility.html",
+      "title": "Accessibility | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-ACCESSIBILITY",
+      "recordedOfficialHtmlSha256": "5353304a38a592d749503ef1d73d93bda9a5e99e11a6416d73aad4295e94b7f7",
+      "proposedRequirementIds": [
+        "DG-NEW-ACCESSIBILITY"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_ACCESSIBILITY"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Appearance & Behavior > Accessibility",
+      "documentedInput": "Change IDE zoom, contrast, screen-reader announcement or sound-signal setting.",
+      "documentedResult": "The relevant UI scaling, reader announcement or event sound follows the setting.",
+      "reviewFinding": "The prior Accessibility screen candidate covers these settings; the page has apparently conflicting sound-signal default text, so default state needs installed observation.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Enable screen readers, then Announce notifications",
+          "result": "The selected announcement mode becomes available."
+        },
+        {
+          "input": "Change View > Appearance > Zoom IDE",
+          "result": "Whole-IDE UI scale changes."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-code-style-html.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-html.html",
+      "title": "Code Style. HTML | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-CODE-STYLE-SCHEMES",
+      "recordedOfficialHtmlSha256": "cd15236fd7580f233ccb11ee45467ee647dea9306b5c406c02c7da76898a9b2e",
+      "proposedRequirementIds": [
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_HTML"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > Code Style > HTML",
+      "documentedInput": "Adjust indent, wrap attributes, generated quotes and arrangement rules while viewing Preview.",
+      "documentedResult": "HTML formatting follows the selected scheme and rules.",
+      "reviewFinding": "Already covered by the code-style scheme screen candidate; HTML-specific rules remain a separate fixture for acceptance.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-code-style-other-file-types.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-other-file-types.html",
+      "title": "Other File Types | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-CODE-STYLE-SCHEMES",
+      "recordedOfficialHtmlSha256": "cb31d6462b14b75b77fa911fe91ec578a4496e9cad079ef0d4e39474b8c4abad",
+      "proposedRequirementIds": [
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_OTHER_FILE_TYPES"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > Code Style > Other File Types",
+      "documentedInput": "Choose Project/IDE scheme, import/export/copy if applicable and adjust tabs/indents.",
+      "documentedResult": "Formatting uses the selected scheme and storage scope.",
+      "reviewFinding": "Already covered by the code-style screen candidate; project scheme is shareable while IDE scheme is local.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Copy Project scheme to IDE or IDE scheme to Project",
+          "result": "Code-style values move to the selected storage scope."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-code-style-xml.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-code-style-xml.html",
+      "title": "Code Style. XML | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-CAND-CODE-STYLE-SCHEMES",
+      "recordedOfficialHtmlSha256": "62aa5b42a46723d313fc4609806697601cb0721c2b4473ec1b1c7736adf5f7f8",
+      "proposedRequirementIds": [
+        "DG-CAND-CODE-STYLE-SCHEMES"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_CODE_STYLE_XML"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > Code Style > XML",
+      "documentedInput": "Adjust indent, wrapping, CDATA whitespace and arrangement, then reformat.",
+      "documentedResult": "XML preview and formatted file follow the selected rules.",
+      "reviewFinding": "Already covered by the code-style screen candidate; CDATA is an XML-specific branch.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-file-colors.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-file-colors.html",
+      "title": "File Colors | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-NEW-FILE-SCOPES-COLORS",
+      "recordedOfficialHtmlSha256": "2a724b2029f6f51c2aadeeb8bbf0345ea48ea58cfc80147edec50bf57c5a64f8",
+      "proposedRequirementIds": [
+        "DG-NEW-FILE-SCOPES-COLORS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_FILE_COLORS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Appearance & Behavior > File Colors",
+      "documentedInput": "Enable colors, choose scope/color, tab/project-view visibility and sharing.",
+      "documentedResult": "Matching files acquire the configured color in selected locations.",
+      "reviewFinding": "The existing File Colors screen and 0.105 same-flow review cover this settings page.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Use in editor tabs versus project view",
+          "result": "Color appears in selected tabs or Files/search-results locations."
+        },
+        {
+          "input": "Move a scope-color association up or down",
+          "result": "Color precedence for overlapping scopes changes."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-quick-lists.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-quick-lists.html",
+      "title": "Quick Lists | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-QUICK-LISTS",
+      "recordedOfficialHtmlSha256": "2b61f23050657e4cb9273c83af5439519d3707a992dafea077b86990deefe096",
+      "proposedRequirementIds": [
+        "DG-NEW-QUICK-LISTS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_QUICK_LISTS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Appearance & Behavior > Quick Lists",
+      "documentedInput": "Create list, add actions/separators, set name/description and reorder entries.",
+      "documentedResult": "A custom action popup uses the saved sequence and assigned shortcut.",
+      "reviewFinding": "The prior Quick Lists screen covers it. The official page contradicts itself on whether entries stop at 0–9 or continue with letters; installed observation is required for numbering.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Alt+Insert on list versus action pane",
+          "result": "A new list or an action chooser opens based on focused pane."
+        },
+        {
+          "input": "Alt+U or Alt+D on action",
+          "result": "The selected action moves within the list."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-required-plugins.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-required-plugins.html",
+      "title": "Required Plugins | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-PLUGIN-MANAGEMENT",
+      "recordedOfficialHtmlSha256": "86593f010d61a62067eead1c114dd1efd36351ddb18abd1007332cdea34dfaf3",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_REQUIRED_PLUGINS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Project Settings > Required Plugins",
+      "documentedInput": "Add/edit/remove plugin and minimum/maximum allowed version.",
+      "documentedResult": "The project records a plugin requirement and can notify when an installed version does not meet it.",
+      "reviewFinding": "The prior Required Plugins screen candidate covers the settings; project requirement does not itself install the plugin.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-scopes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-scopes.html",
+      "title": "Scopes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-FILE-SCOPES-COLORS",
+      "recordedOfficialHtmlSha256": "34d82a9032f8637453c08d4915c58d4b5c05d80b646585c40c96a6b9d1899239",
+      "proposedRequirementIds": [
+        "DG-NEW-FILE-SCOPES-COLORS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SCOPES"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Appearance & Behavior > Scopes",
+      "documentedInput": "Create local/shared named scope with file pattern or tree include/exclude controls.",
+      "documentedResult": "The scope appears for Files, search and applicable inspections.",
+      "reviewFinding": "The existing Scopes screen candidate covers this editor; empty/invalid patterns are rejected.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Enter empty or invalid scope expression",
+          "result": "Syntax Error is shown and the pattern cannot be saved."
+        },
+        {
+          "input": "Include versus Include Recursively",
+          "result": "The current folder only or its descendants become included."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-smart-keys-html-css.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-html-css.html",
+      "title": "Smart Keys settings: HTML/CSS | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-SMART-KEYS",
+      "recordedOfficialHtmlSha256": "2e62e826b1d0a891bafb8dda94906e3b1b71c5271d83bfb92da3534a57316b2c",
+      "proposedRequirementIds": [
+        "DG-NEW-SMART-KEYS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_HTML_CSS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > General > Smart Keys > HTML/CSS",
+      "documentedInput": "Toggle closing tags, mandatory attributes, quotes, paired-tag edit and CSS whole-identifier selection.",
+      "documentedResult": "Typing or double-clicking follows the chosen HTML/XML/CSS behavior.",
+      "reviewFinding": "The prior Smart Keys candidate covers this language-specific settings page.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-smart-keys-json.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-json.html",
+      "title": "Smart Keys settings: JSON | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-SMART-KEYS",
+      "recordedOfficialHtmlSha256": "07bab50b828da3ae020358b54b156a60f926fa97e718676b4d0f484042071e93",
+      "proposedRequirementIds": [
+        "DG-NEW-SMART-KEYS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_JSON"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > General > Smart Keys > JSON",
+      "documentedInput": "Toggle missing commas, quote/colon handling and paste escaping.",
+      "documentedResult": "JSON typing/paste inserts or adjusts punctuation under the chosen options.",
+      "reviewFinding": "The prior Smart Keys candidate covers these JSON-specific inputs.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-smart-keys-markdown.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys-markdown.html",
+      "title": "Smart Keys settings: Markdown | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-SMART-KEYS",
+      "recordedOfficialHtmlSha256": "6c98ce2fdfa35fd571c264bcb1d893e7de1330e8690950e65df40460e08c8af1",
+      "proposedRequirementIds": [
+        "DG-NEW-SMART-KEYS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS_MARKDOWN"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > General > Smart Keys > Markdown",
+      "documentedInput": "With Markdown plugin, configure tables, list renumbering, drag/drop links and emphasis style.",
+      "documentedResult": "Markdown typing and formatting follow the selected rules.",
+      "reviewFinding": "The prior Smart Keys candidate covers this conditional page; Markdown plugin is separately required.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Shift+Enter inside table with new-row option",
+          "result": "A new table row is inserted."
+        },
+        {
+          "input": "Tab or Shift+Tab inside table with navigation option",
+          "result": "Caret moves to the next or previous cell."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-smart-keys.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-smart-keys.html",
+      "title": "Smart Keys | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-SMART-KEYS",
+      "recordedOfficialHtmlSha256": "a04a845b1774c3763150acebee46b246a67ba893241ce9de9bbf4972b8fc6312",
+      "proposedRequirementIds": [
+        "DG-NEW-SMART-KEYS"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_SMART_KEYS"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > General > Smart Keys",
+      "documentedInput": "Configure Home/End, paired delimiters, CamelHumps, Enter/Backspace, paste reformat and repeated reformat.",
+      "documentedResult": "Caret movement and inserted/reformatted text follow each selected option.",
+      "reviewFinding": "The prior Smart Keys screen covers the general settings; a second immediate Reformat can remove custom line breaks or show a confirmation based on setting.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Home on indented line with Smart Home enabled, then Home again",
+          "result": "Caret alternates between first non-whitespace character and column one."
+        },
+        {
+          "input": "Press Reformat twice immediately",
+          "result": "Custom line breaks are removed or a confirmation appears according to the selected option."
+        },
+        {
+          "input": "Double Ctrl with arrow under multicaret option",
+          "result": "Caret or selection state changes according to arrow direction; this is distinct from Run Anything double Ctrl alone."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-todo.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-todo.html",
+      "title": "TODO | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-TODO",
+      "recordedOfficialHtmlSha256": "de456490d4f8df2a0074122cf42311e06fe2614adfc114a911676ecd0a8cc19d",
+      "proposedRequirementIds": [
+        "DG-NEW-TODO"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_TODO"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Editor > TODO",
+      "documentedInput": "Toggle multiline continuation; add/edit/remove regex patterns and named filters.",
+      "documentedResult": "TODO recognition and tool-window filtering reflect the saved definitions.",
+      "reviewFinding": "This is the parent TODO settings screen for the two child dialogs already linked in this batch.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Alt+Insert on Patterns versus Filters list",
+          "result": "Pattern editor or Filter editor opens according to focused list."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-updates.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-updates.html",
+      "title": "Updates | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-UPDATE-UX",
+      "recordedOfficialHtmlSha256": "05de61c2c9bc5a62e43bf11b171c255e63aa3f14de3eae38b5b4f91f4997c332",
+      "proposedRequirementIds": [
+        "DG-NEW-UPDATE-UX"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-SETTINGS_UPDATES"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Appearance & Behavior > System Settings > Updates",
+      "documentedInput": "Choose automatic check/channel, Check Now or edit ignored versions.",
+      "documentedResult": "Update availability or ignored-version list follows the choice.",
+      "reviewFinding": "The existing update-UX candidate covers this settings page; standalone and stable/EAP channel restrictions apply.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Check Now",
+          "result": "A check for a newer version runs immediately."
+        },
+        {
+          "input": "Add or remove ignored update",
+          "result": "That version stops or resumes being suggested."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "space.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/space.html",
+      "title": "Space | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "Optional Marketplace Space plugin",
+      "recordedOfficialHtmlSha256": "8c1d06f4ae61606281b5184ccc331de056a207a21feb0aff7bf7796fa56728d7",
+      "proposedRequirementIds": [
+        "DG-NEW-PLUGIN-MANAGEMENT"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "reference",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "Settings > Plugins > Space",
+      "documentedInput": "Install optional Space plugin if compatible.",
+      "documentedResult": "Space integration becomes available only after plugin installation.",
+      "reviewFinding": "The current page gives no 2026.3 collaboration action detail and points to older documentation; plugin availability is the only direct link.",
+      "documentedInteractionBranches": [],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "switching-boot-jdk.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/switching-boot-jdk.html",
+      "title": "Change the boot Java runtime of the IDE | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-IDE-SHELL-TOOLS-001",
+      "recordedOfficialHtmlSha256": "91927bc2b537db4ec4b368b52d52f7cdd73a21ba0789ef537907fbfd684d9684",
+      "proposedRequirementIds": [],
+      "newCandidateIds": [],
+      "reviewClass": "source-only",
+      "coverageDecision": "not-applicable-to-rocketbrain",
+      "existingScreenCandidateIds": [],
+      "priorFlowDecision": null,
+      "documentedEntry": "Help > Find Action > Choose Boot Java Runtime for the IDE",
+      "documentedInput": "Choose bundled/downloaded/custom runtime, restart or restore default.",
+      "documentedResult": "DataGrip restarts on the selected JetBrains/Java runtime.",
+      "reviewFinding": "This is specific to DataGrip as a Java application. Rocketbrain is Code OSS based and its Java language engine setting is not the app boot runtime; no applicable Rocketbrain requirement is proposed.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Use Default Runtime",
+          "result": "The IDE reverts to its bundled boot runtime after restart."
+        },
+        {
+          "input": "Add Custom Runtime",
+          "result": "A detected or manually selected JDK/JRE becomes the boot runtime after restart."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "todo-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/todo-tool-window.html",
+      "title": "TODO tool window | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-NEW-TODO",
+      "recordedOfficialHtmlSha256": "fa0573e0bc3d5e8fd2fe3d60d89c4dd585d1356bb61fee6469efde8360c811e4",
+      "proposedRequirementIds": [
+        "DG-NEW-TODO"
+      ],
+      "newCandidateIds": [],
+      "reviewClass": "existing-screen-candidate",
+      "coverageDecision": "existing-requirement-proposal",
+      "existingScreenCandidateIds": [
+        "DG-UIREF-SCREEN-104-TODO_TOOL_WINDOW"
+      ],
+      "priorFlowDecision": null,
+      "documentedEntry": "View > Tool Windows > TODO",
+      "documentedInput": "Switch Project/Current File/Scope/conditional changelist tabs; filter, navigate and preview TODO entries.",
+      "documentedResult": "The chosen TODO comment opens or previews in source.",
+      "reviewFinding": "The existing TODO tool-window candidate covers these tabs and controls; Default Changelist requires VCS integration.",
+      "documentedInteractionBranches": [
+        {
+          "input": "Ctrl+Alt+Up or Ctrl+Alt+Down",
+          "result": "Previous or next TODO item is selected."
+        },
+        {
+          "input": "F4 on selected TODO or toggle Navigate with Single Click",
+          "result": "Source opens by F4/double-click or by single click when enabled."
+        }
+      ],
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": []
+}

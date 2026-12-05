@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TableEditor, typedCell, columnKind, columnDefinition, equalRows, normalizedCreate } = require('../src/db/grid');
+const { TableEditor, typedCell, columnKind, columnDefinition, equalRows, normalizedCreate, sqlExpression } = require('../src/db/grid');
 const column = (kind, type, extra = {}) => ({ name: 'value', kind, type, nullable: true, ...extra });
 test('typed grid edits retain exact decimal/bigint, NULL vs JSON null and bytes without JS numeric conversion', () => {
   assert.equal(typedCell({ kind: 'value', text: '18446744073709551615' }, column('integer', 'bigint unsigned')).parameter, '18446744073709551615');
@@ -10,6 +10,45 @@ test('typed grid edits retain exact decimal/bigint, NULL vs JSON null and bytes 
   assert.equal(typedCell({ kind: 'value', text: 'null' }, column('json', 'json')).parameter, 'null');
   assert.deepEqual(typedCell('0x00CAFEff', column('binary', 'blob')).parameter, Buffer.from([0, 202, 254, 255]));
   assert.deepEqual(typedCell('0x', column('binary', 'blob')).parameter, Buffer.alloc(0));
+});
+
+test('SQL expression cells keep a single bounded expression under either MySQL quote mode', () => {
+  for (const expression of ['NOW()', 'NULL', 'DEFAULT', "CONCAT('a; b', label)",
+    '(SELECT MAX(id) + 1 FROM other_table)', "JSON_OBJECT('name', 'it''s safe')"]) {
+    assert.equal(sqlExpression({ kind: 'expression', text: '  ' + expression + '  ' }), expression);
+  }
+  for (const expression of [' ', '1; DELETE FROM t', '1 /* injected */', '1 # comment',
+    '1 -- comment', 'COALESCE(?, 1)', "'unterminated", 'NOW())', '(NOW()',
+    "'backslash\\'; DELETE FROM t", 'x'.repeat(8193), '1\u0000+2']) {
+    assert.throws(() => sqlExpression({ kind: 'expression', text: expression }),
+      { code: 'ROCKETBRAIN_GRID_EXPRESSION' });
+  }
+  assert.throws(() => sqlExpression({ kind: 'expression', text: 'NOW()', sql: 'DROP TABLE t' }),
+    { code: 'ROCKETBRAIN_GRID_EXPRESSION' });
+});
+
+test('review places SQL expressions only at UPDATE and INSERT value positions and retains exact preview', () => {
+  const state = { id: 's', readOnly: false, connectionId: 7 };
+  const editor = new TableEditor({ _options: { database: 'app' }, _session: () => state });
+  editor.models.set('m', { modelId: 'm', sessionId: 's', connectionId: 7, canEdit: true,
+    created: Date.now(), definition: { name: 't', columns: [
+      { name: 'id', kind: 'integer', type: 'int', primaryKey: true, editable: false,
+        insertable: true, nullable: false, required: true },
+      { name: 'label', kind: 'text', type: 'varchar(100)', editable: true,
+        insertable: true, nullable: true }
+    ] }, rows: new Map([['row', ['1', 'old']]]) });
+  const review = editor.reviewChangeSet({ sessionId: 's', modelId: 'm',
+    updates: [{ rowId: 'row', values: { label: { kind: 'expression', text: "CONCAT(label, '_done')" } } }],
+    inserts: [{ values: { id: '2', label: { kind: 'expression', text: "CONCAT('new', '_row')" } } }] });
+  assert.match(review.statements[0].sql, /SET `label`=\(CONCAT\(label, '_done'\)\) WHERE/);
+  assert.deepEqual(review.statements[0].parameters, ['1']);
+  assert.match(review.statements[1].sql, /VALUES \(\?,\(CONCAT\('new', '_row'\)\)\)$/);
+  assert.deepEqual(review.statements[1].parameters, ['2']);
+  assert.deepEqual(editor.reviews.get(review.reviewId).operations[0].values.label,
+    { kind: 'expression', text: "CONCAT(label, '_done')" });
+  assert.throws(() => editor.reviewChangeSet({ sessionId: 's', modelId: 'm',
+    updates: [{ rowId: 'row', values: { label: { kind: 'expression', text: '1; DELETE FROM t' } } }] }),
+  { code: 'ROCKETBRAIN_GRID_EXPRESSION' });
 });
 test('typed edit validation rejects overflow, precision loss, malformed bytes/JSON, forbidden NULL and ambiguous input', () => {
   for (const [value, definition] of [

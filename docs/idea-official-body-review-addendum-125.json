@@ -1,0 +1,988 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 1025,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 1065,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 210,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 1
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-125-001",
+      "title": "Exposed ORM database-aware navigation and table/entity generation",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/exposed.html",
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-105",
+        "IDEA-114"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "akka-support.html",
+      "officialTitle": "Akka support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/akka-support.html",
+      "markdownBodySha256": "0ff2afd1c12ebe101ff07f5c67b4f6419aba3ea32dfd0107dc5cdc1f9aae6892",
+      "markdownBodyBytes": 6189,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-akka",
+      "documented": {
+        "entry": "Add Akka dependencies to a Scala project.",
+        "interaction": "Use Akka-specific inspections and intentions in the editor.",
+        "result": "Code diagnostics and quick fixes appear for Akka constructs."
+      },
+      "nextSameInputCheck": "Compare dependency gate, inspection highlights and intention popup.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "buildtools-glossary.html",
+      "officialTitle": "Build tools glossary",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/buildtools-glossary.html",
+      "markdownBodySha256": "8a4cc7dab344706e3c6ae750b77c4a3c47286b964622cfb64f0c5fa444e88648",
+      "markdownBodyBytes": 2222,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-070"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "build-index",
+      "documented": {
+        "entry": "Open build tools glossary.",
+        "interaction": "Read definitions for build/import/delegation terms.",
+        "result": "Reference page provides terminology, not a distinct IDE action."
+      },
+      "nextSameInputCheck": "Use concrete Maven/Gradle/sbt workflows for UI verification.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "change-signature-for-scala.html",
+      "officialTitle": "Change Signature for Scala",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/change-signature-for-scala.html",
+      "markdownBodySha256": "c490e490acc743682a8a7cc054f55400407a1541527ea9785c5c17102641d547",
+      "markdownBodyBytes": 3750,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-029"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-refactor",
+      "documented": {
+        "entry": "Caret on Scala function > Refactor > Change Signature.",
+        "interaction": "Edit method name, parameters, types/defaults and preview callers.",
+        "result": "Declaration and call sites change together."
+      },
+      "nextSameInputCheck": "Compare dialog fields, override/call conflicts and edit result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "choose-servlet-class.html",
+      "officialTitle": "Choose Servlet Class",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/choose-servlet-class.html",
+      "markdownBodySha256": "2c7b116fb40fc1f15c16669bada6cb897ba2dec3f1dc1ea5fda2183cf7a57ad0",
+      "markdownBodyBytes": 1239,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-dialog",
+      "documented": {
+        "entry": "Open Choose Servlet Class from a Jakarta web configuration action.",
+        "interaction": "Search by Name or browse Project tab to select servlet class.",
+        "result": "Selected class is inserted into the invoking configuration."
+      },
+      "nextSameInputCheck": "Compare two-tab picker, filtering and selected class.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-style-velocity.html",
+      "officialTitle": "Code Style. Velocity",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-style-velocity.html",
+      "markdownBodySha256": "20aead4f5609cffc42dd0ebaa571147febdaa8fe9eef67d31e67053bd61d18c0",
+      "markdownBodyBytes": 3467,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "template-style",
+      "documented": {
+        "entry": "Install Apache Velocity plugin; Settings > Editor > Code Style > Velocity.",
+        "interaction": "Configure tabs/indents or inherit settings from another language; Reset if needed.",
+        "result": "Velocity formatting uses chosen style."
+      },
+      "nextSameInputCheck": "Compare settings page, Set from menu, Reset and formatted file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "coding-assistance-in-groovy.html",
+      "officialTitle": "Work with Groovy code in the editor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/coding-assistance-in-groovy.html",
+      "markdownBodySha256": "d7cdafeb3d062ee8033adfcd1ecfdfe405cf06910c489df12c7fce4abebead57",
+      "markdownBodyBytes": 15656,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-editor",
+      "documented": {
+        "entry": "Open Groovy editor with plugin enabled.",
+        "interaction": "Use smart completion, refactor, inspections/live templates and context intentions for static types or string transforms.",
+        "result": "Groovy source is completed or rewritten with diagnostics."
+      },
+      "nextSameInputCheck": "Compare completion popup, intention list, inspection settings and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "compile-and-build-scala-projects.html",
+      "officialTitle": "Compile and build Scala projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/compile-and-build-scala-projects.html",
+      "markdownBodySha256": "95cc5c2409564f38d93da784a62027ea51ccdc58685dccd6510ab5b5df9f80b8",
+      "markdownBodyBytes": 4846,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-build",
+      "documented": {
+        "entry": "Settings > Build, Execution, Deployment > Compiler > Scala Compiler.",
+        "interaction": "Configure compilation and optionally delegate builds to sbt shell.",
+        "result": "Scala project compiles in selected backend with build phases/results."
+      },
+      "nextSameInputCheck": "Compare compiler settings, sbt delegate toggle and Build tool window.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-your-first-kotlin-app.html",
+      "officialTitle": "Tutorial: Create your first Kotlin application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-your-first-kotlin-app.html",
+      "markdownBodySha256": "123aa0dab52608aba97904ab7273190f6904b67cd55ea049c3d0cd67228e6e5a",
+      "markdownBodyBytes": 13640,
+      "relatedRequirementIds": [
+        "IDEA-044",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kotlin-onboarding",
+      "documented": {
+        "entry": "Welcome/File > New Project > Kotlin.",
+        "interaction": "Choose build tool/JDK, create project, run Main.kt and optionally package JAR via Project Structure.",
+        "result": "Kotlin app runs and JAR can be launched."
+      },
+      "nextSameInputCheck": "Compare wizard, JDK download branch, gutter run, artifact dialog and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ejb.html",
+      "officialTitle": "EJB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ejb.html",
+      "markdownBodySha256": "cae1867413452ea8e8e5131db88eeb44f420fc5cda65bff176a95e4dd6996678",
+      "markdownBodyBytes": 550,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > Jakarta EE EJB.",
+        "interaction": "Check plugin compatibility: available as separate plugin; no UI procedure on this page.",
+        "result": "This page does not establish a current bundled Jakarta EE EJB workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exposed.html",
+      "officialTitle": "Exposed",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exposed.html",
+      "markdownBodySha256": "2ebf1c41e0384cd10af838865954520b91dc3d1ca4cd91619bee3818a6cedac0",
+      "markdownBodyBytes": 10332,
+      "relatedRequirementIds": [
+        "IDEA-061",
+        "IDEA-105",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-125-001",
+        "title": "Exposed ORM database-aware navigation and table/entity generation"
+      },
+      "workGroup": "kotlin-db",
+      "documented": {
+        "entry": "Enable Exposed plugin; configure data source and open Kotlin Exposed table declarations.",
+        "interaction": "Complete/inspect database-aware code, navigate mapped columns and generate Exposed tables/entities from DB context menu.",
+        "result": "Kotlin table/entity code maps to selected schema."
+      },
+      "nextSameInputCheck": "Compare SQL resolution scope, Ctrl+click/Select in Database View and generated code.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "extract-trait-in-scala.html",
+      "officialTitle": "Extract trait in Scala",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-trait-in-scala.html",
+      "markdownBodySha256": "98181294a5bd4a4871650802333c6d267a500453230844efba414e9d94ebc653",
+      "markdownBodyBytes": 2934,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-031"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-refactor",
+      "documented": {
+        "entry": "Caret on Scala class > Refactor > Extract Trait.",
+        "interaction": "Name trait and select members or abstract declarations in dialog.",
+        "result": "New trait and source class references are created."
+      },
+      "nextSameInputCheck": "Compare dialog member list, abstract toggle, preview and resulting source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "get-started-with-kotlin.html",
+      "officialTitle": "Get started with Kotlin",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/get-started-with-kotlin.html",
+      "markdownBodySha256": "4ce4a0817c61e8d47911b5a14cd713a03fd40729fe432037ddf3d5340e07dae7",
+      "markdownBodyBytes": 8180,
+      "relatedRequirementIds": [
+        "IDEA-043",
+        "IDEA-044",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "kotlin-onboarding",
+      "documented": {
+        "entry": "Enable bundled Kotlin plugin; Welcome/File > New Project > Kotlin.",
+        "interaction": "Choose build system/JDK; add Kotlin to existing JVM project or use Code > Convert Java to Kotlin.",
+        "result": "New/mixed project or converted Kotlin source opens."
+      },
+      "nextSameInputCheck": "Compare plugin state, wizard, add-support prompt and conversion dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "get-started-with-scala.html",
+      "officialTitle": "Get started with Scala",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/get-started-with-scala.html",
+      "markdownBodySha256": "a80c2f2daff29d24c3dfb6bb7d4b7861b6d8b5cc2b167bf5ea75431a4d668f9e",
+      "markdownBodyBytes": 9198,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-onboarding",
+      "documented": {
+        "entry": "Install Scala plugin; Welcome/File > New Project > Scala or sbt.",
+        "interaction": "Choose JDK/Scala SDK and indentation option; create or import from VCS.",
+        "result": "Scala project loads with selected build model."
+      },
+      "nextSameInputCheck": "Compare wizard SDK picker, Scala 3 checkbox, sbt branch and import result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-groovy-java-9-project.html",
+      "officialTitle": "Getting started with Groovy and Java 11 project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-groovy-java-9-project.html",
+      "markdownBodySha256": "0e87a6092f74c58df15462defb22c8e68f9942c137e38a520838360a884eb07d",
+      "markdownBodyBytes": 4543,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-onboarding",
+      "documented": {
+        "entry": "Welcome > New Project > Groovy, then Project > New > Groovy Script.",
+        "interaction": "Run script, Modify Run Configuration and add JAR dependency through Project Structure.",
+        "result": "Script runs with chosen classpath."
+      },
+      "nextSameInputCheck": "Compare wizard, New menu, run config and Modules library dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-groovy.html",
+      "officialTitle": "Run, debug, and test Groovy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-groovy.html",
+      "markdownBodySha256": "942b52f44a1f00951257a2e83c19610dfa9ea33839b7b811957bc708572fa4a0",
+      "markdownBodyBytes": 11241,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-onboarding",
+      "documented": {
+        "entry": "New Project > Groovy or existing module > Add Framework Support.",
+        "interaction": "Choose build system/Groovy SDK; run, debug and create test via Go to Test.",
+        "result": "Groovy project has run/debug/test actions and results."
+      },
+      "nextSameInputCheck": "Compare new/existing branches, SDK popup, gutter run and test creation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-play-framework.html",
+      "officialTitle": "Play Framework",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-play-framework.html",
+      "markdownBodySha256": "5186c9bf250be2016ad33e251426d000a41c7a1e1671e3a35ef587b020094da6",
+      "markdownBodyBytes": 4849,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "play-conditional",
+      "documented": {
+        "entry": "Open Play project creation/import guidance.",
+        "interaction": "Document describes New Project, build.sbt Open as Project and Play App run config; separate Play plugin page marks plugin unsupported in current version.",
+        "result": "Procedural branch needs plugin availability checked before claiming current installed UI."
+      },
+      "nextSameInputCheck": "Compare plugin compatibility first, then wizard/import/run config only if available.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-typesafe-activator.html",
+      "officialTitle": "Getting Started with Lightbend Project Starter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-typesafe-activator.html",
+      "markdownBodySha256": "683f8b205243615bd32874e7bf7caf5817fbc020e708b67453d86ed8d517c98e",
+      "markdownBodyBytes": 400,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-legacy",
+      "documented": {
+        "entry": "Open Lightbend Project Starter guide.",
+        "interaction": "Follow project starter/import steps where supported.",
+        "result": "Legacy Scala project template may be created; current availability must be observed."
+      },
+      "nextSameInputCheck": "Compare starter entry against current New Project wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "grails.html",
+      "officialTitle": "Grails",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/grails.html",
+      "markdownBodySha256": "038aa08dc957807d9cbb5d0632a2c8f94a6a21e7fd38f627d6904556714761a5",
+      "markdownBodyBytes": 483,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > Grails.",
+        "interaction": "Check plugin compatibility: latest listed compatible IDEA is 2021.3.",
+        "result": "This page does not establish a current bundled Grails workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "groovy.html",
+      "officialTitle": "Groovy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/groovy.html",
+      "markdownBodySha256": "37021edc974e72ca534b7eb422b4c250292ecc5682140e794d7081539eb97d5c",
+      "markdownBodyBytes": 10093,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-overview",
+      "documented": {
+        "entry": "Settings > Plugins > Groovy, then open .groovy file.",
+        "interaction": "Use project navigation bar, Groovy editor and code style routes.",
+        "result": "Groovy language tools appear when plugin enabled."
+      },
+      "nextSameInputCheck": "Compare plugin gate, editor/navigation and formatting.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "gwt.html",
+      "officialTitle": "GWT",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gwt.html",
+      "markdownBodySha256": "d9fde14e51651da97cad46a219906f0c35d44e5787406b6bfeba30d25da7e15d",
+      "markdownBodyBytes": 546,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > GWT.",
+        "interaction": "Check plugin compatibility: plugin unsupported after IDEA 2026.2.",
+        "result": "This page does not establish a current bundled GWT workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "interactive-groovy-console.html",
+      "officialTitle": "Interactive Groovy console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/interactive-groovy-console.html",
+      "markdownBodySha256": "ec5727bf022e0646b51945c19401c7bd663be3fc21d14d43463c44513f5221aa",
+      "markdownBodyBytes": 4128,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-101"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-console",
+      "documented": {
+        "entry": "Open Groovy Interactive Console editor/run window.",
+        "interaction": "Run code using gutter icon and inspect output with run-toolbar controls such as wrap, clear, print.",
+        "result": "Groovy expression output appears in Run tool window."
+      },
+      "nextSameInputCheck": "Compare console editor split, gutter run and output toolbar.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "javaserver-faces-jsf.html",
+      "officialTitle": "Jakarta Server Faces (JSF)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/javaserver-faces-jsf.html",
+      "markdownBodySha256": "3dea47f069b7cce3cb89c1f7cdea7f22e5453afd1807fe052f956b610c025491",
+      "markdownBodyBytes": 787,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > Jakarta EE JSF.",
+        "interaction": "Check plugin compatibility: separate plugin; current page links historical procedure.",
+        "result": "This page does not establish a current bundled Jakarta EE JSF workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ktor.html",
+      "officialTitle": "Ktor",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ktor.html",
+      "markdownBodySha256": "d01bd7e49fb2fbd67aa50f8308c64d1fccf961d2f502475920db5cde8af3cdb2",
+      "markdownBodyBytes": 19680,
+      "relatedRequirementIds": [
+        "IDEA-043",
+        "IDEA-065",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "ktor",
+      "documented": {
+        "entry": "Enable Ktor plugin; Welcome/File > New Project > Ktor.",
+        "interaction": "Choose generator/build/JDK/plugins; navigate routes with Search Everywhere/Endpoints and generate HttpClient/tests.",
+        "result": "Ktor server project and route tooling are available."
+      },
+      "nextSameInputCheck": "Compare wizard, route URL filter, route usages and Endpoints tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "launching-groovy-interaction-console.html",
+      "officialTitle": "Groovy Interactive Console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/launching-groovy-interaction-console.html",
+      "markdownBodySha256": "f23562ee9d9a819fcf118c33681ff4c04d6f21be090f3b254072d4647bc8355f",
+      "markdownBodyBytes": 2938,
+      "relatedRequirementIds": [
+        "IDEA-047"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-console",
+      "documented": {
+        "entry": "Open Groovy Console for project/module.",
+        "interaction": "Choose module classpath, enter or paste code and run from console.",
+        "result": "Console output appears in Run window."
+      },
+      "nextSameInputCheck": "Compare module selector, run shortcut and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "managing-deployed-web-services.html",
+      "officialTitle": "Manage deployed Web services",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/managing-deployed-web-services.html",
+      "markdownBodySha256": "bf295c9a06aa1e65d7718a613fced71ae2447389d0705668628b5937140df18d",
+      "markdownBodyBytes": 2906,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Open the deployed web services list from Web Services support.",
+        "interaction": "Refresh/list deployed services and invoke management actions.",
+        "result": "Service list reflects server deployment state."
+      },
+      "nextSameInputCheck": "Compare entry, list controls and server response.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "monitoring-soap-messages.html",
+      "officialTitle": "Monitor SOAP messages",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/monitoring-soap-messages.html",
+      "markdownBodySha256": "1c8ddbaa730cc709b4917bf419364414fc3705a4f78ad89832410c6b41284732",
+      "markdownBodyBytes": 1379,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jakarta-soap",
+      "documented": {
+        "entry": "Open SOAP monitoring action for a web-service client/server.",
+        "interaction": "Enable SOAP message monitor and inspect request/response exchange.",
+        "result": "SOAP envelopes appear in monitor view."
+      },
+      "nextSameInputCheck": "Compare monitor dialog and captured exchange.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "navigation-in-groovy.html",
+      "officialTitle": "Navigation in Groovy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/navigation-in-groovy.html",
+      "markdownBodySha256": "35a99f4df96f22e63296643edba883b2916092faf3c94153a5557407eb88a9ed",
+      "markdownBodyBytes": 5916,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "groovy-navigation",
+      "documented": {
+        "entry": "Open Groovy file and use recent files, File Structure, Select In and Find Usages.",
+        "interaction": "Choose symbol or popup item from file/project navigation actions.",
+        "result": "Target declaration/usages or file location opens."
+      },
+      "nextSameInputCheck": "Compare popups, keyboard input and target, including Ctrl+click.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "opening-fxml-files-in-javafx-scene-builder.html",
+      "officialTitle": "Configure JavaFX Scene Builder",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/opening-fxml-files-in-javafx-scene-builder.html",
+      "markdownBodySha256": "fb21c16bf9813bf333c8d53fb7e51da182a22b4a107e8b4026beb51ba8a534c6",
+      "markdownBodyBytes": 3208,
+      "relatedRequirementIds": [
+        "IDEA-120",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javafx-designer",
+      "documented": {
+        "entry": "Open .fxml file or Settings > Languages & Frameworks > JavaFX.",
+        "interaction": "Use embedded viewer or set Scene Builder executable path and Project file > Open In SceneBuilder.",
+        "result": "FXML form opens in built-in or external Scene Builder."
+      },
+      "nextSameInputCheck": "Compare editor/Project menu, path picker and opened designer.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "osgi.html",
+      "officialTitle": "OSGi",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/osgi.html",
+      "markdownBodySha256": "6c3ae3750c66bef86d0f1656db34e6cae7ae64e5e6f3ef5d9892face94633224",
+      "markdownBodyBytes": 618,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > OSGi.",
+        "interaction": "Check plugin compatibility: plugin unsupported after IDEA 2025.3.",
+        "result": "This page does not establish a current bundled OSGi workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "palette.html",
+      "officialTitle": "Palette",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/palette.html",
+      "markdownBodySha256": "13cb855491e81bae2c1bcc246083aacccc8d67bbdbe20c7cedbc0bc0b076c18d",
+      "markdownBodyBytes": 2344,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Open .form in Swing UI Designer and focus Palette pane.",
+        "interaction": "Choose built-in component or Non-Palette component and select accessible class.",
+        "result": "Component is placed into form workspace."
+      },
+      "nextSameInputCheck": "Compare Palette groups, non-palette class dialog and canvas insertion.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "play.html",
+      "officialTitle": "Play Framework",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/play.html",
+      "markdownBodySha256": "98aee638d89c59814b6cd1260326eb0dc5a25ccf42b6dd54c6a00f2ac88f8e38",
+      "markdownBodyBytes": 578,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > Play Framework.",
+        "interaction": "Check plugin compatibility: plugin unsupported after IDEA 2023.1; distinguish from older procedural guide.",
+        "result": "This page does not establish a current bundled Play Framework workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "project-structure-artifacts-java-fx-tab.html",
+      "officialTitle": "Java FX tab",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-structure-artifacts-java-fx-tab.html",
+      "markdownBodySha256": "00f294464471e80e128a6026e5c2924952f263de4a13271a984c06f9ead24ff2",
+      "markdownBodyBytes": 5536,
+      "relatedRequirementIds": [
+        "IDEA-120",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javafx-artifact",
+      "documented": {
+        "entry": "File > Project Structure > Artifacts > Java FX tab.",
+        "interaction": "Choose JavaFX application main class, native bundle, CSS binary conversion, signing and preloader.",
+        "result": "Artifact configuration controls JavaFX packaging."
+      },
+      "nextSameInputCheck": "Compare tab fields, signing dialog and built artifact.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "reactor.html",
+      "officialTitle": "Reactive Streams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/reactor.html",
+      "markdownBodySha256": "3b8b31a628dad454e48779b47e30b79155e8e1c8d82ce52bcfc317d10c051eed",
+      "markdownBodyBytes": 660,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-framework-status",
+      "documented": {
+        "entry": "Settings > Plugins > Reactive Streams.",
+        "interaction": "Check plugin compatibility: separate plugin; current page points to older documentation.",
+        "result": "This page does not establish a current bundled Reactive Streams workflow."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; do not infer installed feature parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-and-test-scala.html",
+      "officialTitle": "Run, debug, and test Scala projects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-and-test-scala.html",
+      "markdownBodySha256": "32bdfc09f99a49be597c950cce827279f3ba7737183bdf038f05158cc58700a3",
+      "markdownBodyBytes": 20521,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-073",
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-run",
+      "documented": {
+        "entry": "Open Scala file gutter or Run > Edit Configurations.",
+        "interaction": "Run/debug via IDE or sbt shell, set breakpoints, hot swap, and create/run Scala tests.",
+        "result": "Run/Debug/Test tool windows show process and results."
+      },
+      "nextSameInputCheck": "Compare gutter/config modes, sbt delegation, breakpoint behavior and test tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-groovy.html",
+      "officialTitle": "Run/Debug Configuration: Groovy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-groovy.html",
+      "markdownBodySha256": "b55424122b6f57097863c9469c9d5cd3ecaee223a433dd8e528377698cac18d2",
+      "markdownBodyBytes": 12613,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Run > Edit Configurations > Groovy.",
+        "interaction": "Set script path, module/classpath, VM/environment, Before launch tasks and logs.",
+        "result": "Groovy script launches with selected settings."
+      },
+      "nextSameInputCheck": "Compare configuration fields, task order and console/log output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-kotlin-script.html",
+      "officialTitle": "Run/Debug Configuration: Kotlin Script",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-kotlin-script.html",
+      "markdownBodySha256": "b15d8ed2941268c05943f6a64fde0e49b8334063a2d5619d7b0322039059a06d",
+      "markdownBodyBytes": 3073,
+      "relatedRequirementIds": [
+        "IDEA-044",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Run > Edit Configurations > Kotlin Script.",
+        "interaction": "Set script, working directory, VM options and command-line shortening.",
+        "result": "Kotlin script runs in selected context."
+      },
+      "nextSameInputCheck": "Compare config tab and launched command/result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-kotlin.html",
+      "officialTitle": "Run/Debug Configuration: Kotlin",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-kotlin.html",
+      "markdownBodySha256": "a46b287535ca7fecf89e78bf422ddd80e78fa03459bf774d5fba518093f469cd",
+      "markdownBodyBytes": 3545,
+      "relatedRequirementIds": [
+        "IDEA-044",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Run > Edit Configurations > Kotlin.",
+        "interaction": "Set main class, working directory, VM/environment and shorten command line.",
+        "result": "Kotlin application launches with selected parameters."
+      },
+      "nextSameInputCheck": "Compare config fields and Run output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-sbt-task.html",
+      "officialTitle": "Run/debug configuration: sbt Task",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-sbt-task.html",
+      "markdownBodySha256": "7ba64d7098d98911d8e987714f130fd33e7affec6d3c2142a17ea27969c9e45f",
+      "markdownBodyBytes": 13330,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Run > Edit Configurations > sbt Task.",
+        "interaction": "Set tasks, working directory, environment, Before launch tasks and logs.",
+        "result": "sbt task executes in selected project."
+      },
+      "nextSameInputCheck": "Compare task selector, configuration tabs and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-scala-repl.html",
+      "officialTitle": "Run/debug configuration: Scala REPL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-scala-repl.html",
+      "markdownBodySha256": "760b3816c468ddb4b6d02e25b24a76d669fcd0d2232a20853b89ef39a327342d",
+      "markdownBodyBytes": 13596,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Run > Edit Configurations > Scala REPL.",
+        "interaction": "Set module, working directory, Before launch and logs.",
+        "result": "Scala REPL launches with project classpath."
+      },
+      "nextSameInputCheck": "Compare config tabs and interactive prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-debug-configuration-scala-test.html",
+      "officialTitle": "Run/debug configurations: ScalaTest, uTest, mUnit, Specs2",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-scala-test.html",
+      "markdownBodySha256": "d195cd0ed08865fc9fe40ee4801012de4cf3805ce99c8a1edb9263df4ac82093",
+      "markdownBodyBytes": 16657,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-084",
+        "IDEA-086"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "run-config",
+      "documented": {
+        "entry": "Run > Edit Configurations > ScalaTest/uTest/mUnit/Specs2.",
+        "interaction": "Choose suite/test target and Run on local/SSH/Docker, coverage include/exclude, logs and Before launch.",
+        "result": "Test runner shows results and optional coverage."
+      },
+      "nextSameInputCheck": "Compare framework selector, target, Run on, coverage tabs and test tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

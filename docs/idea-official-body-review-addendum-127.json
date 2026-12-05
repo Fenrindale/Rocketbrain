@@ -1,0 +1,987 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json",
+    "docs/idea-official-body-review-addendum-122.json",
+    "docs/idea-official-body-review-addendum-123.json",
+    "docs/idea-official-body-review-addendum-124.json",
+    "docs/idea-official-body-review-addendum-125.json",
+    "docs/idea-official-body-review-addendum-126.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 1105,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 1145,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 130,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 1
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-127-001",
+      "title": "Go language and project integration as optional plugin",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/go-plugin.html",
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "code-running-assistance-tutorial.html",
+      "officialTitle": "Python Code Running Assistance",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-running-assistance-tutorial.html",
+      "markdownBodySha256": "ea5eb14322656f270285a46e9bb920fc801c5328a181bdecc5dbbe7aa38ad0d7",
+      "markdownBodyBytes": 15006,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-073",
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-run",
+      "documented": {
+        "entry": "Open Python script and use gutter Run/Debug or run widget.",
+        "interaction": "Save/edit temporary run config, redirect stdin, create test via Go to Test and set breakpoint.",
+        "result": "Run/Test/Debug tool windows show output and frames."
+      },
+      "nextSameInputCheck": "Compare first-run temporary config, stdin file, test picker and debugger pane.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-style-go.html",
+      "officialTitle": "Code Style. Go",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-style-go.html",
+      "markdownBodySha256": "e31edaf741e8f4f8add23dfb3286eed980801e12eb68a6c92bf0c18c14fd0ced",
+      "markdownBodyBytes": 13278,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-style",
+      "documented": {
+        "entry": "Settings > Editor > Code Style > Go.",
+        "interaction": "Set tabs/indents, wrapping, imports and comment spacing.",
+        "result": "Go formatter uses chosen rules."
+      },
+      "nextSameInputCheck": "Compare settings tabs and formatted Go source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-build-constraints-and-vendoring.html",
+      "officialTitle": "Build constraints and vendoring",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-build-constraints-and-vendoring.html",
+      "markdownBodySha256": "d3174858fab6a603e45f432569410ecc167f5cb5563901ef6b608905e4e8bdb2",
+      "markdownBodyBytes": 7910,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-build",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > Go > Build Tags or Go Modules.",
+        "interaction": "Set build constraints/experiments and toggle vendoring mode.",
+        "result": "Index/build uses selected tags and vendor packages."
+      },
+      "nextSameInputCheck": "Compare settings, file exclusion and dependency resolution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-goroot-and-gopath.html",
+      "officialTitle": "GOROOT and GOPATH",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-goroot-and-gopath.html",
+      "markdownBodySha256": "20610a57f1cab9074ffde84030bdfccfa92dd36ace0a074f9f88addce4522938",
+      "markdownBodyBytes": 8023,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-sdk",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > Go > GOROOT/GOPATH.",
+        "interaction": "Select local/download/asdf Go SDK and add GOPATH scope entries.",
+        "result": "Go SDK and dependency/cache paths become project settings."
+      },
+      "nextSameInputCheck": "Compare SDK add menu, download path, asdf branch and GOPATH list.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-python-sdk.html",
+      "officialTitle": "Configure a Python SDK",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-python-sdk.html",
+      "markdownBodySha256": "2004eba94f01b60cea019186e290d0be9a14530d6027e5dc26ee3e364447508f",
+      "markdownBodyBytes": 31757,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-sdk",
+      "documented": {
+        "entry": "File > Project Structure > SDKs > Add Python SDK.",
+        "interaction": "Create/select virtualenv, conda, pipenv, Poetry or other interpreter, with base/executable/location options.",
+        "result": "Project uses selected Python environment."
+      },
+      "nextSameInputCheck": "Compare environment-type menu, fields, creation progress and SDK list.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-a-project-with-go-modules-integration.html",
+      "officialTitle": "Go",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-a-project-with-go-modules-integration.html",
+      "markdownBodySha256": "7ce46191a00dbb90f951ea41fb6fee806336b63c677327b7689f969a0b90e3db",
+      "markdownBodyBytes": 16773,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-project",
+      "documented": {
+        "entry": "File > New > Project > Go.",
+        "interaction": "Choose Go SDK and module integration; sync go.mod dependencies and inspect dependency diagram/navigation.",
+        "result": "Go module project indexes dependencies and imports."
+      },
+      "nextSameInputCheck": "Compare wizard, Go Modules setting, sync banner and dependency diagram.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-empty-python-project.html",
+      "officialTitle": "Create a Python project",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-empty-python-project.html",
+      "markdownBodySha256": "267a43269261c21a7e0ddf7cad74e9fa9b3804e0e6a30bdc357917baca194cd2",
+      "markdownBodyBytes": 10189,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-project",
+      "documented": {
+        "entry": "Welcome/File > New Project > Python.",
+        "interaction": "Choose project location and interpreter branch: venv, uv, conda, Poetry, pipenv, Hatch or existing.",
+        "result": "Python project opens with chosen environment."
+      },
+      "nextSameInputCheck": "Compare wizard environment list, installer prompts, path fields and created SDK.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "exploring-go-core-dumps.html",
+      "officialTitle": "Exploring Go core dumps",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/exploring-go-core-dumps.html",
+      "markdownBodySha256": "0061da436850689755cd075b111f109174bbb883367181c99dc061b7df4e1ed7",
+      "markdownBodyBytes": 2702,
+      "relatedRequirementIds": [
+        "IDEA-088",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-debug",
+      "documented": {
+        "entry": "Create Go core dump on Linux and open it through Go debugging flow.",
+        "interaction": "Set environment variables and inspect dump log/core in IDE.",
+        "result": "Debugger presents core state for offline inspection."
+      },
+      "nextSameInputCheck": "Compare dump import/setup dialog and thread/frame view.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "getting-started-with-google-app-engine.html",
+      "officialTitle": "Getting started with Google App Engine",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-google-app-engine.html",
+      "markdownBodySha256": "d3a7e7108fc1fdf7a52f3731418ec26ea74725330ed3b12b2555898c5b42f008",
+      "markdownBodyBytes": 986,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-app-engine-status",
+      "documented": {
+        "entry": "Open App Engine getting-started guide.",
+        "interaction": "Follow linked Go App Engine project creation and SDK setup.",
+        "result": "Page is a brief guide/index; concrete wizard is covered separately."
+      },
+      "nextSameInputCheck": "Compare linked New Project App Engine path only.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "go-configuration.html",
+      "officialTitle": "Go configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/go-configuration.html",
+      "markdownBodySha256": "2f46483555fb59cfb15bf48a0616333d5b1ac1fa6922209f0f3e3132a1c2e2ba",
+      "markdownBodyBytes": 4621,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-settings-index",
+      "documented": {
+        "entry": "Open Go configuration help index.",
+        "interaction": "Follow GOROOT/GOPATH, modules and build tags settings links.",
+        "result": "Index itself adds no distinct UI action."
+      },
+      "nextSameInputCheck": "Compare concrete settings pages before parity claim.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "go-gopath.html",
+      "officialTitle": "Go (GOPATH)",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/go-gopath.html",
+      "markdownBodySha256": "e2effd4c110ffe4d9d1f4598aedf847409e505dd07e304f88338742b114f5085",
+      "markdownBodyBytes": 5806,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-legacy",
+      "documented": {
+        "entry": "File > New Project > Go, then Settings > Go Modules/GOPATH.",
+        "interaction": "Disable modules, enable GOPATH indexing and install dependencies; select/download SDK.",
+        "result": "Legacy GOPATH project resolves packages."
+      },
+      "nextSameInputCheck": "Compare wizard, module toggle, GOPATH path and index.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "go-plugin-run-debug-configurations.html",
+      "officialTitle": "Go run/debug configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/go-plugin-run-debug-configurations.html",
+      "markdownBodySha256": "1a8291f9f2684799334c9dd82c641eeb60eb870457ea26d810b9b84230da3f40",
+      "markdownBodyBytes": 5131,
+      "relatedRequirementIds": [
+        "IDEA-073",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-run",
+      "documented": {
+        "entry": "Run > Edit Configurations > Go Build/Run/Test.",
+        "interaction": "Set Go tool/program args, environment, Before launch and insert macros.",
+        "result": "Go process launches with selected arguments."
+      },
+      "nextSameInputCheck": "Compare config field table, macros menu and command output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "go-plugin-test-configurations.html",
+      "officialTitle": "Testing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/go-plugin-test-configurations.html",
+      "markdownBodySha256": "69df547ec9eea1e8fdc72d121192d0ea502e356d4c84fc48701cff568534d175",
+      "markdownBodyBytes": 2217,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-test",
+      "documented": {
+        "entry": "Run > Edit Configurations > Add > Go Test.",
+        "interaction": "Choose package/test target and run/debug template options.",
+        "result": "Go test runner presents test results."
+      },
+      "nextSameInputCheck": "Compare configuration template and test tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "go-plugin.html",
+      "officialTitle": "Go",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/go-plugin.html",
+      "markdownBodySha256": "f222015ff0878b50cbdf138e97c95a33583fa1bb69d207fc4abd586edd88edfb",
+      "markdownBodyBytes": 2465,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-127-001",
+        "title": "Go language and project integration as optional plugin"
+      },
+      "workGroup": "go-overview",
+      "documented": {
+        "entry": "Enable Go plugin in Settings > Plugins.",
+        "interaction": "Follow Go project creation, SDK, editor, run/debug and test actions.",
+        "result": "Go-specific IDE features appear when plugin installed."
+      },
+      "nextSameInputCheck": "Compare plugin state and first project wizard.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "go-workspaces.html",
+      "officialTitle": "Go workspaces",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/go-workspaces.html",
+      "markdownBodySha256": "a70e0eedff6de9b30c257877787040d3af9a1c084b1ff709ce0d007b3b2cff5d",
+      "markdownBodyBytes": 1553,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-workspace",
+      "documented": {
+        "entry": "Project context > New > Go Workspace File.",
+        "interaction": "Add local replacement modules via go.mod intention and merge use directives.",
+        "result": "go.work file defines multi-module workspace."
+      },
+      "nextSameInputCheck": "Compare New menu, intention popup and resulting workspace file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "integration-with-go-templates.html",
+      "officialTitle": "Go templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/integration-with-go-templates.html",
+      "markdownBodySha256": "8f141436e859b7f2c5b429a5d5829b08da4b305b94014cec6708242746c5300a",
+      "markdownBodyBytes": 2304,
+      "relatedRequirementIds": [
+        "IDEA-119",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-template",
+      "documented": {
+        "entry": "Open Go template and its application type mapping action.",
+        "interaction": "Map template data type to Go type for completion/navigation.",
+        "result": "Template expressions resolve to Go declarations."
+      },
+      "nextSameInputCheck": "Compare mapping dialog and Ctrl+click/completion in template.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "integration-with-go-tools.html",
+      "officialTitle": "Go tools",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/integration-with-go-tools.html",
+      "markdownBodySha256": "a629899ba87bc7d3a71f0e13159edeb52661327a3f017db83abc115c84591107",
+      "markdownBodyBytes": 4242,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-tools",
+      "documented": {
+        "entry": "Open Go file or Settings > Go tools.",
+        "interaction": "Run formatter/goimports, go generate and go vet; install missing goimports from prompt.",
+        "result": "Source is formatted/generated or diagnostics shown."
+      },
+      "nextSameInputCheck": "Compare action menu, install notice and tool output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "matplotlib-support.html",
+      "officialTitle": "Scientific features",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/matplotlib-support.html",
+      "markdownBodySha256": "07683b0e37abd40435235ee6ea7a046e198c8ebfb182ceeea5221504b4e609a8",
+      "markdownBodyBytes": 14536,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-data",
+      "documented": {
+        "entry": "Open Python Console/Jupyter DataFrame and click View as Array/DataFrame/Series.",
+        "interaction": "Show Data View table, hide/sort/filter columns, expression input, statistics and chart view.",
+        "result": "Scientific data is rendered in table or chart."
+      },
+      "nextSameInputCheck": "Compare Data View toolbar, filter popup, stats and chart controls; distinct from DB grid.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "matplotlib-tutorial.html",
+      "officialTitle": "Scientific project tutorial",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/matplotlib-tutorial.html",
+      "markdownBodySha256": "3dc1034332f23f7a2b8e9718b18666506cddea9f9c467ebebeb447d769becd5f",
+      "markdownBodyBytes": 6565,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-data",
+      "documented": {
+        "entry": "Create Python scientific project and run code cells.",
+        "interaction": "Inspect plots and variables, debug a cell or Run File in Python Console.",
+        "result": "Plot/Data View and Debug window show values."
+      },
+      "nextSameInputCheck": "Compare cell gutter, plot pane, variable links and console.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "plugin-overview.html",
+      "officialTitle": "Python",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/plugin-overview.html",
+      "markdownBodySha256": "fb992738e030ced05f852bb1411bd345e7a72a6b39762a526731c93de5e64973",
+      "markdownBodyBytes": 3735,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-overview",
+      "documented": {
+        "entry": "Open Python plugin overview or enable Python plugin.",
+        "interaction": "Check prerequisites and changes to IDE UI after plugin activation.",
+        "result": "Python project/editor entries become available."
+      },
+      "nextSameInputCheck": "Compare plugin gate and UI entries, not a feature implementation claim.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "python.html",
+      "officialTitle": "Python language support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/python.html",
+      "markdownBodySha256": "8c0bc9ead5dfbbfdf360a94199e2e928880cc479eb6b075407f34e58319183de",
+      "markdownBodyBytes": 6858,
+      "relatedRequirementIds": [
+        "IDEA-109"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "python-overview",
+      "documented": {
+        "entry": "Open Python language support overview.",
+        "interaction": "Check supported interpreter versions and linked project/debug/data workflows.",
+        "result": "Overview constrains Python support but no single distinct action."
+      },
+      "nextSameInputCheck": "Compare concrete project/environment actions separately.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "quick-start-guide-goland.html",
+      "officialTitle": "Quick start with Go",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/quick-start-guide-goland.html",
+      "markdownBodySha256": "a854f0932dd4518078b5f4760a805909353a3a2f8fa5aef60cf96fbc08f4a46d",
+      "markdownBodyBytes": 13343,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-onboarding",
+      "documented": {
+        "entry": "File > New > Project > Go; Project > New > Go File.",
+        "interaction": "Choose SDK, create file type, use completion, templates, inspections and refactors.",
+        "result": "Go project and source are created with editor assistance."
+      },
+      "nextSameInputCheck": "Compare wizard/New file dialog, code popups and run action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-jupyter-notebook-cells.html",
+      "officialTitle": "Run and debug Jupyter notebook code cells",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-jupyter-notebook-cells.html",
+      "markdownBodySha256": "b79765390c8e404efb51478525d6d73fb5782a3ba764cb136042f4290f95a3e2",
+      "markdownBodyBytes": 14630,
+      "relatedRequirementIds": [
+        "IDEA-110",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jupyter-run",
+      "documented": {
+        "entry": "Open notebook cell toolbar or use cell run/debug shortcuts.",
+        "interaction": "Run cells, inspect duration/kernel memory/variables and step through code.",
+        "result": "Cell output and Debug frames/variables update."
+      },
+      "nextSameInputCheck": "Compare toolbar shortcuts, loading policy, Variables tool window and debugger stepping.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scientific-tools.html",
+      "officialTitle": "Data Science and ML tools",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scientific-tools.html",
+      "markdownBodySha256": "66c6be72e474ae8d9a663bb75d839b0ba300fa1a6941a862e2f8c6a1df0c39b2",
+      "markdownBodyBytes": 1322,
+      "relatedRequirementIds": [
+        "IDEA-109",
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "data-science-overview",
+      "documented": {
+        "entry": "Open Data Science and ML tools help index.",
+        "interaction": "Follow Jupyter, DataFrame and scientific project links.",
+        "result": "Index offers navigation only."
+      },
+      "nextSameInputCheck": "Use linked concrete notebook/data views for parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-the-testify-toolkit.html",
+      "officialTitle": "Using the Testify toolkit",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-the-testify-toolkit.html",
+      "markdownBodySha256": "080e73e0c7fa629897e92b1b0736540f81e16faa3ddc13671f5b995637630783",
+      "markdownBodyBytes": 3354,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "go-test",
+      "documented": {
+        "entry": "Open Go source/test; generate Testify test for package.",
+        "interaction": "Synchronize dependencies, run tests and use failed test > View Differences.",
+        "result": "Go Testify result tree and expected/actual diff appear."
+      },
+      "nextSameInputCheck": "Compare generator action, dependency sync, test tree and diff.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-cell-outputs.html",
+      "officialTitle": "Work with outputs",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-cell-outputs.html",
+      "markdownBodySha256": "914e55bed1a9ff0c44559cd523c4ea3c3e1fcb5f8879765d8d3f9c4c6489917e",
+      "markdownBodyBytes": 21741,
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jupyter-output",
+      "documented": {
+        "entry": "Open Jupyter notebook output cell and its toolbar/context menu.",
+        "interaction": "Expand/collapse/clear outputs, search cells/results; table sort/filter/columns, page size, statistics and charts.",
+        "result": "Notebook output presentation changes without changing code."
+      },
+      "nextSameInputCheck": "Compare output toolbar, Customize Tables Toolbar, data table and chart view.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "edit-scala-code.html",
+      "officialTitle": "Scala code editing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/edit-scala-code.html",
+      "markdownBodySha256": "587684d4f134de4a9f15c3e7393adf7a884ebc13de86af1daf4b6de8b8cae0e1",
+      "markdownBodyBytes": 2948,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-editor",
+      "documented": {
+        "entry": "Open Scala 3 file; Settings > Editor > Code Style > Scala > Other.",
+        "interaction": "Choose significant indentation syntax and editor code-style behavior.",
+        "result": "Scala editor formats/parses code in selected syntax."
+      },
+      "nextSameInputCheck": "Compare setting toggle, auto-indent and parse result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sbt-support.html",
+      "officialTitle": "sbt",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sbt-support.html",
+      "markdownBodySha256": "cfd518b7e054abf6252e5b6fdc95637352182ff7517cf982608a0e7dc52dfed9",
+      "markdownBodyBytes": 16965,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-build",
+      "documented": {
+        "entry": "Welcome/File > Open build.sbt; sbt tool window > Reload/Settings.",
+        "interaction": "Link external sbt project, configure auto-reload and shell, add subproject/module.",
+        "result": "sbt model and dependencies synchronize into project."
+      },
+      "nextSameInputCheck": "Compare import prompt, sbt tree, reload menu and auto-reload branches.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-classes.html",
+      "officialTitle": "Scala classes and files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-classes.html",
+      "markdownBodySha256": "0d1f985e9338ef60868eebffa69a981340da2a6f892e8d6d3f85662ae51feedb",
+      "markdownBodyBytes": 3551,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-new-file",
+      "documented": {
+        "entry": "Project tool window > New > Scala Class/File.",
+        "interaction": "Choose class/object/trait or file, name item and create.",
+        "result": "Scala source appears with corresponding icon/template."
+      },
+      "nextSameInputCheck": "Compare New popup, type chooser and generated source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-code-highlighting.html",
+      "officialTitle": "Code highlighting",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-code-highlighting.html",
+      "markdownBodySha256": "5e4cd004eb75f4572e33dbd31cee00b7a5a8eb1b92ac2a382ae467470edbff49",
+      "markdownBodyBytes": 4802,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-inspections",
+      "documented": {
+        "entry": "Settings > Languages & Frameworks > Scala > Editor highlighting.",
+        "interaction": "Switch built-in or compiler-based highlighting and inspection options.",
+        "result": "Scala editor updates error markers or shows Highlighting Blocked."
+      },
+      "nextSameInputCheck": "Compare settings, inspection widget and diagnostics.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-code-insight.html",
+      "officialTitle": "Code insight for Scala",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-code-insight.html",
+      "markdownBodySha256": "2f36d253836957b744d076670dcd9f874a4600d38716afc7e1fb4b50ded45a44",
+      "markdownBodyBytes": 4167,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-editor",
+      "documented": {
+        "entry": "View > Show Implicit Hints or Ctrl+Alt+Shift+= in Scala editor.",
+        "interaction": "Expand/collapse implicit/type hints and use companion-object gutter icons.",
+        "result": "Editor displays inferred information and navigation."
+      },
+      "nextSameInputCheck": "Compare hint menu, gutter action, popup and target.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-decompile-see-bytecode.html",
+      "officialTitle": "Decompile and see the bytecode of Scala code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-decompile-see-bytecode.html",
+      "markdownBodySha256": "053324a76eb104674b25413df14039ddf3b3dfce6ceb911a7563b02e4c1068c5",
+      "markdownBodyBytes": 3596,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-048"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-bytecode",
+      "documented": {
+        "entry": "Install Scala/decompiler plugins; Project class context menu.",
+        "interaction": "Show decompiled Java or bytecode for selected compiled Scala class.",
+        "result": "Decompiled source/bytecode opens in editor."
+      },
+      "nextSameInputCheck": "Compare context entry and generated bytecode view.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-implicits.html",
+      "officialTitle": "Scala implicits",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-implicits.html",
+      "markdownBodySha256": "460910d03a99bcea2e65594b70d8a82d547f74aeba5f45d1502d5de115c00a8a",
+      "markdownBodyBytes": 4609,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-016"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-navigation",
+      "documented": {
+        "entry": "Caret on Scala implicit conversion/argument.",
+        "interaction": "List conversions, inspect Type Info and Find Usages or auto-import implicit.",
+        "result": "Implicit provider and usages are navigable."
+      },
+      "nextSameInputCheck": "Compare popup, target and imported symbol.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-improvingperformance.html",
+      "officialTitle": "Performance tips",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-improvingperformance.html",
+      "markdownBodySha256": "e6e0c910c3cb6ddc2675afe5d745efef4313cab7a0e74668a4ac0df6d0f0bba4",
+      "markdownBodyBytes": 2790,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-performance",
+      "documented": {
+        "entry": "Settings > Scala Editor > Incremental highlighting or status bar Memory Indicator.",
+        "interaction": "Adjust highlighting mode and collect CPU/memory snapshot if slow.",
+        "result": "Editor responsiveness and diagnostic report change."
+      },
+      "nextSameInputCheck": "Compare settings/indicator and profiler snapshot; guidance is conditional.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-string-conversions.html",
+      "officialTitle": "String conversions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-string-conversions.html",
+      "markdownBodySha256": "3664f937a872663815157fb940541d5a0e39e1aa52a139f9b9f57793811f147b",
+      "markdownBodyBytes": 4342,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-intentions",
+      "documented": {
+        "entry": "Open Scala string expression and context actions.",
+        "interaction": "Convert concatenation/triple/multiline strings, or edit code style settings.",
+        "result": "String source form changes while semantics remain."
+      },
+      "nextSameInputCheck": "Compare intention popup, settings and rewritten expression.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scala-x-ray-mode.html",
+      "officialTitle": "X-Ray mode",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scala-x-ray-mode.html",
+      "markdownBodySha256": "10be41d342b5119411d1ca457798f273001c7bfc564a788acc807342242fbff3",
+      "markdownBodyBytes": 2444,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-hints",
+      "documented": {
+        "entry": "Enable/configure X-Ray Mode in Settings > Languages & Frameworks > Scala.",
+        "interaction": "Select which semantic hints appear and trigger X-Ray view.",
+        "result": "Additional Scala type/implicit information overlays editor."
+      },
+      "nextSameInputCheck": "Compare settings and visible hint positions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scalacli.html",
+      "officialTitle": "Using ScalaCLI with IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scalacli.html",
+      "markdownBodySha256": "99318f5a4ff2434afdc91942b89bc2d84e18a0cde5cd84277dd6ecd0b027d177",
+      "markdownBodyBytes": 4447,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-import",
+      "documented": {
+        "entry": "File > New Project > ScalaCLI, or File > Project from Existing Sources/Open.",
+        "interaction": "Choose ScalaCLI build and BSP external model; generate .bsp config if absent.",
+        "result": "ScalaCLI project imports with dependencies."
+      },
+      "nextSameInputCheck": "Compare new wizard, existing import, BSP choice and sync tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-scala-formatter.html",
+      "officialTitle": "Scalafmt formatter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-scala-formatter.html",
+      "markdownBodySha256": "bfb19edd44306972f108d72874b1fde1aa61dedb6032a2b340dd07ebe82c350f",
+      "markdownBodyBytes": 4046,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-format",
+      "documented": {
+        "entry": "Settings > Editor > Code Style > Scala > Scalafmt.",
+        "interaction": "Enable Scalafmt, choose version and reformat-on-save; edit .scalafmt.conf.",
+        "result": "Scala code reformats to configured style."
+      },
+      "nextSameInputCheck": "Compare formatter settings, config file and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-scala-worksheet.html",
+      "officialTitle": "Scala worksheet and Scala REPL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-scala-worksheet.html",
+      "markdownBodySha256": "594426bcef5cf3d263e00487f90d970cabbcbea1faaba067995c40afa41ca6ad",
+      "markdownBodyBytes": 5068,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-049"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-console",
+      "documented": {
+        "entry": "Project > New > Scala Worksheet, then worksheet toolbar Settings/Run.",
+        "interaction": "Choose evaluation mode, module/compiler profile; execute and copy results; open Scala REPL.",
+        "result": "Expression results appear beside worksheet or in REPL."
+      },
+      "nextSameInputCheck": "Compare New dialog, toolbar mode selector and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "troubleshoot-common-scala-issues.html",
+      "officialTitle": "Troubleshoot common Scala issues",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/troubleshoot-common-scala-issues.html",
+      "markdownBodySha256": "37c95bb535714a87ebc78c0496c150677659a829177fa6e7e49cbad43fd2f2d4",
+      "markdownBodyBytes": 9160,
+      "relatedRequirementIds": [
+        "IDEA-046",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "scala-diagnostics",
+      "documented": {
+        "entry": "Open Scala troubleshooting after highlight/compile/sbt failure.",
+        "interaction": "Adjust compiler/highlighting/memory/SDK and reload project per error branch.",
+        "result": "Problem-specific diagnostics change after setting or reload."
+      },
+      "nextSameInputCheck": "Compare actual error message with linked settings/reload, not broad parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

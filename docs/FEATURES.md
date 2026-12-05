@@ -1,5 +1,129 @@
 # 기능별 현재 상태
 
+Desktop **0.117.0**·내장 확장 **0.268.0** 격리 설치 후보는 Appearance의 체크 메뉴 팝업 유지 설정과 상단 네이티브 메뉴 반영, SQLite 콘솔의 생성 당시 데이터 소스 바인딩, Maven·Gradle Java 프로젝트 상한 64개를 연결했다. 통합 Workbench·메뉴 시험 **317/317**, SQLite·가져오기 집중 시험 **190건 통과·조건부 1건 건너뜀·실패 0건**, 확장 빌드와 VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 실제 설치본 메뉴 입력과 실제 JDT 31모듈 결과는 아직 확인하지 않았다. 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**, 별도 보조 팝업 **0/14**, 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**와 공식 후보 **175개**를 유지한다. [소스 범위](desktop-01170-source-status-20261205.md) · [격리 설치 후보](desktop-01170-package-candidate-20261205.md)
+
+Desktop **0.116.0**·내장 확장 **0.267.0** 격리 설치 후보는 Navigation Bar의 멤버 표시·프로필 저장, Basic 공급자 `Create Data Source`에서 사용자 JDBC 드라이버로 이어지는 진입점, Clone Safe Mode 뒤 신뢰 승인 시 Java 가져오기 대기 복원을 연결했다. 통합 Workbench **313/313**, 가져오기·Clone·빌드 집중 시험 **74/74**, DB 대화창 세션 시험 **32건**이 모두 통과했고 VSIX·설치 파일·격리 설치본의 내용 해시가 일치했다. 사용자 JDBC는 해당 Basic 공급자의 전용 지원이 아니다. 원본·설치본 같은 입력 검사는 잠금 해제 완료 통지 전이라 수행하지 않았다. 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**, 별도 보조 팝업 **0/14**, 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**와 공식 후보 **175개**를 유지한다. [소스 범위](desktop-01160-source-status-20261205.md) · [격리 설치 후보](desktop-01160-package-candidate-20261205.md)
+
+Desktop **0.115.0**·내장 확장 **0.266.0** 격리 설치 후보는 Gradle Create Test와 JUnit 5·TestNG 선택, Project Structure 의존성 목록, View의 Status Bar Widgets, Enterprise Clone의 검토 수 안내, 변경된 빌드 파일의 Maven·Gradle Reload를 연결했다. 집중 소스 시험 **65/65**, 통합 Workbench **311/311**, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 전체 자동탐색 시험 한 번은 소유 MySQL fixture 준비가 시간 초과되어 중단했으므로 전체 통과로 세지 않았다. DataGrip 공급자 51개 계열의 현 소스 경로는 중앙 제한 11·별도 MongoDB 1·전용 경로 없음 39이며, 완성된 공급자나 설치본 수락 수가 아니다. Windows 잠금 해제 완료 통지 전이라 원본·설치본 같은 입력 검사는 없다. 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**, 별도 보조 팝업 **0/14**, 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**와 공식 후보 **175개**를 유지한다. [소스 범위](desktop-01150-source-status-20261205.md) · [격리 설치 후보](desktop-01150-package-candidate-20261205.md) · [공급자 대조](datagrip-provider-source-audit-115.md)
+
+Desktop **0.114.0**·내장 확장 **0.265.0** 격리 설치 후보는 Enterprise Gradle 가져오기에서 검토한 Java 소스 루트의 관찰을 완료 조건에 반영한다. 기존 Enterprise 사본의 Clone→Trust→Gradle 재생 시험에서 모듈 15개가 보여도 루트 **15/16**이면 가져오기를 보류했고, **16/16**에서 보류 기록을 해제했다. 가져오기 집중 시험 **31/31**, 실제 JDT 소스 shadow **1/1**이 통과했지만 실제 JDT 정의는 같은 루트 한 건이며 전체 Gradle 모델·모듈 간 Ctrl+클릭은 미검증이다. VSIX·Windows 설치 파일·격리 설치본의 내용 해시는 일치하며 원본·설치본 UI 입력 검사는 아직 없다. 기존 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**, 별도 보조 팝업 **0/14**, 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**와 공식 후보 **175개**를 유지한다. [소스 범위](desktop-01140-source-status-20261205.md) · [격리 설치 후보](desktop-01140-package-candidate-20261205.md)
+
+Desktop **0.113.0**·내장 확장 **0.264.0** 격리 설치 후보는 DataGrip Search Everywhere의 Database 탭에서 현재 MySQL/MariaDB 연결의 보이는 스키마를 최대 8개 선택해 검색하도록 연결했다. 종류 명령과 결과 열기는 선택 범위를 확인하고, 연결 변경이나 일부 스키마 누락 시 오래된 결과를 버린다. 소유 MySQL 8.4.13·MariaDB 11.4.8에서 선택 범위 검색을 확인했다. 통합 데스크톱 시험 **309/309**, 집중 시험 **42 통과·조건부 1건 건너뜀**, 선택 스키마 소스 시험 **23/23**이 통과했다. VSIX·Windows 설치 파일·격리 설치본의 내용 해시는 일치하며 원본·설치본 UI 입력 검사는 아직 없다. 기존 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**, 별도 보조 팝업 제안 **0/14**, 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**와 공식 후보 **175개**를 유지한다. [소스 범위](desktop-01130-source-status-20261205.md) · [격리 설치 후보](desktop-01130-package-candidate-20261205.md)
+
+Desktop **0.112.0**·내장 확장 **0.263.0** 격리 설치 후보에는 DataGrip Database 검색의 `/tables`·`/tables film` 같은 종류 명령과 Execute Routine의 제한된 함수 실행, 일반 JDT 완성 후보의 Enter·Tab 편집 차이를 연결했다. 소유 MySQL 8.4.13·MariaDB 11.4.8에서 종류 검색과 스칼라 함수 실행을 각각 확인했고, 기존 Enterprise 프로젝트 사본의 실제 JDT가 소스 루트 16개와 같은 루트의 메서드 정의를 반환했다. VSIX·Windows 설치 파일·격리 설치본의 내용 해시는 일치한다. 원본·설치본 동일 입력 수락은 기존 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 보조 팝업 제안은 별도 **0/14**다. 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**와 공식 후보 **175개**는 그대로이며 제품 완성률이 아니다. [이번 소스 범위](desktop-01120-source-status-20261205.md) · [격리 설치 후보](desktop-01120-package-candidate-20261205.md)
+
+Desktop **0.111.0**·내장 확장 **0.262.0** 격리 설치 후보는 DataGrip Search Everywhere의 현재 MySQL/MariaDB 스키마 객체 검색·종류 필터, SQL 빠른 정의, IntelliJ 첫 Gradle 가져오기의 사용자 홈, Database Explorer의 데이터베이스·스키마·뷰 생성을 연결했다. 통합 데스크톱 시험 **305/305**는 DB 생성 변경 직전에 통과했고, 해당 변경의 집중 시험 **52 통과·1 조건부 건너뜀** 및 대화상자 시험 **1/1**이 뒤이어 통과했다. 소유 MySQL 8.4.13 두 회·MariaDB 11.4.8 한 회에서 세 객체 생성과 별도 연결 재조회가 통과했다. VSIX·설치 파일·격리 설치본의 내용 해시도 일치한다. 원본·설치본 동일 입력 수락은 기존 선택 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 두 팝업의 제안 관문 **0/14**는 별도다. 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 제품 완성률이 아니다. [소스 범위](desktop-01110-source-status-20261205.md) · [설치 후보](desktop-01110-package-candidate-20261205.md) · [보조 화면 계약](datagrip-popup-screen-candidates-111.md)
+
+Desktop **0.110.0**·내장 확장 **0.261.0** 격리 설치 후보는 IntelliJ Run Anything 목록의 Shift·Alt 클릭과 메인 툴바 우클릭의 `Add Action to Main Toolbar` 흐름을 연결했다. 공식 문서에서 새로 추린 후보 **175개**는 기존 같은 흐름 **69**, 후보 간 중복 **1**, 세부 계약 제안 **105**로 대조했다. 후보는 216행 기능표에 완료로 합산하지 않았다. 통합 데스크톱 시험 **304/304**, 후보 재생성·요구사항 집계 검사, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. Ctrl+클릭의 사용자 보고 실패 원인은 여전히 설치본 입력 추적 전에는 미확정이다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 제품 완성률이 아니다. [소스 범위](desktop-01100-source-status-20261205.md) · [설치 후보](desktop-01100-package-candidate-20261205.md) · [후보 대조](official-candidate-reconciliation-132.md)
+
+Desktop **0.109.0**·내장 확장 **0.260.0** 격리 설치 후보는 Clone 후 `Open project in` 설정과 DataGrip 기본 프로젝트의 `Attach`를 연결하고, SQL Server `Instance` 이름의 제한된 연결 경로를 추가했다. SQL Server는 실제 서버 접속과 원본의 선택 목록 UI를 아직 확인하지 않았다. 공급자 51개 중 소스 경로는 중앙 연결 11개·MongoDB 별도 1개·전용 경로 미발견 39개다. IntelliJ 공식 본문 **1,275/1,275개**, DataGrip 미연결 공식 주제 **474/474개**를 분류했다. 통합 집중 시험 **380/380**, 전체 오프라인 시험 **3,550 통과·318 건너뜀·실패 0건**, VSIX·설치 파일·격리 설치 내용 해시 검사가 통과했다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 제품 완성률이 아니다. [소스 범위](desktop-01090-source-status-20261205.md) · [설치 후보](desktop-01090-package-candidate-20261205.md) · [공급자 범위](datagrip-provider-implementation-audit-109.md)
+
+Desktop **0.108.0**·내장 확장 **0.259.0** 격리 설치 후보는 DataGrip의 JDBC Log Settings와 Introspector 진단 파일 메뉴를 연결했다. 소유 MySQL·MariaDB 서버에서 진단 파일을 각각 확인했고, MySQL JDBC 드라이버의 JUL 이벤트 100건과 카탈로그 성공을 확인했다. MariaDB 드라이버는 JUL 이벤트 5건을 냈지만 로깅을 끈 기준선에서도 카탈로그가 같은 `S1009`로 실패했다. 코드 검토에서 저장 MariaDB 프로필의 오표기와 수정된 JDBC 소스의 오래된 요약을 찾아 고쳤다. IntelliJ 공식 본문 **865/1,275**를 검토했고, DataGrip 미연결 공식 주제 **474/474**를 분류했다(466개 연결 제안·8개 적용 불가). 전체 로컬 오프라인 시험 **3,541 통과·317 건너뜀·실패 0건**은 마지막 JDBC 변경 전에 시작했고, 수정 후 집중 시험 **59/59**와 빌드·VSIX·격리 설치 해시 검사가 통과했다. 공개 PR #53의 소스 CI **10/10**과 Windows 오프라인 시험 **3,484 통과·347 건너뜀·실패 0건**도 통과했다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 완성률이 아니다. [범위](desktop-01080-source-status-20261205.md) · [격리 설치 후보](desktop-01080-package-candidate-20261205.md) · [추가 화면 판정](datagrip-six-screen-source-delta-108.md)
+
+Desktop **0.107.0**·내장 확장 **0.258.0** 격리 설치 후보는 DataGrip Notifications 도구창의 현재 세션 목록·지우기와 풍선 표시·위치 설정을 연결했다. 통합 집중 시험 **301/301**, 확장 빌드, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 등록 0.59.0과 새 격리본의 Java Ctrl+클릭 제스처 소스 차이를 확인했지만 실제 실패 원인은 설치본 재현 전까지 미확정이다. IntelliJ 공식 고유 본문 검토는 **585/1,275**, DataGrip의 직접 요구사항 URL이 없던 문서는 **187/474**를 재대조했다. DataGrip 별도 화면 6개의 소스 판정은 제한된 전용 경로 **4·부분 0·전용 경로 미발견 2**다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 제품 완성률이 아니다. [소스 범위](desktop-01070-source-status-20261205.md) · [격리 설치 후보](desktop-01070-package-candidate-20261205.md) · [추가 화면 재대조](datagrip-six-screen-source-delta-107.md)
+
+Desktop **0.106.0**·내장 확장 **0.257.0** 격리 설치 후보는 DataGrip `Code > Generate`와 단일 테이블·뷰의 `Generate POJOs.groovy` 경로를 연결했다. 수정 후 생성·탐색기·메뉴 시험 **39/39**, 로컬 전체 오프라인 **3,531 통과·317 건너뜀·0 실패**, 소유 MySQL 8.4.13·MariaDB 11.4.8 메타데이터→POJO 시험, JDK 25 컴파일과 격리 설치 파일 해시 검사가 통과했다. 전체 시험은 마지막 생성 보정 전에 시작했고 보정 경로를 별도 시험했다. IntelliJ 공식 고유 본문 검토는 **465/1,275**, DataGrip의 직접 요구사항 URL이 없던 문서는 **70/474**를 재대조했다. DataGrip 별도 화면 6개의 소스 판정은 제한된 전용 경로 **3·부분 1·전용 경로 미발견 2**다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 216행 집계 **구현 182·부분 16·미구현 6·호스트 제공 12**는 제품 완성률이 아니다. [소스 범위](desktop-01060-source-status-20261205.md) · [격리 설치 후보](desktop-01060-package-candidate-20261205.md) · [추가 화면 재대조](datagrip-six-screen-source-delta-106.md)
+
+Desktop **0.105.0**·내장 확장 **0.256.0** 격리 설치 후보는 DataGrip Code Folding 설정, 이름 붙인 Scopes와 TODO 범위, File Colors의 활성 탭, DB 탐색기·결과 셀 Documentation 진입점을 추가했다. 통합 집중 시험 **388/388**, 로컬 전체 오프라인 시험 **3,521 통과·317 건너뜀·0 실패**, File Colors 보정 집중 시험 **5/5**, VSIX·설치 파일·격리 설치본 해시 검사와 공개 CI **10/10**이 통과했다. 기존 DataGrip 공식 문서 **557개** 본문 검토 원장을 요구사항과 대조해 직접 URL 연결 **83개**를 기록했다. 별도 화면 검토 후보 8개 중 **2개는 중복·6개는 추가 관찰 대상**이다. IntelliJ 공식 문서의 고유 본문 검토는 **325/1,275**로 늘었고 Ctrl+hover·클릭을 별도 수락 단계로 기록했다. DataGrip 기존 25개 화면 후보의 소스 판정은 제한된 전용 경로 **12·부분 9·전용 경로 미발견 4**다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**, DataGrip 추가 25개 후보 **0/25**다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 제품 완성률이 아니다. [소스 범위](desktop-01050-source-status-20261205.md) · [격리 설치 후보](desktop-01050-package-candidate-20261205.md) · [DataGrip 후보 재대조](datagrip-ui-reference-source-delta-105.md) · [공식 문서 원장](datagrip-official-topic-overlay-20261205.md) · [IntelliJ 본문 검토](idea-official-body-review-overlay-105.md)
+
+Desktop **0.104.0**·내장 확장 **0.255.0** 격리 설치 후보에는 IntelliJ 최근 프로젝트 원격 열기·위치 복구, DataGrip TODO 설정·도구창, SQL Documentation 도구창, MySQL/MariaDB `INSERT VALUES` 인레이 힌트를 연결했다. 통합 집중 시험 **358/358**, 로컬 오프라인 시험 **3,505 통과·317 건너뜀·0 실패**, 공개 CI **10/10**, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 등록된 **0.59.0**에는 Java 전용 Ctrl+클릭 제스처 패치가 없고 격리 후보에는 있으나, 사용자 보고 전체 클릭 실패의 원인은 아직 확정하지 못했다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. DataGrip 추가 화면 후보 25개 중 소스 전용 경로 일부 **9**, 부분 **9**, 조사 범위에 경로 미발견 **7**로 갱신했고 IntelliJ 공식 주제의 중복 제거한 본문 검토는 **308/1,275**다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 제품 완성률이 아니다. [소스 범위](desktop-01040-source-status-20261205.md) · [격리 설치 후보](desktop-01040-package-candidate-20261205.md) · [DataGrip 후보 재대조](datagrip-ui-reference-source-delta-104.md) · [공식 본문 검토](idea-official-body-review-overlay-104.md) · [Ctrl+클릭 조사](java-ctrl-click-source-forensics-104.md)
+
+Desktop **0.103.0**·내장 확장 **0.254.0** 격리 설치 후보는 IntelliJ Run Anything 중앙 팝업, 저장된 원본 화면에 따른 GitHub Enterprise 계정 미연결 패널, Settings의 업데이트 경로를 연결했다. 통합 집중 시험은 **317/317**, 업데이트·데스크톱 집중 시험은 **302/302** 통과했고 VSIX·설치 파일·격리 설치 파일 해시를 확인했다. 공개 CI **10/10** 작업과 Windows 오프라인 **3,424 통과·346 건너뜀·0 실패**도 확인했다. IntelliJ 화면 흐름 후보 28개와 DataGrip 후보 25개를 별도 조사 원장에 추가했으며, DataGrip 후보 12개는 조사한 소스 등록 범위에서 전용 경로가 없었다. 사용자 보고 Ctrl+클릭 실패 원인은 미확인이다. 원본·설치본 동일 입력 수락은 P0 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 등록 설치는 **0.59.0**이다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**로 유지한다. [소스 상태](desktop-01030-source-status-20261205.md) · [격리 설치 후보](desktop-01030-package-candidate-20261205.md)
+
+IntelliJ IDEA 2026.3 [공식 주제 목록](idea-official-topic-census-20261205.md)은 도움말 1,275개를 제목·분류 수준으로 확인하고 이전 UI Reference 본문 검토 283개를 연결했다. 기존 기능표의 직접 링크는 96개 주제에 닿는다. 이 수치는 미구현 기능 수나 원본 화면 관찰 결과가 아니다.
+
+Desktop **0.102.0**·내장 확장 **0.253.0** 격리 설치 후보는 IntelliJ Run Anything 작업 경로·이름 붙인 HTTP 요청, Find/Replace in Files 대화창, DataGrip Editor Tabs 설정 진입, Enterprise Clone 후 Java 열기 인계와 Windows 폴더 잠금 재시도, CockroachDB 중앙 데이터 소스의 제한된 읽기 경로를 연결했다. 실제 Enterprise 얕은 복제와 관리형 Gradle/JDT의 메서드 선언 1건, 소유 CockroachDB 루프백 서버의 제한된 시험을 통과했다. 전체 오프라인 기준 시험은 **3,467 통과·317 건너뜀·0 실패**로 후속 보정 이전 결과다. Find/Replace와 HTTP 요청 변경 경합 보정 뒤 통합 집중 시험은 **307/307**, Enterprise 게시 보정 뒤 Git·화면 시험은 **333/333**, CockroachDB 동시 연결 보정 뒤 공급자 시험은 **5 통과·1 건너뜀**이었다. VSIX·설치 파일·격리 설치본 해시는 일치했다. 사용자 보고 Java Ctrl+클릭 실패 원인은 아직 확인되지 않았다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 Windows 등록 설치는 **0.59.0**이다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**로 유지한다. [소스 상태](desktop-01020-source-status-20261205.md) · [격리 설치 후보](desktop-01020-package-candidate-20261205.md)
+
+Desktop **0.101.0**·내장 확장 **0.252.0** 격리 설치 후보는 IntelliJ Navigation Bar의 세 위치·`Alt+Home`, Clone 뒤 NetBeans 기존 소스 검토, DataGrip Apache Derby의 기존 Embedded DB 연결을 소스에 추가했다. 소유한 Gradle 2루트 JDT 정의 이동과 Derby 실DB 연결을 확인했다. 전체 오프라인 시험은 **3,455 통과·317 건너뜀·0 실패**, 후속 집중 시험은 **323/323 통과**했고 VSIX·설치본 해시 검사도 통과했다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 Windows 등록 설치는 **0.59.0**이다. 216행 기능표 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**로 유지한다. [소스 상태](desktop-01010-source-status-20261205.md) · [격리 설치 후보](desktop-01010-package-candidate-20261205.md)
+
+Desktop **0.100.0**·내장 확장 **0.251.0** 격리 설치 후보는 IntelliJ 기존 소스 가져오기의 Spring Frameworks 선택과 Project Structure 표시, Java `Ctrl+Q` 문서 팝업→도구창 전환, DataGrip 데이터 편집기 설정 세 가지를 실제 작업 경로에 연결했다. 전체 오프라인 시험은 **3,446 통과·317 건너뜀·0 실패**, 후속 집중 시험은 **440/440 통과**했고 VSIX·설치본 해시 검사도 통과했다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 Windows 등록 설치는 **0.59.0**이다. 216행 기능표 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**로 유지한다. [소스 상태](desktop-01000-source-status-20261205.md) · [격리 설치 후보](desktop-01000-package-candidate-20261205.md)
+
+Desktop **0.99.0**·내장 확장 **0.250.0** 격리 설치 후보는 IntelliJ Project 트리의 `.idea`·가져온 외부 라이브러리 목록, Project Options 키보드 이동, DataGrip 테이블 최초 연결 실패 시 중앙 탭 유지와 재시도를 소스에 추가했다. Ctrl+클릭 검사 도구의 잘못된 준비 조건도 수정했지만 앱의 클릭 실패 원인은 아직 확정하지 않았다. 소유 MySQL 8.4.13·MariaDB 11.4.8에서 실패 뒤 재연결과 편집·커밋이 각각 통과했다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. 216행 기능표는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 전체 제품 완성률이 아니다. [소스 상태](desktop-0990-source-status-20261205.md) · [테이블 실패 경로](datagrip-connection-failure-central-tab-099.md)
+
+Desktop **0.98.0**·내장 확장 **0.249.0** 격리 설치 후보는 Java Encapsulate Fields의 JDT 참조 수정·리뷰와 상속 안전 제한, 컴파일된 Java의 Bytecode Viewer, DataGrip Smart Keys 설정 세 가지를 연결했다. 전체 오프라인 시험은 **3,434 통과·317 건너뜀·0 실패**, 실제 JDT·JDK 집중 시험, VSIX·설치 파일·격리 설치본 해시 검사와 공개 GitHub Actions **8/8**이 통과했다. 원본·설치본 같은 입력 검증은 남아 있다. P1 소스 분류는 **범위 제한 8·부분 18·전용 경로 미발견 17·호스트 결과 미확인 7**이며 전체 제품 완성률이 아니다. 216행 기능표는 **구현 182·부분 16·미구현 6·호스트 제공 12**를 유지한다. 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 상태](desktop-0980-source-status-20261205.md) · [격리 설치 후보](desktop-0980-package-candidate-20261205.md) · [P1 소스 분류](p1-workflow-source-triage-096.md)
+
+Desktop **0.97.0**·내장 확장 **0.248.0** 격리 설치 후보는 Java Implement/Override의 JDT 메서드 선택·리뷰와 저장하지 않은 버퍼 지원, DataGrip Quick Lists 설정·키맵·선택 팝업, Git 태그 생성·조회·푸시·삭제를 연결했다. 전체 오프라인 시험은 **3,420 통과·315 건너뜀·0 실패**였고, 통합 뒤 Java JDT·임시 Git 저장소 집중 시험, VSIX·설치 파일·격리 설치본 해시 검사와 공개 GitHub Actions **8/8**도 통과했다. 미확정 작업 흐름 138개의 소스 분류를 완료했지만, 이는 설치본 동등성 검증이 아니다. 216행 기능표는 **구현 182·부분 16·미구현 6·호스트 제공 12**를 유지하고, 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 상태](desktop-0970-source-status-20261205.md) · [격리 설치 후보](desktop-0970-package-candidate-20261205.md) · [P1 소스 분류](p1-workflow-source-triage-096.md) · [P2/P3 소스 분류](p2-p3-workflow-source-triage-097.md)
+
+Desktop **0.96.1**·내장 확장 **0.247.1** 격리 설치 후보는 DataGrip 프로젝트 분석의 Windows 짧은 경로 제외 조회와 임시 폴더 시험을 수정했다. 관련 소스 시험, VSIX·설치 파일·격리 설치본 해시 검사와 공개 GitHub Actions 8개가 통과했다. 기능 범위는 0.96.0과 같고 설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [수정 범위](desktop-0961-source-status-20261205.md) · [격리 설치 후보](desktop-0961-package-candidate-20261205.md)
+
+Desktop **0.96.0**·내장 확장 **0.247.0** 격리 설치 후보는 Java 추가 자동완성 후보의 Enter·Tab 구분, 새 프로젝트 전용 설정, DataGrip 결과의 보조 창 모드와 SQL 프로젝트 분석을 소스에 연결했다. 관련 통합 시험·확장 빌드와 VSIX·설치 파일·격리 설치본 해시 검사가 통과했으나 공개 Windows 오프라인 CI는 경로 표기 시험 2건에서 실패했다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 전체 제품 목록이나 설치본 동등성 수치가 아니다. Windows 등록 설치는 **0.59.0**, 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0960-source-status-20261205.md) · [격리 설치 후보](desktop-0960-package-candidate-20261205.md) · [전수조사](workflow-census-delta-096.md) · [P1 소스 재대조](p1-workflow-source-triage-096.md)
+
+Desktop **0.95.0**·내장 확장 **0.246.0** 격리 설치 후보는 Run Anything의 `?`·`open`·명시적 터미널 명령 경로와 DataGrip 파일별 결과 전환의 편집 초안 보호를 소스에 추가했다. Java 반복 Ctrl+Space가 편집기 제안 목록을 쓴다는 사실을 기능 원장에 바로잡았고, Enter·Tab 편집 차이는 남겨 두었다. 관련 소스 시험, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 제품 전체 목록이나 설치본 동등성 수치가 아니다. Windows 등록 설치는 **0.59.0**이고 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0950-source-status-20261205.md) · [격리 설치 후보](desktop-0950-package-candidate-20261205.md)
+
+Desktop **0.94.0**·내장 확장 **0.245.0** 격리 설치 후보는 DataGrip 헤더 도구창 이름·Explorer 툴바 전환과 JetBrains 사용자 키맵의 선언 이동 연결을 수정했다. 복수 선언 후보 팝업, Enterprise Clone→Java 가져오기, DataGrip 데이터 소스 7관문도 소스와 기존 Craft Anything CLI 기록으로 재점검했다. 실제 MySQL·MariaDB 중앙 데이터 소스 시험, 관련 소스 시험, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 제품 전체 목록이나 설치본 동등성 수치가 아니다. Windows 등록 설치는 **0.59.0**이고 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0940-source-status-20261205.md) · [격리 설치 후보](desktop-0940-package-candidate-20261205.md) · [데이터 소스 감사](datagrip-data-source-seven-gate-audit-094.md)
+
+Desktop **0.93.0**·내장 확장 **0.244.0** 격리 설치 후보는 IntelliJ의 Maven·Gradle 첫 가져오기 설정, DataGrip SQL 파일별 편집기 결과 전환, IntelliJ 상단 설정 팝업을 소스에 연결했다. 기능표 216행의 표기 15개를 상세 원장에 맞춰 바로잡고 자동 대조를 추가했다. 관련 통합 소스 시험과 실제 MySQL·MariaDB Services 시험, 보관된 대형 Gradle 사본의 헤드리스 JDT 시험, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 216행 집계는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 제품 전체 목록이나 설치본 동등성 수치가 아니다. Windows 등록 설치는 **0.59.0**이다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0930-source-status-20261205.md) · [격리 설치 후보](desktop-0930-package-candidate-20261205.md) · [가져오기 원장](idea-import-flow-census-092.md)
+
+Desktop **0.92.0**·내장 확장 **0.243.0** 격리 설치 후보는 IntelliJ 가져오기 **26개 흐름**을 별도 원장으로 대조하고, 일반 파일·`pom.xml` 열기와 Java 프로젝트 창 정책을 수정했다. View의 메인 메뉴 세 배치와 다섯 표시 모드, DataGrip SQL 문장별 독립 결과 영역을 연결했다. 관련 소스 시험 **399/399**, MySQL·MariaDB 실서버 세션 시험 **1/1**, 비공개 대형 Gradle 사본의 헤드리스 JDT 시험 **1/1**, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 216행 기능표는 **구현 182·부분 16·미구현 6·호스트 제공 12**이며 이 216행만으로 제품 전체 기능을 다 셌다고 보지 않는다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0920-source-status-20261205.md) · [격리 설치 후보](desktop-0920-package-candidate-20261205.md) · [가져오기 원장](idea-import-flow-census-092.md) · [View·팝업 원장](view-popup-route-census-092.md)
+
+Desktop **0.91.0**·내장 확장 **0.242.0** 격리 설치 후보는 DataGrip Editor 내부 결과 한 개 표시와 Enterprise Clone의 하위 모듈 선택지를 소스에 연결했다. 인라인 그리드 초안과 하단 Output 로그의 소유를 분리했고, 접근 불가한 하위 모듈의 로컬 재현을 확인했다. 기능표는 **구현 182·부분 16·미구현 6·호스트 제공 12**다. 통합 소스 시험 **319/319**, 빌드, VSIX·설치 파일·격리 설치본 해시 검사가 통과했다. 사용자의 Enterprise 실패와 Java Ctrl+클릭 실패 원인은 아직 확정되지 않았고, 원본·설치본 같은 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0910-source-status-20261205.md) · [격리 설치 후보](desktop-0910-package-candidate-20261205.md)
+
+Desktop **0.90.0**·내장 확장 **0.241.0** 격리 설치 후보는 IntelliJ Advanced Settings의 편집기 탭 더블클릭, 제한된 Java 캐시 무효화, DataGrip 결과의 Services·Database Output 위치 선택을 소스에 연결했다. 기능표는 현재 Desktop에서 빠진 7행과 부분 동작 7행을 정정해 **구현 182·부분 15·미구현 7·호스트 제공 12**가 됐다. 관련 소스 시험 256개, Repair IDE 5개, 클린룸 CLI 합성·감시 시험 15개와 VSIX·설치본 해시 검사가 통과했다. 원본·설치본 같은 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이며 사용자 보고 Ctrl+클릭 실패 원인은 미확정이다. [소스 범위](desktop-0900-source-status-20261205.md) · [격리 설치 후보](desktop-0900-package-candidate-20261205.md)
+
+Desktop **0.89.0**·내장 확장 **0.240.0** 격리 설치 후보는 DataGrip의 선택한 SQL 파일 기준 Database Output 전환 설정을 실제 두 콘솔·결과 웹뷰에 연결했다. 통합 소스 시험 **315/315**와 VSIX·설치 파일·격리 설치물 무결성 검사가 통과했다. 후속 [클린룸 CLI 쌍 관찰 절차](clean-room-cli-paired-observation.md)의 합성 시험 9/9도 통과했다. Windows 등록 설치는 여전히 0.59.0이며 원본·설치본 같은 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0890-source-status-20261205.md) · [설치 후보](desktop-0890-package-candidate-20261205.md)
+
+Desktop **0.88.0**·내장 확장 **0.239.0** 격리 설치 후보는 원본 캡처와 대조한 IDEA·DataGrip Home 배치, 빈 Database Explorer의 빠른 선택 버튼, Enterprise SSH 복제 입력, Database Output 자동 열기 다섯 선택지를 소스에 연결했다. 관련 통합 시험 **272/272**와 VSIX·설치 파일·격리 설치물의 무결성 검사가 통과했다. [후속 컨트롤 감사](ui-control-route-audit-097.md)는 보이는 비활성·누락 진입점 15개를 선택해 남겼다. 실제 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0880-source-status-20261205.md) · [설치 후보](desktop-0880-package-candidate-20261205.md)
+
+[216행 최초 감사](feature-evidence-audit-092.md)의 `구현`·`delivery: none` 충돌 36건은 [행별 전달 주체 재판정](feature-delivery-reconciliation-093.md)에서 해소했다. [직접 파일 근거 재검토](feature-citation-reconciliation-095.md) 뒤 현재 충돌은 0건, 직접 소스 파일 미인용은 0건, 직접 테스트 파일 미인용은 호스트 제공 기능 12건, 공개 근거 경로 누락은 0건이다. 35행은 제한된 구현 상태를 유지했고 DG-075는 Desktop에서 다중 테이블 작업 흐름이 빠진 사실을 반영해 부분 구현으로 낮췄다. 파일 존재와 과거 설치본 시험 이름은 현재 제품 동등성 근거로 계산하지 않는다.
+
+Desktop **0.87.0**·내장 확장 **0.238.0** 격리 설치 후보는 Project `Edit Scopes`의 범위 편집·저장·트리 필터와 DataGrip `Output and Results` 설정의 출력 타임스탬프를 연결했다. Edit Scopes는 제한된 작업공간 상대 경로 문법이며, Output and Results의 나머지 8항목은 아직 동작하지 않는다. 관련 통합 시험 **310/310**이 통과했고 VSIX·설치본의 파일 해시는 영수증과 일치한다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0870-source-status-20261205.md) · [설치 후보](desktop-0870-package-candidate-20261205.md) · [Project 범위](idea-edit-scopes-source-091.md) · [DataGrip 설정 범위](datagrip-output-results-settings-source-091.md)
+
+Desktop **0.86.0**·내장 확장 **0.237.0** 격리 설치 후보는 Project Options 11행 중 10행, Demo SQLite 원클릭 생성, 활성 SQL 편집기에 따른 Database Output 탭 전환을 소스에 연결했다. 비공개 Enterprise 사본의 Java 소스 루트 16개를 관리형 JDT가 인식했고 같은 루트의 실제 메서드 정의 한 건을 반환했다. 집중 시험은 **316개 통과·조건부 건너뜀 1개·실패 0개**, 공개 CI는 코드 커밋 기준 **8/8 통과**했다. VSIX·설치본 파일 해시는 영수증과 일치한다. `Edit Scopes`, Demo MySQL·PostgreSQL과 Cloud 진입, 결과 위치 설정, 전체 Gradle 모델·모듈 간 정의, 설치본 Ctrl+클릭은 남아 있다. 원본·설치본 동일 입력 수락은 화면 **0/322**, 공급자 **0/357**, 선택 키맵 **0/400**이다. [소스 범위](desktop-0860-source-status-20261205.md) · [설치 후보](desktop-0860-package-candidate-20261205.md) · [데모 서버 요구사항](datagrip-demo-mysql-postgresql-gap-091.md)
+
+Desktop **0.83.0**·내장 확장 **0.234.0** 소스 후보는 Enterprise Clone 창에서 기존 Git Credential Manager 인증을 선택할 수 있게 하고, Java 선언 이동 실패 원인을 기존 상태 표시와 Setup 문제 영역에 연결했다. 원본·설치본의 동일 입력 수락은 여전히 0건이며 실제 Enterprise 복제와 사용자 프로젝트의 Ctrl+클릭 결과는 미검증이다. [소스 범위](desktop-0830-source-status-20261204.md) · [입력 대조 계획](ui-paired-next-input-plan-083.md)
+
+Desktop **0.82.0**·내장 확장 **0.233.0** 격리 설치 후보는 DataGrip 중앙 데이터 소스 창에 HSQLDB 기존 파일과 로컬 서버의 제한된 읽기 경로를 추가했다. 실드라이버로 두 유형을 검사했으며 원본·설치본의 동일 입력 수락은 아직 0건이다. [소스 범위](desktop-0820-source-status-20261204.md) · [설치 후보](desktop-0820-package-candidate-20261204.md)
+
+아래 216개 항목의 `구현`은 각 행에 적힌 **제한된 지원 범위**를 뜻한다. 현재 표시는 구현 182개, 부분 구현 16개, 미구현 6개, 호스트 제공 12개다. [Desktop 상태 정정](desktop-feature-status-reconciliation-099.md)에서 패키지 제외·부분 동작 14행을 바로잡았다. 추가 작업 흐름 184개 중 화면 계약 연결은 22개, 제한적 직접 소스 근거만 있는 항목은 24개, 두 근거가 없는 항목은 138개다. IntelliJ·DataGrip 원본과 Rocketbrain 설치본의 동일 입력 수락은 화면 **0/322**, DB 공급자 연결 **0/357**이다. 따라서 이 표의 구현 수를 제품 동등성 진행률로 읽으면 안 된다. 공급자 51계열 중 중앙 연결 경로가 제한적으로 있는 것은 11계열, 별도 경로만 있는 것은 1계열이며, 39계열에는 공급자별 연결 경로가 없다. [작업 흐름 연결표](workflow-screen-traceability-050.json) · [Derby 공급자](datagrip-derby-provider-101.md) · [CockroachDB 공급자](datagrip-cockroach-102.md)
+
+Desktop **0.81.0**·내장 확장 **0.232.0** 격리 설치 후보는 DataGrip 활성 데이터 소스 이름 바로 옆의 `N of M` 배지를 독립 클릭 버튼으로 연결했다. 저장된 원본 화면은 배지의 위치와 안내 문구를 확인하지만 클릭 뒤 팝업은 보여 주지 않는다. 고정 Code OSS 트리 패치의 소스·컴파일 번들과 관련 시험 **258/258**, VSIX·설치 파일·격리 설치의 버전과 해시를 확인했다. 추가 작업 흐름 15개에 기존 소스의 부분 경로를 찾아 등록했으며 이는 새 기능 구현이나 설치본 동등성 수치가 아니다. DataGrip `Repair IDE`의 DB 모드 경로 부재도 기록했다. 원본·설치본 동일 입력 수락은 여전히 화면 **0/322**, 공급자 연결 **0/357**이다. [0.81 범위](desktop-0810-source-status-20261204.md) · [설치 후보](desktop-0810-package-candidate-20261204.md)
+
+Desktop **0.80.0**·내장 확장 **0.231.0** 소스 후보는 Clone된 Maven 프로젝트의 소스 루트 미관찰을 완료로 오판하던 문제, 같은 Java 파일의 여러 편집기 경로 사이 정의 요청 혼선을 수정했다. Project 헤더에 관찰된 상위 옵션 세 항목을 연결하고 DataGrip의 소스 행 클릭과 스키마 선택 인라인 아이콘을 분리했다. 기존 비공개 대형 Gradle 사본의 헤드리스 JDT에서 프로젝트 15개·소스 루트 44개와 메서드 정의 응답 한 건을 관찰했고, 소스 루트 0개에서 실제 루트 관찰로 이어지는 가져오기 상태도 확인했다. 전체 오프라인 시험은 3,625건 중 3,310건 통과·315건 조건부 건너뜀·실패 0건이며 VSIX·설치 파일·격리 설치의 내용 해시가 일치한다. 공개 PR 코드 커밋의 CI 10개 작업도 통과했다. 등록 설치본의 Ctrl+클릭 전면 실패 원인은 미확정이며, 새 버전의 원본·설치본 동일 입력 대조는 아직 없다. [0.80 범위](desktop-0800-source-status-20261204.md) · [설치 후보](desktop-0800-package-candidate-20261204.md)
+
+Desktop **0.79.0**·내장 확장 **0.230.0** 소스 후보는 Java 소스 인덱스의 Windows 경로 별칭 정의 이동, Enterprise Clone 후 소스 인덱스 상태 유지, 수동 설정 ZIP 구성요소 선택, 사용자 JDBC 드라이버의 승인 버전 선택을 연결했다. 관련 소스 시험은 Java 별칭 **8/8**, Clone·프로젝트 가져오기 **55/55**, 설정 ZIP **12/12**와 Workbench **229/229**, JDBC 버전 **28/28**이 통과했다. 같은 Apply에서 드라이버 버전 변경과 데이터 소스 재지정을 저장 전 거절하고, 다른 승인 버전의 Test는 새 JAR 승인 없이 실행한다. Gradle 부분 가져오기 회귀를 고친 뒤 관련 시험 **58/58**, 코드 커밋의 공개 CI **10/10**이 통과했다. [수정 후 0.79 설치 후보](desktop-0790-ci-fixed-candidate-20261204.md)의 VSIX·설치 파일·격리 설치 해시가 일치한다. 전체 Gradle 모델 가져오기, 원본·설치본 동일 입력과 실서버 버전 전이는 확인하지 않았다. 화면 수락 **0/322**, 공급자 연결 **0/357**이다. [0.79 범위](desktop-0790-source-status-20261204.md)
+
+Desktop **0.78.0**·내장 확장 **0.229.0** 격리 설치 후보는 DataGrip의 `All Namespaces`와 `Data Sources and Drivers > Schemas` 선택, 첫 실행 VS Code 편집기 설정별 선택, Gradle 모델 실패 시 별도 캐시 JDT 소스 탐색을 연결했다. 탐색기 소스 시험 **42/42**, Schemas 관련 데스크톱 **226/226**·DB **53/53**과 일회용 MySQL·MariaDB 서버 시험, 설정 가져오기 **233/233**, 합성 2모듈 JDT 정의 이동·실패 복구 관련 **19/19**가 통과했다. 비공개 Enterprise 사본에서도 같은 모듈의 실제 호출 정의 이동과 원본 파일 무변경을 확인했다. Windows 경로 별칭 수정을 포함한 구현 커밋은 GitHub CI **8/8**이 통과했고, 새 VSIX·설치 파일·격리 설치본의 내용 해시는 일치한다. 다른 모듈 간 이동과 원본·설치본 화면 입력은 미검증이다. 화면 수락 **0/322**, 공급자 연결 **0/357**이며 사용자 환경의 전면 Java `Ctrl+클릭` 실패 원인은 미확정이다. [0.78 범위](desktop-0780-source-status-20261204.md) · [설치 후보](desktop-0780-ci-fixed-candidate-20261204.md)
+
+Desktop **0.77.0**·내장 확장 **0.228.0** 격리 설치 후보에는 IntelliJ의 GitHub 계정 설정 세 로그인 경로와 Clone 창의 같은 서버 복수 계정 선택·프로젝트 기본 계정, DataGrip의 로컬 데이터 소스 템플릿과 MySQL·MariaDB 그리드 SQL 표현식, Java 정의 요청 거절 사유 진단을 연결했다. GitHub 백엔드 **53/53**, 전체 Workbench **222/222**, 템플릿 **32/32**, 그리드 단위·UI **14/14**와 소유 MySQL·MariaDB 각 **1/1**, Java 시작·정의 **23/23** 시험을 통과했다. VSIX·설치 파일·격리 설치의 내용 해시는 일치한다. 원본·설치본 동일 입력 대조는 아직 남아 있다. 화면 수락 **0/322**, 공급자 연결 **0/357**이며 사용자 환경의 전면 Java `Ctrl+클릭` 실패 원인은 미확정이다. [0.77 범위](desktop-0770-source-status-20261204.md) · [설치 후보](desktop-0770-package-candidate-20261204.md)
+
+Desktop **0.76.0**·내장 확장 **0.227.0** 격리 설치 후보는 IntelliJ 빈 Home의 빠른 동작·설정 진입점, DataGrip 탐색기의 그룹 미지정 소스 위치, 테이블의 `Tx`·`DDL`·`SQL` 작업줄, MySQL·MariaDB 연결창의 `Add comment`를 연결했다. 잘못된 데이터 소스 입력을 Apply한 뒤에도 수정 전 초안을 보존한다. VSIX와 설치 파일·격리 설치의 내장 파일 해시는 일치한다. 비공개 대형 Gradle 프로젝트의 격리 오프라인 JDT 실행에서는 플러그인 미해결로 **전체 모델 가져오기에 실패**했고, 별도 단일 Java 파일의 심벌 요청만 응답했다. 실제 MySQL·MariaDB의 분산 DDL 복구 시험 한 사례는 처음 시간 초과로 실패했으나, 같은 사례 단독 네 번과 원본 통합 시험 11/11 재실행은 통과했다. 최초 실패 원인은 미확정이다. 현재 설치본과 원본의 같은 입력 수락은 화면 **0/322**, 공급자 연결 **0/357**이며 사용자 환경의 모든 Java `Ctrl+클릭` 실패 원인은 미확정이다. [설치 후보](desktop-0760-package-candidate-20261204.md) · [Home 범위](idea-home-actions-076-source.md) · [테이블 작업줄](datagrip-central-table-action-bar-source-scope-20261204.md) · [연결창 Comment](datagrip-data-source-comment-template-gap-20261204.md) · [Enterprise JDT 결과](enterprise-gradle-jdt-076-source.md)
+
+Desktop **0.75.0**·내장 확장 **0.226.0** 소스 후보는 Enterprise Clone의 GitHub CLI 로그인과 불완전한 Gradle 모듈 검토·부분 Java 엔진 관찰을 연결했다. 실제 비공개 프로젝트 사본의 정적 검토는 Gradle 선언 **17개 중 존재 15개·누락 2개**, 소스·리소스 루트 후보 **31개**를 구분했다. 화면 없는 실제 Enterprise API 로그인과 저장소 목록 **65개** 조회가 통과했다. 전체 오프라인 시험 **3,223건 통과·315건 조건부 건너뜀·실패 0건**이며 VSIX·설치 파일·격리 설치 내용과 해시가 일치한다. 대형 프로젝트의 실제 Java 엔진 가져오기, Rocketbrain 설치본에서 Clone 버튼·Java `Ctrl+클릭`을 누른 결과, 원본과 설치본의 같은 조건 화면 수락은 확인되지 않았다. 화면 수락 **0/322**, 공급자 연결 수락 **0/357**이다. [설치 후보](desktop-0750-package-candidate-20261204.md) · [범위와 검증 경계](enterprise-import-gradle-cli-075-source.md)
+
+이전 Desktop **0.74.1**·내장 확장 **0.225.1** 후보는 Project `Group Tabs`와 네 보기 전환, MySQL·MariaDB·PostgreSQL 비밀번호 저장 기간 네 가지, Java 엔진 설정 후 자동 시작 재시도를 연결했다. 격리 설치 해시 검사는 통과했지만 공개 CI는 10개 중 8개 통과·Windows 오프라인 2개 실패로 릴리즈하지 않았다. 실패한 테스트 조건은 후속 소스에서 고쳤다. 설치본 입력과 사용자 환경의 Java `Ctrl+클릭` 실패 원인 확인은 남아 있다. [이전 설치 후보](desktop-0741-package-candidate-20261204.md) · [Project 범위](idea-project-group-tabs-source-scope-20261204.md) · [비밀번호 기간 범위](credential-lifetime-scope-20261204.md)
+
+Desktop **0.73.1**·내장 확장 **0.224.1**의 소스 후보는 Java `Ctrl+Alt+F7` 사용처 목록을 이동 가능한 팝업에 연결했다. 팝업 버튼의 Enter 충돌과 열기·닫기 경쟁 상태를 고쳐 통합 소스 시험 **264건 중 263건 통과·조건부 건너뜀 1건·실패 0건**이다. VSIX·설치 파일·격리 설치의 버전과 해시는 일치한다. Project `Space`의 원본·설치본 입력 도구는 준비했지만 실행 전이다. 같은 입력 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [설치 후보](desktop-0731-package-candidate-20261204.md) · [사용처 범위](idea-show-usages-floating-source-077.md)
+
+Desktop **0.72.0**·내장 확장 **0.223.0**의 소스 후보에 Project `Space` 팝업, Search Everywhere Text → Find 필터 전달, PostgreSQL 그리드의 커밋 후 재조회를 합쳤다. 통합 소스 시험은 **278건 중 277건 통과·조건부 건너뜀 1건·실패 0건**이고 VSIX·설치 파일·격리 설치의 버전과 해시가 일치한다. 원본·설치본의 같은 입력 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [설치 후보](desktop-0720-package-candidate-20261204.md)
+
+Search Everywhere의 Text → Find는 선택한 파일 종류·제외 폴더와 텍스트 검색 옵션을 넘겨 새 검색을 시작하도록 소스를 연결했다. 팝업의 결과 목록·선택 항목과 외부 라이브러리 범위는 그대로 전달하지 못하며 설치본 입력도 미검증이다. [범위와 시험](idea-search-everywhere-scope-source-20261203.md)
+
+Java Project 트리의 `Space` 미리보기를 편집기 탭 대신 선택 행 근처의 임시 팝업에 표시하도록 소스를 연결했다. Esc·바깥 클릭·선택 변경으로 닫고 Open in Editor를 누를 때만 일반 탭을 연다. 원본 팝업의 정확한 위치·크기와 설치본 입력은 아직 대조하지 않았다. [범위와 시험](idea-project-preview-popup-source-20261203.md)
+
+PostgreSQL 별도 승인형 단일 셀 그리드는 커밋 뒤 같은 탭에서 새 서버 스냅샷을 읽도록 고쳤다. 행이 그 사이 바뀌거나 사라졌을 때와 재조회가 실패했을 때를 다른 결과로 표시한다. 기존 커밋·롤백 경로는 소유 PostgreSQL 서버에서 다시 통과했지만 새 화면 입력은 아직 검증하지 않았다. [범위와 시험](postgresql-grid-refresh-076-source.md)
+
+0.71.0 후속 P0 소스 재감사에서 Main Menu, Run 분리 창, Enterprise SSO 안내, PostgreSQL 비밀 저장 변경을 46개 선택 화면과 대조했다. 화면 판정은 제한적 경로 **13개**, 부분 경로 **33개**, 미평가 **0개**로 유지했다. 원본 관찰 색인은 46개 중 **21개**에 범위가 좁은 관찰 문서를 연결하고 25개는 미연결이다. 원본·설치본 수락은 화면 **0/322**, 공급자 연결 **0/357**이다. [재감사 근거](p0-source-reaudit-076.md) · [관찰 색인](p0-original-evidence-index-054.json)
+
+Desktop **0.71.0**·내장 확장 **0.222.0**의 소스 후보에 Main Menu 검색·아이콘, Run 분리 창, GitHub Enterprise SSO 오류 안내를 합쳤다. 관련 통합 시험 **247/247**, 확장 VSIX와 격리 설치 파일의 내용·해시가 통과했다. 원본·설치본의 같은 입력 화면 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. [설치 후보](desktop-0710-package-candidate-20261204.md)
+
+GitHub Enterprise 가져오기에서 API의 SSO 승인 요구와 불완전한 저장소 목록, Git 복제의 SAML SSO 오류를 별도 원인으로 안내하도록 소스에 연결했다. 계정·저장소 주소와 오류 원문은 화면에 반환하지 않는다. 실제 사용자 서버에서의 실패 원인은 아직 확인하지 않았다. [범위와 시험](enterprise-sso-import-075-source.md)
+
+0.74 요구사항 감사에서 Java 선언 이동의 화면 후보를 선택 화면 `P0-SCREEN-046`으로 연결했다. 기본 기능 216개, 작업 흐름 184개, 선택 화면 46개·322관문이다. 새 화면의 소스 경로는 일부만 연결된 것으로 판정해 현재 전체 소스 판정은 제한적 경로 13개·부분 경로 33개·미평가 0개다. Ctrl+호버 링크·후보 팝업·취소·오류·이동·재시작의 일곱 결과를 같은 프로젝트에서 원본과 설치본에 입력해 대조해야 한다. 계약과 소스 판정만으로 Ctrl+클릭 실패가 해결된 것은 아니며 동일 조건 수락은 화면 **0/322**, 공급자 연결 **0/357**이다. [화면 계약](p0-screen-contracts-round9-20261204.md) · [소스 판정](p0-source-gap-audit-20261202.json) · [연결표](workflow-screen-traceability-050.json)
+
+0.74 Run 소스 후보는 다섯 View Mode를 확장 호스트의 실제 실행 상태와 연결했다. Undock·Float·Window에서 출력 갱신, Stop/Rerun, 창 상태 복원과 실패 시 도킹 복귀를 합성 시험으로 확인했다. 원본과 설치본의 같은 입력 화면 수락은 여전히 **0/322**다. [범위와 시험](run-view-mode-detached-074-source.md)
+
+Main Menu 사용자 지정의 Add Action에 검색·등록 메뉴 범주 탐색을 넣고, 내장 아이콘 선택이 실제 메뉴·재시작 상태에 반영되도록 소스에 연결했다. 전체 JetBrains 액션 트리와 사용자 PNG/SVG 아이콘 Browse, 원본·설치본 화면 입력 검증은 남아 있다. [범위와 시험](main-menu-customization-074-source.md)
+
+0.72 소스 작업에서 Main Toolbar의 Add Action 후보를 Java 27개·DB 24개·공통 9개로 넓히고 검색·범주 표시와 순서·아이콘·복원을 연결했다. Database Explorer는 다섯 View Mode의 실제 트리 배치·창 상태 복원 경로를 추가했다. 당시 Run은 도킹 두 모드만 연결하고 나머지 세 모드는 비활성화했다. 합친 Workbench 시험 **191/191**과 빌드, Desktop **0.70.0**·내장 확장 **0.221.0**의 패키지·격리 설치 해시가 통과했다. 확장된 46개 화면의 동일 조건 수락은 **0/322**, 공급자 연결 수락은 **0/357**이다. 지정된 자격 증명 파일에서 GHE 인증 조합을 확인하지 못해 실제 원격 가져오기는 실행하지 않았다. [View Mode·Toolbar 계약](p0-viewmode-toolbar-contract-071.md) · [Enterprise 헤드리스 점검](enterprise-headless-audit-20261204.md) · [설치 후보](desktop-0700-package-candidate-20261204.md)
+
+0.73 소스 후보는 PostgreSQL 중앙 데이터 소스 창에서 비밀번호 `Never`·`Forever`를 실제 비밀 저장소에 연결했다. Test·Apply·취소·재연결·삭제를 소스 시험으로 검증했고, 소유 PostgreSQL 17.12 서버에서 Test→Forever 저장→재연결→Never 삭제가 통과했다. 설치본과 원본의 같은 입력 검증은 남아 있다. [범위와 시험](postgresql-password-073-source.md) · [실서버 근거](postgresql-password-074-live.md)
+
+0.71 소스 감사에서 Java Ctrl+클릭의 등록 설치본 0.59.0과 격리 후보 0.68.0의 제스처 코드 차이를 확인했지만 사용자 환경의 실패 원인은 확정하지 않았다. Enterprise 계정의 대형 저장소 목록은 페이지 조회와 Clone 창의 `Load more`를 소스에 연결했고, `View > Appearance > Main Menu`의 두 배치 선택을 Settings의 저장 상태와 연결했다. MySQL/MariaDB 테이블·뷰의 `Object Actions > Drop…` 중앙 창과 보호된 실행 경로도 추가했고, 일회용 MySQL·MariaDB 서버에서 각각 통과했다. Desktop **0.69.0**·내장 확장 **0.220.0**의 패키지와 격리 설치 해시를 확인했고 오프라인 시험 3,147건이 통과했다. 원본과 최신 설치본을 같은 조건으로 누른 화면 수락은 여전히 **0/315**, 공급자 연결 수락은 **0/357**이다. [이번 공백 대조](source-audit-071.md) · [Ctrl+클릭 소스 조사](java-ctrl-click-source-audit-20261204.md) · [Enterprise 페이지 조회](enterprise-repository-pagination-071-source.md) · [Confirm Drop 범위](confirm-drop-071-source.md) · [실제 DB 검증](confirm-drop-071-live.md) · [View Mode·Toolbar 계약](p0-viewmode-toolbar-contract-071.md) · [설치 후보](desktop-0690-package-candidate-20261204.md)
+
+0.70 요구사항 원장에 Java 선언 이동의 독립 작업 흐름과 Ctrl+호버·클릭·복수 대상 화면 후보를 추가했다. 기능 주제 216개, 작업 흐름 184개, 선택 화면 45개·315관문이다. P0 흐름 하나는 아직 선택 화면 계약이 없다. NetBeans Ant 프로젝트의 기존 Java 소스 열기, Eclipse Workspace의 선택 프로젝트 가져오기, Java 프로젝트 분석의 상태바→Processes, DataGrip 중앙의 사용자 JDBC 드라이버·별도 데이터 소스는 소스 후보로 연결했다. Desktop 0.68.0·내장 확장 0.219.0 격리 설치물의 해시를 확인했다. 원본과 Rocketbrain 설치본을 같은 조건으로 입력한 수락은 화면 0/315, 공급자 연결 0/357이다. [연결표](workflow-screen-traceability-050.md) · [NetBeans 범위](netbeans-ant-open-070-source.md) · [Eclipse 범위](eclipse-workspace-import-070.md) · [프로젝트 분석 범위](idea-project-analysis-070-source.md) · [사용자 JDBC 범위](datagrip-custom-jdbc-070-source.md) · [설치 후보](desktop-0680-package-candidate-20261204.md)
+
+Desktop 0.67.0·내장 확장 0.218.0 격리 설치 후보는 Enterprise 가져오기 실패를 계정·자격 증명·목록/검색·Git 복제·프로젝트 열기·Java 가져오기로 구분하고, Clone 화면에 허용된 단계·범주만 표시한다. JDT 정의 공급자의 준비 전후 요청 전달은 소스 시험으로 확인했다. 권한 있는 대형 Spring 프로젝트의 별도 사본을 마련해 추적 파일 4,072개·주 Java 파일 626개·실제 메서드 호출 후보 1개를 포함한 사전 검사를 통과했다. VSIX·설치 파일·격리 설치의 버전과 해시를 확인했으나 원본 IntelliJ·Rocketbrain 설치본에서 Clone·Ctrl+클릭을 같은 조건으로 누른 결과는 아직 없다. 화면 0/315, 공급자 연결 0/357 관문 그대로다. [가져오기 진단 범위](enterprise-clone-diagnostics-069-source.md) · [설치 후보 기록](desktop-0670-package-candidate-20261204.md) · [Java 프로필 조사](java-ctrl-click-profile-forensics-20261203.md)
+
 2026-12-04 공식 문서 역대조로 IntelliJ 프로젝트 분석과 DataGrip 사용자 JDBC 드라이버 관리의 작업 흐름 2개를 추가했다. 현재 기능 주제 216개, 작업 흐름 183개, 선택 화면 45개·315관문이다. Eclipse·NetBeans·GitLab·Cursor·Windsurf 가져오기 분기와 DataGrip TODO·플러그인 CLI·진단·Smart Keys 등 빠진 출처/분기를 보완했다. 이는 요구사항 기록이며 구현·설치본 동등성 완료가 아니다. 원본과 Rocketbrain을 같은 조건으로 입력해 완료한 관문은 화면 0/315, 공급자 연결 0/357이다. [역대조 결과](requirements-crosswalk-068.md)
 
 0.67 요구사항 감사에서는 당시 원장의 미정리 작업 흐름 159개 중 기존 후보 18개를 제외한 141개를 63개 계열의 일곱 관문과 흐름별 관찰 사례로 구체화했다. 이는 원본에서 확인할 질문이며 기능 구현이나 설치본 동등성 판정이 아니다. 선택 화면 45개·315관문과 DB 공급자 51계열·357관문의 동일 조건 설치본 완료는 각각 0/315, 0/357이다. [관찰 계약 후보](workflow-contract-candidates-067.md)
@@ -16,7 +140,7 @@ Desktop 0.63.0·내장 확장 0.214.0은 격리 설치의 Workbench·확장 해�
 
 Desktop 0.62.0·내장 확장 0.213.0은 격리 설치에서 Workbench·확장 해시를 확인했다. GitHub CI는 Maven Central 429가 난 초기 실행 뒤 제한된 재실행에서 10개 작업 모두 통과했다. 원본·설치본의 동일 입력 수락은 여전히 0/315 화면·0/357 공급자 연결이다. [설치 후보 기록](desktop-0620-package-candidate-20261204.md)
 
-0.62 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했지만 스키마 계층·공용 결과 그리드와 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [공급자 원장](datagrip-provider-source-matrix-062.md)
+0.62 당시 소스 후보는 DuckDB를 중앙 데이터 소스의 Test·Apply·Cancel과 저장 연결의 읽기 전용 쿼리에 연결했다. 저장 연결은 Database Explorer에서도 열 수 있고, 다른 연결로 바뀐 편집기의 실행은 거부한다. 실제 DuckDB 1.5.6 파일의 Test→Apply→SELECT가 통과했으며, 스키마 계층·공용 결과 탭은 뒤이은 0.63 소스에서 연결했다. 설치본 대조는 남아 있다. 공급자 51종은 중앙 연결 8종·별도 연결 1종·공급자별 경로 없음 42종이다. [0.62 공급자 원장](datagrip-provider-source-matrix-062.md) · [0.63 공급자 원장](datagrip-provider-source-matrix-063.json)
 
 0.62 소스 후보는 JetBrains 설정 프로필 탐색과 내보낸 ZIP 선택을 첫 실행·수동 Import Settings에 연결했다. 기본 코드 스타일의 들여쓰기 두 항목만 미리보기와 선택 적용을 지원한다. 원본과 설치본의 같은 조건 화면 검증은 없으며, 전체 가져오기 동등성은 아직 아니다. [범위](first-run-jetbrains-settings-062-source.md)
 
@@ -50,7 +174,7 @@ Desktop 0.62.0·내장 확장 0.213.0은 격리 설치에서 Workbench·확장 �
 
 0.55 소스 후보는 Alt+Backtick을 Git 저장소가 없는 프로젝트에서도 VCS Operations 팝업에 연결한다. IntelliJ와 DataGrip 모드에서 활성화 대화창·Directory Mappings로 이동하고, DataGrip에서는 확인 후 선택한 프로젝트 폴더에만 Git을 초기화한다. Git/Commit 명령은 저장소가 열려 있을 때만 선택된다. [소스 범위와 남은 대조](vcs-operations-source-055.md). 원본·설치본의 같은 조건 완료는 0/315 화면 관문 그대로다.
 
-0.54 소스 감사에서 IntelliJ용 `P0-SCREEN-043`에 DataGrip 전용 VCS 매핑 구현을 잘못 연결한 기록을 고쳤다. 별도 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 추가했지만 원본 화면과 아직 같지 않아 부분 구현이다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)로 추적한다. [원본 관찰 색인](p0-original-evidence-index-054.json)은 21개 화면에 범위를 한정한 관찰 문서를 연결하고 24개를 미연결로 남긴다. 설치본의 원본 대비 동일 조건 완료는 여전히 0/315관문이다. [수정 근거](p0-source-round9-050.md)
+0.54 소스 감사에서 IntelliJ용 `P0-SCREEN-043`에 DataGrip 전용 VCS 매핑 구현을 잘못 연결한 기록을 고쳤다. 별도 Java 모드의 Git 활성화·매핑·Git/Commit 결과 경로를 추가했지만 원본 화면과 아직 같지 않아 부분 구현이다. DataGrip의 독립 VCS 설정은 [별도 후보](datagrip-vcs-mapping-candidate-054.json)로 추적한다. 당시 [원본 관찰 색인](p0-original-evidence-index-054.json)은 20개 화면에 범위를 한정한 관찰 문서를 연결하고 25개를 미연결로 남겼다. 설치본의 원본 대비 동일 조건 완료는 여전히 0/315관문이었다. [수정 근거](p0-source-round9-050.md)
 
 0.53 [미정리 흐름 계열 분류](workflow-family-census-053.md)는 0.52 후보 18개를 제외한 141개를 IDEA 105개·DataGrip 36개로 빠짐없이 배치했다. 관련 화면은 관찰 대상일 뿐 기능 검증이 아니다. [키맵 현재 경계](keymap-parity-census-053.md)는 과거 400쌍의 연결 기록과 현재 0.51 설치본 입력·결과 **0/400**을 분리하고, 화면별 6개 키의 설정 페이지 판정을 바로잡았다.
 
@@ -102,7 +226,7 @@ DataGrip 공식 목록의 DBMS 공급자 51계열(Complete 29, Basic 22)을 연�
 
 0.36.0 소스에서는 프로젝트 신뢰 창, Java 실행 구성·테스트 결과, Project 미리보기와 검색 범위, DataGrip 탐색기 다중 스키마·다이어그램 메뉴, 그리드 제출 흐름을 보강했다. 원본 IntelliJ 신뢰 창은 Craft CLI 캡처와 대상 창에 한정한 키 입력으로 취소·기본 신뢰·안전 모드를 각각 관찰했다. 이후 원본 DataGrip의 PostgreSQL 설정 창과 전체 공급자 메뉴도 직접 열었다. 현재 화면별 소스 판정은 [원장](p0-source-gap-audit-20261202.json)에 있다. [IntelliJ 입력 관찰](idea-trust-cli-input-observation-20261203.md) · [DataGrip 창 관찰](datagrip-postgresql-data-source-dialog-observation-20261203.md)
 
-DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB의 중앙 Test·Apply와 저장 프로필 쿼리는 읽기 전용이며, 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [0.62 공급자 원장](datagrip-provider-source-matrix-062.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
+0.63.0 당시 DB 공급자 51종의 선택 목록과 실제 지원 범위는 다르다. 중앙 연결 경로는 MySQL·MariaDB·PostgreSQL·SQLite·Microsoft SQL Server·Oracle·H2·DuckDB 8종에 제한적으로 있고, MongoDB 1종은 별도 연결 경로만 있다. 나머지 42종은 공급자별 연결 경로가 없다. DuckDB는 중앙 Test·Apply, 저장 프로필의 스키마→테이블·뷰→열 탐색, 한 번에 최대 500행의 읽기 전용 쿼리와 공용 결과 탭을 소스에 연결했다. 한 번에 활성 세션은 하나이고 셀 편집·쓰기는 지원하지 않는다. 원본 DataGrip과 설치본의 같은 조건 대조는 아직 없다. [0.63 공급자 원장](datagrip-provider-source-matrix-063.json) · [DuckDB 범위](datagrip-duckdb-central-explorer-063-source.md) · [DBMS 단계별 소스 판정](dbms-stage-support-source-20261203.md) · [SQL Server 소스 범위](sqlserver-catalog-source-047-20261203.md) · [Oracle 제한 조회 범위](oracle-readonly-console-source-050.md) · [Java 편집기 팝업 누락 판정](java-editor-popup-gap-20261203.md)
 
 0.36.0은 격리 설치, 내장 확장 해시, 설치본 호스트 시험 6건과 합성 Maven 메서드의 실제 Ctrl+호버·클릭·선언 탭 이동을 확인했다. 전체 오프라인 회귀는 3,069건 중 2,761건 통과·실패 0건이다. 이 입력은 사용자 프로젝트 전체와 원본 IntelliJ의 동일 조건 대조가 아니다. [0.36.0 설치 검사](desktop-0360-package-verification-20261203.md)
 
@@ -287,7 +411,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-012 | IntelliJ IDEA | 인레이 힌트·의미 강조 | 구현 |
 | IDEA-013 | IntelliJ IDEA | 로컬 변경 이력·삭제 복구 | VS Code 재사용 |
 | IDEA-014 | IntelliJ IDEA | 새 파일 템플릿 | 구현 |
-| IDEA-015 | IntelliJ IDEA | 선언·타입·구현·상위 메서드 이동 | 구현 |
+| IDEA-015 | IntelliJ IDEA | 선언·타입·구현·상위 메서드 이동 | 부분 구현 |
 | IDEA-016 | IntelliJ IDEA | Find Usages·참조 탐색 | 구현 |
 | IDEA-017 | IntelliJ IDEA | 호출 계층 | 구현 |
 | IDEA-018 | IntelliJ IDEA | 타입·상속 계층 | 구현 |
@@ -314,7 +438,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-039 | IntelliJ IDEA | 중복 코드 감지 | 구현 |
 | IDEA-040 | IntelliJ IDEA | 의존성 취약점·취약 API 사용 분석 | 구현 |
 | IDEA-041 | IntelliJ IDEA | Qodana·CI 품질 게이트 연결 | 구현 |
-| IDEA-042 | IntelliJ IDEA | Java 버전·JDK·언어 수준 | 구현 |
+| IDEA-042 | IntelliJ IDEA | Java 버전·JDK·언어 수준 | 부분 구현 |
 | IDEA-043 | IntelliJ IDEA | Java와 Kotlin 혼합 프로젝트 | 구현 |
 | IDEA-044 | IntelliJ IDEA | Kotlin JVM 코드 지원 | 구현 |
 | IDEA-045 | IntelliJ IDEA | Kotlin Multiplatform·Compose 개발 | 구현 |
@@ -343,7 +467,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-068 | IntelliJ IDEA | Jakarta EE·애플리케이션 서버 배포 | 구현 |
 | IDEA-069 | IntelliJ IDEA | Maven 프로젝트·목표·의존성 | 구현 |
 | IDEA-070 | IntelliJ IDEA | Gradle·Kotlin DSL·Task 탐색 | 구현 |
-| IDEA-071 | IntelliJ IDEA | 모듈·혼합 빌드·프로젝트 인덱스 | 구현 |
+| IDEA-071 | IntelliJ IDEA | 모듈·혼합 빌드·프로젝트 인덱스 | 부분 구현 |
 | IDEA-072 | IntelliJ IDEA | 증분 빌드·빌드 도구 위임 | 구현 |
 | IDEA-073 | IntelliJ IDEA | 실행 구성·환경·사전 작업·공유 | 구현 |
 | IDEA-074 | IntelliJ IDEA | 복수 서비스·Compound·실행 순서 | VS Code 재사용 |
@@ -385,17 +509,17 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | IDEA-110 | IntelliJ IDEA | Jupyter Notebook·커널·셀 디버그 | 구현 |
 | IDEA-111 | IntelliJ IDEA | 원격 파일 배포·SFTP/FTPS/WebDAV | 구현 |
 | IDEA-112 | IntelliJ IDEA | 설정·스타일·프로필 동기화 | VS Code 재사용 |
-| IDEA-113 | IntelliJ IDEA | IDE 키맵·동작 컨텍스트·테마 | 구현 |
+| IDEA-113 | IntelliJ IDEA | IDE 키맵·동작 컨텍스트·테마 | 부분 구현 |
 | IDEA-114 | IntelliJ IDEA | 플러그인 설치·호환·갱신 | VS Code 재사용 |
-| IDEA-115 | IntelliJ IDEA | AI 완성·채팅·프로젝트 문맥 | 구현 |
-| IDEA-116 | IntelliJ IDEA | Air·ACP 에이전트·병렬 작업 | 구현 |
-| IDEA-117 | IntelliJ IDEA | IDE 기능을 MCP 도구로 제공 | 구현 |
-| IDEA-118 | IntelliJ IDEA | 프로젝트 신뢰·제한 모드 | 구현 |
+| IDEA-115 | IntelliJ IDEA | AI 완성·채팅·프로젝트 문맥 | 미구현 |
+| IDEA-116 | IntelliJ IDEA | Air·ACP 에이전트·병렬 작업 | 미구현 |
+| IDEA-117 | IntelliJ IDEA | IDE 기능을 MCP 도구로 제공 | 미구현 |
+| IDEA-118 | IntelliJ IDEA | 프로젝트 신뢰·제한 모드 | 부분 구현 |
 | IDEA-119 | IntelliJ IDEA | 문자열 안 SQL/정규식/HTML 언어 주입 | 구현 |
 | IDEA-120 | IntelliJ IDEA | JavaFX·FXML·Scene Builder·패키징 | 구현 |
 | DG-001 | DataGrip | MySQL 데이터 소스 생성·연결 검사 | 구현 |
 | DG-002 | DataGrip | MariaDB 전용 지원 | 구현 |
-| DG-003 | DataGrip | 다중 SQL·NoSQL DBMS 드라이버 | 구현 |
+| DG-003 | DataGrip | 다중 SQL·NoSQL DBMS 드라이버 | 부분 구현 |
 | DG-004 | DataGrip | 사용자 JDBC JAR·드라이버 클래스 추가 | 구현 |
 | DG-005 | DataGrip | 드라이버 버전 교체·추가 라이브러리 | 구현 |
 | DG-006 | DataGrip | 사용자·비밀번호·무인증 모드 | 구현 |
@@ -409,7 +533,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-014 | DataGrip | 연결 그룹·환경 색상 | 구현 |
 | DG-015 | DataGrip | 연결 복제·가져오기·공유 | 구현 |
 | DG-016 | DataGrip | 연결·테이블 읽기 전용 보호 | 구현 |
-| DG-017 | DataGrip | introspection 대상 schema 선택 | 구현 |
+| DG-017 | DataGrip | introspection 대상 schema 선택 | 부분 구현 |
 | DG-018 | DataGrip | 로컬 메타데이터 cache·오프라인 재사용 | 구현 |
 | DG-019 | DataGrip | 전체·증분·객체별 refresh | 구현 |
 | DG-020 | DataGrip | 이름 우선·지연 상세 로딩 | 구현 |
@@ -450,7 +574,7 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-055 | DataGrip | EXPLAIN 원본·tree/table | 구현 |
 | DG-056 | DataGrip | 시각 실행 계획·cost graph | 구현 |
 | DG-057 | DataGrip | EXPLAIN ANALYZE 실제 실행 통계 | 구현 |
-| DG-058 | DataGrip | 편집기 안 결과·SQL notebook 대안 | 구현 |
+| DG-058 | DataGrip | 편집기 안 결과·SQL notebook 대안 | 부분 구현 |
 | DG-059 | DataGrip | 페이지 이동·row limit·지연 조회 | 구현 |
 | DG-060 | DataGrip | 서버 정렬·다중 column 정렬 | 구현 |
 | DG-061 | DataGrip | WHERE·column filter·검색·저장 filter | 구현 |
@@ -464,10 +588,10 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-069 | DataGrip | CSV/TSV·clipboard 내보내기 | 구현 |
 | DG-070 | DataGrip | INSERT/JSON/Excel 등 출력 형식 | 구현 |
 | DG-071 | DataGrip | 사용자 data extractor 스크립트 | 구현 |
-| DG-072 | DataGrip | CSV/Excel import·column/type mapping | 구현 |
+| DG-072 | DataGrip | CSV/Excel import·column/type mapping | 부분 구현 |
 | DG-073 | DataGrip | 다른 DB/table로 데이터 복사 | 구현 |
 | DG-074 | DataGrip | native dump·restore 도구 통합 | 구현 |
-| DG-075 | DataGrip | table·view·materialized view·query result 데이터 차이 보기 | 구현(기록된 범위) |
+| DG-075 | DataGrip | table·view·materialized view·query result 데이터 차이 보기 | 부분 구현 |
 | DG-076 | DataGrip | 그리드 결과 차트·집계 | 구현 |
 | DG-077 | DataGrip | 지리 데이터 지도 보기 | 구현 |
 | DG-078 | DataGrip | table create/alter 시각 designer | 구현 |
@@ -481,11 +605,11 @@ Desktop 0.25.0에서는 Java Project와 Database Explorer를 분리하고, 상�
 | DG-086 | DataGrip | live schema ERD 생성·관계 탐색 | 구현 |
 | DG-087 | DataGrip | diagram 출력·레이아웃 보존 | 구현 |
 | DG-088 | DataGrip | SQL 파일 Git·diff·변경 검토 | VS Code 재사용 |
-| DG-089 | DataGrip | schema 문맥의 자연어 SQL·설명 | 구현 |
-| DG-090 | DataGrip | 외부 AI용 DB MCP·권한·결과 제공 | 구현 |
-| DG-091 | DataGrip | 2026.3 Air·여러 agent 작업 검토 | 구현 |
+| DG-089 | DataGrip | schema 문맥의 자연어 SQL·설명 | 미구현 |
+| DG-090 | DataGrip | 외부 AI용 DB MCP·권한·결과 제공 | 미구현 |
+| DG-091 | DataGrip | 2026.3 Air·여러 agent 작업 검토 | 미구현 |
 | DG-092 | DataGrip | 서로 다른 data source의 cross-database SQL | 구현 |
 | DG-093 | DataGrip | DuckDB dialect·함수·introspection | 구현 |
 | DG-094 | DataGrip | 미실행 SQL·최근 파일·Local History 복원 | 구현 |
 | DG-095 | DataGrip | DataGrip 전체 창·도구창의 정확한 배치 | 부분 구현 |
-| DG-096 | DataGrip | SQL 단축키·명령·결과 panel 이동 | 구현 |
+| DG-096 | DataGrip | SQL 단축키·명령·결과 panel 이동 | 부분 구현 |

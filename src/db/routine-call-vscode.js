@@ -5,7 +5,7 @@ const { bindProcedure, procedureOutputGrid, fail } = require('./routine-call');
 
 const scheme = 'rocketbrain-procedure-review';
 const reviewLifetime = 120000;
-const isPackageFunction = procedure => procedure.object.kind === 'package-function';
+const isScalarFunction = procedure => ['package-function', 'function'].includes(procedure.object.kind);
 const routineLabel = object => [object.package, object.name].filter(Boolean).join('.');
 
 function registerRoutineCalls(vscode, { database }) {
@@ -76,8 +76,8 @@ function registerRoutineCalls(vscode, { database }) {
       JSON.stringify(item.type) + (item.mode === 'OUT' ? ' · output only' : ' · ' + kinds[inputIndex++] + ' input kept private'));
     const definitions = procedure.packageSources ? procedure.packageSources.flatMap(({ kind, settings, source }) =>
       ['', '-- Package ' + kind.toLowerCase() + ' · ' + JSON.stringify(settings), source]) : ['', procedure.source];
-    const scalarCall = isPackageFunction(procedure);
-    return [scalarCall ? '-- Rocketbrain package function review' : '-- Rocketbrain stored procedure review', '-- Account: ' + JSON.stringify(procedure.account),
+    const scalarCall = isScalarFunction(procedure);
+    return [scalarCall ? '-- Rocketbrain stored function review' : '-- Rocketbrain stored procedure review', '-- Account: ' + JSON.stringify(procedure.account),
       '-- Active role: ' + JSON.stringify(procedure.role), '-- Definition fingerprint: ' + procedure.fingerprint,
       '-- Database: ' + JSON.stringify(procedure.object.schema),
       '-- ' + procedure.sql, ...parameters,
@@ -93,7 +93,7 @@ function registerRoutineCalls(vscode, { database }) {
   }
   async function run(id, { approved, signal, maxRows, timeoutMs } = {}) {
     const review = current(reviews, id);
-    const scalarCall = isPackageFunction(review.procedure);
+    const scalarCall = isScalarFunction(review.procedure);
     if (approved !== true) throw fail('APPROVAL', 'Approve the exact stored ' + (scalarCall ? 'function' : 'procedure') + ' review before running it.');
     reviews.delete(id);
     const sql = review.procedure.sql, label = database.source() + ' · ' + routineLabel(review.procedure.object);
@@ -192,7 +192,8 @@ function registerRoutineCalls(vscode, { database }) {
   }
   async function command(target, packageMode = false) {
     requireTrusted();
-    const explicit = packageMode ? ['package-procedure', 'package-function'].includes(target?.kind) : target?.kind === 'procedure';
+    const explicit = packageMode ? ['package-procedure', 'package-function'].includes(target?.kind) :
+      ['procedure', 'function'].includes(target?.kind);
     const picked = explicit ? { item: target } : packageMode ? await choosePackageMember() : await chooseCatalog(false);
     if (!picked) return;
     const draft = await inspect(picked.item);
@@ -205,7 +206,7 @@ function registerRoutineCalls(vscode, { database }) {
       review = prepare(draft.id, values);
       const document = await vscode.workspace.openTextDocument(review.uri);
       await vscode.window.showTextDocument(document, { preview: false });
-      const scalarCall = isPackageFunction(draft), action = scalarCall ? 'Run Function' : 'Run Procedure';
+      const scalarCall = isScalarFunction(draft), action = scalarCall ? 'Run Function' : 'Run Procedure';
       const approved = await vscode.window.showWarningMessage(scalarCall ? 'Run the reviewed package function once?' : 'Run the reviewed stored procedure once?', { modal: true,
         detail: scalarCall ? 'Review the function body and the acting account before running in a read-only transaction.' :
           'A procedure can change or commit data. Review its definition and account before running.' }, action);
@@ -228,6 +229,61 @@ function registerRoutineCalls(vscode, { database }) {
       if (review) reviews.delete(review.id);
     }
   }
+  async function executeRoutine(target) {
+    requireTrusted();
+    if (!['procedure', 'function'].includes(target?.kind)) {
+      throw fail('TARGET', 'Choose a standalone function or procedure in Database Explorer.');
+    }
+    const draft = await inspect(target);
+    let review;
+    try {
+      if (draft.callBlocked) throw fail('PROTECTION', 'Function and procedure calls are unavailable on this protected profile.');
+      const response = await vscode.commands.executeCommand('rocketbrain.desktop.executeRoutineDialog', {
+        object: draft.object, parameters: draft.parameters, returns: draft.returns,
+        sql: draft.sql, account: draft.account, sqlDataAccess: draft.sqlDataAccess
+      });
+      if (!response || response.action !== 'ok') return { state: 'cancelled' };
+      if (response.sql !== draft.sql || !Array.isArray(response.inputs)) {
+        throw fail('PREVIEW', 'The reviewed routine SQL or parameter list changed. Open Execute Routine again.');
+      }
+      const inputs = response.inputs.map((entry, index) => {
+        const parameter = draft.parameters.filter(item => item.mode !== 'OUT')[index];
+        if (!parameter || entry?.kind === 'null') return entry;
+        if (entry.kind !== parameter.kind) throw fail('PARAMETER', 'A routine parameter type changed.');
+        if (entry.kind === 'number') {
+          if (typeof entry.value !== 'string' || !entry.value.trim()) {
+            throw fail('PARAMETER', 'Enter a finite number or choose SQL NULL.');
+          }
+          return { kind: 'number', value: Number(entry.value) };
+        }
+        if (entry.kind === 'boolean') {
+          if (!['true', 'false'].includes(entry.value)) throw fail('PARAMETER', 'Enter true or false.');
+          return { kind: 'boolean', value: entry.value === 'true' };
+        }
+        return entry;
+      });
+      review = prepare(draft.id, inputs);
+      const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
+        title: 'Calling ' + routineLabel(draft.object), cancellable: true }, async (_, token) => {
+        const controller = new AbortController();
+        if (token.isCancellationRequested) controller.abort();
+        const listener = token.onCancellationRequested(() => controller.abort());
+        try { return await run(review.id, { approved: true, signal: controller.signal }); }
+        finally { listener.dispose(); }
+      });
+      const firstOutput = report.resultSets.length ? 0 :
+        report.outputParameters.length ? report.resultSets.length : undefined;
+      const opened = firstOutput !== undefined
+        ? await openResult({ resultId: report.resultId, index: firstOutput }) : undefined;
+      if (!opened) await database.showResults();
+      return { state: 'completed', resultId: opened?.resultId || report.resultId,
+        scriptResultId: report.resultId, resultSets: report.resultSets.length,
+        outputParameters: report.outputParameters.length };
+    } finally {
+      drafts.delete(draft.id);
+      if (review) reviews.delete(review.id);
+    }
+  }
   function registerReviewCommand(id, packageMode) {
     return vscode.commands.registerCommand(id, async target => {
       try { return await command(target, packageMode); }
@@ -239,9 +295,13 @@ function registerRoutineCalls(vscode, { database }) {
     vscode.workspace.onDidCloseTextDocument(document => { if (document.uri.scheme === scheme) reviews.delete(document.uri.path.split('/')[1]); }),
     registerReviewCommand('rocketbrain.db.reviewProcedureCall', false),
     registerReviewCommand('rocketbrain.db.reviewPackageCall', true),
+    vscode.commands.registerCommand('rocketbrain.db.executeRoutineFromExplorer', async target => {
+      try { return await executeRoutine(target); }
+      catch (error) { if (!disposed) await vscode.window.showErrorMessage(error.message); }
+    }),
     vscode.commands.registerCommand('rocketbrain.db.openProcedureResult', openResult)
   ];
-  return { inspect, listPackages, inspectPackage, prepare, run, openResult, dispose() {
+  return { inspect, listPackages, inspectPackage, prepare, run, openResult, executeRoutine, dispose() {
     disposed = true;
     for (const subscription of subscriptions) subscription.dispose();
     drafts.clear(); reviews.clear(); captures.clear();

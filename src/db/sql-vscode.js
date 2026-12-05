@@ -9,7 +9,8 @@ const { sqlEditorForAction } = require('./sql-editor-target');
 const overlaySourceScheme='rocketbrain-virtual-schema-source';
 
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,desktop=false,
-  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile}={}) {
+  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,onDidChangeSqlFileProfile,
+  isProjectExcluded=()=>false,onProjectExclusionsChanged}={}) {
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
   const events=new vscode.EventEmitter(),subscriptions=[collection,events];
   let metadata=catalogSnapshot?.()||null,epoch=0,request=0,disposed=false;
@@ -53,6 +54,10 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }
   function analyzeDocument(document){
     if(disposed||!config().get('enabled',true)||document.languageId!=='sql')return {state:'disabled',statements:[]};
+    if(document.uri.scheme==='file'&&isProjectExcluded(document.uri)){
+      collection.delete(document.uri);
+      return {state:'disabled',reason:'project-excluded',statements:[]};
+    }
     if(isProfileConsole(document)||require('./federated-select').isFederatedDocument(document)){collection.delete(document.uri);return {state:'disabled',statements:[]};}
     const key=document.uri.toString(),previous=cache.get(key),trusted=vscode.workspace.isTrusted;
     if(document.uri.scheme===overlaySourceScheme){
@@ -377,6 +382,11 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       if(info){if(value)markdown.appendText('\n\n');markdown.appendText(info);return new vscode.Hover(markdown);}
     }
     return value?new vscode.Hover(markdown):null;
+  }
+  function documentationAt(document,position){
+    const hover=provideHover(document,position);
+    const text=hover?.contents?.map(part=>typeof part==='string'?part:part?.value||'').filter(Boolean).join('\n\n');
+    return text||null;
   }
   const renameEngine=()=>require('./sql-rename');
   const projectEngine=()=>require('./sql-project');
@@ -951,6 +961,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(document.languageId==='sql'&&configuredScope(document))analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
+  if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
   if(onDidChangeDatabase)subscriptions.push(onDidChangeDatabase(value=>{
     for(const [uri,preview] of ddlPreviews)if(preview.type==='observed')ddlPreviews.delete(uri);
     invalidate();
@@ -1076,6 +1087,6 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.project')){projectGeneration++;projectPlans.clear();lastProjectReport=null;}}));
-  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  return {analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
 }
 module.exports={registerSQLAnalysis};

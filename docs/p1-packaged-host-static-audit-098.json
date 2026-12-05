@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "package": {
+    "desktopVersion": "0.96.1",
+    "extensionVersion": "0.247.1",
+    "root": "D:/Rocketbrain-CodeOSS/qa-install-0961-source/resources/app",
+    "workbenchPath": "out/vs/workbench/workbench.desktop.main.js",
+    "workbenchSha256": "96ca2b586804296a372183fc3d55c8e77cf073e9321291b89bdbd11d840ba05a"
+  },
+  "scope": "Static inspection of the exact isolated package only. Literal tokens in compiled code or bundled extension manifests do not establish installed behavior or original-product parity. No GUI input was sent.",
+  "counts": { "p1HostUnknownRowsAudited": 8, "packagedHostSignalsFound": 8, "pairedOriginalAndInstalledAccepted": 0 },
+  "rows": [
+    {
+      "id": "DG-CAND-LANGUAGE-REGION",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["workbench.action.configureLocale","Configure Display Language","Changes the locale of VSCodium based on installed language packs"]}],
+      "finding": "The packaged host contains a command-palette display-language command. No bundled extension directory name indicated a language pack.",
+      "remaining": "DataGrip Language & Region settings page, actual available language choices, locale apply/restart, and Rocketbrain wording and placement need paired installed input."
+    },
+    {
+      "id": "DG-NEW-SMART-KEYS",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["editor.autoClosingBrackets","editor.autoClosingQuotes","editor.autoSurround"]}],
+      "finding": "The host reads three smart editor option keys.",
+      "remaining": "The DataGrip Smart Keys page, per-language options and typing result are unverified."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-055",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["editor.accessibilitySupport","accessibility.verbosity.hover","editor.action.toggleScreenReaderAccessibilityMode"]}],
+      "finding": "The host has screen-reader mode and accessibility verbosity paths.",
+      "remaining": "IDEA settings placement, screen-reader and braille results are unverified."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-079",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["files.associations","workbench.action.editor.changeLanguageMode"]}],
+      "finding": "The host reads configured file associations and registers a language-mode change action.",
+      "remaining": "Per-file UI, saved association and active-language outcome require paired installed input."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-090",
+      "staticEvidence": [
+        {"path":"extensions/json/package.json","tokens":["json","jsonc","jsonl"]},
+        {"path":"extensions/json-language-features/package.json","tokens":["json.schemas","json.validate.enable","json.format.enable"]}
+      ],
+      "finding": "Bundled language and feature manifests register JSON, JSON with Comments and JSON Schema configuration. A scoped search over bundled extension manifests found no .json5 contribution.",
+      "remaining": "JSON5-specific language behavior, schema association and original-product editing parity are unverified."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-108",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["editor.stickyScroll.enabled","editor.action.toggleStickyScroll"]}],
+      "finding": "The host registers an editor sticky-scroll setting and toggle command.",
+      "remaining": "IDEA Sticky Lines placement, option mapping and scroll outcome require paired installed input."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-109",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["files.autoSave","workbench.action.toggleAutoSave","Revert File"]}],
+      "finding": "The host registers auto-save configuration, a toggle and a Revert File action.",
+      "remaining": "IDEA menu positions, save timing and revert behavior require paired installed input."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-131",
+      "staticEvidence": [{"path":"out/vs/workbench/workbench.desktop.main.js","tokens":["http.proxy","http.proxyStrictSSL","http.proxyAuthorization","resolveProxy"]}],
+      "finding": "The host registers proxy settings and reads them for proxy resolution. A scoped bundled-string search did not find a Test Proxy Connection label.",
+      "remaining": "Rocketbrain proxy dialog and connection test, certificate handling and Enterprise Clone result require paired installed input."
+    }
+  ]
+}

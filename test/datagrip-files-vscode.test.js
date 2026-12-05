@@ -21,7 +21,7 @@ class EventEmitter {
 }
 class TreeItem { constructor(label, collapsibleState) { this.label = label; this.collapsibleState = collapsibleState; } }
 
-async function host({ storage, profiles, choose, onCommand, blank = false } = {}) {
+async function host({ storage, profiles, choose, onCommand, projectAnalysis, blank = false } = {}) {
   const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
   const project = path.join(root, 'project');
   await fs.mkdir(project, { recursive: true });
@@ -90,11 +90,32 @@ async function host({ storage, profiles, choose, onCommand, blank = false } = {}
   const dbConnections = { list: () => rows, onDidChange: events.changed.event };
   const defaultProject = blank ? createDefaultProject(root) : undefined;
   const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode,
-    { database, dbConnections, defaultProject, isDataGripMode: () => true });
+    { database, dbConnections, defaultProject, projectAnalysis, isDataGripMode: () => true });
   return { root, project, vscode, api, database, calls, rows, handlers, defaultProject,
     choose(value) { pick = value; },
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
 }
+
+test('Files marks excluded SQL folders at their original location and offers a distinct restore context', async () => {
+  const changes = new EventEmitter();
+  let excluded;
+  const projectAnalysis = { exclusionState: file => file === excluded ? 'folder' : null,
+    isExcluded: file => file === excluded, onDidChangeExclusions: changes.event };
+  const first = await host({ projectAnalysis });
+  try {
+    const target = path.join(first.project, 'history');
+    await fs.mkdir(target);
+    const [root] = await first.api.provider.getChildren();
+    const before = (await first.api.provider.getChildren(root)).find(item => item.label === 'history');
+    assert.equal(before.contextValue, 'rocketbrain.dbFiles.directory');
+    excluded = target;
+    changes.fire();
+    const after = (await first.api.provider.getChildren(root)).find(item => item.label === 'history');
+    assert.equal(after.contextValue, 'rocketbrain.dbFiles.excludedDirectory');
+    assert.equal(after.description, 'Excluded from project analysis');
+    assert.equal(after.iconPath.id, 'circle-slash');
+  } finally { await first.dispose(); }
+});
 
 test('blank DataGrip Files shows a durable default project with attached directories and scratches', async () => {
   const first = await host({ blank: true });

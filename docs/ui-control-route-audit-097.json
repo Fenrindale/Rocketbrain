@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "sourceCommit": "78f73f692061578aa1e8f5eac5e5051930e51893",
+  "meaning": "Bounded static audit of visible disabled or absent controls in the 0.88 source. A declared route is not an installed click, and an absent setting is not proof about the original dialog's pixels.",
+  "scope": ["IDEA Home", "DataGrip empty Home and Explorer", "Settings", "Java project analysis and cache dialogs", "Data Sources and Drivers", "Database Output and results"],
+  "referenceEvidence": [
+    { "kind": "craft-cli-capture", "product": "IntelliJ IDEA 2026.3", "record": "docs/craft-cli-observation-20261202.md", "capture": "research/captures/idea-20261203-recheck.png", "limit": "Home composition only; no popup input" },
+    { "kind": "craft-cli-capture", "product": "DataGrip 2026.3", "record": "docs/craft-cli-observation-20261202.md", "capture": "research/captures/datagrip-20261203-recheck.png", "limit": "Empty default-project composition only; no button input" },
+    { "kind": "official-document", "url": "https://www.jetbrains.com/help/datagrip/2026.3/output-and-results.html" },
+    { "kind": "official-document", "url": "https://www.jetbrains.com/help/idea/2026.3/project-analysis.html" },
+    { "kind": "official-document", "url": "https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html" },
+    { "kind": "official-document", "url": "https://www.jetbrains.com/help/idea/2026.3/advanced-settings.html" }
+  ],
+  "findings": [
+    {
+      "id": "DG-HOME-AGENT-097", "mode": "database", "location": "empty default-project Home, central quick actions", "control": "New Agent Session", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 6008, "marker": "label: 'New Agent Session'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": [], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "medium", "nextFix": "Define an independent agent-session route and compare its launch, cancellation, and resulting panel with the original before enabling the button."
+    },
+    {
+      "id": "DG-HOME-HELP-097", "mode": "database", "location": "empty default-project Home, central quick actions", "control": "Online Help", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 6012, "marker": "label: 'Online Help'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": [], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "medium", "nextFix": "Route to maintained Rocketbrain help content and verify the target/window behavior against an observed original click."
+    },
+    {
+      "id": "DG-HOME-TOUR-097", "mode": "database", "location": "empty default-project Home, Take a Quick Tour card", "control": "Start Tour", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 6020, "marker": "label: 'Start Tour'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": [], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "medium", "nextFix": "Observe the original tour sequence and implement the same entry, next/back, skip, and completion flow before enabling it."
+    },
+    {
+      "id": "DG-EXPLORER-GCP-097", "mode": "database", "location": "empty Database Explorer, Connect to Cloud Provider", "control": "Google Cloud", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 9493, "marker": "label: 'Google Cloud'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": ["DG-012"], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "high", "nextFix": "Observe provider discovery/account selection and build a credential-safe independent connection flow; verify real owned cloud fixture."
+    },
+    {
+      "id": "DG-EXPLORER-AWS-097", "mode": "database", "location": "empty Database Explorer, Connect to Cloud Provider", "control": "AWS", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 9494, "marker": "label: 'AWS'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": ["DG-012"], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "high", "nextFix": "Connect the visible entry to account/region/database discovery and confirm selected source creation on an owned AWS fixture."
+    },
+    {
+      "id": "DG-EXPLORER-AZURE-097", "mode": "database", "location": "empty Database Explorer, Connect to Cloud Provider", "control": "Azure Cloud Explorer", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 9495, "marker": "label: 'Azure Cloud Explorer'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": ["DG-012"], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "high", "nextFix": "Observe tenant/subscription/database selection and implement an independent scoped token flow with an owned Azure fixture."
+    },
+    {
+      "id": "DG-EXPLORER-DEMO-PG-097", "mode": "database", "location": "empty Database Explorer, Explore Demo Databases", "control": "Demo PostgreSQL", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 9498, "marker": "label: 'Demo PostgreSQL'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": [], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "medium", "nextFix": "Provide a Rocketbrain-owned reproducible PostgreSQL sample endpoint or local managed sample and test one-click profile creation/reopen."
+    },
+    {
+      "id": "DG-EXPLORER-DEMO-MYSQL-097", "mode": "database", "location": "empty Database Explorer, Explore Demo Databases", "control": "Demo MySQL", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 9499, "marker": "label: 'Demo MySQL'" }], "referenceKind": "craft-cli-capture-control-visible", "relatedFeatureIds": [], "relatedScreenIds": ["P0-SCREEN-032"], "severity": "medium", "nextFix": "Provide a Rocketbrain-owned reproducible MySQL sample endpoint or local managed sample and test one-click profile creation/reopen."
+    },
+    {
+      "id": "DG-SETTINGS-RESULT-PLACE-097", "mode": "database", "location": "Settings > Database > Query Execution > Output and Results", "control": "Show results in", "sourceState": "missing-control", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 527, "marker": "Results location and advanced output settings are not available yet." }], "referenceKind": "official-document", "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/output-and-results.html", "relatedFeatureIds": ["DG-058"], "relatedScreenIds": ["P0-SCREEN-004", "P0-SCREEN-020"], "severity": "high", "nextFix": "Connect Editor, Services, and Database Output destinations to actual result placement; test SQL result, error, manual reveal, and setting restart. Existing notebook support does not satisfy this setting."
+    },
+    {
+      "id": "DG-SETTINGS-FOCUS-WINDOW-097", "mode": "database", "location": "Settings > Database > Query Execution > Output and Results", "control": "Move focus to the tool window in window mode", "sourceState": "missing-control", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 527, "marker": "Results location and advanced output settings are not available yet." }], "referenceKind": "official-document", "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/output-and-results.html", "relatedFeatureIds": ["IDEA-001"], "relatedScreenIds": ["P0-SCREEN-004", "P0-SCREEN-020"], "severity": "medium", "nextFix": "Stage the setting and condition focus transfer on the real Window view mode, retaining editor focus when off."
+    },
+    {
+      "id": "DG-SETTINGS-RESULT-TITLE-097", "mode": "database", "location": "Settings > Database > Query Execution > Output and Results", "control": "Result title marker in comments", "sourceState": "missing-control", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 527, "marker": "Results location and advanced output settings are not available yet." }], "referenceKind": "official-document", "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/output-and-results.html", "relatedFeatureIds": ["DG-054"], "relatedScreenIds": ["P0-SCREEN-004", "P0-SCREEN-020"], "severity": "medium", "nextFix": "Add the marker setting and parse a bounded preceding comment when naming result tabs; test selection, cancellation, and persistence."
+    },
+    {
+      "id": "DG-PG-AUTH-097", "mode": "database", "location": "Data Sources and Drivers > PostgreSQL > General", "control": "Authentication", "sourceState": "single-option-disabled-select", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 3140, "marker": "Other PostgreSQL authentication modes are unavailable" }], "referenceKind": "source-only-original-options-unobserved", "relatedFeatureIds": ["DG-006"], "relatedScreenIds": ["P0-SCREEN-030"], "severity": "medium", "nextFix": "Inventory original PostgreSQL authentication choices, then wire each supported credential route with Test Connection and persistence; retain explicit disabled labels for unsupported modes."
+    },
+    {
+      "id": "IDEA-SETTINGS-ADVANCED-097", "mode": "java", "location": "Settings > Advanced Settings", "control": "Advanced Settings page", "sourceState": "page-with-note-only", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 547, "marker": "Advanced Settings is not available yet." }], "referenceKind": "official-document", "referenceUrl": "https://www.jetbrains.com/help/idea/2026.3/advanced-settings.html", "relatedFeatureIds": ["IDEA-001"], "relatedScreenIds": ["P0-SCREEN-006"], "severity": "high", "nextFix": "Inventory original sections and implement settings whose behavior has a Rocketbrain target; make search, Apply/Cancel, and restart outcomes reviewable."
+    },
+    {
+      "id": "IDEA-PROCESSES-PAUSE-097", "mode": "java", "location": "status bar > Processes > Analyzing project", "control": "Pause", "sourceState": "unconditionally-disabled-when-shown", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 10749, "marker": "pause.disabled = true" }], "referenceKind": "official-document", "referenceUrl": "https://www.jetbrains.com/help/idea/2026.3/project-analysis.html", "relatedFeatureIds": [], "relatedWorkflowIds": ["IDEA-WF-PROJECT-ANALYSIS-001"], "relatedScreenIds": [], "severity": "high", "nextFix": "Expose a real pausable analysis phase, then verify pause/resume keeps editability and eventually returns navigation readiness."
+    },
+    {
+      "id": "IDEA-CACHE-INVALIDATE-097", "mode": "java", "location": "File > Invalidate Caches dialog", "control": "three cache choices and Invalidate and Restart", "sourceState": "unconditionally-disabled", "sourceEvidence": [{ "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 10832, "marker": "input.disabled = true" }, { "path": "desktop/workbench/rocketbrainTitlebar.ts", "line": 10845, "marker": "invalidate.disabled = true" }], "referenceKind": "official-document", "referenceUrl": "https://www.jetbrains.com/help/idea/2026.3/invalidate-caches.html", "relatedFeatureIds": [], "relatedWorkflowIds": ["IDEA-OFFICIAL-GAP-003"], "relatedScreenIds": ["P0-SCREEN-040"], "severity": "high", "nextFix": "Implement reviewed current-profile cache invalidation and optional cache scopes with restart outcome; test retained settings and affected indexes."
+    }
+  ],
+  "reviewedDynamicControlsNotCounted": [
+    { "control": "Database Output Query Plan", "reason": "Initial HTML disabled state is changed when a query plan exists.", "source": "src/ui/results.js:322" },
+    { "control": "Database Output Clear Output", "reason": "Initial HTML disabled state is changed when output entries exist.", "source": "src/ui/results.js:256" },
+    { "control": "Result View Map", "reason": "Initial HTML option is enabled when the current result has mapColumns; renderMap requests geometry data.", "source": "src/ui/results.js:2829" },
+    { "control": "Result toolbar Pin/Rename/Export", "reason": "Initial HTML disabled states are updated for completed results.", "source": "src/ui/results.js:3054" }
+  ],
+  "limits": "No new original or Rocketbrain native input was sent. The fifteen findings are selected visible gaps, not a complete count of all UI controls or a parity score."
+}

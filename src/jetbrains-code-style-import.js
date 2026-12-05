@@ -3,7 +3,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle } =
+const { discoverJetBrainsProfiles, readProfileCodeStyle, readZipCodeStyle,
+  readZipComponentPreview } =
   require('./jetbrains-settings-profiles');
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
@@ -102,10 +103,11 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
       previous: vscode.workspace.getConfiguration().inspect(item.key)?.globalValue }));
     const token = crypto.randomUUID();
     previews.clear();
-    previews.set(token, { read, fingerprint: snapshot.fingerprint, entries, createdAt: now() });
+    previews.set(token, { read, fingerprint: snapshot.fingerprint, entries,
+      components: snapshot.components, createdAt: now() });
     return { token, source: snapshot.source || fallbackSource, entries: entries.map(item => ({ ...item,
       changed: !sameValue(item.previous, item.value) })),
-    excluded };
+    excluded, components: snapshot.components };
   }
 
   async function previewProfile(sourceId) {
@@ -132,6 +134,35 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
       file);
   }
 
+  async function chooseArchiveComponentsAndPreview() {
+    const selection = await vscode.window.showOpenDialog({
+      title: 'Import Settings', openLabel: 'Select Settings ZIP',
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      filters: { ZIP: ['zip'] },
+    });
+    if (!selection?.length) return undefined;
+    const file = selection[0].fsPath;
+    if (path.extname(file).toLowerCase() !== '.zip') throw Error('Choose an exported settings ZIP.');
+    return previewSnapshot(() => readZipComponentPreview(file, fileSystem),
+      'Other components, including keymaps, plugins, accounts and database settings, are not imported by this ZIP flow.', file);
+  }
+
+  async function applyArchiveComponents(token, selectedComponents) {
+    const planned = previews.get(token);
+    if (!planned || now() - planned.createdAt > PREVIEW_LIFETIME_MS) {
+      throw Error('The settings ZIP preview expired. Review the export again.');
+    }
+    if (!Array.isArray(planned.components) || !Array.isArray(selectedComponents) ||
+        selectedComponents.length !== 1 || selectedComponents[0] !== 'code-style' ||
+        !planned.components.some(item => item.id === 'code-style' && item.supported)) {
+      throw Error('Choose a supported component from this settings ZIP.');
+    }
+    const changedKeys = planned.entries.filter(item => !sameValue(item.previous, item.value))
+      .map(item => item.key);
+    const result = await apply(token, changedKeys);
+    return { ...result, components: ['code-style'], restartRequired: false };
+  }
+
   async function apply(token, selectedKeys) {
     const planned = previews.get(token);
     if (!planned || now() - planned.createdAt > PREVIEW_LIFETIME_MS) {
@@ -141,44 +172,54 @@ function createJetBrainsCodeStyleImport(vscode, options = {}) {
       typeof key !== 'string' || !planned.entries.some(item => item.key === key))) {
       throw Error('Choose only settings shown in the preview.');
     }
-    const latest = await planned.read();
-    if (latest.fingerprint !== planned.fingerprint) {
-      throw Error('The exported code style changed after the preview. Review it again.');
-    }
-    const entries = planned.entries.filter(item => selectedKeys.includes(item.key));
-    for (const item of entries) {
-      const current = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
-      if (!sameValue(item.previous, current)) {
-        throw Error('Rocketbrain settings changed after the preview. Review them again.');
-      }
-    }
-    const changed = entries.filter(item => !sameValue(item.previous, item.value));
-    const applied = [];
+    if (planned.applying) throw Error('The code style import is already in progress.');
+    planned.applying = true;
     try {
-      for (const item of changed) {
-        await vscode.workspace.getConfiguration().update(item.key, item.value, vscode.ConfigurationTarget.Global);
-        applied.push(item);
+      const latest = await planned.read();
+      if (previews.get(token) !== planned) throw Error('The code style preview was cancelled.');
+      if (latest.fingerprint !== planned.fingerprint) {
+        throw Error('The exported code style changed after the preview. Review it again.');
       }
-    } catch (error) {
-      const failedRollbacks = [];
-      for (const item of applied.reverse()) {
-        try {
-          await vscode.workspace.getConfiguration().update(item.key, item.previous, vscode.ConfigurationTarget.Global);
-        } catch { failedRollbacks.push(item.key); }
+      const entries = planned.entries.filter(item => selectedKeys.includes(item.key));
+      for (const item of entries) {
+        const current = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
+        if (!sameValue(item.previous, current)) {
+          throw Error('Rocketbrain settings changed after the preview. Review them again.');
+        }
       }
-      throw Error(failedRollbacks.length
-        ? `Code style import stopped and these settings could not be restored: ${failedRollbacks.join(', ')}.`
-        : `Code style import stopped; earlier changes were restored: ${error.message}`);
+      const changed = entries.filter(item => !sameValue(item.previous, item.value));
+      const applied = [];
+      try {
+        for (const item of changed) {
+          if (previews.get(token) !== planned) throw Error('The code style preview was cancelled.');
+          await vscode.workspace.getConfiguration().update(item.key, item.value, vscode.ConfigurationTarget.Global);
+          applied.push(item);
+        }
+        if (previews.get(token) !== planned) throw Error('The code style preview was cancelled.');
+      } catch (error) {
+        const failedRollbacks = [];
+        for (const item of applied.reverse()) {
+          try {
+            await vscode.workspace.getConfiguration().update(item.key, item.previous, vscode.ConfigurationTarget.Global);
+          } catch { failedRollbacks.push(item.key); }
+        }
+        throw Error(failedRollbacks.length
+          ? `Code style import stopped and these settings could not be restored: ${failedRollbacks.join(', ')}.`
+          : `Code style import stopped; earlier changes were restored: ${error.message}`);
+      }
+      previews.delete(token);
+      return { count: changed.length, keys: changed.map(item => item.key) };
+    } finally {
+      planned.applying = false;
     }
-    previews.delete(token);
-    return { count: changed.length, keys: changed.map(item => item.key) };
   }
 
   function cancel(token) {
     return previews.delete(token);
   }
 
-  return { sources, chooseAndPreview, previewProfile, chooseArchiveAndPreview, apply, cancel };
+  return { sources, chooseAndPreview, previewProfile, chooseArchiveAndPreview,
+    chooseArchiveComponentsAndPreview, applyArchiveComponents, apply, cancel };
 }
 
 function registerJetBrainsCodeStyleImport(context, vscode, options = {}) {
@@ -190,6 +231,10 @@ function registerJetBrainsCodeStyleImport(context, vscode, options = {}) {
       sourceId => importer.previewProfile(sourceId)),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveAndPreview',
       () => importer.chooseArchiveAndPreview()),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.chooseArchiveComponentsAndPreview',
+      () => importer.chooseArchiveComponentsAndPreview()),
+    vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.applyArchiveComponents',
+      (token, components) => importer.applyArchiveComponents(token, components)),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.apply', (token, keys) => importer.apply(token, keys)),
     vscode.commands.registerCommand('rocketbrain.desktop.jetbrainsCodeStyle.cancel', token => importer.cancel(token)),
   ];

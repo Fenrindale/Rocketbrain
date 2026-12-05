@@ -76,6 +76,78 @@ test('first-run preview makes no changes and applies only reviewed editor prefer
   await assert.rejects(importer.apply(preview.token), /expired/);
 });
 
+test('a selected subset changes only its reviewed settings and rejects invalid selections', async t => {
+  const { appdata } = await fixture(t, '{"editor.fontSize":15,"editor.tabSize":4,"editor.wordWrap":"off"}');
+  const vscode = fakeVSCode(new Map([['editor.fontSize', 13], ['editor.wordWrap', 'off']]));
+  const importer = createSettingsImport(vscode, { env: { APPDATA: appdata }, platform: 'win32' });
+  const preview = await importer.preview('code');
+  await assert.rejects(importer.apply(preview.token, []), /Choose at least one/);
+  await assert.rejects(importer.apply(preview.token, ['editor.fontSize', 'editor.fontSize']), /Choose at least one/);
+  await assert.rejects(importer.apply(preview.token, ['editor.wordWrap']), /not in this preview/);
+  await assert.rejects(importer.apply(preview.token, ['editor.fontSize', 'editor.unknown']), /not in this preview/);
+  vscode.values.set('editor.fontSize', 17);
+  assert.deepEqual(await importer.apply(preview.token, ['editor.tabSize']), {
+    count: 1, keys: ['editor.tabSize'],
+  });
+  assert.deepEqual(vscode.updates, [['editor.tabSize', 4]]);
+  assert.equal(vscode.values.get('editor.fontSize'), 17);
+});
+
+test('cancelled previews cannot apply, including cancellation during source recheck', async t => {
+  const { appdata } = await fixture(t);
+  let resumeRead, startedRead;
+  const started = new Promise(resolve => { startedRead = resolve; });
+  let reads = 0;
+  const fileSystem = {
+    stat: file => fs.stat(file),
+    readFile: async file => {
+      if (++reads === 2) {
+        startedRead();
+        await new Promise(resolve => { resumeRead = resolve; });
+      }
+      return fs.readFile(file);
+    },
+  };
+  const vscode = fakeVSCode();
+  const importer = createSettingsImport(vscode, { env: { APPDATA: appdata }, platform: 'win32', fileSystem });
+  const preview = await importer.preview('code');
+  const applying = importer.apply(preview.token, ['editor.fontSize']);
+  await started;
+  assert.equal(importer.cancel(preview.token), true);
+  resumeRead();
+  await assert.rejects(applying, /cancelled/);
+  assert.equal(vscode.updates.length, 0);
+  await assert.rejects(importer.apply(preview.token), /expired/);
+  assert.equal(importer.cancel(preview.token), false);
+});
+
+test('a late source read cannot replace the newer preview token', async t => {
+  const { appdata } = await fixture(t);
+  let resumeFirst, firstStarted;
+  const started = new Promise(resolve => { firstStarted = resolve; });
+  let reads = 0;
+  const fileSystem = {
+    readFile: async file => {
+      if (++reads === 1) {
+        firstStarted();
+        await new Promise(resolve => { resumeFirst = resolve; });
+      }
+      return fs.readFile(file);
+    },
+    stat: file => fs.stat(file),
+  };
+  const vscode = fakeVSCode();
+  const importer = createSettingsImport(vscode, { env: { APPDATA: appdata }, platform: 'win32', fileSystem });
+  const first = importer.preview('code');
+  await started;
+  const newer = await importer.preview('code');
+  resumeFirst();
+  await assert.rejects(first, /newer settings preview/);
+  assert.deepEqual(await importer.apply(newer.token, ['editor.fontSize']), {
+    count: 1, keys: ['editor.fontSize'],
+  });
+});
+
 test('changed source or changed Rocketbrain settings invalidate the preview', async t => {
   const { appdata, file } = await fixture(t);
   const vscode = fakeVSCode();
@@ -85,7 +157,7 @@ test('changed source or changed Rocketbrain settings invalidate the preview', as
   await assert.rejects(importer.apply(original.token), /source settings changed/);
   const updated = await importer.preview('code');
   vscode.values.set('editor.fontSize', 18);
-  await assert.rejects(importer.apply(updated.token), /Rocketbrain settings changed/);
+  await assert.rejects(importer.apply(updated.token, ['editor.fontSize']), /Rocketbrain settings changed/);
   assert.equal(vscode.updates.length, 0);
 });
 

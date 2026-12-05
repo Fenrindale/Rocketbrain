@@ -1,0 +1,1000 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 465,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 505,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 770,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 3
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-111-001",
+      "title": "클래스에서 상위 클래스 추출",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html",
+      "relatedRequirementIds": [
+        "IDEA-032",
+        "IDEA-033"
+      ]
+    },
+    {
+      "id": "DG-CAND-111-002",
+      "title": "데이터 소스 템플릿 저장·재생성",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/data-source-templates.html",
+      "relatedRequirementIds": [
+        "DG-015"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-111-003",
+      "title": "테스트 관리 시스템 연결·케이스 탐색",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/test-management-systems.html",
+      "relatedRequirementIds": [
+        "IDEA-084"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "extract-constant.html",
+      "officialTitle": "Extract constant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-constant.html",
+      "markdownBodySha256": "bfced21b927636719d040c5367275bed668633eb7f43edde288372224aff6e5a",
+      "markdownBodyBytes": 3136,
+      "relatedRequirementIds": [
+        "IDEA-025",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Select an expression or variable declaration in Java and choose Refactor > Extract/Introduce > Constant.",
+        "interaction": "Choose the occurrence set, constant name and destination/visibility in the inline or dialog flow.",
+        "result": "The selected expression becomes a constant and accepted occurrences refer to it."
+      },
+      "nextSameInputCheck": "Compare entry key, expression chooser, replace-all popup, name/visibility choices, preview and generated code.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "extract-field.html",
+      "officialTitle": "Extract field",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-field.html",
+      "markdownBodySha256": "b4cc60c9fbb7edcaa834a3dd48dc1cf52318244a2d15ed5d501fb5d80f079005",
+      "markdownBodyBytes": 2478,
+      "relatedRequirementIds": [
+        "IDEA-025",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Place the caret in an expression and use Refactor > Extract/Introduce > Field or Ctrl+Alt+F.",
+        "interaction": "Select the expression and occurrences; repeat the shortcut for dialog options such as visibility and initialization.",
+        "result": "A new field is declared and selected uses are replaced by its reference."
+      },
+      "nextSameInputCheck": "Compare inline chooser, repeated shortcut dialog, initialization placement, occurrence selection and resulting source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "extract-interface.html",
+      "officialTitle": "Extract interface",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-interface.html",
+      "markdownBodySha256": "ca64cec3fe1d26f079982d93510c18ddca76572fc2205d1cabd0d066041e35b9",
+      "markdownBodyBytes": 4832,
+      "relatedRequirementIds": [
+        "IDEA-031",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Select a Java class in Project/Structure or place the caret within it and invoke Extract Interface.",
+        "interaction": "Name the interface, select members and destination, then review affected declarations and usages.",
+        "result": "A new interface is created and the class implements the extracted contract."
+      },
+      "nextSameInputCheck": "Compare Refactor entry, member checklist, destination selector, preview, class/interface output and caller effects.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "extract-parameter.html",
+      "officialTitle": "Extract parameter",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-parameter.html",
+      "markdownBodySha256": "62ea9c9b4e865411a05f8f35ebb7e19ecde401dcd11866406aa775f737f7d1da",
+      "markdownBodyBytes": 14423,
+      "relatedRequirementIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Place the caret in a Java expression and invoke Extract/Introduce Parameter or Functional Parameter.",
+        "interaction": "Name and type the parameter, choose occurrence and call-site behavior, and inspect the popup/dialog when fields or getters are involved.",
+        "result": "The method signature and selected callers are rewritten with the new argument."
+      },
+      "nextSameInputCheck": "Compare inline gear, functional variant, type cycling, getter options, side-effect warning and changed callers.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "extract-superclass.html",
+      "officialTitle": "Extract superclass",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-superclass.html",
+      "markdownBodySha256": "762c2a5cd46385e4729287d7954a9032cb2df770a6d6916b8a10df5da3901e77",
+      "markdownBodyBytes": 1605,
+      "relatedRequirementIds": [
+        "IDEA-032",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-111-001",
+        "title": "클래스에서 상위 클래스 추출"
+      },
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Open a Java class and choose Refactor > Extract > Superclass.",
+        "interaction": "Name the superclass and select members to move from the existing class.",
+        "result": "The new superclass is generated and the original class extends it."
+      },
+      "nextSameInputCheck": "Compare dialog member list, package destination, preview, generated inheritance and affected references.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "extract-variable.html",
+      "officialTitle": "Extract/Introduce variable",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-variable.html",
+      "markdownBodySha256": "7a31e75c72f186a56cc4186eb93ff15e875bec7a1cd70a4bc6b4da221a72b3a9",
+      "markdownBodyBytes": 8751,
+      "relatedRequirementIds": [
+        "IDEA-025",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Select an expression or place the caret within it and invoke Extract/Introduce Variable.",
+        "interaction": "Choose the expression, name, type and occurrence replacement; use the functional-variable variant where available.",
+        "result": "A local variable holds the selected expression and chosen uses refer to it."
+      },
+      "nextSameInputCheck": "Compare expression picker, inline name/type, replace-all choice, functional variant and source output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "safe-delete.html",
+      "officialTitle": "Safe delete",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/safe-delete.html",
+      "markdownBodySha256": "a8cb83bb0804c318f5a394d0310132897d504d065e75a9b08b279d341a7a7c45",
+      "markdownBodyBytes": 3278,
+      "relatedRequirementIds": [
+        "IDEA-030",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Select a symbol or item and choose Refactor > Safe Delete.",
+        "interaction": "Search code and optional text/comment occurrences, inspect Usages Detected problems and decide whether to proceed.",
+        "result": "The item is deleted only after the detected usages are reviewed or handled."
+      },
+      "nextSameInputCheck": "Compare dialog options, usages list, cancel/proceed controls, parameter/method cases and resulting project.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "intention-actions.html",
+      "officialTitle": "Intention actions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/intention-actions.html",
+      "markdownBodySha256": "898d3eb7bab962fffeb4153b76d290df020be6ae3029f43e88211e5a6128f7aa",
+      "markdownBodyBytes": 6946,
+      "relatedRequirementIds": [
+        "IDEA-037"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Place the caret on a code element and open the light-bulb context actions popup.",
+        "interaction": "Preview and apply an intention, assign a shortcut, or disable the action/bulb from settings.",
+        "result": "The chosen transformation changes code or navigation as described by the popup."
+      },
+      "nextSameInputCheck": "Compare bulb position, action list, preview, shortcut binding, disabled state and applied diff.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generating-code.html",
+      "officialTitle": "Generate code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generating-code.html",
+      "markdownBodySha256": "cb5a8462fd454c967a902280b353afd170cb73049ebc20de9d3fe22215bbe29e",
+      "markdownBodyBytes": 15082,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "In a Java class invoke Code > Generate.",
+        "interaction": "Choose constructor, delegation, equals/hashCode, getter/setter or toString and select fields/methods in the follow-up dialog.",
+        "result": "The generated members appear in the class at the selected location."
+      },
+      "nextSameInputCheck": "Compare Generate popup order, each wizard, selection defaults, insertion point and generated source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "generate-equals-and-hashcode-wizard.html",
+      "officialTitle": "Generate equals() and hashCode() wizard",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/generate-equals-and-hashcode-wizard.html",
+      "markdownBodySha256": "3bedf93e1937fd0cbca179deeff4ef675785c19c7827073ac85a834ad8ec8057",
+      "markdownBodyBytes": 2650,
+      "relatedRequirementIds": [
+        "IDEA-035"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Choose Code > Generate > equals() and hashCode() in a Java class.",
+        "interaction": "Step through method generation options and select participating fields.",
+        "result": "The class receives equals() and hashCode() implementations based on the chosen fields."
+      },
+      "nextSameInputCheck": "Compare wizard pages, field selectors, inherited-method options, preview and generated methods.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "surrounding-blocks-of-code-with-language-constructs.html",
+      "officialTitle": "Surround code fragments",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/surrounding-blocks-of-code-with-language-constructs.html",
+      "markdownBodySha256": "ff426443da5f4de7d3079701276dc142e5bf7dd544a3e1e9a24646331c1dfe38",
+      "markdownBodyBytes": 4061,
+      "relatedRequirementIds": [
+        "IDEA-034"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Select Java statements and choose Code > Surround With.",
+        "interaction": "Select a language construct from the popup, such as if or try/catch, and fill inserted placeholders.",
+        "result": "The selected code is wrapped in the chosen construct."
+      },
+      "nextSameInputCheck": "Compare popup choices, selection expansion, generated wrapper, caret positions and undo.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "reformat-and-rearrange-code.html",
+      "officialTitle": "Reformat code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/reformat-and-rearrange-code.html",
+      "markdownBodySha256": "ae3afc806952ea211d228e63272c3271dbc364a764a65ad108bb0649a11e8876",
+      "markdownBodyBytes": 14945,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Select code, open a file or select a Project directory and invoke Reformat Code.",
+        "interaction": "Choose scope and optional optimization/rearrangement, or enable reformat on save/commit and define exclusions.",
+        "result": "The chosen code follows the active style while excluded regions remain untouched."
+      },
+      "nextSameInputCheck": "Compare fragment/file/directory dialogs, preview/options, save/commit actions, exclusions and formatted diff.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-and-editing-live-templates.html",
+      "officialTitle": "Create live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-editing-live-templates.html",
+      "markdownBodySha256": "ee1ddf13a8cd381afeab63ae223b935ec5679ca0cc5412a2462778012c992e3c",
+      "markdownBodyBytes": 4001,
+      "relatedRequirementIds": [
+        "IDEA-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Open Settings > Editor > Live Templates or select code and choose Save as Live Template.",
+        "interaction": "Create a template/group, set abbreviation, body, variables, context and expansion key, or copy an existing template.",
+        "result": "Typing the abbreviation in a matching context expands the template."
+      },
+      "nextSameInputCheck": "Compare editor selection action, template dialog, variable editor, context checkboxes, expansion key and result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-live-templates.html",
+      "officialTitle": "Live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-live-templates.html",
+      "markdownBodySha256": "5c747f5396d2eb59aebe16e4e786647843246d7a8fb1ab442d712b8cc08e1c99",
+      "markdownBodyBytes": 5033,
+      "relatedRequirementIds": [
+        "IDEA-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Type a live-template abbreviation in an editor and expand it with the configured key.",
+        "interaction": "Choose among matching templates, fill variable placeholders and adjust template availability in settings.",
+        "result": "The abbreviation expands into the configured code fragment with editable fields."
+      },
+      "nextSameInputCheck": "Compare completion popup, expansion key, variable navigation, context mismatch and restored default template.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-source-code.html",
+      "officialTitle": "Write and edit source code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-source-code.html",
+      "markdownBodySha256": "915bc38b61effbc093057e1254dd7c9d1869fa7ccd5d8381dce0d401374f6b57",
+      "markdownBodyBytes": 21315,
+      "relatedRequirementIds": [
+        "IDEA-005",
+        "IDEA-006"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Edit source in the main editor using caret, selection, copy/paste and line actions.",
+        "interaction": "Transpose characters, use floating toolbar, select code semantically and manipulate lines or blocks.",
+        "result": "The editor updates the selected source while caret and selection follow the chosen action."
+      },
+      "nextSameInputCheck": "Compare editor context menu, floating toolbar toggle, multicaret/selection behavior and line operations.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "structural-search-and-replace.html",
+      "officialTitle": "Structural search and replace",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/structural-search-and-replace.html",
+      "markdownBodySha256": "9d45ef19b2fd2a30e6a54351da2c06bf9ad30e7c8abb000a456d0ea2d9870901",
+      "markdownBodyBytes": 9212,
+      "relatedRequirementIds": [
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Choose Edit > Find > Search Structurally or Replace Structurally.",
+        "interaction": "Enter code-shaped templates and constraints, choose scope, inspect matches and share or apply replacement templates.",
+        "result": "Semantic matches appear in Find and accepted replacements rewrite corresponding code structures."
+      },
+      "nextSameInputCheck": "Compare both dialogs, template variables, scope, result preview, replacement confirmation and source diff.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "search-templates.html",
+      "officialTitle": "Search templates, modifiers, and script constraints",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/search-templates.html",
+      "markdownBodySha256": "c0445e51cbe3fcfead8c95cfd0483b43135386e578ea55ceb708a8a6d79afd67",
+      "markdownBodyBytes": 5610,
+      "relatedRequirementIds": [
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Open Structural Search or Replace and edit a template variable.",
+        "interaction": "Apply count, reference, type, text or script constraints to narrow a pattern.",
+        "result": "Only code elements meeting the selected structural constraints match."
+      },
+      "nextSameInputCheck": "Compare modifier popup, each filter field, invalid script feedback and match-set change.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "find-and-replace-code-duplicates.html",
+      "officialTitle": "Find and replace code duplicates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/find-and-replace-code-duplicates.html",
+      "markdownBodySha256": "be6b91b2d5b2e019961a73ebd43a3aa51a97f5601cee12228034a102a35834ab",
+      "markdownBodyBytes": 1224,
+      "relatedRequirementIds": [
+        "IDEA-039"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-editor-and-refactor",
+      "documented": {
+        "entry": "Place the caret in a method or constant and choose Refactor > Find and Replace Code Duplicates.",
+        "interaction": "Select search scope and confirm each proposed duplicate replacement.",
+        "result": "Accepted duplicates are replaced with calls or references to the selected element."
+      },
+      "nextSameInputCheck": "Compare scope dialog, found-duplicate preview, per-match confirmation, skipped match and resulting code.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "managing-data-sources.html",
+      "officialTitle": "Data sources",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/managing-data-sources.html",
+      "markdownBodySha256": "bfda9d1b7f646c19829240a0ac226ce38ddbd397477b9aee92ddef98ea660cc7",
+      "markdownBodyBytes": 27174,
+      "relatedRequirementIds": [
+        "DG-001",
+        "DG-003",
+        "DG-015",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Open Database > Data Sources and Drivers or use Shift+Enter.",
+        "interaction": "Create, copy, delete, group, color and share database or DDL data sources; select schemas for introspection.",
+        "result": "The configured source appears in the Database tree with its chosen connection and display settings."
+      },
+      "nextSameInputCheck": "Compare New/Copy/Delete, folders and colors, schema selection, project sharing and reopened tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "data-sources-and-drivers-dialog.html",
+      "officialTitle": "Data Sources and Drivers dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/data-sources-and-drivers-dialog.html",
+      "markdownBodySha256": "9553f5c7543b438297e1ae4e2bcaff07a7ebe25f190a4ebd1a97b9e9f722a5d7",
+      "markdownBodyBytes": 48227,
+      "relatedRequirementIds": [
+        "DG-004",
+        "DG-005",
+        "DG-008",
+        "DG-010",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Open the Data Sources and Drivers dialog from the Database toolbar or Shift+Enter.",
+        "interaction": "Select source/driver in the left pane and configure General, Options, SSH/SSL, Schemas and Advanced tabs.",
+        "result": "The dialog saves a source and driver definition used for connection and introspection."
+      },
+      "nextSameInputCheck": "Compare left tree and controls, tab order, driver download, test connection, Apply/Cancel and persisted values.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-database-connections.html",
+      "officialTitle": "Configure connection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-database-connections.html",
+      "markdownBodySha256": "e8b37d0633e5e4b50d3e81eb083ad757bcd18403090000bab3f07bd1a7ec4d4d",
+      "markdownBodyBytes": 17772,
+      "relatedRequirementIds": [
+        "DG-013",
+        "DG-016",
+        "DG-017",
+        "DG-048",
+        "DG-049"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Open a data source's properties in Data Sources and Drivers.",
+        "interaction": "Configure time zone, keep-alive, idle disconnect, startup query, object filters, read-only mode, transaction mode and isolation.",
+        "result": "New sessions use the saved connection and transaction behavior."
+      },
+      "nextSameInputCheck": "Compare Options/Schemas tabs, read-only toggle, isolation selector, reconnect and live session state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connecting-to-a-database.html",
+      "officialTitle": "Connection to a database",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connecting-to-a-database.html",
+      "markdownBodySha256": "ef5ad146e5c05dccd8a36f80f0a7aef17cf676251bf4536652a136f01b1ae8cb",
+      "markdownBodyBytes": 5037,
+      "relatedRequirementIds": [
+        "DG-001",
+        "DG-047"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Create or select a data source in the Database tool window.",
+        "interaction": "Use its stored connection details to open a session, then inspect how consoles and editors share or separate sessions.",
+        "result": "A session connects to the DBMS and supports queries under the selected source."
+      },
+      "nextSameInputCheck": "Compare data-source versus session indicators, connect/disconnect, console session choice and failure state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "mysql.html",
+      "officialTitle": "MySQL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/mysql.html",
+      "markdownBodySha256": "f65ad41d0f785bf542381133ff616649ed78857943b8348f9c32a3ac1f31f278",
+      "markdownBodyBytes": 16055,
+      "relatedRequirementIds": [
+        "DG-001",
+        "DG-004",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > MySQL.",
+        "interaction": "Download the driver if needed, enter host/port/user/password/database or JDBC URL, Test Connection, choose schemas and confirm.",
+        "result": "A MySQL source appears in Database and introspects selected schemas after connection."
+      },
+      "nextSameInputCheck": "Compare New popup, driver download, URL/host form, test result, Schemas tab and created tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "postgresql.html",
+      "officialTitle": "PostgreSQL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/postgresql.html",
+      "markdownBodySha256": "b36a1b5c5a434464dececeb90cf8c221f3fc0a1ea2fa3d8e0a52ee49c7caa915",
+      "markdownBodyBytes": 17424,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-004",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Choose Database > New > Data Source > PostgreSQL.",
+        "interaction": "Download the driver, enter connection details, Test Connection, choose schemas and optional Kerberos settings.",
+        "result": "The PostgreSQL source connects and exposes selected database objects."
+      },
+      "nextSameInputCheck": "Compare PostgreSQL form, driver state, authentication variants, schema selector, test feedback and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "other-databases.html",
+      "officialTitle": "Databases with basic support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/other-databases.html",
+      "markdownBodySha256": "8df0c8bbd837f4d3d99ae34be7b58913b713642297be3687ac54dc6b1f0f788e",
+      "markdownBodyBytes": 11433,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-004"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "Use Database > New > Data Source > Other or create one from user JDBC driver files.",
+        "interaction": "Add driver libraries/class or paste JDBC URL and configure the resulting basic-support source.",
+        "result": "The IDE can connect to the selected DBMS with limited completion and introspection compared with complete support."
+      },
+      "nextSameInputCheck": "Compare Other submenu, custom driver dialog, library path, JDBC URL creation, test and basic-support limits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "data-source-templates.html",
+      "officialTitle": "Data source templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/data-source-templates.html",
+      "markdownBodySha256": "8ec5617260c7e0e64351ead64a1887b7cfba913666dd68beb119021f114d532b",
+      "markdownBodyBytes": 3118,
+      "relatedRequirementIds": [
+        "DG-015"
+      ],
+      "newRequirementCandidate": {
+        "id": "DG-CAND-111-002",
+        "title": "데이터 소스 템플릿 저장·재생성"
+      },
+      "workGroup": "database-connection",
+      "documented": {
+        "entry": "With Database and Backup and Sync plugins enabled, select a source in Data Sources and Drivers and click Save as Template.",
+        "interaction": "Name the template, then select it under Data Source Templates and click Create Data Source.",
+        "result": "A new source inherits the saved template settings."
+      },
+      "nextSameInputCheck": "Compare plugin prerequisites, Save as Template dialog, template list, Create Data Source and credential fields.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "quick-start-with-database-functionality.html",
+      "officialTitle": "Quick start with database functionality",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/quick-start-with-database-functionality.html",
+      "markdownBodySha256": "379cfbe6191b4eb736efc5a4b4d68aa0698ae901e38268e49cd5ac995513a860",
+      "markdownBodyBytes": 25015,
+      "relatedRequirementIds": [
+        "DG-001",
+        "DG-044",
+        "DG-059",
+        "DG-061"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "Open Database, create a data source and complete the test connection.",
+        "interaction": "Write and run SQL, explore schema objects, then view, sort and filter data in a table tab.",
+        "result": "The connected source exposes query output and browsable table records."
+      },
+      "nextSameInputCheck": "Compare full first-run sequence: empty state, source dialog, SQL console, result tab and data sort/filter.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "relational-databases.html",
+      "officialTitle": "Database Tools and SQL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/relational-databases.html",
+      "markdownBodySha256": "7854001656d32c68498ae0d17425f0f49fb4bf0a2f89a23058820c376f687dd1",
+      "markdownBodyBytes": 7089,
+      "relatedRequirementIds": [
+        "DG-003",
+        "IDEA-105"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "Enable Database Tools and SQL plugin in IntelliJ IDEA.",
+        "interaction": "Inspect available SQL/data tools and the Ultimate subscription conditions in the Database entry points.",
+        "result": "The Database tool window and related editing flows are available according to plugin and edition."
+      },
+      "nextSameInputCheck": "Compare plugin/edition state, Database rail entry, source creation and disabled-feature messaging.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "database-objects.html",
+      "officialTitle": "Database objects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/database-objects.html",
+      "markdownBodySha256": "fa5cfb9feae3cfb26d06330635cad4e9a0d70a1f9bca2b879bc3f5cac5600290",
+      "markdownBodyBytes": 3166,
+      "relatedRequirementIds": [
+        "DG-022",
+        "DG-023",
+        "DG-024",
+        "DG-026"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "Expand a connected data source in Database.",
+        "interaction": "Select physical or virtual objects and open their source, schema, data or code editor.",
+        "result": "Object-specific editors and dialogs expose structure and content."
+      },
+      "nextSameInputCheck": "Compare object tree kinds, icons, source/data tabs, virtual object action and context menu.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ddl-data-sources.html",
+      "officialTitle": "DDL data sources",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ddl-data-sources.html",
+      "markdownBodySha256": "e296a84b510fb411bd3138074e50ef1a07ba18b1851bfbaaef5e4fb4bfd770c4",
+      "markdownBodyBytes": 14638,
+      "relatedRequirementIds": [
+        "DG-084",
+        "DG-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "Choose New > Data Source > DDL, dump a live source or select existing SQL files.",
+        "interaction": "Assign files/folders and dialect, filter with scopes, create objects and resolve references in the virtual DDL model.",
+        "result": "The file-backed DDL source appears in Database for offline structure navigation."
+      },
+      "nextSameInputCheck": "Compare DDL source wizard, live dump, file picker, dialect, virtual tree and reference resolution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "import-data.html",
+      "officialTitle": "Import",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-data.html",
+      "markdownBodySha256": "1694600fb04739b3444990433ae9b25eb3535d2e319b85de9a54e2001c44171e",
+      "markdownBodyBytes": 24701,
+      "relatedRequirementIds": [
+        "DG-072",
+        "DG-073",
+        "DG-074"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "From Database, choose Import/Export > Import Data from File(s), copy tables, or Restore with a native tool.",
+        "interaction": "Choose CSV/tabular source, map columns and conversions in Import dialog, inspect preview, then execute import or MySQL/PostgreSQL restore.",
+        "result": "The destination table or schema receives mapped rows from the selected source."
+      },
+      "nextSameInputCheck": "Compare context entry, file picker, mapping tree, preview, conversion errors, destination and restore dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "modifying-source-code-of-database-objects.html",
+      "officialTitle": "Modify source code of database objects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/modifying-source-code-of-database-objects.html",
+      "markdownBodySha256": "e63c0d644f23bb7ff074c07d7bb730f85b2466ceded657da1fd9332f6bf6fc11",
+      "markdownBodyBytes": 10377,
+      "relatedRequirementIds": [
+        "DG-081",
+        "DG-083"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "Open a view, routine or trigger source from Database and edit it.",
+        "interaction": "Load object source, inspect pending status and diff against server version, then submit or discard changes.",
+        "result": "The source editor and Database Changes pane track the object's local versus stored definition."
+      },
+      "nextSameInputCheck": "Compare source loading, modified colors, Diff, Submit/Roll back and server DDL after apply.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-sql-files.html",
+      "officialTitle": "Run SQL files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-sql-files.html",
+      "markdownBodySha256": "d7dc4a2e118e67d0f0a34ef97b896cab17318eb0a4baca6cdd834e0dc3a7b30a",
+      "markdownBodyBytes": 12901,
+      "relatedRequirementIds": [
+        "DG-044",
+        "DG-045",
+        "DG-050",
+        "DG-052"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "Open an SQL file and select a data source or choose Run SQL Script from Database.",
+        "interaction": "Run the file for one or several sources, attach/switch/detach its data source, stop execution and inspect output.",
+        "result": "Statements execute against selected sessions and output appears in Database Output."
+      },
+      "nextSameInputCheck": "Compare run menu, source selector, multi-source prompt, stop control, Output tab and attachment indicator.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cross-database-queries.html",
+      "officialTitle": "Cross-database queries",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cross-database-queries.html",
+      "markdownBodySha256": "c1f6f426fa169719c9974f61d2e4c1d580848b9ac3109cd365ea13deb1ef0dab",
+      "markdownBodyBytes": 4468,
+      "relatedRequirementIds": [
+        "DG-092",
+        "DG-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "database-workflow",
+      "documented": {
+        "entry": "In Database choose Add > Workspace Data Source.",
+        "interaction": "Open its query console and reference tables from other sources with the documented special syntax and completion.",
+        "result": "The DuckDB-backed workspace executes cross-source queries and shows combined results."
+      },
+      "nextSameInputCheck": "Compare workspace creation, source qualifiers, completion, query output and unsupported source/error behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "how-to-move-to-intellij-idea-from-vs-code.html",
+      "officialTitle": "Migrate from VS Code to IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/how-to-move-to-intellij-idea-from-vs-code.html",
+      "markdownBodySha256": "611b49bac75b8cbe7de294a94b66d1d577ede8f8a2921bea9af63e8ed3198408",
+      "markdownBodyBytes": 11003,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-runtime",
+      "documented": {
+        "entry": "Use the IntelliJ project open/create flow and optionally import settings from VS Code.",
+        "interaction": "Switch keymap/theme, install needed plugins and use Search Everywhere, Project and build-tool views for familiar workflows.",
+        "result": "The imported project and selected preferences become available in IntelliJ IDEA."
+      },
+      "nextSameInputCheck": "Compare import-settings prompt, project open, keymap choice, plugin screen and resulting layout.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "supported-java-versions.html",
+      "officialTitle": "Supported Java versions and features",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/supported-java-versions.html",
+      "markdownBodySha256": "4493d0fc080189a5f51860430ec1497d66c42ea06dbe575df029bbc8f22b3f69",
+      "markdownBodyBytes": 52728,
+      "relatedRequirementIds": [
+        "IDEA-042"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-runtime",
+      "documented": {
+        "entry": "Choose a project or module JDK and language level in project setup.",
+        "interaction": "Compare the documented Java-version support table to selectable SDK/language levels and feature highlighting.",
+        "result": "The chosen Java language level governs accepted syntax and inspections."
+      },
+      "nextSameInputCheck": "Compare wizard JDK list, Project Structure language level, code feature warning and build result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "enabling-java-ee-application-support.html",
+      "officialTitle": "Enterprise application support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/enabling-java-ee-application-support.html",
+      "markdownBodySha256": "c5e355003fe7ae91aa5ec61d5b36717bd2febefd393a25adec13c743d42d6515",
+      "markdownBodyBytes": 3636,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-runtime",
+      "documented": {
+        "entry": "Select a module and enable enterprise/Jakarta EE support in Project Structure.",
+        "interaction": "Manage deployment descriptors and artifacts, or invoke package/class migration from Java EE to Jakarta EE.",
+        "result": "The module gains the selected enterprise facet and deployable artifacts."
+      },
+      "nextSameInputCheck": "Compare module context action, facet/deployment pages, artifact output and migration preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "run-and-debug-a-spring-boot-application-using-docker-compose.html",
+      "officialTitle": "Run and debug a Spring Boot application using Docker Compose",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-and-debug-a-spring-boot-application-using-docker-compose.html",
+      "markdownBodySha256": "a0ecf1f5b6ed2382603e7cfb063b37d9e01d1d654dace31bf048ec7acbf66e8c",
+      "markdownBodyBytes": 7812,
+      "relatedRequirementIds": [
+        "IDEA-057",
+        "IDEA-073",
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-runtime",
+      "documented": {
+        "entry": "Choose File > New > Project from Version Control to clone the sample Spring Boot/MySQL project.",
+        "interaction": "Set a Docker Compose Run on target for Boot, add a DB service run configuration before launch, then run/debug and connect to MySQL.",
+        "result": "Both containers start and breakpoints stop in the Spring application with database service available."
+      },
+      "nextSameInputCheck": "Compare clone/window choice, target wizard, Before Launch order, Services output, DB source and breakpoint.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "test-management-systems.html",
+      "officialTitle": "Get started with TMS integration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/test-management-systems.html",
+      "markdownBodySha256": "e2c96eca90ed8f3139215a7acd083ec1dc94bed0cef15646d3b5d9d77577530c",
+      "markdownBodyBytes": 8164,
+      "relatedRequirementIds": [
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-111-003",
+        "title": "테스트 관리 시스템 연결·케이스 탐색"
+      },
+      "workGroup": "project-and-runtime",
+      "documented": {
+        "entry": "Enable Test Management plugin and open Settings > Tools > TMS.",
+        "interaction": "Connect a supported TestRail server, browse/filter/search cases in TMS, preview referenced items and generate unit tests.",
+        "result": "The TMS tool window links remote test cases to code and highlights automation candidates."
+      },
+      "nextSameInputCheck": "Compare plugin condition, connection form, TMS rail, filter, /tms search, comment preview and generated test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "work-with-gradle-dependency-diagram.html",
+      "officialTitle": "Gradle dependencies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-gradle-dependency-diagram.html",
+      "markdownBodySha256": "3c4fef838ac2c2ff9d12f585353f85cdd9e0c7b013fed7462b2dcb5602a2a110",
+      "markdownBodyBytes": 11369,
+      "relatedRequirementIds": [
+        "IDEA-070",
+        "IDEA-023"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-and-runtime",
+      "documented": {
+        "entry": "Open a Gradle project and click Show Dependencies in the Gradle tool window.",
+        "interaction": "Inspect dependency graph, change visibility, show path/neighbors, search nodes and open Dependency Analyzer.",
+        "result": "The diagram and analyzer display resolved dependency relationships."
+      },
+      "nextSameInputCheck": "Compare Gradle toolbar button, graph context actions, search popup, Analyzer pane and selected dependency path.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

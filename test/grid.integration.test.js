@@ -97,6 +97,36 @@ live('LIVE GRID: typed NULL/JSON/blob/bigint/decimal updates and inserts survive
   await assert.rejects(service.applyChangeSet({ reviewId: review.reviewId }), { code: 'ROCKETBRAIN_GRID_STALE' });
 }));
 
+live('LIVE GRID: reviewed SQL expressions evaluate on MySQL/MariaDB and survive recovery rebinding', () => withGrid(async ({ service, observer, name }) => {
+  await service.setReadOnly(false);
+  const preview = await service.previewTable(name);
+  const requested = { modelId: preview.edit.modelId,
+    updates: [{ rowId: preview.edit.rowIds[0], values: {
+      label: { kind: 'expression', text: "CONCAT(label, '_expr')" },
+      exact_value: { kind: 'expression', text: 'DEFAULT' },
+      json_value: { kind: 'expression', text: "JSON_OBJECT('a', 2)" }
+    } }],
+    inserts: [{ values: { id: '3', label: { kind: 'expression', text: "CONCAT('Ins', 'ert')" },
+      exact_value: { kind: 'expression', text: '2 * 3' } } }] };
+  const first = service.reviewChangeSet(requested);
+  assert.match(first.statements[0].sql, /`label`=\(CONCAT\(label, '_expr'\)\)/);
+  assert.match(first.statements[0].sql, /`exact_value`=DEFAULT/);
+  assert.deepEqual(first.statements[0].parameters, ['1']);
+  const saved = await service.captureChangeSetReview({ sessionId: 'default', reviewId: first.reviewId });
+  const rebound = await service.rebindChangeSetReview({ sessionId: 'default', modelId: preview.edit.modelId, saved });
+  assert.deepEqual(rebound.updates[0].values.label, { kind: 'expression', text: "CONCAT(label, '_expr')" });
+  const second = service.reviewChangeSet({ modelId: preview.edit.modelId, ...rebound });
+  assert.deepEqual(second.statements, first.statements);
+  const applied = await service.applyChangeSet({ reviewId: second.reviewId });
+  assert.equal(applied.committed, true);
+  const rows = (await observer.query('SELECT id,label,exact_value,json_value FROM ' + q(name) + ' WHERE id IN (1,3) ORDER BY id'))[0];
+  assert.equal(rows[0].label, 'Alpha_expr');
+  assert.equal(String(rows[0].exact_value), '0.00000000');
+  assert.deepEqual(typeof rows[0].json_value === 'string' ? JSON.parse(rows[0].json_value) : rows[0].json_value, { a: 2 });
+  assert.equal(rows[1].label, 'Insert');
+  assert.equal(String(rows[1].exact_value), '6.00000000');
+}));
+
 live('LIVE GRID: independent server update conflicts with the snapshot and savepoint preserves earlier user work', () => withGrid(async ({ service, observer, name }) => {
   await service.setReadOnly(false); await service.setAutocommit(false);
   await service.query('UPDATE transaction_probe SET value_text=? WHERE id=1', { values: ['earlier user work'] });

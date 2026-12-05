@@ -49,7 +49,13 @@ function workstation(folder, values) {
         if (present) return present;
         const opening = { uri: address, version: 1, languageId: 'sql', isClosed: false,
           text: address.scheme === 'file' ? await fs.readFile(address.fsPath, 'utf8') : Buffer.from(providers.get(address.scheme).readFile(address)).toString('utf8'),
-          getText(selection) { return selection ? this.text.slice(selection.start, selection.end) : this.text; }, offsetAt(position) { return position; } };
+          getText(selection) { return selection ? this.text.slice(selection.start, selection.end) : this.text; },
+          offsetAt(position) { return position; },
+          positionAt(offset) {
+            const before = this.text.slice(0, Math.max(0, Math.min(this.text.length, offset)));
+            const lines = before.split(/\r\n|\r|\n/);
+            return { line: lines.length - 1, character: lines.at(-1).length };
+          } };
         this.textDocuments.push(opening);
         return opening;
       }

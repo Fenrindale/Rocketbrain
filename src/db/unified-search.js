@@ -51,7 +51,8 @@ function sourceIssue(code) {
 }
 
 async function searchDatabaseText(query, context, options, assertCurrent = () => {}) {
-  const term = normalizeTerm(options?.term);
+  // Kind-only Search Everywhere commands deliberately omit the name term.
+  const term = options?.term === undefined && options?.kinds ? undefined : normalizeTerm(options?.term);
   const requested = options?.schemas ?? [context.database];
   if (!Array.isArray(requested) || !requested.length || requested.length > limits.schemas || new Set(requested).size !== requested.length) {
     throw Error('Choose one to eight different live schemas.');
@@ -70,13 +71,14 @@ async function searchDatabaseText(query, context, options, assertCurrent = () =>
   const names = [], ddl = [];
   if (!scannedSchemas.length) return { names, ddl, coverage };
 
-  const inventory = await searchInventory(query, context, { schemas: scannedSchemas, term, limit: limits.names });
+  const inventory = await searchInventory(query, context, { schemas: scannedSchemas, term,
+    kinds: options?.kinds, limit: limits.names });
   coverage.namesLimited = inventory.limited;
   coverage.unsupportedNames += inventory.unsupported;
   const extra = { count: 0 };
   for (const object of inventory.items) pushLimited(names, extra, { type: 'database-name', label: qualified(object), object });
   assertCurrent();
-  if (options?.includeDdl === false) {
+  if (options?.includeDdl === false || term === undefined) {
     coverage.sourceSkipped = true;
     coverage.extraResults = extra.count;
     return { names, ddl, coverage };

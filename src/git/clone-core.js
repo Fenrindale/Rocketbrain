@@ -6,6 +6,25 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const providers = new Set(['url', 'github', 'githubEnterprise', 'gitlab']);
+const validationMessages = new Set([
+  'Choose a repository source.',
+  'Enter a valid repository URL.',
+  'Use a supported repository URL without embedded credentials.',
+  'Use an HTTPS, SSH, or local repository path.',
+  'Choose an absolute destination folder.',
+  'Choose a project folder below a drive root.',
+  'Shallow history must be 1 to 1000000 commits.',
+  'Choose whether to clone submodules.',
+  'Enter the GitHub Enterprise server.',
+  'Use GitHub Enterprise for a custom GitHub server.',
+  'Use an HTTPS or SSH repository URL on the selected account server.',
+  'A token can only be used with HTTPS on its selected account server.',
+  'Use an HTTPS server address without credentials or a path.'
+]);
+
+function validationFailureMessage(error) {
+  return validationMessages.has(error?.message) ? error.message : 'Enter a valid repository URL and destination.';
+}
 
 function fail(code, message) { return { status: 'failed', code, message }; }
 
@@ -79,12 +98,14 @@ function progressFromLine(line) {
 
 function gitFailure(flags, code) {
   const exitCode = Number.isInteger(code) && code >= 0 && code <= 255 ? code : undefined;
-  const category = flags.submodule ? 'submodule' : flags.auth ? 'authentication' :
+  const category = flags.sso ? 'sso-authorization' : flags.submodule ? 'submodule' : flags.auth ? 'authentication' :
     flags.certificate ? 'certificate' : flags.notFound ? 'repository-access' :
     flags.network ? 'transport' : 'unknown';
   const diagnostic = { phase: 'git-clone', category, ...(exitCode === undefined ? {} : { exitCode }) };
   const details = {
     authentication: ['authentication-failed', 'Repository authentication failed. Sign in to the selected account or check its token and repository permission.'],
+    'sso-authorization': ['sso-authorization-required',
+      'Authorize the selected token or SSH key for the organization in GitHub SSO, then retry the clone.'],
     certificate: ['certificate-error', 'The Git server certificate could not be verified. Check the trusted certificate configuration for this server.'],
     'repository-access': ['repository-not-found', 'The repository was not found or access was denied. Check the repository URL and account permission.'],
     transport: ['network-error', 'The Git server could not be reached. Check the network, proxy, and server address.'],
@@ -108,10 +129,18 @@ function safeTemporaryTarget(parent, staging, prefix) {
 }
 
 const PUBLISH_RETRY_DELAYS = [100, 250, 500, 1000, 2000, 4000, 8000, 8000];
+// Large Windows checkouts can keep directory handles briefly after git exits.
+// Allow up to 87.85 seconds for those handles to clear before abandoning an
+// otherwise completed clone. Other platforms retain the existing 23.85s budget.
+const WINDOWS_PUBLISH_RETRY_DELAYS = [...PUBLISH_RETRY_DELAYS, ...Array(8).fill(8000)];
 const TRANSIENT_PUBLISH_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 async function publishClone(io, staging, destination, options) {
-  const retryDelays = options.publishRetryDelays || PUBLISH_RETRY_DELAYS;
+  const platform = options.publishPlatform || process.platform;
+  const retryDelays = options.publishRetryDelays ||
+    (platform === 'win32' ? WINDOWS_PUBLISH_RETRY_DELAYS : PUBLISH_RETRY_DELAYS);
+  const wait = options.publishDelay || delay;
+  options.onProgress?.({ phase: 'publish' });
   for (let attempt = 0; ; attempt++) {
     if (options.signal?.aborted) return { status: 'cancelled' };
     if (await exists(destination, io)) return fail('destination-exists',
@@ -125,7 +154,8 @@ async function publishClone(io, staging, destination, options) {
         ...fail('publish-failed', 'Git finished, but the cloned folder could not be placed at its destination. Check file locks and access permissions.'),
         diagnostic: { phase: 'publish', category: 'filesystem', code: error.code }
       };
-      try { await delay(retryDelays[attempt], undefined, { signal: options.signal }); }
+      options.onProgress?.({ phase: 'publish', retry: attempt + 1 });
+      try { await wait(retryDelays[attempt], undefined, { signal: options.signal }); }
       catch (waitError) {
         if (waitError.name === 'AbortError') return { status: 'cancelled' };
         throw waitError;
@@ -137,7 +167,7 @@ async function publishClone(io, staging, destination, options) {
 async function runGitClone(request, options = {}) {
   let input;
   try { input = validateCloneRequest(request); }
-  catch (error) { return fail('invalid-request', error.message); }
+  catch (error) { return fail('invalid-request', validationFailureMessage(error)); }
   const io = options.fs || fs;
   const launch = options.spawn || spawn;
   const parent = path.dirname(input.destination);
@@ -157,7 +187,7 @@ async function runGitClone(request, options = {}) {
       cwd: parent, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, ...(options.env || {}) }
     });
-    const flags = { auth: false, certificate: false, notFound: false, network: false, submodule: false };
+    const flags = { auth: false, sso: false, certificate: false, notFound: false, network: false, submodule: false };
     let fragment = '';
     const onText = chunk => {
       fragment = (fragment + String(chunk)).slice(-2048);
@@ -165,6 +195,7 @@ async function runGitClone(request, options = {}) {
       fragment = lines.pop() || '';
       for (const line of lines) {
         flags.auth ||= /Authentication failed|could not read Username|HTTP 401|HTTP 403|HTTP Basic: Access denied|terminal prompts disabled|permission denied \(publickey\)/i.test(line);
+        flags.sso ||= /SAML\s*(?:SSO|single.sign.on)|single.sign.on.*(?:required|authorized)|(?:authorize|authorized).*SSO/i.test(line);
         flags.certificate ||= /SSL certificate problem|certificate verify failed/i.test(line);
         flags.notFound ||= /repository not found|not found or you do not have permission/i.test(line);
         flags.network ||= /Could not resolve host|Connection timed out|Failed to connect|network is unreachable|Connection refused/i.test(line);
@@ -226,4 +257,5 @@ async function runGitClone(request, options = {}) {
   return result;
 }
 
-module.exports = { normalizedServer, validateCloneRequest, progressFromLine, runGitClone, safeTemporaryTarget };
+module.exports = { normalizedServer, validateCloneRequest, validationFailureMessage, progressFromLine,
+  runGitClone, safeTemporaryTarget };

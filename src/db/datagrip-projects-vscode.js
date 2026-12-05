@@ -21,6 +21,7 @@ const commands = {
   detachDefault: 'rocketbrain.db.project.detachDefaultDirectory',
   noteClone: 'rocketbrain.db.project.noteClonedDirectory',
   openClone: 'rocketbrain.db.project.openClonedDirectory',
+  currentKind: 'rocketbrain.db.project.currentKind',
   mappings: 'rocketbrain.db.project.directoryMappings',
   applyMappings: 'rocketbrain.db.project.applyDirectoryMappings',
   mapGit: 'rocketbrain.db.project.mapGitDirectory',
@@ -284,15 +285,25 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     return { status: 'noted' };
   }
 
+  function currentProjectKind() {
+    ready();
+    return { status: 'listed', projectKind: vscode.workspace.workspaceFolders?.length ? 'folder' :
+      defaultProject ? 'default' : 'none' };
+  }
+
   async function openClonedDirectory(input) {
     const uri = await clonedDirectory(input);
+    if (input?.placement !== undefined && input.placement !== 'attach') {
+      throw Error('Choose a supported cloned project placement.');
+    }
     const prior = context.globalState.get(clonedProjectsKey);
     const roots = Array.isArray(prior) ? prior.filter(value => typeof value === 'string' && path.isAbsolute(value)) : [];
     await context.globalState.update(clonedProjectsKey,
       [uri.fsPath, ...roots.filter(value => !sameDirectory(value, uri.fsPath))].slice(0, 30));
     let result;
     try {
-      result = await openProjectUri(uri, input?.openInNewWindow === false ? 'thisWindow' : 'newWindow',
+      result = await openProjectUri(uri, input?.placement === 'attach' ? 'attach' :
+        input?.openInNewWindow === false ? 'thisWindow' : 'newWindow',
         { reviewedTrust: input?.safeMode === true ? 'safe-mode' : 'trusted' });
     } catch (error) {
       await context.globalState.update(clonedProjectsKey, prior);
@@ -303,6 +314,9 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       return { status: 'cancelled', step: 'open-folder' };
     }
     lastClonedDirectory = undefined;
+    if (['attached', 'attached-default', 'already-attached'].includes(result?.state)) {
+      return { status: 'attached', path: uri.fsPath, model: 'datagrip' };
+    }
     return { status: 'opening', path: uri.fsPath, model: 'datagrip',
       safeMode: input?.safeMode === true, requiresContinuation: false };
   }
@@ -691,7 +705,8 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     try {
       return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory,
         detachDefault: detachDefaultDirectory,
-        noteClone: noteClonedDirectory, openClone: openClonedDirectory, mappings: directoryMappings,
+        noteClone: noteClonedDirectory, openClone: openClonedDirectory, currentKind: currentProjectKind,
+        mappings: directoryMappings,
         applyMappings: applyDirectoryMappings, mapGit: mapGitDirectory,
         enableGit: enableVersionControlIntegration })[name](...args);
     } catch (error) {
@@ -700,7 +715,8 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     } finally { busy = false; }
   }));
   return { newProject, openProject, recentProjects, attachDirectory, detachDefaultDirectory, openProjectUri, recentUris,
-    noteClonedDirectory, openClonedDirectory, directoryMappings, applyDirectoryMappings, mapGitDirectory,
+    noteClonedDirectory, openClonedDirectory, currentProjectKind, directoryMappings,
+    applyDirectoryMappings, mapGitDirectory,
     enableVersionControlIntegration,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };
 }

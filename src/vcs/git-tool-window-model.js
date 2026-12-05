@@ -17,6 +17,7 @@ const samePath = (left, right) => process.platform === 'win32'
   : path.resolve(left) === path.resolve(right);
 const maxCommits = 120;
 const maxRefs = 500;
+const tagRefPrefix = 'refs/tags/';
 
 function lines(bytes) { return decode(bytes).split(/\r?\n/).filter(Boolean); }
 
@@ -30,6 +31,51 @@ function parseRefs(bytes) {
     refs.push({ ref: parts[0], head: parts[1], current: parts[2] === '*' });
   }
   return refs;
+}
+
+function parseTags(bytes) {
+  const tags = [];
+  for (const record of lines(bytes)) {
+    const parts = record.split('\0');
+    if (parts.length !== 4 || !parts[0].startsWith(tagRefPrefix) ||
+        !fullHash.test(parts[1]) || !['commit', 'tag', 'tree', 'blob'].includes(parts[2]) ||
+        (parts[3] && !fullHash.test(parts[3]))) {
+      throw Error('Git returned an unrecognized tag list. Refresh the Log window.');
+    }
+    tags.push({ ref: parts[0], name: parts[0].slice(tagRefPrefix.length),
+      object: parts[1], kind: parts[2], target: parts[3] || parts[1] });
+  }
+  return tags;
+}
+
+async function tagSnapshot(repo) {
+  const tags = parseTags(await gitRead(repo.root, ['for-each-ref', '--count=' + maxRefs,
+    '--sort=-creatordate', '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(*objectname)',
+    tagRefPrefix], { localOnly: true }));
+  const remoteNames = lines(await gitRead(repo.root, ['remote'], { localOnly: true }));
+  return { tags, remotes: remoteNames.filter(name => /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name)) };
+}
+
+async function validTagName(root, name) {
+  if (typeof name !== 'string' || !name || name.length > 200 || /^-/.test(name) || /[\0\r\n]/.test(name)) {
+    throw Error('Enter a valid Git tag name.');
+  }
+  try {
+    await invokeGit(root, ['check-ref-format', tagRefPrefix + name], undefined, { localOnly: true });
+  } catch { throw Error('Enter a valid Git tag name.'); }
+  return tagRefPrefix + name;
+}
+
+async function resolveTagCommit(root, revision) {
+  if (typeof revision !== 'string' || !revision || revision.length > 200 || /^-/.test(revision) ||
+      /[\0\r\n]/.test(revision)) throw Error('Enter a commit hash, branch, tag, or HEAD.');
+  try {
+    const { stdout } = await invokeGit(root, ['rev-parse', '--verify', '--end-of-options',
+      revision + '^{commit}'], undefined, { localOnly: true });
+    const commit = decode(stdout).trim();
+    if (fullHash.test(commit)) return commit;
+  } catch { /* Git rejected this revision. */ }
+  throw Error('The selected revision does not resolve to a local commit.');
 }
 
 function parseLog(bytes) {
@@ -153,7 +199,9 @@ async function logSnapshot(repo, branchRef = null) {
     '--format=%H%x00%P%x00%an%x00%aI%x00%s%x00%D%x00', '-z', '--no-show-signature',
     ...(branchRef ? [branchRef] : ['--all'])];
   const commits = parseLog(await gitRead(repo.root, args, { localOnly: true }));
-  return { repositoryKey: repo.key, branchRef, refs, commits, truncated: commits.length === maxCommits };
+  const { tags, remotes } = await tagSnapshot(repo);
+  return { repositoryKey: repo.key, branchRef, refs, tags, remotes, commits,
+    truncated: commits.length === maxCommits, tagsTruncated: tags.length === maxRefs };
 }
 
 async function commitDetails(repo, id) {
@@ -227,6 +275,68 @@ async function gitWrite(repo, args) {
   }
 }
 
+async function createTag(repo, folders, mappedRoots, { name, revision, message = '', force = false, expectedObject = null }) {
+  await currentRepository(repo, folders, mappedRoots);
+  const ref = await validTagName(repo.root, name);
+  if (typeof message !== 'string' || message.length > 10000 || /\0/.test(message)) {
+    throw Error('Enter a tag message of at most 10,000 characters.');
+  }
+  const commit = await resolveTagCommit(repo.root, revision);
+  const existing = (await tagSnapshot(repo)).tags.find(item => item.ref === ref);
+  if (existing && (!force || existing.object !== expectedObject)) {
+    throw Error('This tag already exists or changed. Refresh the Log window before replacing it.');
+  }
+  if (!existing && expectedObject) throw Error('The tag changed. Refresh the Log window.');
+  await currentRepository(repo, folders, mappedRoots);
+  await gitWrite(repo, ['-c', 'tag.gpgSign=false', 'tag', ...(message.trim() ? ['-a', '-m', message] : []),
+    ...(force ? ['-f'] : []), name, commit]);
+  return { ref, commit };
+}
+
+async function deleteTag(repo, folders, mappedRoots, expected) {
+  await currentRepository(repo, folders, mappedRoots);
+  const ref = await validTagName(repo.root, expected?.name);
+  const current = (await tagSnapshot(repo)).tags.find(item => item.ref === ref);
+  if (!current || current.object !== expected.object) throw Error('This tag changed. Refresh the Log window.');
+  await currentRepository(repo, folders, mappedRoots);
+  await gitWrite(repo, ['update-ref', '-d', ref, current.object]);
+}
+
+async function remotePushUrl(repo, remote) {
+  if (typeof remote !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(remote) ||
+      !(await tagSnapshot(repo)).remotes.includes(remote)) throw Error('Select a configured Git remote.');
+  const { stdout } = await invokeGit(repo.root, ['remote', 'get-url', '--push', '--all', remote],
+    undefined, { localOnly: true });
+  const urls = lines(stdout);
+  if (urls.length !== 1) throw Error('This remote has multiple push destinations. Review them in Git settings.');
+  const url = urls[0];
+  if (!url || /[\0\r\n]/.test(url)) throw Error('The selected Git remote has no usable push URL.');
+  return url;
+}
+
+async function pushTag(repo, folders, mappedRoots, expected, remote, expectedUrl) {
+  await currentRepository(repo, folders, mappedRoots);
+  const ref = await validTagName(repo.root, expected?.name);
+  const current = (await tagSnapshot(repo)).tags.find(item => item.ref === ref);
+  if (!current || current.object !== expected.object) throw Error('This tag changed. Refresh the Log window.');
+  if (!expectedUrl || await remotePushUrl(repo, remote) !== expectedUrl) {
+    throw Error('The Git remote changed. Review its destination again before pushing.');
+  }
+  await currentRepository(repo, folders, mappedRoots);
+  try {
+    const env = writeEnvironment();
+    delete env.GIT_ALLOW_PROTOCOL;
+    env.GCM_INTERACTIVE = 'never';
+    await run('git', ['--literal-pathspecs', '-c', 'core.fsmonitor=false',
+      '-c', 'credential.interactive=never', 'push', '--porcelain', '--', remote, ref + ':' + ref], {
+      cwd: repo.root, env, windowsHide: true, timeout: 60000, maxBuffer: 1024 * 1024, encoding: 'buffer'
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') throw Error('Install Git on the extension host PATH.');
+    throw Error('Git could not push this tag. Check remote permissions and whether that tag already exists remotely.');
+  }
+}
+
 async function verifiedSnapshot(repo, folders, expected) {
   await currentRepository(repo, folders);
   const now = await commitSnapshot(repo);
@@ -273,4 +383,5 @@ async function commitStaged(repo, folders, expected, message) {
 }
 
 module.exports = { parseRefs, parseLog, parseChangedFiles, workspaceRepositories, currentRepository,
-  logSnapshot, commitDetails, commitFileDiff, workingFileDiff, commitSnapshot, stageFile, unstageFile, commitStaged };
+  logSnapshot, commitDetails, commitFileDiff, workingFileDiff, commitSnapshot, stageFile, unstageFile, commitStaged,
+  parseTags, tagSnapshot, createTag, deleteTag, remotePushUrl, pushTag };

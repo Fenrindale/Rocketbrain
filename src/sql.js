@@ -1,6 +1,6 @@
 'use strict';
 // Delimit SQL using visible editor syntax; execution is additionally checked by each backend.
-function statementAt(text, offset, { dialect = 'mysql' } = {}) {
+function statementRangeAt(text, offset, { dialect = 'mysql' } = {}) {
   const ranges = [];
   let start = 0, quote = '', lineComment = false, blockComment = false;
   for (let i = 0; i < text.length; i++) {
@@ -25,11 +25,12 @@ function statementAt(text, offset, { dialect = 'mysql' } = {}) {
   const previous = ranges[index - 1];
   if (previous?.sql && /^[\t ]*$/.test(text.slice(ranges[index].start, bounded)) &&
       /^[\t ]*(?:\r|\n|$)/.test(text.slice(bounded))) {
-    return previous.sql;
+    return previous;
   }
-  if (index >= 0 && ranges[index].sql) return ranges[index].sql;
-  return ranges.filter(r => r.end <= bounded && r.sql).at(-1)?.sql || ranges.find(r => r.sql)?.sql || '';
+  if (index >= 0 && ranges[index].sql) return ranges[index];
+  return ranges.filter(r => r.end <= bounded && r.sql).at(-1) || ranges.find(r => r.sql) || { start: 0, end: 0, sql: '' };
 }
+function statementAt(text, offset, options) { return statementRangeAt(text, offset, options).sql; }
 function spreadsheetText(value) {
   let text = value == null ? '' : (typeof value === 'object' ? JSON.stringify(value) : String(value));
   // Spreadsheet programs can interpret these prefixes as formulas, even inside CSV quotes.
@@ -42,4 +43,4 @@ function csvCell(value) {
 function toCsv(result) {
   return '\uFEFF' + [result.columns, ...result.rows].map(row => row.map(csvCell).join(',')).join('\r\n');
 }
-module.exports = { statementAt, toCsv, spreadsheetText };
+module.exports = { statementAt, statementRangeAt, toCsv, spreadsheetText };

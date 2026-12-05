@@ -91,3 +91,27 @@ test('Project Structure rejects a live JDT source-path mismatch without mutation
   assert.deepEqual(f.requests.map(([name]) => name), ['java.project.getSettings']);
   f.registration.dispose();
 });
+
+test('Project Structure reads committed Spring support from created source-project metadata', async t => {
+  const f = fixture(); t.after(() => fs.rmSync(f.workspace, { recursive: true, force: true }));
+  const metadata = path.join(f.projectRoot, '.rocketbrain', 'project.json');
+  fs.mkdirSync(path.dirname(metadata));
+  fs.writeFileSync(metadata, JSON.stringify({ name: 'Named differently', modules: [{ root: '.', name: 'project' }],
+    frameworks: ['spring'], frameworkFiles: [{ relative: 'src/Config.java', kind: 'spring-configuration-java' }],
+    frameworkScanIncomplete: false }));
+  const opened = await f.run('open');
+  assert.deepEqual(opened.projects[0].facets, [{ id: 'spring', name: 'Spring',
+    files: [{ relative: 'src/Config.java', kind: 'spring-configuration-java' }],
+    scanIncomplete: false }]);
+  fs.writeFileSync(metadata, JSON.stringify({ modules: [{ root: '.', name: 'project' }],
+    frameworks: ['spring'], frameworkFiles: [{ relative: '../outside.xml', kind: 'spring-beans-xml' }] }));
+  assert.deepEqual((await f.run('open')).projects[0].facets, []);
+  fs.unlinkSync(metadata);
+  fs.writeFileSync(path.join(f.projectRoot, 'Standalone.rbproject'), JSON.stringify({
+    modules: [{ root: '.', name: 'project' }], frameworks: ['spring'],
+    frameworkFiles: [{ relative: 'src/context.xml', kind: 'spring-beans-xml' }]
+  }));
+  assert.deepEqual((await f.run('open')).projects[0].facets[0].files,
+    [{ relative: 'src/context.xml', kind: 'spring-beans-xml' }]);
+  f.registration.dispose();
+});

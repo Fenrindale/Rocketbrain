@@ -22,9 +22,13 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
     if (!eligible()) return;
     admitted=true;
     void start().then(started => {
-      if (started === false && !closed) {
+      const incomplete = started === false || started && typeof started.state === 'string' &&
+        !['starting', 'running'].includes(started.state);
+      if (incomplete && !closed) {
+        // A configuration-required or disabled engine is not an admitted Java
+        // session. Wait for a settings, workspace or mode event before retrying;
+        // retrying immediately here would spin on the same missing setting.
         admitted=false;
-        check();
       }
     }).catch(error => {
       // A failed launch must not permanently consume the automatic start slot.
@@ -54,12 +58,27 @@ function registerJavaAutostart(vscode,start,reportError,allowsStart=()=>true) {
   }};
 }
 
-function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, onAttempt = () => {} }) {
+function shouldRestartJavaAfterSettings({ desktop, modeActive, admitted, hasClient, canStart, state }) {
+  return !desktop || modeActive && (admitted || hasClient || canStart &&
+    ['configuration-required', 'disabled', 'error'].includes(state));
+}
+
+function definitionUnavailableReason({ disposed, containerOwner, modeActive, trusted, enabled, hasClient, javaHome, serverPath }) {
+  if (disposed) return 'disposed';
+  if (containerOwner) return 'container-owned';
+  if (!modeActive) return 'java-mode-inactive';
+  if (!trusted) return 'workspace-untrusted';
+  if (!enabled) return 'java-disabled';
+  if (!hasClient && (!javaHome || !serverPath)) return 'engine-unconfigured';
+  return undefined;
+}
+
+function registerJavaDefinitionStartup(vscode, { start, provider, isAvailable, unavailableReason = () => 'unknown', onAttempt = () => {} }) {
   return vscode.languages.registerDefinitionProvider(javaDocumentSelector, {
     async provideDefinition(document, position, token) {
       onAttempt('request');
       if (token.isCancellationRequested) { onAttempt('cancelled'); return; }
-      if (!isAvailable()) { onAttempt('unavailable'); return; }
+      if (!isAvailable()) { onAttempt('unavailable', unavailableReason()); return; }
       if (provider(document)) { onAttempt('provider-ready'); return; }
       const version = document.version;
       try {
@@ -152,6 +171,7 @@ function createProjectModelRefresh({ eligible, refresh, retryable = () => false,
   return schedule;
 }
 
-module.exports = {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+module.exports = {registerJavaAutostart, shouldRestartJavaAfterSettings,
+  registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
   javaDocumentSelector,
   createProjectModelRefresh, javaEngineAllowed};

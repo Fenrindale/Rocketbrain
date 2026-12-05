@@ -121,22 +121,27 @@ class TableEditor {
     } finally { this.onStatus(); }
     return id;
   }
-  async open({ table, sessionId, sql, filters = [], relation, surface, tableKey, onBegin }) {
+  async open({ table, sessionId, sql, filters = [], relation, surface, tableKey, onBegin, connect }) {
     const current = this.connection();
     if (!current.mysql || !this.trusted()) throw new Error('Connect to MySQL or MariaDB in a trusted workspace first.');
-    const session = current.db.getSessionState(sessionId);
+    // A cached Explorer object may still be opened when the server is unavailable.
+    // Create its central tab before attempting a new table session, then retain
+    // the error in that tab so Retry can establish the session later.
+    const session = connect ? undefined : current.db.getSessionState(sessionId);
     const label = relation ? `${relation.schema}.${table}` : table;
     const id = this.results.begin(sql, `${current.label} · ${sessionId} · ${label}`, {
-      sessionId, readOnly: session.readOnly, tableLayoutConnection: relation ? undefined : current.tableLayoutConnection,
+      sessionId, readOnly: session?.readOnly ?? true, tableLayoutConnection: relation ? undefined : current.tableLayoutConnection,
       table, surface, tableKey, relatedOrigin: relation?.origin, catalogIdentity: this.catalogIdentity?.()
     });
-    const context = { db: current.db, epoch: current.epoch, sessionId, table, relation, query: { page: 0, pageSize: this._defaultPageSize(), sort: [], filters } };
+    const context = { db: current.db, epoch: current.epoch, sessionId, table, relation,
+      connect, connected: !connect, query: { page: 0, pageSize: this._defaultPageSize(), sort: [], filters } };
     this.contexts.set(id, context);
     for (const key of this.contexts.keys()) if (!this.results.history.some(record => record.id === key)) this.forget(key);
     try {
       onBegin?.(id);
       await this.withSession(sessionId, async () => {
         this._context(id);
+        if (connect) { await connect(); context.connected = true; this._context(id); }
         const result = await this._preview(context, context.query);
         context.query = result.edit?.query || context.query;
         this._retain(context, result); this.results.finish(id, result);
@@ -310,6 +315,11 @@ class TableEditor {
       this.results.editState(id, { editBusy: true, editError: undefined, editMessage: undefined,bulkDraft:undefined });
       await this.withSession(context.sessionId, async () => {
         this._context(id);
+        if (message.type === 'reloadTable' && context.connect && !context.connected) {
+          await context.connect();
+          context.connected = true;
+          this._context(id);
+        }
         if(['inspectBulk','inspectXlsx','inspectXlsxSheet','prepareBulk'].includes(message.type)){
           const session=context.db.getSessionState(context.sessionId),model=record.result.edit;
           const paste = message.type === 'prepareBulk' && message.operation === 'paste';

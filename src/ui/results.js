@@ -3,17 +3,22 @@
   const vscode = acquireVsCodeApi();
   const canOpenObjectDefinition = document.body.dataset.resultObjectDefinition === 'true';
   const centralTable = document.body.dataset.resultSurface === 'table';
-  let history = [], currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
+  let history = [], visibleResultIds = null, outputOnly = false, currentId = null, editingCell = null, pendingImplicitCell = null, requestSequence = 0;
   let databaseOutputEntries = [], queryPlans = [], activeClientId, clientFilter = 'active', selectedOutputClient;
+  let showOutputTimestamp = false;
   const planViewState = new Map();
   let renderedWindow, scrollTop = 0;
   let gridTabCell;
+  let selectedGridRange = [];
+  let gridRangeAnchor;
   let menuCell;
   let sqlPreviewResultId;
   let columnPicker, rowPicker, resultFind;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
+  const recoverableDrafts = new Map();
   const localFilters = new Map();
+  let dataEditorPreferences = { filterHistorySize: 20, localFilterByDefault: false, sortViaOrderBy: true };
   const filterBarHistory = new Map(Array.isArray(vscode.getState?.()?.filterBarHistory)
     ? vscode.getState().filterBarHistory.slice(0, 50).filter(item => Array.isArray(item) &&
       typeof item[0] === 'string' && item[1] && Array.isArray(item[1].where) && Array.isArray(item[1].order)) : []);
@@ -46,7 +51,25 @@
     const actions = document.createElement('nav');
     actions.id = 'table-compact-actions';
     actions.setAttribute('aria-label', 'Table data actions');
+    const transactionLabel = $('transaction-mode-label'), transactionMode = $('transaction-mode');
+    transactionLabel.textContent = 'Tx';
+    actions.append(transactionLabel, transactionMode);
+    const ddl = document.createElement('button');
+    ddl.id = 'table-toolbar-ddl';
+    ddl.type = 'button';
+    ddl.className = 'table-compact-word-command';
+    ddl.textContent = 'DDL';
+    ddl.title = 'Open table DDL';
+    ddl.setAttribute('aria-label', 'Open table DDL');
+    ddl.onclick = () => {
+      const record = current();
+      if (!record?.canOpenTableDdl || record.state !== 'done' || record.editBusy || record.closing) return;
+      vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
+        revision: record.chart?.revision });
+    };
+    actions.append(ddl);
     const commands = [
+      ['show-result-sql', 'Show table SQL', 'SQL'],
       ['reload', 'Refresh table', '↻'],
       ['submit-changes', 'Submit changes', '↑', 'edit-tools'],
       ['add-row', 'Add row', '+', 'edit-tools'],
@@ -64,6 +87,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'table-compact-command';
+      if (id === 'show-result-sql') button.classList.add('table-compact-word-command');
       button.dataset.command = id;
       button.setAttribute('aria-label', label);
       button.title = label;
@@ -137,11 +161,14 @@
       for (const { button, target, group } of proxies) {
         button.hidden = target.hidden || Boolean(group?.hidden);
         button.disabled = target.disabled;
+        if (button.dataset.command === 'show-result-sql') {
+          button.setAttribute('aria-expanded', target.getAttribute('aria-expanded') || 'false');
+        }
       }
     };
     const stateObserver = new MutationObserver(syncCommands);
     for (const { target, group } of proxies) {
-      stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden'] });
+      stateObserver.observe(target, { attributes: true, attributeFilter: ['disabled', 'hidden', 'aria-expanded'] });
       if (group) stateObserver.observe(group, { attributes: true, attributeFilter: ['hidden'] });
     }
     syncCommands();
@@ -216,7 +243,7 @@
       item.dataset.status = entry.status;
       const source = document.createElement('div');
       source.className = 'database-output-source';
-      source.textContent = `${new Date(entry.timestamp).toLocaleTimeString()} · ${entry.source}`;
+      source.textContent = showOutputTimestamp ? `${new Date(entry.timestamp).toLocaleString()} · ${entry.source}` : entry.source;
       const sql = document.createElement('pre');
       sql.textContent = entry.sql;
       const message = document.createElement('div');
@@ -395,11 +422,12 @@
     control.value = selected ?? '';
   }
   const text = value => value === null ? 'NULL' : typeof value === 'object' ? JSON.stringify(value) : Object.is(value, -0) ? '-0' : String(value);
-  const current = () => history.find(row => row.id === currentId) || history.at(-1);
+  const visibleHistory = () => outputOnly ? [] : visibleResultIds ? history.filter(row => visibleResultIds.has(row.id)) : history;
+  const current = () => visibleHistory().find(row => row.id === currentId) || visibleHistory().at(-1);
   function draft(record) {
     const key = record.result?.edit?.modelId;
     let item = drafts.get(record.id);
-    const saved = centralTable && record.localDraft;
+    const saved = record.localDraft;
     if (!item || item.modelId !== key || item.lastApplied !== record.lastAppliedReviewId) {
       item = saved && saved.modelId === key && saved.lastApplied === record.lastAppliedReviewId &&
         Array.isArray(saved.updates) && Array.isArray(saved.deletes) && Array.isArray(saved.inserts)
@@ -416,6 +444,8 @@
       item.pendingRequestId = undefined;
       item.pendingScrollMode = undefined;
     }
+    if ((!recoverableDrafts.has(record.id) || recoverableDrafts.get(record.id).modelId !== key) &&
+        recoverableDraft(item)) recoverableDrafts.set(record.id, structuredClone(localDraftSnapshot(item)));
     return item;
   }
   function persist() {
@@ -431,7 +461,7 @@
   }
   function send(type, payload = {}) {
     const record = current(); if (!record) return;
-    if (['copy', 'export', 'closeResult', 'openRelatedRows', 'returnToRelatedSource', 'setResultPin', 'renameResult',
+    if (['copy', 'export', 'closeResult', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
@@ -453,11 +483,22 @@
   }
   function changed(record, returnFocus) {
     const item = draft(record); item.revision++; record.review = undefined;
-    const snapshot = centralTable ? localDraftSnapshot(item) : undefined;
+    const snapshot = localDraftSnapshot(item);
     const retained = snapshot && recoverableDraft(item);
+    if (!retained) {
+      const previous = recoverableDrafts.get(record.id);
+      if (previous?.modelId === item.modelId) {
+        const restored = structuredClone(previous);
+        drafts.set(record.id, { ...restored, updates: new Map(restored.updates),
+          deletes: new Set(restored.deletes) });
+      }
+      record.editError = 'This draft exceeds the recovery limit. Split the changes into smaller batches.';
+      persist(); render(returnFocus);
+      return;
+    }
+    recoverableDrafts.set(record.id, structuredClone(snapshot));
     vscode.postMessage({ type: 'draftChanged', id: record.id,modelId:record.result.edit.modelId,count: count(item),
-      draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
-    if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
+      draftRevision: item.revision, localDraft: retained ? snapshot : null });
     persist(); render(returnFocus);
   }
   const cellLimit = 128 * 1024;
@@ -519,8 +560,15 @@
   function showCellMode(mode) {
     const editor = $('cell-value'), selection = $('cell-format');
     selection.value = mode;
-    editor.disabled = selection.disabled = $('cell-null').checked;
-    $('cell-hint').textContent = cellModes[mode].hint + (editingCell?.column.kind === 'json' ?
+    const expression = Boolean(editingCell?.expression);
+    editor.disabled = $('cell-null').checked && !expression;
+    selection.disabled = expression || $('cell-null').checked;
+    $('cell-null').disabled = expression || !editingCell?.column.nullable;
+    $('cell-format-label').hidden = expression || editingCell?.modes?.length === 1;
+    $('cell-sql-expression').setAttribute('aria-pressed', String(expression));
+    $('cell-hint').textContent = expression
+      ? 'This SQL expression is sent inside the reviewed UPDATE or INSERT and evaluated by the database. Submit only after checking the preview.'
+      : cellModes[mode].hint + (editingCell?.column.kind === 'json' ?
       ' JSON syntax is checked without rewriting the supplied text. JSON null is a value separate from SQL NULL.' : '');
   }
   function focusCellEditor(selectValue = false) {
@@ -610,7 +658,7 @@
       !session.inTransaction && !session.outcomeUnknown && !session.needsReconnect &&
       session.transactionState !== 'unknown' && session.connectionId === record.result.state?.connectionId;
   }
-  function openCell(record, rowId, column, value, inserted, position, separate = false) {
+  function openCell(record, rowId, column, value, inserted, position, separate = false, expressionText, autoStage = false) {
     if (editingCell) { focusCellEditor(); return; }
     if (centralTable && record.readOnly && !inserted && position?.mode === 'grid') {
       const model = record.result?.edit, rowIndex = model?.rowIds.indexOf(rowId);
@@ -620,11 +668,17 @@
         modelId: model.modelId, rowId, rowIndex, columnIndex, column: column.name,
         expectedValue: record.result.rows[rowIndex]?.[columnIndex]
       } });
-      if (requestId) pendingImplicitCell = { id: record.id, requestId, separate };
+      if (requestId) pendingImplicitCell = { id: record.id, requestId, separate, expressionText, autoStage };
       return;
     }
-    const source = value === null || value === undefined ? '' : String(value);
-    if (centralTable && position?.mode === 'grid' && !separate && value !== null &&
+    const item = draft(record);
+    const pending = inserted ? item.inserts.find(row => row.id === rowId)?.values?.[column.name]
+      : item.updates.get(rowId)?.[column.name];
+    const expression = expressionText !== false && (expressionText !== undefined || pending?.kind === 'expression');
+    const source = expression ? typeof expressionText === 'string' ? expressionText : pending?.kind === 'expression' ? pending.text : ''
+      : expressionText === false && pending?.kind === 'expression' ? pending.text
+        : value === null || value === undefined ? '' : String(value);
+    if (centralTable && position?.mode === 'grid' && !separate && !expression && value !== null &&
         value !== undefined && !['binary', 'json', 'unsupported'].includes(column.kind) &&
         source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)) {
       openInlineCell(record, rowId, column, source, inserted, position);
@@ -633,13 +687,12 @@
     const modes = column.kind === 'binary' ? ['hex', 'base64'] :
       !column.kind || ['text', 'json'].includes(column.kind) ? ['lf', 'crlf', 'cr', 'escaped'] : ['raw'];
     const mode = modes[0] === 'lf' ? preferredTextMode(source) : modes[0];
-    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId, mode, position };
+    editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId, mode, modes,
+      position, expression };
     $('cell-label').textContent = `${column.name} · ${column.type}`;
     $('cell-value').value = encodeCell(source, mode);
-    $('cell-null').checked = value === null;
-    $('cell-null').disabled = !column.nullable;
+    $('cell-null').checked = !expression && value === null;
     options($('cell-format'), modes.map(value => ({ value, label: cellModes[value].label })), mode);
-    $('cell-format-label').hidden = modes.length === 1;
     showCellMode(mode);
     cellError();
     const editor = $('cell-editor'), dialog = $('cell-value-dialog');
@@ -703,9 +756,9 @@
     return record.tableLayout?.key || JSON.stringify([record.clientId || '', record.result.edit.table]);
   }
   function rememberFilterBar(record, kind, value) {
-    if (!value.trim()) return;
+    if (!value.trim() || dataEditorPreferences.filterHistorySize === 0) return;
     const key = filterBarKey(record), current = filterBarHistory.get(key) || { where: [], order: [] };
-    current[kind] = [value, ...current[kind].filter(item => item !== value)].slice(0, 20);
+    current[kind] = [value, ...current[kind].filter(item => item !== value)].slice(0, dataEditorPreferences.filterHistorySize);
     filterBarHistory.delete(key);
     filterBarHistory.set(key, current);
     if (filterBarHistory.size > 50) filterBarHistory.delete(filterBarHistory.keys().next().value);
@@ -1135,7 +1188,7 @@
     $('edit-tools').hidden = !model; $('edit-status').hidden = !model; $('review-panel').hidden = !model || !record.review;
     if (!model) { $('reload').disabled = !record.externalTable; return; }
     const cellOpen = editingCell?.id === record.id;
-    const unavailableDraft = centralTable && record.localDraftUnavailable && record.hasDraft && count(item) === 0;
+    const unavailableDraft = record.localDraftUnavailable && record.hasDraft && count(item) === 0;
     const blocked = Boolean(record.editBusy || item.pendingRequestId || record.editExpired || session?.needsReconnect || session?.outcomeUnknown || unavailableDraft || record.draftRecoveryPending);
     const enabled = model.canEdit && !record.readOnly && !blocked;
     const dirty = count(item) > 0;
@@ -1143,7 +1196,7 @@
     $('enable-edit').disabled = blocked || !model.canEdit;
     $('restore-browsing').hidden = record.readOnly;
     $('restore-browsing').disabled = blocked || dirty || cellOpen;
-    $('transaction-mode-label').hidden = $('transaction-mode').hidden = record.readOnly;
+    $('transaction-mode-label').hidden = $('transaction-mode').hidden = !centralTable && record.readOnly;
     $('transaction-mode').value = session?.autocommit === false ? 'manual' : 'auto';
     $('transaction-mode').disabled = !enabled || dirty || Boolean(record.review) || cellOpen;
     $('transaction-mode').title = session?.inTransaction
@@ -1338,7 +1391,8 @@
     const signature = JSON.stringify(record.result.columns);
     let state = localFilters.get(record.id);
     if (!state || state.signature !== signature) {
-      state = { signature, enabled: false, rules: new Map(), sortViaOrderBy: true, sort: [] };
+      state = { signature, enabled: dataEditorPreferences.localFilterByDefault, rules: new Map(),
+        sortViaOrderBy: dataEditorPreferences.sortViaOrderBy, sort: [] };
       localFilters.set(record.id, state);
     }
     return state;
@@ -1467,6 +1521,10 @@
     const pending = column && row.pending && Object.hasOwn(row.pending, column.name) ? row.pending[column.name] : undefined;
     const value = pending ? pending.kind === 'null' ? null : pending.text : row.values[index];
     presentValue(cell, pending?.kind === 'default' || row.inserted && !pending ? 'DEFAULT' : value);
+    if (pending?.kind === 'expression') {
+      cell.classList.add('sql-expression');
+      cell.title = 'SQL Expression: ' + pending.text;
+    }
     const storageClass = record.result.sqliteStorageClasses?.[row.number - 1]?.[index];
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
@@ -1750,6 +1808,102 @@
     if (restoreFocus && cell.isConnected) cell.focus({ preventScroll: true });
   }
 
+  function clearGridRange() {
+    for (const cell of selectedGridRange) cell.classList.remove('result-cell-range-selected');
+    selectedGridRange = [];
+  }
+
+  function selectGridRange(anchor, cell) {
+    clearGridRange();
+    const first = cellPositions.get(anchor), last = cellPositions.get(cell), record = current();
+    if (!first || !last || first.result !== last.result || first.model !== last.model ||
+        first.mode !== 'grid' || last.mode !== 'grid' || !record?.result?.edit) return;
+    const firstRow = anchor.parentElement.sectionRowIndex, lastRow = cell.parentElement.sectionRowIndex;
+    const startColumn = Math.min(first.column, last.column), endColumn = Math.max(first.column, last.column);
+    const type = record.result.edit.columns[first.column]?.type;
+    if (!type || record.result.edit.columns[last.column]?.type !== type) return;
+    const rows = [...$('grid').querySelectorAll('tbody tr')]
+      .slice(Math.min(firstRow, lastRow), Math.max(firstRow, lastRow) + 1).filter(row => !row.hidden);
+    const cells = rows.flatMap(row => [...row.querySelectorAll('[data-result-cell]')]
+      .filter(item => {
+        const position = cellPositions.get(item);
+        return position?.column >= startColumn && position.column <= endColumn;
+      }));
+    if (!cells.length || cells.some(item => !item.classList.contains('editable') ||
+        record.result.edit.columns[cellPositions.get(item).column]?.type !== type)) return;
+    selectedGridRange = cells;
+    for (const item of cells) item.classList.add('result-cell-range-selected');
+  }
+
+  function selectedExpressionCells(cell) {
+    const live = selectedGridRange.filter(item => item.isConnected && item.classList.contains('editable'));
+    return live.includes(cell) ? live : [cell];
+  }
+
+  function gridExpressionTarget(cell) {
+    const record = current(), position = cellPositions.get(cell);
+    const column = record?.result?.edit?.columns?.[position?.column];
+    if (!record || !position || !column || !cell.classList.contains('editable')) return;
+    const row = draft(record).inserts.find(item => item.id === position.rowId);
+    const pending = position.inserted ? row?.values?.[column.name]
+      : draft(record).updates.get(position.rowId)?.[column.name];
+    const rowIndex = record.result.edit.rowIds.indexOf(position.rowId);
+    return { record, position, column, pending,
+      value: position.inserted ? pending?.text : record.result.rows[rowIndex]?.[position.column] };
+  }
+
+  function stageSqlExpressionCells(cells, expression) {
+    const targets = cells.map(gridExpressionTarget);
+    if (targets.some(target => !target) || !targets.length ||
+        targets.some(target => target.record !== targets[0].record || target.column.type !== targets[0].column.type)) return;
+    const { record } = targets[0];
+    if (record.readOnly) {
+      if (targets.length !== 1) {
+        record.editError = 'Enable Editing before setting one expression in multiple selected cells.';
+        render();
+        return;
+      }
+      const { position, column, value } = targets[0];
+      openCell(record, position.rowId, column, value, position.inserted, position, true, expression, true);
+      return;
+    }
+    const item = draft(record), before = { updates: item.updates, inserts: item.inserts };
+    try {
+      for (const { position, column } of targets) stageCell(record, { ...position, column }, { kind: 'expression', text: expression });
+      clearGridRange();
+      changed(record, targets[0].position);
+    } catch (error) {
+      item.updates = before.updates;
+      item.inserts = before.inserts;
+      record.editError = error.message;
+      render();
+    }
+  }
+
+  function convertSqlExpressionToLiteral(cell) {
+    const target = gridExpressionTarget(cell);
+    if (!target || target.pending?.kind !== 'expression' || target.record.readOnly) return;
+    try {
+      stageCell(target.record, { ...target.position, column: target.column },
+        validateCellText(target.pending.text, target.column));
+      clearGridRange();
+      changed(target.record, target.position);
+    } catch (error) {
+      openCell(target.record, target.position.rowId, target.column, target.value,
+        target.position.inserted, target.position, true, false);
+      cellError(error.message);
+    }
+  }
+
+  function expressionChoices(column) {
+    const choices = [];
+    if (column.nullable) choices.push(['NULL', 'NULL']);
+    if (!column.required && !column.autoIncrement) choices.push(['DEFAULT', 'DEFAULT']);
+    if (column.kind === 'datetime') choices.push(['Current timestamp', 'CURRENT_TIMESTAMP'], ['Now', 'NOW()']);
+    if (column.kind === 'text') choices.push(['Generate UUID', 'UUID()']);
+    return choices;
+  }
+
   function openCellMenu(cell, left, top) {
     if (cellPositions.get(cell)?.mode !== 'grid' || editingCell || $('result-cell-tools').hidden) return;
     setGridTabCell(cell);
@@ -1772,6 +1926,74 @@
       item.tabIndex = -1;
       item.onclick = () => { closeCellMenu(true); action(); };
       menu.append(item);
+    }
+    const documentationPosition = cellPositions.get(cell), documentationRecord = current();
+    if (documentationPosition && !documentationPosition.inserted &&
+        Number.isSafeInteger(documentationRecord?.chart?.revision)) {
+      const item = document.createElement('button');
+      item.type = 'button'; item.textContent = 'Open in Documentation Tool Window';
+      item.setAttribute('role', 'menuitem'); item.tabIndex = -1;
+      item.onclick = () => { closeCellMenu(true); send('documentResultCell', {
+        revision: documentationRecord.chart.revision, rowNumber: documentationPosition.number,
+        column: documentationPosition.column, modelId: documentationPosition.model,
+        rowId: documentationPosition.rowId, windowId: documentationPosition.window }); };
+      menu.append(item);
+    }
+    const expressionTarget = gridExpressionTarget(cell);
+    if (expressionTarget) {
+      const valueEditor = document.createElement('button');
+      valueEditor.type = 'button'; valueEditor.textContent = 'Open in Value Editor';
+      valueEditor.setAttribute('role', 'menuitem'); valueEditor.tabIndex = -1;
+      valueEditor.onclick = () => {
+        closeCellMenu(true);
+        const { record, position, column, value } = expressionTarget;
+        openCell(record, position.rowId, column, value, position.inserted, position, true);
+      };
+      menu.append(valueEditor);
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.textContent = 'Edit as SQL Expression';
+      edit.setAttribute('role', 'menuitem'); edit.tabIndex = -1;
+      edit.onclick = () => {
+        closeCellMenu(true);
+        const { record, position, column, value } = expressionTarget;
+        openCell(record, position.rowId, column, value, position.inserted, position, true, null);
+      };
+      menu.append(edit);
+      const choices = expressionChoices(expressionTarget.column);
+      if (choices.length) {
+        const presets = document.createElement('button');
+        presets.type = 'button'; presets.textContent = 'Set SQL Expression ▸';
+        presets.setAttribute('role', 'menuitem'); presets.setAttribute('aria-haspopup', 'menu'); presets.tabIndex = -1;
+        presets.onclick = () => {
+        menu.replaceChildren();
+        const back = document.createElement('button');
+        back.type = 'button'; back.textContent = '‹ Back';
+        back.setAttribute('role', 'menuitem'); back.tabIndex = -1;
+        back.onclick = () => openCellMenu(cell, left, top);
+        menu.append(back);
+        for (const [label, expression] of choices) {
+          const option = document.createElement('button');
+          option.type = 'button'; option.textContent = label;
+          option.setAttribute('role', 'menuitem'); option.tabIndex = -1;
+          option.onclick = () => {
+            const selected = selectedExpressionCells(cell);
+            closeCellMenu(true);
+            stageSqlExpressionCells(selected, expression);
+          };
+          menu.append(option);
+        }
+        menu.dataset.level = 'expression';
+        menu.firstElementChild.focus({ preventScroll: true });
+        };
+        menu.append(presets);
+      }
+      if (expressionTarget.pending?.kind === 'expression') {
+        const literal = document.createElement('button');
+        literal.type = 'button'; literal.textContent = 'Convert to Literal';
+        literal.setAttribute('role', 'menuitem'); literal.tabIndex = -1;
+        literal.onclick = () => { closeCellMenu(true); convertSqlExpressionToLiteral(cell); };
+        menu.append(literal);
+      }
     }
     if (filter) {
       const item = document.createElement('button');
@@ -2733,7 +2955,7 @@
         const td = tr.insertCell();
         td.tabIndex = -1;
         td.dataset.resultCell = '';
-        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Control+C Alt+Shift+B Shift+Space';
+        const shortcuts = 'Shift+F10 Control+Enter Control+Alt+Shift+Enter Control+F12 Control+F Control+G Control+C Control+Q Alt+Shift+B Shift+Space';
         td.setAttribute('aria-keyshortcuts', canOpenObjectDefinition ? shortcuts + ' Control+Alt+B' : shortcuts);
         registerDataCell(td, active, row, index, 'grid');
         presentDataCell(td, active, row, index, enabled);
@@ -2774,7 +2996,7 @@
     const list = $('tabs'), panel = $('result-content'), previous = document.activeElement;
     const restore = list.contains(previous) && previous !== list;
     const focused = restore ? previous.id : undefined;
-    list.replaceChildren(...history.map(record => {
+    list.replaceChildren(...visibleHistory().map(record => {
       const button = document.createElement('button'), label = record.tabName || 'Result ' + record.id;
       const selected = record.id === currentId;
       button.id = 'query-result-' + record.id;
@@ -2814,7 +3036,7 @@
   }
 
   function renderResultSql(active) {
-    const available = Boolean(active?.state === 'done' && active.sql?.trim());
+    const available = Boolean(active?.sql?.trim() && (centralTable || active.state === 'done'));
     if (!available || sqlPreviewResultId !== active.id) sqlPreviewResultId = undefined;
     const expanded = available && sqlPreviewResultId === active.id;
     const button = $('show-result-sql');
@@ -2883,6 +3105,14 @@
       options(statement,captured.map(item=>({value:statementKey(item),label:item.label})),selected);
     }
     $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('browse-tools').hidden = $('bulk-panel').hidden = true;
+    if (centralTable) {
+      const ddl = $('table-toolbar-ddl');
+      ddl.hidden = !active;
+      ddl.disabled = !active?.canOpenTableDdl || active.state !== 'done' || active.editBusy || active.closing;
+      $('transaction-mode-label').hidden = $('transaction-mode').hidden = !active;
+      $('transaction-mode').value = active?.sessionState?.autocommit === false ? 'manual' : 'auto';
+      $('transaction-mode').disabled = true;
+    }
     $('table-load-error-actions').hidden = true;
     browseQueryBar.hidden = true;
     if (!active) { closeCellEditor(); $('source').textContent = 'No result selected'; $('message').textContent = 'Run SQL from the editor with Ctrl+Enter.'; $('status').textContent = 'Ready'; restoreCellFocus(returnFocus); return; }
@@ -2968,9 +3198,13 @@
   window.addEventListener('message', event => {
     if (event.data?.type === 'databaseOutput') {
       if (Array.isArray(event.data.entries)) databaseOutputEntries = event.data.entries;
+      showOutputTimestamp = event.data.showTimestamp === true;
       const changed = activeClientId !== event.data.activeClientId;
       if (event.data.selectedClient?.id) selectedOutputClient = event.data.selectedClient;
-      if (event.data.selectClient && selectedOutputClient) clientFilter = selectedOutputClient.id;
+      if (event.data.selectCompletedClient) {
+        selectedOutputClient = undefined;
+        clientFilter = 'active';
+      } else if (event.data.selectClient && selectedOutputClient) clientFilter = selectedOutputClient.id;
       else if (changed) {
         selectedOutputClient = undefined;
         if (clientFilter !== 'all') clientFilter = 'active';
@@ -2979,6 +3213,14 @@
       renderClientSelector();
       renderDatabaseOutput();
       renderQueryPlan();
+      if (event.data.selectOutput && (clientFilter === 'active' || clientFilter === activeClientId)) {
+        showDatabaseOutput(true);
+      }
+      if (changed && event.data.followEditor && clientFilter === 'active' && activeClientId &&
+          !event.data.selectClient && !editingCell) {
+        const latest = history.findLast(record => record.clientId === activeClientId && !record.closing);
+        showDatabaseOutput(!latest?.result?.columns?.length);
+      }
       return;
     }
     if (event.data?.type === 'queryPlans') {
@@ -3066,8 +3308,35 @@
       return;
     }
     if (event.data?.type !== 'results' || !Array.isArray(event.data.history)) return;
+    const requestedPreferences = event.data.dataEditorPreferences;
+    if (requestedPreferences && typeof requestedPreferences === 'object') {
+      const requestedSize = requestedPreferences.filterHistorySize;
+      const nextPreferences = {
+        filterHistorySize: Number.isInteger(requestedSize) && requestedSize >= 0 && requestedSize <= 100
+          ? requestedSize : 20,
+        localFilterByDefault: requestedPreferences.localFilterByDefault === true,
+        sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false
+      };
+      if (nextPreferences.filterHistorySize !== dataEditorPreferences.filterHistorySize ||
+          [...filterBarHistory.values()].some(value => value.where.length > nextPreferences.filterHistorySize ||
+            value.order.length > nextPreferences.filterHistorySize)) {
+        for (const [key, value] of filterBarHistory) {
+          value.where = value.where.slice(0, nextPreferences.filterHistorySize);
+          value.order = value.order.slice(0, nextPreferences.filterHistorySize);
+          if (!value.where.length && !value.order.length) filterBarHistory.delete(key);
+        }
+        persist();
+      }
+      dataEditorPreferences = nextPreferences;
+    }
     if (event.data.showResults) { clientFilter = 'active'; showDatabaseOutput(false); }
-    const previous = history.at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly; history = event.data.history;
+    const previous = visibleHistory().at(-1)?.id, keepEditor = editingCell || current()?.result?.edit && !current().readOnly;
+    history = event.data.history;
+    outputOnly = event.data.outputOnly === true;
+    document.body.dataset.resultOutputOnly = String(outputOnly);
+    visibleResultIds = Array.isArray(event.data.visibleResultIds) ? new Set(event.data.visibleResultIds) : null;
+    const visible = visibleHistory();
+    if (outputOnly) showDatabaseOutput(true);
     activeClientId = event.data.activeClientId;
     renderClientSelector();
     renderDatabaseOutput();
@@ -3079,10 +3348,11 @@
       if (hadEditorFocus) returnFocus = position;
     }
     if (!keepEditor) {
-      if (history.some(record => record.id === event.data.selectedResultId)) currentId = event.data.selectedResultId;
-      else if (history.at(-1)?.id !== previous) currentId = history.at(-1)?.id;
+      if (visible.some(record => record.id === event.data.selectedResultId)) currentId = event.data.selectedResultId;
+      else if (visible.at(-1)?.id !== previous) currentId = visible.at(-1)?.id;
     }
     for (const id of drafts.keys()) if (!history.some(record => record.id === id)) drafts.delete(id);
+    for (const id of recoverableDrafts.keys()) if (!history.some(record => record.id === id)) recoverableDrafts.delete(id);
     for (const id of browseForms.keys()) if (!history.some(record => record.id === id)) browseForms.delete(id);
     for(const id of bulkForms.keys())if(!history.some(record=>record.id===id))bulkForms.delete(id);
     for (const id of layouts.keys()) if (!history.some(record => record.id === id)) layouts.delete(id);
@@ -3107,8 +3377,8 @@
         const deletes = bulk.paste ? item.deletes : new Set(bulk.deletes);
         let next = item.next;
         const inserts = bulk.paste ? item.inserts : bulk.inserts.map(insert => ({ id: `new-${++next}`, values: insert.values }));
-        if (centralTable && !recoverableDraft({ ...item, updates, deletes, inserts, next, revision: item.revision + 1 })) {
-          record.editError = 'This bulk change exceeds the table tab recovery limit. Split it into smaller batches.';
+        if (!recoverableDraft({ ...item, updates, deletes, inserts, next, revision: item.revision + 1 })) {
+          record.editError = 'This bulk change exceeds the result recovery limit. Split it into smaller batches.';
           continue;
         }
         item.updates = updates;
@@ -3116,14 +3386,15 @@
         item.inserts = inserts;
         item.next = next;
         item.revision++;
+        recoverableDrafts.set(record.id, structuredClone(localDraftSnapshot(item)));
         form.open = false;
         record.review = undefined;
         if (bulk.requiredColumns?.length) record.editMessage = 'Fill required new-row values before Review: ' + bulk.requiredColumns.join(', ');
-        const snapshot = centralTable ? localDraftSnapshot(item) : undefined;
+        const snapshot = localDraftSnapshot(item);
         const retained = snapshot && recoverableDraft(item);
         vscode.postMessage({ type: 'draftChanged', id: record.id, modelId: model.modelId, count: count(item),
-          draftRevision: item.revision, ...(centralTable && { localDraft: retained ? snapshot : null }) });
-        if (centralTable && !retained && count(item)) record.editError = 'This draft exceeds the tab recovery limit. Submit smaller batches before closing the data tab.';
+          draftRevision: item.revision, localDraft: retained ? snapshot : null });
+        if (!retained && count(item)) record.editError = 'This draft exceeds the result recovery limit. Submit smaller batches before changing the result view.';
       }
     }
     let resume;
@@ -3133,7 +3404,8 @@
         const target = response.resumeCellEdit;
         if (!response.editError && !response.readOnly && target?.requestId === pendingImplicitCell.requestId &&
             target.modelId === response.result?.edit?.modelId) {
-          resume = { record: response, target, separate: pendingImplicitCell.separate };
+          resume = { record: response, target, separate: pendingImplicitCell.separate,
+            expressionText: pendingImplicitCell.expressionText, autoStage: pendingImplicitCell.autoStage };
         }
         pendingImplicitCell = null;
       }
@@ -3146,12 +3418,26 @@
       const position = { result: record.id, model: model.modelId, window: record.result.browse?.window?.id,
         mode: 'grid', rowId: target.rowId, inserted: false, column: target.columnIndex };
       if (rowIndex >= 0 && column?.editable && findDataCell(position)?.classList.contains('editable')) {
-        openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
-          position, resume.separate);
+        if (resume.autoStage && typeof resume.expressionText === 'string') {
+          try {
+            stageCell(record, { ...position, column }, { kind: 'expression', text: resume.expressionText });
+            changed(record, position);
+          } catch (error) { record.editError = error.message; render(position); }
+        } else openCell(record, target.rowId, column, record.result.rows[rowIndex][target.columnIndex], false,
+          position, resume.separate, resume.expressionText);
       }
     }
   });
   $('cell-null').onchange = () => { if (editingCell) showCellMode(editingCell.mode); cellError(); };
+  $('cell-sql-expression').onclick = () => {
+    if (!editingCell) return;
+    editingCell.expression = !editingCell.expression;
+    $('cell-null').checked = false;
+    if (editingCell.expression) $('cell-value').value = '';
+    showCellMode(editingCell.mode);
+    cellError();
+    focusCellEditor();
+  };
   $('cell-value').oninput = () => cellError();
   $('cell-format').onchange = () => {
     if (!editingCell) return;
@@ -3175,7 +3461,14 @@
     const item = draft(record);
     if (item.pendingRequestId) return;
     let cell = { kind: 'null' };
-    if (!$('cell-null').checked) {
+    if (editingCell.expression) {
+      const expression = $('cell-value').value.trim();
+      if (!expression || new TextEncoder().encode(expression).length > 8192) {
+        cellError('Enter one SQL expression of at most 8 KiB.');
+        return;
+      }
+      cell = { kind: 'expression', text: expression };
+    } else if (!$('cell-null').checked) {
       try {
         const value = decodeCell($('cell-value').value, editingCell.mode);
         cell = validateCellText(value, editingCell.column);
@@ -3501,6 +3794,17 @@
     if (row && record) resultLayout(record).row = Number(row.dataset.resultRowIndex);
     if (cellPositions.get(event.target)?.mode === 'grid') setGridTabCell(event.target);
   });
+  $('grid').addEventListener('pointerdown', event => {
+    gridRangeAnchor = event.shiftKey ? gridTabCell : undefined;
+  });
+  $('grid').addEventListener('click', event => {
+    const cell = event.target.closest('[data-result-cell]');
+    if (event.shiftKey && gridRangeAnchor && cell && gridRangeAnchor !== cell) {
+      selectGridRange(gridRangeAnchor, cell);
+      event.preventDefault();
+    } else if (!event.shiftKey) clearGridRange();
+    gridRangeAnchor = undefined;
+  });
   $('grid').addEventListener('contextmenu', event => {
     const cell = event.target.closest('[data-result-cell]');
     if (cell && openCellMenu(cell, event.clientX, event.clientY)) event.preventDefault();
@@ -3521,7 +3825,7 @@
     if (event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const escape = event.key === 'Escape' && !event.shiftKey;
     if (escape || event.key === 'Tab') {
-      if (escape && $('result-cell-menu').dataset.level === 'filter' && menuCell) {
+      if (escape && ['filter', 'expression'].includes($('result-cell-menu').dataset.level) && menuCell) {
         event.preventDefault(); event.stopPropagation();
         openCellMenu(menuCell, Number.parseFloat($('result-cell-menu').style.left),
           Number.parseFloat($('result-cell-menu').style.top));
@@ -3559,6 +3863,9 @@
         else if (key === 'arrowup') action = () => { if (!$('browse-tools').hidden) $('page-previous').click(); };
         else if (key === 'arrowdown') action = () => { if (!$('browse-tools').hidden) $('page-next').click(); };
       } else {
+        if (key === 'q' && position && !position.inserted) action = () => send('documentResultCell', {
+          revision: record.chart?.revision, rowNumber: position.number, column: position.column,
+          modelId: position.model, rowId: position.rowId, windowId: position.window });
         if (key === 'c' && position && window.getSelection()?.isCollapsed !== false && !$('copy-cell').disabled) {
           action = () => copyCell(cell, true);
         } else if (key === 'f') action = () => openGridFind(record, cell);

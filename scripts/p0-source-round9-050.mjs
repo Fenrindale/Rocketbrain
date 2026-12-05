@@ -225,15 +225,28 @@ const decisions = [
     ['host', 'Host reports modified-since, but no Rocketbrain conflict recovery state is recorded.'],
     ['partial', 'Host actions can save or revert; original memory/file/Diff choice result is unpaired.'],
     ['host', 'Host working-copy backup may persist; reference conflict decision after restart is unverified.']
-  ), ['src/vs/workbench/services/workingCopy/common/storedFileWorkingCopy.ts'])
+  ), ['src/vs/workbench/services/workingCopy/common/storedFileWorkingCopy.ts']),
+  screen('046', 'partial', 1, {
+    entry: evidence('desktop/patch-workbench.cjs', 'patchJavaDefinitionGesture', 'Keeps the Java Ctrl+click definition gesture on Windows in the patched workbench.'),
+    surface: evidence('desktop/patch-workbench.cjs', 'patchJavaDefinitionPreview', 'Preserves a definition link while avoiding a duplicate generic hover preview when Java hover exists.'),
+    result: evidence('src/java/startup.js', 'registerJavaDefinitionStartup', 'Forwards a fresh definition request to the ready Java provider after startup and source checks.')
+  }, 'The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. The isolated source path has not been compared with the original for multiple targets, library sources, popup placement or restart.',
+  'After Windows unlock, compare the same Java calls in original IntelliJ, the registered installation and a fresh isolated candidate; record the modifier, provider result, popup, destination and Back action.', gates(
+    ['bounded', 'A patched Java workbench keeps Ctrl+click and a Java/SQL-aware Ctrl+B binding; the registered 0.59 installation does not contain the gesture patch.'],
+    ['partial', 'Trust, model and JDT readiness have source guards, but all project and library conditions are not paired in installed apps.'],
+    ['partial', 'Java hover and definition link are source wired; the reference multiple-target chooser and exact preview geometry are not observed.'],
+    ['partial', 'The Code OSS definition action handles click and Back, but Ctrl release, multiple-choice cancellation and original tab behavior remain unpaired.'],
+    ['partial', 'Java no-result input shows a message and startup has failure status; reference recovery and the reported all-file failure remain unresolved.'],
+    ['bounded', 'Managed JDT returned an exact Java method and JDK source in a headless test; candidate source forwards a fresh definition request.'],
+    ['partial', 'The compiled patch survives candidate packaging, but the reported user profile and same-project restart behavior are unverified.']
+  ))
 ];
 
-assert.equal(decisions.length, 15);
+assert.equal(decisions.length, 16);
 const audit = JSON.parse(fs.readFileSync(target, 'utf8'));
 audit.asOf = '2026-12-04';
 audit.productScopeCorrection = 'P0-SCREEN-043 is an IntelliJ IDEA contract. Its Java-mode Git path is audited separately from the DataGrip-only mapping implementation.';
 audit.round9SourceRevision = '0c535fd59d0334659327f6f2d4a7a1c27316734e';
-audit.latestSourceAmendment = '0.58: central DataGrip source metadata uses a project-scoped local record with one-time legacy migration; original and installed project behavior remain unpaired.';
 audit.round9InstalledPairedGates = 0;
 audit.sourceGateStatusMeaning = {
   bounded: 'A limited Rocketbrain source route addresses this gate; no installed result is inferred.',
@@ -243,20 +256,26 @@ audit.sourceGateStatusMeaning = {
 };
 const byId = new Map(audit.screens.map(row => [row.id, row]));
 for (const decision of decisions) {
+  // Screens 031-045 have later audited amendments in the tracked ledger.
+  // Replaying their older round-9 decisions would erase those findings.
+  if (decision.id !== 'P0-SCREEN-046') continue;
   const row = byId.get(decision.id);
-  assert.ok(row, `Missing selected screen ${decision.id}`);
-  Object.assign(row, decision);
+  if (!row && decision.id === 'P0-SCREEN-046') {
+    audit.screens.push({ ...decision, referenceRequired: {
+      entry: 'Java editor Ctrl+hover/click, Ctrl+B and Navigate > Declaration or Usages',
+      surface: 'Definition link and preview, single target editor and multiple target chooser when applicable',
+      result: 'Exact declaration destination and Back navigation without changing the source text'
+    } });
+  } else {
+    assert.ok(row, `Missing selected screen ${decision.id}`);
+    Object.assign(row, decision);
+  }
 }
-// The previous source summary named three central adapters. The current
-// provider-specific source audit records six limited central families.
-const sourceDialog = byId.get('P0-SCREEN-030');
-sourceDialog.largestGap = 'The central dialog has bounded routes for MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle and H2, with different feature limits. The remaining 44 DataGrip families have no provider-specific path; original versus installed Test/Apply and driver settings remain unpaired.';
-sourceDialog.nextTask = 'Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract.';
 const output = JSON.stringify(audit, null, 2) + '\n';
 if (process.argv.includes('--check')) {
   assert.equal(fs.readFileSync(target, 'utf8'), output, 'P0 round-9 source audit is stale');
-  console.log('P0 round-9 source audit valid: 15 screens classified; installed paired gates unchanged.');
+  console.log('P0 source audit valid: 16 recent screens classified; installed paired gates unchanged.');
 } else {
   fs.writeFileSync(target, output);
-  console.log('Updated P0 source audit for screens 031-045.');
+  console.log('Updated P0 source audit for screens 031-046.');
 }

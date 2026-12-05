@@ -1,0 +1,1047 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 865,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 905,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 370,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 6
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-121-001",
+      "title": "Local test management suites, runs and VCS sharing",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/local-tms.html",
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-121-002",
+      "title": "Bazel project-view import, sync, targets and Starlark debugging",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/bazel.html",
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-073",
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-121-003",
+      "title": "Copyright profiles, file scopes and header update actions",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/copyright.html",
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-014"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-121-004",
+      "title": "Bidirectional editor base-direction notification and View menu control",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/text-direction.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-121-005",
+      "title": "Source file print and HTML export dialogs",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/export-files-to-html.html",
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-121-006",
+      "title": "Git commit signing key setup and signed-commit flow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/set-up-GPG-commit-signing.html",
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "arquillian.html",
+      "officialTitle": "Arquillian",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/arquillian.html",
+      "markdownBodySha256": "6cfcf98ca04af7a02658c23da3ef9d49bc28dfd73ce0a2f8a899e89556e61f4f",
+      "markdownBodyBytes": 489,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-test-plugin",
+      "documented": {
+        "entry": "The 2026.3 page only directs users to install the separate Arquillian plugin in Settings > Plugins.",
+        "interaction": "Check plugin availability and installability; the page gives no test-run procedure.",
+        "result": "Arquillian support depends on the optional plugin; direct workflow remains sourced elsewhere."
+      },
+      "nextSameInputCheck": "Compare plugin listing/install prompt; no test UI parity is inferred from this page.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cucumber-support.html",
+      "officialTitle": "Cucumber",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cucumber-support.html",
+      "markdownBodySha256": "953364e0e18095f614ff4be4c183be40c4d1bfc3d61bd1cf0cd1b10e53f7f8c6",
+      "markdownBodyBytes": 863,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-test-plugin",
+      "documented": {
+        "entry": "The current page directs users to Cucumber for Java/Groovy and Gherkin plugins in Settings > Plugins.",
+        "interaction": "Check which plugin combination is available; procedural Cucumber UI is linked to older help.",
+        "result": "Cucumber support is optional and this page gives no current run/debug steps."
+      },
+      "nextSameInputCheck": "Compare plugin availability only; use separate current sources before claiming Cucumber workflow parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cypress-custom-commands.html",
+      "officialTitle": "Cypress Custom Commands",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cypress-custom-commands.html",
+      "markdownBodySha256": "2d54533448908e875bc54bf78084baf0168833aabc7d948c30cd556d94487a5a",
+      "markdownBodyBytes": 8298,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-106",
+        "IDEA-024"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-test-editor",
+      "documented": {
+        "entry": "Open Cypress custom-command declaration or usage in the editor; Settings > Languages & Frameworks > Cypress configures resolution.",
+        "interaction": "Rename a command, create missing TypeScript declaration via intention, navigate declaration and inspect Cypress-specific diagnostics.",
+        "result": "Custom-command references and declarations update or resolve in editor."
+      },
+      "nextSameInputCheck": "Compare rename dialog, intention popup, declaration navigation, diagnostics and Cypress settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "cypress.html",
+      "officialTitle": "Cypress",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/cypress.html",
+      "markdownBodySha256": "297f05f98fba2ed91030254d49bd17694098cd2fa6d66d51c6fc84f643d7276a",
+      "markdownBodyBytes": 8739,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-test-project",
+      "documented": {
+        "entry": "Create a Cypress project from New Project wizard or open an existing project; use Web Inspector and test gutter/run configuration.",
+        "interaction": "Insert locator from page element, run/debug tests, review results, customize locator templates or open Cypress Launchpad.",
+        "result": "Cypress tests execute with browser interaction and per-test results."
+      },
+      "nextSameInputCheck": "Compare wizard, Web Inspector insertion, gutter/configuration, results, debug and Launchpad.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "local-tms.html",
+      "officialTitle": "Local TMS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/local-tms.html",
+      "markdownBodySha256": "cef8e57f185e3c38a9956502c40a9c8b4c95eada86d7e58947e4953c477742ff",
+      "markdownBodyBytes": 5089,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-121-001",
+        "title": "Local test management suites, runs and VCS sharing"
+      },
+      "workGroup": "test-management",
+      "documented": {
+        "entry": "Enable local TMS in Settings > Tools > TMS; right-click Project directory > New > New Test Suite or New Test Run.",
+        "interaction": "Create suite/run files, organize cases and results, manage run status and share records through VCS.",
+        "result": "A local test suite and run are stored in project files."
+      },
+      "nextSameInputCheck": "Compare TMS settings, New menu, suite/run editor, status controls and tracked files.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "playwright.html",
+      "officialTitle": "Playwright",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/playwright.html",
+      "markdownBodySha256": "a23a89aea2dc2828e29f8aec0d35be4763ff824baa0474157d5d6a72754c3b42",
+      "markdownBodyBytes": 20022,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-test-project",
+      "documented": {
+        "entry": "Choose Playwright in New Project wizard for supported Java, JavaScript/TypeScript or Python setup.",
+        "interaction": "Set build/interpreter and browser initialization, select page elements with Web Inspector, then run/debug tests and review results.",
+        "result": "Playwright project and browser tests execute through IDE controls."
+      },
+      "nextSameInputCheck": "Compare language wizard branches, browser install, locator insertion, gutter, run/debug and results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "selenium-page-objects.html",
+      "officialTitle": "Selenium Page Objects",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/selenium-page-objects.html",
+      "markdownBodySha256": "cffb0d260ae5e9c2398554ad7421b733bc8e31861d498b31efe4b0d45d5d1a00",
+      "markdownBodyBytes": 5515,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-test-editor",
+      "documented": {
+        "entry": "In Project right-click a directory > New > Selenium Page Object.",
+        "interaction": "Name page object, capture browser element in Web Inspector, Add Element to Code and configure template under Editor > File and Code Templates.",
+        "result": "Page Object code contains the chosen element locator."
+      },
+      "nextSameInputCheck": "Compare New popup, element picker, selector variants, code insertion and template settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "selenium.html",
+      "officialTitle": "Selenium",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/selenium.html",
+      "markdownBodySha256": "94b8e929ebd96f5e00bb74a447cad03ef2f1804c6da27c2562180198def83215",
+      "markdownBodyBytes": 16123,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-106"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "web-test-project",
+      "documented": {
+        "entry": "Choose Selenium in New Project wizard from Welcome or File > New > Project.",
+        "interaction": "Select Java/Kotlin/Groovy/Python, Maven/Gradle or interpreter, create project, insert Web Inspector locators and run/debug tests.",
+        "result": "Selenium project executes browser tests with IDE results."
+      },
+      "nextSameInputCheck": "Compare language/build wizard branches, Web Inspector, gutter/configuration and test results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "testing-frameworks.html",
+      "officialTitle": "Testing frameworks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/testing-frameworks.html",
+      "markdownBodySha256": "2ea0e41ab9c7207285fc0a80b73b76ed83948911274187722ad5ea0642bcdf9f",
+      "markdownBodyBytes": 1241,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "test-documentation-index",
+      "documented": {
+        "entry": "The page lists JUnit, Groovy, TestNG, Spock and optional Selenium/Cypress/Playwright support; it has no direct IDE command.",
+        "interaction": "Choose a linked framework-specific procedure and account for subscription/plugin conditions.",
+        "result": "The list distinguishes supported test frameworks but does not itself define run controls."
+      },
+      "nextSameInputCheck": "Use framework-specific pages for same-input UI tests; no direct action is asserted here.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tms-annotations-setup.html",
+      "officialTitle": "TMS link annotations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tms-annotations-setup.html",
+      "markdownBodySha256": "b26e1ad0678e394647c70fa0711606fb955ab991d137707d9d00dce134921599",
+      "markdownBodyBytes": 6233,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "test-management",
+      "documented": {
+        "entry": "Open Settings > Tools > TMS > References From Code > Java/Kotlin, or Project > New to create a custom annotation.",
+        "interaction": "Import a third-party annotation or add a custom one in TMS settings, then annotate a unit test with test-case reference.",
+        "result": "Test code links to local TMS cases using configured annotations."
+      },
+      "nextSameInputCheck": "Compare annotation import/New popup, TMS settings table, code completion and linked test case.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "adding-gant-scripts.html",
+      "officialTitle": "Add Gant scripts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/adding-gant-scripts.html",
+      "markdownBodySha256": "8e8702112965d928acfa2d2e4ba7c3db3f0bacf908c470155f2ade91bf6bd856",
+      "markdownBodyBytes": 1057,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "gant-build",
+      "documented": {
+        "entry": "In Project right-click a directory > New > Gant Script.",
+        "interaction": "Enter script name in the New Gant Script dialog and confirm.",
+        "result": "A Gant script file is added to the project."
+      },
+      "nextSameInputCheck": "Compare New menu, naming dialog, file icon and created editor.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "ant.html",
+      "officialTitle": "Getting started with Ant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/ant.html",
+      "markdownBodySha256": "381996891eb827beec0b823eff6447cd922aff7ef7de46a587eeb84415cf0bb2",
+      "markdownBodyBytes": 605,
+      "relatedRequirementIds": [
+        "IDEA-069",
+        "IDEA-070",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "legacy-build-plugin",
+      "documented": {
+        "entry": "The 2026.3 page states Ant plugin is not bundled and its latest compatible IDE version is 2023.2.",
+        "interaction": "Review Marketplace plugin compatibility; current page gives no 2026.3 Ant build UI procedure.",
+        "result": "No current bundled Ant workflow is established by this page."
+      },
+      "nextSameInputCheck": "Record compatibility gap; do not treat older Ant help as 2026.3 installed UI evidence.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bazel-project-view.html",
+      "officialTitle": "Bazel project view",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bazel-project-view.html",
+      "markdownBodySha256": "f42c0be1bfcc1d9ff63e291f77f56096eb7891c5eac41cb9930eca5a3f42ccbf",
+      "markdownBodyBytes": 4458,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "bazel-build",
+      "documented": {
+        "entry": "Open right-sidebar Bazel tool window or View > Tool Windows > Bazel; use Open project view file in editor.",
+        "interaction": "Select a .bazelproject file via Project context Load Project View and inspect project subset settings.",
+        "result": "The chosen Bazel project view controls loaded project content."
+      },
+      "nextSameInputCheck": "Compare right sidebar button, tool window, file editor, Load Project View and module tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bazel-targets.html",
+      "officialTitle": "Bazel targets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bazel-targets.html",
+      "markdownBodySha256": "7b4203f96682ef60e6eca1b66046def64e21dd6a18f539f216e6adc4ca6cb7f8",
+      "markdownBodyBytes": 7786,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-073",
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "bazel-build",
+      "documented": {
+        "entry": "Open Bazel tool window from right sidebar or View > Tool Windows > Bazel.",
+        "interaction": "Search/filter targets, Jump to BUILD, copy label, run/test/build/debug from gutter, status widget or run configuration.",
+        "result": "Selected Bazel target executes and output appears in Run/Debug."
+      },
+      "nextSameInputCheck": "Compare toolbar search/filter, target context actions, multi-target picker, widget and run result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bazel.html",
+      "officialTitle": "Bazel",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bazel.html",
+      "markdownBodySha256": "7ef8e4fc6d54568f271dee135b193ec21571359f4f909dbd20a1a1416ac8c8ee",
+      "markdownBodyBytes": 4446,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-073",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-121-002",
+        "title": "Bazel project-view import, sync, targets and Starlark debugging"
+      },
+      "workGroup": "bazel-build",
+      "documented": {
+        "entry": "Install Bazel plugin; use Welcome Open or File > Open on workspace/project view, then View > Tool Windows > Bazel.",
+        "interaction": "Load project view, respond to BUILD/WORKSPACE/MODULE.bazel sync prompt or Build and Resync Project; edit Starlark and run targets.",
+        "result": "Bazel project subset indexes and targets become available."
+      },
+      "nextSameInputCheck": "Compare plugin gate, Open/project view choices, sync popup, Bazel tree and Starlark debugger.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bazelproject-reference.html",
+      "officialTitle": ".bazelproject file reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bazelproject-reference.html",
+      "markdownBodySha256": "ffea8c55bea4a7db9c3e95f469a26308f30363ae6854a357a7682b5e74913b04",
+      "markdownBodyBytes": 10177,
+      "relatedRequirementIds": [
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "bazel-build-reference",
+      "documented": {
+        "entry": "Open .bazelproject in editor through Project/Bazel project view controls.",
+        "interaction": "Edit directories, targets, imports and other documented sections.",
+        "result": "The project view file defines Bazel import subset on next load/sync."
+      },
+      "nextSameInputCheck": "Compare editor syntax/completion, section validation and loaded project tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "gant.html",
+      "officialTitle": "Gant",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gant.html",
+      "markdownBodySha256": "ca0e73b920b1db4ad8df492a6b313cf40d66928b32a9fb884b988899b6ea220e",
+      "markdownBodyBytes": 918,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "gant-build",
+      "documented": {
+        "entry": "Open a .gant file after installing Gant; use project file editor/run actions.",
+        "interaction": "Complete Gant task names, execute whole script or selected target through Groovy run/debug configuration.",
+        "result": "Gant task output appears in Run/Debug."
+      },
+      "nextSameInputCheck": "Compare file recognition, completion, target gutter/menu and run configuration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-gant-targets.html",
+      "officialTitle": "Run Gant targets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-gant-targets.html",
+      "markdownBodySha256": "e494b8e122ead990a3364d8834925a9093422d87314f38e55d260b7533df1d7c",
+      "markdownBodyBytes": 1166,
+      "relatedRequirementIds": [
+        "IDEA-047",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "gant-build",
+      "documented": {
+        "entry": "Open a Gant script or its tool window and select a script/target run action.",
+        "interaction": "Execute entire script or one named target.",
+        "result": "Only chosen Gant tasks execute in Run output."
+      },
+      "nextSameInputCheck": "Compare script and target actions, target selector and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-get-started-with-bazel.html",
+      "officialTitle": "Tutorial: Get started with Bazel",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-get-started-with-bazel.html",
+      "markdownBodySha256": "b26414a7b7a4ce533563d9ef7d14bcb9ae445b6aca2953c6ff9383cd35bd62e8",
+      "markdownBodyBytes": 20116,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-073",
+        "IDEA-084"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "bazel-build",
+      "documented": {
+        "entry": "Install Bazel plugin; choose Welcome New > Project or File > New Project and select Bazel build system.",
+        "interaction": "Create project, inspect Bazel tool window, run targets and resync after repository change.",
+        "result": "Bazel project and targets are usable from tool window/gutter."
+      },
+      "nextSameInputCheck": "Compare wizard, right sidebar Bazel button, import tree, run actions and resync prompt.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-set-value.html",
+      "officialTitle": "Tutorial: Set value",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-set-value.html",
+      "markdownBodySha256": "d43d7db4a6dceeafbd17fbbf5c52f2a8617385c13b0ddc4bd04ed79d5d9ba745",
+      "markdownBodyBytes": 4347,
+      "relatedRequirementIds": [
+        "IDEA-080",
+        "IDEA-076"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-debug",
+      "documented": {
+        "entry": "Debug Java to a breakpoint and open Debug > Variables tab.",
+        "interaction": "Expand object, right-click field > Set value, enter compatible expression such as null, press Enter and Resume.",
+        "result": "Runtime field changes and subsequent control flow uses the new value."
+      },
+      "nextSameInputCheck": "Compare Variables context menu, value editor, type validation, inline display and resumed execution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "copyright.html",
+      "officialTitle": "Copyright",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/copyright.html",
+      "markdownBodySha256": "3a386fdb1d28fdc10adc890ac5fec392c8fc59f76681de43fe8b41977b84a4ca",
+      "markdownBodyBytes": 16697,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-121-003",
+        "title": "Copyright profiles, file scopes and header update actions"
+      },
+      "workGroup": "editor-copyright",
+      "documented": {
+        "entry": "Open Settings > Editor > Copyright Profiles, Copyright scope mapping or Formatting.",
+        "interaction": "Create a profile with variables, assign to scopes/default and choose per-file-type comment formatting.",
+        "result": "Selected files receive the configured copyright header during update/create actions."
+      },
+      "nextSameInputCheck": "Compare profile editor, scope/default list, formatting tabs and inserted header.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "internationalization-and-localization.html",
+      "officialTitle": "Internationalization and localization",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/internationalization-and-localization.html",
+      "markdownBodySha256": "19c05a3791a6adcbe15acb50ad9c10f96ac288a7b74c9f015fa83ecd33f7d2c0",
+      "markdownBodyBytes": 904,
+      "relatedRequirementIds": [
+        "IDEA-037",
+        "IDEA-056"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-i18n",
+      "documented": {
+        "entry": "Open Java hard-coded string literal or .properties resource bundle in editor.",
+        "interaction": "Use the hard-coded-string extraction intention and maintain locale-specific property values.",
+        "result": "Code references a property key and locale bundles supply translated text."
+      },
+      "nextSameInputCheck": "Compare intention popup, properties key navigation, locale bundle grouping and code edit.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "regex-search-and-replace-inspections.html",
+      "officialTitle": "Regex search and replace inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/regex-search-and-replace-inspections.html",
+      "markdownBodySha256": "21c3eb3b6c83e649080bdf631544ea1ab247ce076506570ad297e7bdc33483f0",
+      "markdownBodyBytes": 1551,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-inspections",
+      "documented": {
+        "entry": "Open Settings > Editor > Inspections > Add > Add RegExp Search Inspection.",
+        "interaction": "Choose language, regular expression, replacement and highlighting severity in the inspection dialog.",
+        "result": "Matching code is highlighted and replacement fix becomes available."
+      },
+      "nextSameInputCheck": "Compare Add menu, dialog fields, pattern matches and quick-fix.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "regular-expressions.html",
+      "officialTitle": "Regular expression syntax reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/regular-expressions.html",
+      "markdownBodySha256": "03bc2a4ea6aa54d99cf5aaffb67a46be1ca30561a5e257dd513cee0bdd42e700",
+      "markdownBodyBytes": 10377,
+      "relatedRequirementIds": [
+        "IDEA-037",
+        "IDEA-119"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-regex",
+      "documented": {
+        "entry": "Place caret on regex literal and open context actions for Explain regular expression or Edit RegExp Fragment.",
+        "interaction": "Choose explanation tooltip or separate split fragment editor and inspect syntax behavior.",
+        "result": "Regex semantics are explained or edited in a dedicated view."
+      },
+      "nextSameInputCheck": "Compare context action list, tooltip, split editor and synchronized literal.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sharing-live-templates.html",
+      "officialTitle": "Share live templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sharing-live-templates.html",
+      "markdownBodySha256": "2809b29891b35fb316b5d5b2c319d1c2f8d59d06899867d3cecf49d4afc4ea02",
+      "markdownBodyBytes": 6048,
+      "relatedRequirementIds": [
+        "IDEA-009",
+        "IDEA-112"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-templates",
+      "documented": {
+        "entry": "Open Settings > Editor > Live Templates, Backup and Sync, or File > Manage IDE Settings > Export/Import Settings.",
+        "interaction": "Copy/paste template group, sync Code settings, or export/import template settings archive.",
+        "result": "Template definitions become available in another IDE installation."
+      },
+      "nextSameInputCheck": "Compare three sharing routes, Code settings checkbox, import/export dialogs and target template list.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "structural-search-and-replace-examples.html",
+      "officialTitle": "Structural search and replace examples",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/structural-search-and-replace-examples.html",
+      "markdownBodySha256": "47d11b12411bd40e4f9d524021bd908a5de6d6a26628c386b9c2b786c2e8faea",
+      "markdownBodyBytes": 10806,
+      "relatedRequirementIds": [
+        "IDEA-021",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-structural-search",
+      "documented": {
+        "entry": "Open Structural Search or Replace and enter a Java, HTML or XML pattern.",
+        "interaction": "Use variable constraints/modifier panel and example patterns for statements, calls, descendants or markup; preview replacement.",
+        "result": "Matching syntax trees are found and selected replacements change code."
+      },
+      "nextSameInputCheck": "Compare pattern editor, modifier panel, constraints, preview and resulting edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "text-direction.html",
+      "officialTitle": "Text direction",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/text-direction.html",
+      "markdownBodySha256": "713c05a8d44f64466a8af5b2264f687523fe2836d3d521fbcaa4d56480ec3b7b",
+      "markdownBodyBytes": 1448,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-121-004",
+        "title": "Bidirectional editor base-direction notification and View menu control"
+      },
+      "workGroup": "editor-bidi",
+      "documented": {
+        "entry": "Open a file containing bidirectional text, or use View > BiDi Text Base Direction.",
+        "interaction": "Choose direction from notification panel or View submenu.",
+        "result": "Editor renders mixed-direction text with chosen base direction."
+      },
+      "nextSameInputCheck": "Compare automatic notification, View submenu, direction change and caret navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tutorial-finding-and-replacing-text-using-regular-expressions.html",
+      "officialTitle": "Find and replace text using regular expressions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tutorial-finding-and-replacing-text-using-regular-expressions.html",
+      "markdownBodySha256": "b12bbcfc4464cd87e5603082932d70a4f30530b4c7ec757647bfb501beed9cdb",
+      "markdownBodyBytes": 7648,
+      "relatedRequirementIds": [
+        "IDEA-003",
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-find-replace",
+      "documented": {
+        "entry": "Open Find/Replace in editor or Replace in Files for project scope.",
+        "interaction": "Enable regex, enter capture groups/backreferences and case-conversion replacement, preview and replace.",
+        "result": "Matches are replaced with captured/transformed text."
+      },
+      "nextSameInputCheck": "Compare editor versus files popup, regex toggle, preview, groups and changed results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-zen-coding-support.html",
+      "officialTitle": "Emmet",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-zen-coding-support.html",
+      "markdownBodySha256": "24db15cefa436698be8d2ac6a07af24f7e06cc30d5a841451eea5976152ebaeb",
+      "markdownBodyBytes": 8885,
+      "relatedRequirementIds": [
+        "IDEA-108",
+        "IDEA-009"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "html-emmet",
+      "documented": {
+        "entry": "Type an Emmet abbreviation in HTML/CSS and press Tab, with settings under Editor > Emmet or Live Templates.",
+        "interaction": "Choose expansion key, enable Zen template groups, surround code and navigate edit points.",
+        "result": "Abbreviation expands to structured markup/style with linked edit points."
+      },
+      "nextSameInputCheck": "Compare Tab expansion, key setting, template groups, surround popup and edit navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "export-files-to-html.html",
+      "officialTitle": "Export files to HTML",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/export-files-to-html.html",
+      "markdownBodySha256": "6ff27518906b976a4c383aee5d2ee8b9124d30d606f67de1ad10d93e72fa2a67",
+      "markdownBodyBytes": 1618,
+      "relatedRequirementIds": [
+        "IDEA-010",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-121-005",
+        "title": "Source file print and HTML export dialogs"
+      },
+      "workGroup": "file-export",
+      "documented": {
+        "entry": "Choose File > Export > Files or Selection to HTML.",
+        "interaction": "Select current file, fragment or directory, output path, line numbers, class links and browser-open option.",
+        "result": "Static syntax-highlighted HTML is written and optionally opened."
+      },
+      "nextSameInputCheck": "Compare menu, scope/output/options dialog, generated HTML and browser action.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "parse-directive.html",
+      "officialTitle": "Reusable content in templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/parse-directive.html",
+      "markdownBodySha256": "d72e576093e4619a6a7eb273c48d23b4bb4ac74152685ce355d2c0fd80dd54b9",
+      "markdownBodyBytes": 1479,
+      "relatedRequirementIds": [
+        "IDEA-014"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "file-templates",
+      "documented": {
+        "entry": "Open Settings > Editor > File and Code Templates > Includes.",
+        "interaction": "Create include template with name/extension/body and reference it through #parse in another template.",
+        "result": "New files include the reusable content from the referenced template."
+      },
+      "nextSameInputCheck": "Compare Includes tab, Create Template popup, #parse validation and generated file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "print.html",
+      "officialTitle": "Print files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/print.html",
+      "markdownBodySha256": "539505aeb6285fd472019e1fa16b680e71511fc91e8eaf4fefbf4312415eafcc",
+      "markdownBodyBytes": 3224,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "file-print",
+      "documented": {
+        "entry": "Choose File > Print with file, selection or Project directory selected.",
+        "interaction": "Set scope, page/font/style, headers/footers, wrapping/margins; click Print and choose printer or PDF in system dialog.",
+        "result": "Selected code prints or saves as PDF with requested layout."
+      },
+      "nextSameInputCheck": "Compare Print dialog tabs, scope choices, system print/PDF window and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "scope-language-syntax-reference.html",
+      "officialTitle": "Scope language syntax reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/scope-language-syntax-reference.html",
+      "markdownBodySha256": "9138cab987c6c7f11bdeb9d821c3fd18939e4943fceb115b815509b0911e01a6",
+      "markdownBodyBytes": 4134,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-021"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-scope",
+      "documented": {
+        "entry": "Open a scope pattern editor where project scopes are configured.",
+        "interaction": "Compose class/file sets with location/module modifiers and logical operators.",
+        "result": "The resulting named scope selects the intended files for analysis/search."
+      },
+      "nextSameInputCheck": "Compare scope pattern syntax feedback, previewed matching files and logical operators.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "handling-issues.html",
+      "officialTitle": "Git integration with issue trackers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/handling-issues.html",
+      "markdownBodySha256": "e794ac6a7b8b96fff3cd4cbae8c8b290e4191e793f652ecc618c687dbe8b0a07",
+      "markdownBodyBytes": 4676,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-091"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-issue-links",
+      "documented": {
+        "entry": "Open Settings > Version Control > Issue Navigation.",
+        "interaction": "Add issue-ID regular expression and URL mapping for commit messages.",
+        "result": "Issue references in Git commit messages become clickable links."
+      },
+      "nextSameInputCheck": "Compare Add/Edit dialog, regex/URL mapping, commit message and click target.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "set-up-GPG-commit-signing.html",
+      "officialTitle": "Sign commits with GPG keys",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/set-up-GPG-commit-signing.html",
+      "markdownBodySha256": "591c5ceb2de137b50d8a05770d4b299fc3c4985a9447f095b8e954adbac3fc11",
+      "markdownBodyBytes": 6827,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-121-006",
+        "title": "Git commit signing key setup and signed-commit flow"
+      },
+      "workGroup": "vcs-signing",
+      "documented": {
+        "entry": "Configure GPG environment and open Settings > Version Control > Git > Configure GPG Key.",
+        "interaction": "Import or generate key, select signing key and enable commit signing.",
+        "result": "New Git commits are signed with selected GPG identity."
+      },
+      "nextSameInputCheck": "Compare key picker, signing toggle, commit UI and signature verification.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "share-code-with-gists.html",
+      "officialTitle": "Share code with GitHub gists",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gists.html",
+      "markdownBodySha256": "227bb7024d62c8c428f61792ca9f382957921dc160c0aa198e9ee2537113d1b4",
+      "markdownBodyBytes": 1944,
+      "relatedRequirementIds": [
+        "IDEA-095",
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-sharing",
+      "documented": {
+        "entry": "Select editor code, Project files/folders or console output and choose Create Gist from context menu.",
+        "interaction": "Choose account/content and Secret option, then create.",
+        "result": "A GitHub gist is created and its link can be opened/shared."
+      },
+      "nextSameInputCheck": "Compare context entry for three surfaces, account/secret dialog and resulting link.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "share-code-with-gitlab-snippets.html",
+      "officialTitle": "Share code with GitLab snippets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/share-code-with-gitlab-snippets.html",
+      "markdownBodySha256": "08849c4f4987b36f8b294ad605a9f425e6d4ec6aabd9330754fac27ea2412361",
+      "markdownBodyBytes": 2811,
+      "relatedRequirementIds": [
+        "IDEA-095",
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-sharing",
+      "documented": {
+        "entry": "Select editor code or Project files/folders and choose Create Snippet from context menu.",
+        "interaction": "Choose project or personal snippet, visibility, Copy URL and Open in browser options, then create.",
+        "result": "A GitLab snippet is created with optional copied/opened URL."
+      },
+      "nextSameInputCheck": "Compare context menu, project/visibility fields, post-create checkboxes and link.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "use-tags-to-mark-specific-commits.html",
+      "officialTitle": "Use tags to mark specific Git commits",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/use-tags-to-mark-specific-commits.html",
+      "markdownBodySha256": "dbefdaba49a62f21d29e898c21e15f66165334ec21694d2ab166f28ecbddf3b6",
+      "markdownBodyBytes": 9340,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-tags",
+      "documented": {
+        "entry": "In Git Log right-click a commit > New Tag, or use annotated-tag dialog.",
+        "interaction": "Name/tag commit, optionally annotate, reassign, jump/checkout, fetch or push tags.",
+        "result": "Tag appears in Git Log and can be synchronized with remote."
+      },
+      "nextSameInputCheck": "Compare tag context/dialog, annotated branch, Log marker, fetch/push and checkout.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-mercurial-integration.html",
+      "officialTitle": "Mercurial",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-mercurial-integration.html",
+      "markdownBodySha256": "bffe25522f2d1734a5999093dda5cd784b09d917805f65712d52944bd2076588",
+      "markdownBodyBytes": 669,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-vcs-plugin",
+      "documented": {
+        "entry": "The current page directs users to install the separate Mercurial plugin in Settings > Plugins.",
+        "interaction": "Check plugin availability; current procedural help is linked to an older IDE version.",
+        "result": "No bundled Mercurial UI procedure is established by this 2026.3 page."
+      },
+      "nextSameInputCheck": "Compare plugin listing only; do not infer installed Mercurial parity from historical docs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "using-perforce-integration.html",
+      "officialTitle": "Perforce",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-perforce-integration.html",
+      "markdownBodySha256": "cc7087d670c9556a0d4a9f58dea69a45ff87069a1ce6c2f27181fecea7aa9145",
+      "markdownBodyBytes": 670,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-vcs-plugin",
+      "documented": {
+        "entry": "The current page directs users to install the separate Perforce plugin in Settings > Plugins.",
+        "interaction": "Check plugin availability; current procedural help is linked to an older IDE version.",
+        "result": "No bundled Perforce UI procedure is established by this 2026.3 page."
+      },
+      "nextSameInputCheck": "Compare plugin listing only; do not infer installed Perforce parity from historical docs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

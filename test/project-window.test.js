@@ -27,7 +27,8 @@ async function host(t) {
   await fs.mkdir(path.join(root, 'target'));
   const file = path.join(packagePath, 'Service.java');
   await fs.writeFile(file, 'package com.example; class Service {}');
-  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map();
+  const selection = [], opened = [], previews = [], quickPicks = [], commands = new Map(), errors = [], stored = new Map(), contextKeys = new Map(), viewUpdates = [], scopeUpdates = [];
+  let activePreview, webviewCalls = 0;
   class EventEmitter {
     listeners = new Set();
     event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
@@ -61,22 +62,41 @@ async function host(t) {
       async showTextDocument(document, options) { opened.push({ document, options }); return document; },
       async showErrorMessage(message) { errors.push(message); },
       async showQuickPick(items, options) { quickPicks.push({ items, options }); return selection.shift()?.(items); },
-      createWebviewPanel(viewType, title, column, options) {
-        const messages = new EventEmitter(), disposed = new EventEmitter();
-        const panel = { viewType, title, column, options, webview: { html: '', onDidReceiveMessage: messages.event },
-          onDidDispose: disposed.event, disposed: false, reveals: 0,
-          reveal() { this.reveals++; },
-          dispose() { if (this.disposed) return; this.disposed = true; void disposed.fire(); },
-          send: message => messages.fire(message) };
-        previews.push(panel);
-        return panel;
-      },
+      createWebviewPanel() { webviewCalls++; throw Error('Space must not create an editor-group Webview tab.'); },
       async showInputBox() { return selection.shift()?.(); }
     },
     commands: { registerCommand(id, action) { commands.set(id, action);
       return { dispose() { commands.delete(id); } }; },
       async executeCommand(id, ...args) {
         if (id === 'setContext') { contextKeys.set(args[0], args[1]); return; }
+        if (id === 'rocketbrain.desktop.projectViewChanged') { viewUpdates.push(args[0]); return true; }
+        if (id === 'rocketbrain.desktop.projectScopesChanged') { scopeUpdates.push(args[0]); return true; }
+        if (id === 'rocketbrain.desktop.projectSpacePreview') {
+          const payload = args[0];
+          if (activePreview && !activePreview.disposed && activePreview.payload.key === payload.key &&
+              activePreview.payload.text === payload.text) {
+            activePreview.payload = payload;
+            activePreview.reveals++;
+          } else {
+            if (activePreview) activePreview.disposed = true;
+            const preview = { payload, disposed: false, reveals: 0,
+              send: async type => {
+                if (type === 'close') {
+                  preview.disposed = true;
+                  if (activePreview === preview) activePreview = undefined;
+                  return commands.get(COMMANDS.previewDismissed)({ key: preview.payload.key, token: preview.payload.token });
+                }
+                if (type === 'open') return commands.get(COMMANDS.previewOpen)();
+              } };
+            previews.push(preview); activePreview = preview;
+          }
+          return true;
+        }
+        if (id === 'rocketbrain.desktop.closeProjectSpacePreview') {
+          if (activePreview) activePreview.disposed = true;
+          activePreview = undefined;
+          return true;
+        }
         return commands.get(id)?.(...args);
       } }
   };
@@ -89,7 +109,8 @@ async function host(t) {
     get: key => stored.get(key), update: async (key, value) => stored.set(key, value) } };
   const controller = registerProjectWindow(context, vscode, { project, projectView });
   return { root, source, packagePath, file, project, projectView, controller, vscode, selection, previews, quickPicks,
-    opened, commands, errors, stored, contextKeys, activeItems, visibility, activeEditors, tabs };
+    opened, commands, errors, stored, contextKeys, viewUpdates, scopeUpdates, activeItems, visibility, activeEditors, tabs,
+    webviewCalls: () => webviewCalls };
 }
 
 test('Project and Packages views project real roots and files, then restore persisted options', async t => {
@@ -118,7 +139,94 @@ test('Project and Packages views project real roots and files, then restore pers
   assert.equal(restored.options.flattenPackages, true);
 });
 
-test('Open Files scope tracks editor tabs and Space opens a temporary editor-adjacent preview', async t => {
+test('Navigation Bar target reveals the actual Project tree and restores Project view for a hidden path', async t => {
+  const h = await host(t);
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(h.root)), true);
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, h.root);
+  assert.equal(h.projectView.reveals.at(-1).options.select, true);
+  h.project.setViewMode('packages');
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.join(h.root, 'src'))), true);
+  assert.equal(h.project.viewMode, 'project');
+  assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, path.join(h.root, 'src'));
+  assert.equal(await h.commands.get(COMMANDS.revealUri)(uri(path.dirname(h.root))), null);
+});
+
+test('saved Project scopes filter the tree, restore after restart, and fall back when removed', async t => {
+  const h = await host(t);
+  await fs.writeFile(path.join(h.root, 'README.md'), 'Project notes');
+  const other = path.join(h.packagePath, 'Other.java');
+  await fs.writeFile(other, 'class Other {}');
+  const original = await h.commands.get(COMMANDS.scopeState)();
+  assert.deepEqual(original.scopes, []);
+  const definition = { id: 'scope:service', name: 'Service files',
+    include: ['file:src/main/java/com/example/Service.java'], exclude: [] };
+  const saved = await h.commands.get(COMMANDS.saveScopes)([definition]);
+  assert.deepEqual(saved.scopes, [definition]);
+  assert.deepEqual(h.scopeUpdates.at(-1), [{ id: definition.id, label: definition.name }]);
+  assert.equal(await h.commands.get(COMMANDS.selectView)(definition.id), definition.id);
+  assert.equal(h.project.viewMode, definition.id);
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'project');
+  assert.equal(await h.commands.get(COMMANDS.previousView)(), definition.id);
+  const [workspace] = await h.project.getChildren();
+  assert.deepEqual((await h.project.getChildren(workspace)).map(item => item.label), ['src']);
+  assert.equal((await h.project.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  assert.equal(await h.project.findFile(uri(other)), undefined);
+  assert.equal(await h.project.findFile(uri(path.join(h.root, 'README.md'))), undefined);
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.equal(restarted.viewMode, definition.id);
+  assert.deepEqual(restarted.views().at(-1), { id: definition.id, label: definition.name });
+  assert.equal((await restarted.findFile(uri(h.file))).resourceUri.fsPath, h.file);
+  const before = h.stored.get('rocketbrain.project.window.v1');
+  assert.equal(await h.commands.get(COMMANDS.saveScopes)([{ ...definition, include: ['file:../outside//*'] }]), null);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1'), before);
+  assert.equal(h.project.viewMode, definition.id);
+  assert.match(h.errors.at(-1), /path|pattern/i);
+  const removed = await h.commands.get(COMMANDS.saveScopes)([]);
+  assert.equal(removed.viewMode, 'projectFiles');
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.deepEqual(h.scopeUpdates.at(-1), []);
+});
+
+test('Project header option groups use existing choices and persist only a completed selection', async t => {
+  const h = await host(t);
+  h.selection.push(items => {
+    assert.deepEqual(items.map(item => item.name),
+      ['previewTab', 'openSingleClick', 'alwaysSelectOpenedFile']);
+    return items.find(item => item.name === 'previewTab');
+  });
+  await h.commands.get(COMMANDS.options)('behavior');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Behavior');
+  assert.equal(h.project.options.previewTab, true);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.previewTab, true);
+
+  h.selection.push(items => {
+    assert.deepEqual(items.map(item => item.name), ['excludedFiles', 'fileDetails', 'foldersOnTop']);
+    return items.find(item => item.name === 'fileDetails');
+  });
+  await h.commands.get(COMMANDS.options)('appearance');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Appearance');
+  assert.equal(h.project.options.fileDetails, true);
+
+  const persisted = h.stored.get('rocketbrain.project.window.v1');
+  h.selection.push(() => undefined);
+  await h.commands.get(COMMANDS.options)('sortBy');
+  assert.equal(h.quickPicks.at(-1).options.title, 'Project Sort By');
+  assert.deepEqual(h.quickPicks.at(-1).items.map(item => item.id),
+    ['name', 'type', 'modifiedNewest', 'modifiedOldest']);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1'), persisted,
+    'cancelling Sort By must not save an option');
+
+  h.selection.push(items => items.find(item => item.id === 'type'));
+  await h.commands.get(COMMANDS.options)('sortBy');
+  assert.equal(h.project.options.sortBy, 'type');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.sortBy, 'type');
+  const quickPickCount = h.quickPicks.length;
+  await h.commands.get(COMMANDS.options)('unknown');
+  assert.equal(h.quickPicks.length, quickPickCount);
+});
+
+test('Open Files scope tracks editor tabs and Space requests a transient popup without opening a tab', async t => {
   const h = await host(t);
   h.project.setViewMode('openFiles');
   const [workspace] = await h.project.getChildren();
@@ -127,11 +235,12 @@ test('Open Files scope tracks editor tabs and Space opens a temporary editor-adj
   await h.commands.get(COMMANDS.preview)(file);
   assert.equal(h.opened.length, 0);
   assert.equal(h.previews.length, 1);
-  assert.equal(h.previews[0].column.viewColumn, h.vscode.ViewColumn.Beside);
-  assert.match(h.previews[0].webview.html, /class Service/);
-  assert.match(h.previews[0].webview.html, /event\.key === 'Escape'/);
+  assert.equal(h.previews[0].payload.text, 'package com.example; class Service {}');
+  assert.ok(h.previews[0].payload.title.endsWith('Service.java'));
+  assert.equal(h.webviewCalls(), 0);
+  assert.equal(h.vscode.window.tabGroups.all[0].tabs.length, 1);
   assert.equal(h.quickPicks.length, 0);
-  await h.previews[0].send({ type: 'close' });
+  await h.previews[0].send('close');
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 0);
   await h.commands.get(COMMANDS.activate)(uri(h.file));
@@ -147,7 +256,7 @@ test('Preview Open in Editor and preview-tab double click have separate results'
   const h = await host(t);
   const file = await h.project.findFile(uri(h.file));
   await h.commands.get(COMMANDS.preview)(file);
-  await h.previews[0].send({ type: 'open' });
+  await h.previews[0].send('open');
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 1, h.errors.join('; '));
   assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
@@ -167,9 +276,13 @@ test('Space reuses the preview and a changed Project selection closes it', async
   const file = await h.project.findFile(uri(h.file));
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.preview)(file);
+  const firstToken = h.previews[0].payload.token;
   await h.commands.get(COMMANDS.preview)(file);
   assert.equal(h.previews.length, 1);
   assert.equal(h.previews[0].reveals, 1);
+  assert.equal(h.webviewCalls(), 0);
+  assert.equal(await h.commands.get(COMMANDS.previewDismissed)({ key: uri(h.file).toString(), token: firstToken }), false,
+    'an older popup dismissal must not invalidate the current preview');
   const [workspace] = await h.project.getChildren();
   h.projectView.activeItem = workspace;
   await h.activeItems.fire();
@@ -183,20 +296,23 @@ test('Preview shows the full small file and closes when the Project tool window 
   const file = await h.project.findFile(uri(h.file));
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.preview)(file);
-  assert.match(h.previews[0].webview.html, /line 140/);
+  assert.equal(h.previews[0].payload.text.split('\n').length, 140);
+  assert.equal(h.previews[0].payload.text.split('\n').at(-1), 'line 140');
   h.projectView.visible = false;
   await h.visibility.fire(false);
   assert.equal(h.previews[0].disposed, true);
   assert.equal(h.opened.length, 0);
 });
 
-test('Preview escapes file text before rendering it in the webview', async t => {
+test('Preview passes exact text to the native popup and never creates a Webview', async t => {
   const h = await host(t);
-  await fs.writeFile(h.file, 'class Service { String x = "<script>bad()</script>"; }');
+  const source = 'class Service { String x = "<script>bad()</script>"; }\n// second line';
+  await fs.writeFile(h.file, source);
   const file = await h.project.findFile(uri(h.file));
   await h.commands.get(COMMANDS.preview)(file);
-  assert.match(h.previews[0].webview.html, /&lt;script&gt;bad\(\)&lt;\/script&gt;/);
-  assert.doesNotMatch(h.previews[0].webview.html, /<script>bad\(\)<\/script>/);
+  assert.equal(h.previews[0].payload.text, source);
+  assert.equal(h.webviewCalls(), 0);
+  assert.equal(h.opened.length, 0);
 });
 
 test('Always Select Opened File reveals only the current editor and preview requires single click', async t => {
@@ -284,10 +400,29 @@ test('excluded directory option changes only Project view and refuses invalid st
   assert.equal(h.project.options.modules, false);
 });
 
+test('Project view bridge selects and cycles the same persisted view used by the tree', async t => {
+  const h = await host(t);
+  assert.equal(await h.commands.get(COMMANDS.getView)(), 'project');
+  assert.equal(await h.commands.get(COMMANDS.selectView)('projectFiles'), 'projectFiles');
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').viewMode, 'projectFiles');
+  assert.equal(h.viewUpdates.at(-1), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.nextView)(), 'openFiles');
+  assert.equal(await h.commands.get(COMMANDS.previousView)(), 'projectFiles');
+  assert.equal(await h.commands.get(COMMANDS.selectView)('invalid'), null);
+  assert.equal(h.project.viewMode, 'projectFiles');
+  assert.equal(h.viewUpdates.at(-1), 'projectFiles');
+});
+
 test('Project title, item menu and navigation keys stay in the IntelliJ Project view', () => {
   const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.project.revealUri'));
   const registered = new Set(manifest.contributes.commands.map(item => item.command));
-  for (const id of Object.values(COMMANDS)) assert.ok(registered.has(id), `${id} is missing from commands`);
+  for (const id of Object.values(COMMANDS).filter(id => ![COMMANDS.previewOpen, COMMANDS.previewDismissed,
+    COMMANDS.selectView, COMMANDS.getView, COMMANDS.scopeState, COMMANDS.saveScopes,
+    COMMANDS.revealUri].includes(id))) {
+    assert.ok(registered.has(id), `${id} is missing from commands`);
+  }
   const menus = manifest.contributes.menus;
   const title = menus['view/title'].filter(item => item.command?.startsWith('rocketbrain.project.'));
   assert.deepEqual(title.map(item => item.command), [COMMANDS.chooseView, COMMANDS.options, COMMANDS.newItem]);
@@ -305,4 +440,11 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
     assert.match(keys.get(command).when, /focusedView == rocketbrain\.project && listFocus && .*?!inputFocus/);
     assert.match(keys.get(command).when, /rocketbrain\.workspaceMode == intellij/);
   }
+  for (const id of [COMMANDS.previousView, COMMANDS.nextView]) {
+    assert.match(keys.get(id).when, /rocketbrain\.project\.groupTabs == false/);
+  }
+  const viewList = manifest.contributes.keybindings.find(item =>
+    item.command === 'rocketbrain.desktop.showProjectViewList');
+  assert.equal(viewList.key, 'alt+down');
+  assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
 });

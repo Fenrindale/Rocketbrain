@@ -137,8 +137,7 @@ test('matching legacy profile IDs in two projects cannot reuse either saved pass
   try {
     await manager.connect({ id: profile.id });
     assert.equal(connectedPassword, '');
-    assert.deepEqual(secretReads, ['rocketbrain.database.' +
-      second.get('rocketbrain.database.secretScope.v1') + '.' + profile.id]);
+    assert.deepEqual(secretReads, [], 'a migrated profile with password storage disabled must not read any secret');
   } finally { await manager.dispose(); }
   await assert.rejects(second.update('rocketbrain.database.secretScope.v1', 'copied-legacy-scope'),
     /credential scope cannot be changed/);

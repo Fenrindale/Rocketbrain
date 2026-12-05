@@ -9,9 +9,9 @@ const audit = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/p0-sou
 const byId = new Map(audit.screens.map(row => [row.id, row]));
 const newRows = audit.screens.filter(row => Number(row.id.slice(-3)) >= 31);
 
-test('all 15 new P0 screens have seven bounded source dispositions without installed acceptance', () => {
-  assert.equal(audit.screens.length, 45);
-  assert.equal(newRows.length, 15);
+test('all 16 recent P0 screens have seven bounded source dispositions without installed acceptance', () => {
+  assert.equal(audit.screens.length, 46);
+  assert.equal(newRows.length, 16);
   assert.equal(audit.screens.filter(row => row.sourceStatus === 'not-assessed').length, 0);
   for (const row of newRows) {
     assert.deepEqual(Object.keys(row.sourceGateAudit),
@@ -55,7 +55,8 @@ test('Data Source screen keeps bounded routes distinct from 51 provider acceptan
   assert.match(source.largestGap, /MongoDB has a separate-only route, and 42 families/);
   assert.equal(source.sourceStatus, 'partial');
   const census = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../docs/feature-status.json'), 'utf8'));
-  assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 315);
+  assert.equal(census.requirementsCensusCurrent.selectedP0ScreenGates, 322);
+  assert.equal(census.p0DeclarationNavigation074.currentSourceGateAudit, 'partial-source-wired');
   assert.equal(census.requirementsCensusCurrent.currentPairedInstalledScreenGates, 0);
   assert.equal(census.requirementsCensusCurrent.currentPairedInstalledProviderConnectionGates, 0);
 });
@@ -66,7 +67,8 @@ test('DataGrip standalone VCS mapping stays a separate candidate from the IDEA s
   assert.equal(candidate.product, 'DataGrip');
   assert.equal(candidate.status, 'candidate-not-canonical');
   assert.equal(Object.keys(candidate.acceptance).length, 7);
-  assert.equal(candidate.canonicalCountsUnchanged.selectedScreenContracts, audit.screens.length);
+  assert.equal(candidate.canonicalCountsUnchanged.selectedScreenContracts, 45);
+  assert.equal(audit.screens.length, 46);
   assert.equal(candidate.pairedInstalledAcceptedGateCount, 0);
   assert.ok(!byId.has(candidate.candidateScreenId));
 });

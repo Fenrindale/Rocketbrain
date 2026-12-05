@@ -20,6 +20,7 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   let refreshTimer;
   let preferred;
   let runtimeEpoch = 0, runtimeLink;
+  let revision = 0;
 
   const isJava = () => !disposed && getMode() === 'intellij' && vscode.workspace.isTrusted;
   function activeConfigurations() {
@@ -50,7 +51,9 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
   }
 
   function refresh() {
-    if (disposed || refreshTimer || !views.size) return;
+    if (disposed) return;
+    revision++;
+    if (refreshTimer || !views.size) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
       for (const [kind, view] of views) publish(kind, view);
@@ -113,7 +116,11 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
         record.noDebug = message.arguments?.noDebug === true || record.noDebug;
         if (record.noDebug && isJava()) {
           preferred = session.id;
-          void Promise.resolve(vscode.commands.executeCommand(runViewId + '.focus', { preserveFocus: true })).catch(() => {});
+          const focusDock = () => vscode.commands.executeCommand(runViewId + '.focus', { preserveFocus: true });
+          void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.focusRunToolWindow'))
+            .catch(() => false)
+            .then(handled => handled === true ? undefined : focusDock())
+            .catch(() => {});
         }
         refresh();
       },
@@ -144,9 +151,8 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     };
   }
 
-  async function handle(kind, view, message) {
-    if (!isJava() || views.get(kind) !== view || !message || typeof message.action !== 'string') return;
-    if (message.action === 'ready') return publish(kind, view);
+  async function dispatch(kind, message) {
+    if (!isJava() || !message || typeof message.action !== 'string') return;
     if (kind === 'services' && message.action === 'configure') {
       await vscode.commands.executeCommand('rocketbrain.java.workbench.configureRun');
       return;
@@ -191,6 +197,12 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     await vscode.commands.executeCommand(`rocketbrain.java.workbench.${debug ? 'debug' : 'run'}`, { id: configurationId });
   }
 
+  async function handle(kind, view, message) {
+    if (!isJava() || views.get(kind) !== view || !message || typeof message.action !== 'string') return;
+    if (message.action === 'ready') return publish(kind, view);
+    return dispatch(kind, message);
+  }
+
   function provider(kind) {
     return { resolveWebviewView(view) {
       views.set(kind, view);
@@ -212,7 +224,13 @@ function registerJavaRunTools(vscode, { workbench, getMode, backgroundTasks, spr
     } };
   }
 
-  const subscriptions = [vscode.window.registerWebviewViewProvider(runViewId, provider('run')),
+  const subscriptions = [vscode.commands.registerCommand('rocketbrain.java.runTool.snapshot', request => {
+    if (!isJava()) return { type: 'java-run-tools-state', revision, sessions: [], preferred: undefined };
+    if (request?.afterRevision === revision) return { revision, unchanged: true };
+    return { ...state('run'), revision };
+  }),
+    vscode.commands.registerCommand('rocketbrain.java.runTool.action', message => dispatch('run', message)),
+    vscode.window.registerWebviewViewProvider(runViewId, provider('run')),
     vscode.window.registerWebviewViewProvider(servicesViewId, provider('services')),
     vscode.debug.registerDebugAdapterTrackerFactory(javaType, { createDebugAdapterTracker: track }),
     vscode.debug.onDidStartDebugSession(session => {

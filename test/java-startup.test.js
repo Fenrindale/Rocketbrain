@@ -2,7 +2,8 @@
 
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {registerJavaAutostart, registerJavaDefinitionStartup, createDefinitionReadiness,
+const {registerJavaAutostart, shouldRestartJavaAfterSettings,
+  registerJavaDefinitionStartup, definitionUnavailableReason, createDefinitionReadiness,
   createProjectModelRefresh, javaEngineAllowed, javaDocumentSelector}=require('../src/java/startup');
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -292,6 +293,59 @@ test('failed automatic Java startup is eligible again after a later Java file ev
   } finally { startup.dispose(); }
 });
 
+test('incomplete engine states release automatic admission without retrying the same missing setting', async () => {
+  const events = new Map();
+  const subscribe = name => callback => { events.set(name, callback); return { dispose() { events.delete(name); } }; };
+  const java = { languageId: 'java', uri: { scheme: 'file' }, isClosed: false };
+  const workspace = { isTrusted: true, workspaceFolders: [{}], textDocuments: [java],
+    onDidOpenTextDocument: subscribe('open'),
+    onDidChangeWorkspaceFolders: subscribe('folders'),
+    onDidGrantWorkspaceTrust: subscribe('trust') };
+  let engineState = 'configuration-required', starts = 0;
+  const startup = registerJavaAutostart({ workspace }, async () => {
+    starts++;
+    return { state: engineState };
+  }, assert.fail);
+  try {
+    await tick();
+    assert.equal(starts, 1);
+    assert.equal(startup.admitted, false);
+    await tick();
+    assert.equal(starts, 1, 'a missing configuration must not trigger a retry loop');
+    engineState = 'disabled';
+    events.get('folders')();
+    await tick();
+    assert.equal(starts, 2);
+    assert.equal(startup.admitted, false);
+    engineState = 'running';
+    events.get('folders')();
+    await tick();
+    assert.equal(starts, 3);
+    assert.equal(startup.admitted, true);
+    events.get('folders')();
+    await tick();
+    assert.equal(starts, 3, 'a running engine retains its admission');
+  } finally { startup.dispose(); }
+});
+
+test('engine settings recover an incomplete desktop start only with Java context', () => {
+  const base = { desktop: true, modeActive: true, admitted: false,
+    hasClient: false, canStart: true };
+  for (const state of ['configuration-required', 'disabled', 'error']) {
+    assert.equal(shouldRestartJavaAfterSettings({ ...base, state }), true, state);
+  }
+  assert.equal(shouldRestartJavaAfterSettings({ ...base, state: 'stopped' }), false);
+  assert.equal(shouldRestartJavaAfterSettings({ ...base, state: 'container' }), false);
+  assert.equal(shouldRestartJavaAfterSettings({ ...base, modeActive: false,
+    state: 'configuration-required' }), false);
+  assert.equal(shouldRestartJavaAfterSettings({ ...base, canStart: false,
+    state: 'configuration-required' }), false);
+  assert.equal(shouldRestartJavaAfterSettings({ ...base, admitted: true,
+    state: 'running' }), true);
+  assert.equal(shouldRestartJavaAfterSettings({ ...base, desktop: false,
+    modeActive: false, state: 'stopped' }), true);
+});
+
 test('native definition requested during startup delegates once to the real provider', async () => {
   const document = { version: 1 };
   const position = { line: 2, character: 10 };
@@ -341,6 +395,31 @@ test('native definition abandons requests when setup is missing or source change
   allowed = true;
   assert.equal(await definition(document, {}, token), undefined);
   assert.equal(starts, 1);
+});
+
+test('unavailable definition diagnostics identify the blocked startup gate without source paths', async () => {
+  const ready = { disposed: false, containerOwner: false, modeActive: true, trusted: true,
+    enabled: true, hasClient: false, javaHome: 'configured', serverPath: 'configured' };
+  assert.equal(definitionUnavailableReason(ready), undefined);
+  for (const [change, expected] of [
+    [{ modeActive: false }, 'java-mode-inactive'],
+    [{ trusted: false }, 'workspace-untrusted'],
+    [{ enabled: false }, 'java-disabled'],
+    [{ javaHome: undefined }, 'engine-unconfigured'],
+    [{ serverPath: undefined }, 'engine-unconfigured'],
+    [{ disposed: true }, 'disposed'],
+    [{ containerOwner: true }, 'container-owned'],
+  ]) assert.equal(definitionUnavailableReason({ ...ready, ...change }), expected);
+  assert.equal(definitionUnavailableReason({ ...ready, hasClient: true, javaHome: undefined, serverPath: undefined }), undefined);
+  let definition;
+  const phases = [];
+  registerJavaDefinitionStartup({ languages: { registerDefinitionProvider(_selector, provider) {
+    definition = provider.provideDefinition;
+  } } }, { start: async () => assert.fail('unavailable request must not start JDT'), provider: () => undefined,
+    isAvailable: () => false, unavailableReason: () => 'workspace-untrusted',
+    onAttempt: (phase, reason) => phases.push([phase, reason]) });
+  assert.equal(await definition({ version: 1 }, {}, { isCancellationRequested: false }), undefined);
+  assert.deepEqual(phases, [['request', undefined], ['unavailable', 'workspace-untrusted']]);
 });
 
 test('a definition request can retry after a language server start error', async () => {

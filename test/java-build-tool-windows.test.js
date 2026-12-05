@@ -69,6 +69,16 @@ function fixture(t) {
   return {parent,workspace,maven,gradle,projects,tasks,calls,workbench,handlers,views,answers,vscode,service};
 }
 
+function twoMavenFixture(t) {
+  const f=fixture(t), second=path.join(f.workspace,'service-two');
+  fs.mkdirSync(second);
+  fs.writeFileSync(path.join(second,'pom.xml'),'<project><modelVersion>4.0.0</modelVersion></project>');
+  f.projects.push({id:'maven-project-two',uri:pathToFileURL(second).href,root:second,
+    name:'service-two',tool:'maven',buildFingerprint:M.buildFingerprint(second),libraries:[]});
+  f.service.refreshView();
+  return {f,second};
+}
+
 test('Maven and Gradle have separate project trees with observed lifecycle, profiles, tasks and dependencies',t => {
   const f = fixture(t);
   const maven = f.service.getModel('maven'), gradle = f.service.getModel('gradle');
@@ -109,7 +119,7 @@ test('reload binds the reviewed descriptor and fingerprint; Gradle discovery and
   f.service.dispose();
 });
 
-test('cancelled reload and discovery perform no project execution; changed files invalidate old tree actions',async t => {
+test('cancelled reload and discovery perform no project execution; changed files block old task actions but can be reloaded',async t => {
   const f = fixture(t);
   f.answers.push(undefined,undefined);
   assert.equal(await f.service.reloadOne('maven',f.service.getModel('maven').roots[0]),null);
@@ -118,12 +128,81 @@ test('cancelled reload and discovery perform no project execution; changed files
   const old=f.service.getModel('maven').roots[0];
   const oldTask=old.children.find(item=>item.label==='Lifecycle').children.find(item=>item.taskName==='test');
   fs.appendFileSync(path.join(f.maven,'pom.xml'),'\n<!-- changed -->');
-  await assert.rejects(f.service.reloadOne('maven',old),/Build files changed/);
   await assert.rejects(f.service.runTask('maven',oldTask),/Build files changed/);
-  assert.equal(f.calls.reload.length,0);
   assert.equal(f.calls.run.length,0);
   f.service.refreshView();
   assert.equal(f.service.getModel('maven').roots[0].children[0].kind,'stale');
+  const current=f.service.getModel('maven').roots[0];
+  await f.service.reloadOne('maven',current);
+  assert.equal(f.calls.reload.length,1);
+  assert.equal(f.calls.reload[0].expectedFingerprint,M.buildFingerprint(f.maven));
+  assert.match(f.calls.warnings.at(-1),/Build files changed since the Java model was observed/);
+  await f.service.reloadAll('maven');
+  assert.equal(f.calls.reload.length,2);
+  f.service.dispose();
+});
+
+test('Gradle reload reviews edited build files and rejects a second edit during confirmation',async t => {
+  const f = fixture(t), file=path.join(f.gradle,'build.gradle');
+  fs.appendFileSync(file,"\nrepositories { mavenCentral() }");
+  f.service.refreshView();
+  const project=f.service.getModel('gradle').roots[0];
+  assert.equal(project.children[0].kind,'stale');
+  const oldPrompt=f.vscode.window.showWarningMessage;
+  f.vscode.window.showWarningMessage=async (...args) => {
+    const choice=await oldPrompt(...args);
+    fs.appendFileSync(file,"\n// edited again");
+    return choice;
+  };
+  await assert.rejects(f.service.reloadOne('gradle',project),/reviewed build descriptor or module graph changed/);
+  assert.equal(f.calls.reload.length,0);
+  f.vscode.window.showWarningMessage=oldPrompt;
+  await f.service.reloadOne('gradle',project);
+  assert.equal(f.calls.reload.length,1);
+  assert.equal(f.calls.reload[0].expectedFingerprint,M.buildFingerprint(f.gradle));
+  assert.equal(f.calls.reload[0].expectedDescriptorDigest,M.hash(fs.readFileSync(file,'utf8')));
+  f.vscode.window.showWarningMessage=async (...args) => {
+    const choice=await oldPrompt(...args);
+    if (choice==='Reload All') fs.appendFileSync(file,"\n// changed during reload all");
+    return choice;
+  };
+  await assert.rejects(f.service.reloadAll('gradle'),/reviewed build descriptor or module graph changed/);
+  assert.equal(f.calls.reload.length,1);
+  f.service.dispose();
+});
+
+test('Reload All continues across two edited Maven projects after the first project refreshes the tree',async t => {
+  const {f,second}=twoMavenFixture(t);
+  for (const root of [f.maven,second]) fs.appendFileSync(path.join(root,'pom.xml'),'\n<!-- edited -->');
+  f.service.refreshView();
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    const project=f.projects.find(item=>item.uri===options.projectUri);
+    project.buildFingerprint=M.buildFingerprint(project.root);
+    return f.workbench.getSnapshot();
+  };
+  await f.service.reloadAll('maven');
+  assert.deepEqual(f.calls.reload.map(item=>item.projectUri),[f.projects[0].uri,f.projects[2].uri]);
+  assert.equal(f.calls.reload[0].expectedFingerprint,M.buildFingerprint(f.maven));
+  assert.equal(f.calls.reload[1].expectedFingerprint,M.buildFingerprint(second));
+  f.service.dispose();
+});
+
+test('Reload All does not run a second Maven project changed during the first resync',async t => {
+  const {f,second}=twoMavenFixture(t);
+  for (const root of [f.maven,second]) fs.appendFileSync(path.join(root,'pom.xml'),'\n<!-- reviewed edit -->');
+  const secondFingerprint=M.buildFingerprint(second);
+  f.service.refreshView();
+  f.workbench.resyncProject=async options => {
+    f.calls.reload.push(options);
+    if (f.calls.reload.length===1) fs.appendFileSync(path.join(second,'pom.xml'),'\n<!-- later edit -->');
+    const project=f.projects.find(item=>item.uri===options.projectUri);
+    project.buildFingerprint=M.buildFingerprint(project.root);
+    return f.workbench.getSnapshot();
+  };
+  await assert.rejects(f.service.reloadAll('maven'),/reviewed build descriptor or module graph changed/);
+  assert.equal(f.calls.reload.length,1);
+  assert.notEqual(M.buildFingerprint(second),secondFingerprint);
   f.service.dispose();
 });
 
@@ -155,4 +234,28 @@ test('the separate Maven view reads the real Java workbench project snapshot and
   assert.equal(windows.getModel('gradle').roots.length,0);
   windows.dispose();
   await workbench.dispose();
+});
+
+test('edited Maven POM reaches the Java resync service through the Reload Project view action',async t => {
+  const project=workbenchFixture.fixture(t,{tool:'maven'}), host=workbenchFixture.fakeVscode(project);
+  const request=host.java.requestWorkspaceCommand;
+  host.java.requestWorkspaceCommand=async (name,args,...rest) => {
+    const value=await request(name,args,...rest);
+    return name==='java.project.getSettings'
+      ? {...value,'org.eclipse.jdt.ls.core.natureIds':['org.eclipse.m2e.core.maven2Nature']}
+      : value;
+  };
+  host.vscode.window.showWarningMessage=async (_message,_options,action)=>action;
+  const workbench=registerJavaWorkbench(host.context,host.vscode,host.java,host.output,{runner:host.runner});
+  t.after(()=>workbench.dispose());
+  await workbench.refresh();
+  const windows=registerBuildToolWindows(host.vscode,workbench,host.output);
+  t.after(()=>windows.dispose());
+  fs.appendFileSync(path.join(project.root,'pom.xml'),'\n<!-- new dependency review -->');
+  windows.refreshView();
+  const root=windows.getModel('maven').roots[0];
+  assert.equal(root.children[0].kind,'stale');
+  await windows.reloadOne('maven',root);
+  assert.equal(host.requests.filter(item=>item.name==='java.project.changeImportedProjects').length,1);
+  assert.equal(workbench.getSnapshot().projects[0].buildFingerprint,M.buildFingerprint(project.root));
 });

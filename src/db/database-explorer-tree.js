@@ -6,6 +6,7 @@ class SchemaTree {
   constructor(state, vscode = require('vscode')) {
     this.state = state;
     this.vscode = vscode;
+    this.quickStartVisible = false;
     this.events = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.events.event;
   }
@@ -21,13 +22,20 @@ class SchemaTree {
   attachSqlServerSource(source) { this.sqlServerSource = source; this.refresh(); }
   attachOracleSource(source) { this.oracleSource = source; this.refresh(); }
   attachH2Source(source) { this.h2Source = source; this.refresh(); }
+  attachHSQLDBSource(source) { this.hsqldbSource = source; this.refresh(); }
+  attachDerbySource(source) { this.derbySource = source; this.refresh(); }
+  attachCockroachSource(source) { this.cockroachSource = source; this.refresh(); }
   attachSchemaCatalog(catalog) {
     this.catalogChanges?.dispose();
     this.schemaCatalog = catalog;
     this.catalogCountKey = undefined;
     this.catalogCount = undefined;
+    this.catalogNames = undefined;
+    this.catalogTruncated = false;
     this.catalogChanges = catalog?.onDidChange?.(() => {
       this.catalogCountKey = undefined;
+      this.catalogNames = undefined;
+      this.catalogTruncated = false;
       this.catalogKinds = undefined;
       this.activeRoutineCountKey = undefined;
       this.refresh();
@@ -36,6 +44,12 @@ class SchemaTree {
   }
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
+  setQuickStartVisible(visible) {
+    if (this.quickStartVisible === visible) return;
+    this.quickStartVisible = visible;
+    void Promise.resolve(this.vscode.commands?.executeCommand?.('setContext',
+      'rocketbrain.databaseQuickStart', visible)).catch(() => { /* The tree remains usable without the desktop overlay. */ });
+  }
   quickSourceItems() {
     const heading = name => {
       const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
@@ -43,14 +57,14 @@ class SchemaTree {
       item.kind = 'quickSourceHeading';
       return item;
     };
-    const source = ({ name, engine, menu, supported, reason }) => {
+    const source = ({ name, engine, menu, command, supported, reason }) => {
       const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
       item.id = `rocketbrain.quickSource.${engine || (menu ? 'all' : name.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`;
       item.kind = 'quickSource';
       item.contextValue = supported ? 'rocketbrain.quickSource' : 'rocketbrain.quickSourceUnavailable';
       item.iconPath = new this.vscode.ThemeIcon(menu ? 'ellipsis' : 'database');
-      if (supported) item.command = { command: menu ? 'rocketbrain.desktop.allDataSourcesMenu' :
-        'rocketbrain.desktop.dataSourcesDialog', title: name,
+      if (supported) item.command = { command: command || (menu ? 'rocketbrain.desktop.allDataSourcesMenu' :
+        'rocketbrain.desktop.dataSourcesDialog'), title: name,
       ...(engine && { arguments: [{ engine }] }) };
       else { item.description = 'Unavailable'; item.tooltip = reason || 'This provider has no central data source adapter.'; }
       return item;
@@ -65,8 +79,9 @@ class SchemaTree {
       ...['Google Cloud', 'AWS', 'Azure Cloud Explorer'].map(name => source({ name, supported: false,
         reason: 'Cloud provider discovery is not implemented.' })),
       heading('Explore Demo Databases'),
-      ...['Demo PostgreSQL', 'Demo MySQL', 'Demo SQLite'].map(name => source({ name, supported: false,
-        reason: 'This ready-to-use demo database is not bundled.' }))
+      ...['Demo PostgreSQL', 'Demo MySQL'].map(name => source({ name, supported: false,
+        reason: 'This ready-to-use demo database is not bundled.' })),
+      source({ name: 'Demo SQLite', command: 'rocketbrain.connections.demoSqlite', supported: true })
     ];
   }
   catalogBinding() {
@@ -101,16 +116,20 @@ class SchemaTree {
   ensureCatalogCount() {
     const binding = this.catalogBinding();
     const key = JSON.stringify([binding.catalogConnection, binding.catalogEpoch, binding.catalogDatabase,
-      binding.catalogProfileId]);
+      binding.catalogProfileId, binding.catalogOffline]);
     if (!this.schemaCatalog || !binding.catalogConnection || this.catalogCountKey === key) return;
     this.catalogCountKey = key;
     this.catalogCount = undefined;
+    this.catalogNames = undefined;
+    this.catalogTruncated = false;
     this.catalogKinds = undefined;
     this.activeRoutineCountKey = undefined;
     this.activeRoutineCount = undefined;
     void Promise.resolve().then(() => this.schemaCatalog.visibleSchemas()).then(visible => {
       if (this.catalogCountKey !== key) return;
       this.catalogCount = visible.truncated ? `${visible.names.length}+` : visible.names.length;
+      this.catalogNames = visible.names;
+      this.catalogTruncated = Boolean(visible.truncated);
       this.catalogKinds = visible.kinds || [];
       if (this.state.desktop) this.ensureActiveRoutineCount();
       this.refresh();
@@ -169,7 +188,38 @@ class SchemaTree {
   schemaItems(parent) {
     const names = this.selectedSchemaNames();
     const selector = this.state.desktop && parent.kind === 'profile' ? null : this.schemaSelectorItem(parent);
-    return [...(selector ? [selector] : []), ...names.map(name => this.schemaItem(parent, name))];
+    this.ensureCatalogCount();
+    const allNamespaces = !this.state.offlineMetadata && this.schemaCatalog?.allNamespacesEnabled?.() === true &&
+      Boolean(this.schemaCatalog.currentOffer?.());
+    const uninspected = allNamespaces ? (this.catalogNames || []).filter(name => !names.includes(name)) : [];
+    const ghostItems = uninspected.map(name => {
+      const item = new this.vscode.TreeItem(name, this.vscode.TreeItemCollapsibleState.None);
+      item.id = JSON.stringify([this.catalogBinding().catalogConnection, 'uninspected-schema', name]);
+      item.kind = 'uninspectedSchema';
+      item.contextValue = 'rocketbrain.uninspectedSchema';
+      item.schemaName = name;
+      item.schemaCatalogOffer = this.schemaCatalog.currentOffer?.();
+      item.parent = parent;
+      item.description = 'Not introspected';
+      item.tooltip = 'Select this schema and click Refresh to introspect it.';
+      item.iconPath = new this.vscode.ThemeIcon('symbol-namespace', this.vscode.ThemeColor ?
+        new this.vscode.ThemeColor('disabledForeground') : undefined);
+      Object.assign(item, this.catalogBinding());
+      if (parent.kind === 'profile') item.catalogProfileRevision = parent.profileRevision;
+      return item;
+    });
+    const more = allNamespaces && this.catalogTruncated ? (() => {
+      const item = new this.vscode.TreeItem('More namespaces…', this.vscode.TreeItemCollapsibleState.None);
+      item.id = JSON.stringify([this.catalogBinding().catalogConnection, 'more-namespaces', this.catalogNames?.length]);
+      item.kind = 'moreNamespaces';
+      item.parent = parent;
+      item.schemaCatalogOffer = this.schemaCatalog.currentOffer?.();
+      item.command = { command: 'rocketbrain.schemaCatalog.loadMoreNamespaces',
+        title: 'More Namespaces', arguments: [item] };
+      return item;
+    })() : null;
+    return [...(selector ? [selector] : []), ...names.map(name => this.schemaItem(parent, name)),
+      ...ghostItems, ...(more ? [more] : [])];
   }
   activeKindItems(parent) {
     if (!this.currentCatalogNode(parent)) return [];
@@ -241,7 +291,10 @@ class SchemaTree {
       const item = new this.vscode.TreeItem(object.name, this.vscode.TreeItemCollapsibleState.None);
       item.id = JSON.stringify([parent.catalogConnection, schema, object.kind, object.name]);
       item.kind = 'catalogObject';
-      item.contextValue = 'rocketbrain.catalogObject';
+      item.contextValue = schema === this.catalogBinding().catalogDatabase && object.kind === 'function'
+        ? 'rocketbrain.catalogFunction' :
+        schema === this.catalogBinding().catalogDatabase && object.kind === 'procedure'
+          ? 'rocketbrain.catalogProcedure' : 'rocketbrain.catalogObject';
       item.parent = parent;
       item.schemaName = schema;
       item.object = object;
@@ -271,6 +324,25 @@ class SchemaTree {
     const pages = await Promise.all(kinds.map(kind => this.catalogObjects(parent, kind)));
     return pages.flat().sort((a, b) => a.label.localeCompare(b.label));
   }
+  profileItems(group, atRoot = false) {
+    const { state, vscode } = this;
+    return (this.connectionTree?.getChildren(group) || []).map(item => {
+      if (atRoot) item.parent = undefined;
+      if (state.mysql && item.profileId === state.profile?.id) {
+        item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+        // The connected source row selects or expands the tree. The workbench
+        // renders this count as its own schema-picker button, so neither Connect
+        // nor the picker may be bound to a click anywhere on this row.
+        item.command = undefined;
+        if (state.desktop && this.schemaCatalog && !state.offlineMetadata) {
+          this.ensureCatalogCount();
+          item.description = `${this.selectedSchemaNames().length} of ${this.catalogCount ?? '?'}`;
+          item.contextValue = 'rocketbrain.connectionProfileActive';
+        }
+      }
+      return item;
+    });
+  }
   getChildren(parent) {
     const { state, vscode } = this;
     if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
@@ -281,17 +353,7 @@ class SchemaTree {
       return parent.objectKind === 'routine' ? this.activeRoutineItems(parent) :
         this.tableItems(parent, parent.objectKind);
     }
-    if (parent?.kind === 'group') return (this.connectionTree?.getChildren(parent) || []).map(item => {
-      if (state.mysql && item.profileId === state.profile?.id) {
-        item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
-        if (state.desktop && this.schemaCatalog && !state.offlineMetadata) {
-          this.ensureCatalogCount();
-          item.description = `${this.selectedSchemaNames().length} of ${this.catalogCount ?? '?'}`;
-          item.command = { command: 'rocketbrain.schemaCatalog.select', title: 'Manage Shown Schemas' };
-        }
-      }
-      return item;
-    });
+    if (parent?.kind === 'group') return this.profileItems(parent);
     if (parent?.kind === 'profile') {
       const sessions = this.connectionTree?.getChildren(parent) || [];
       return state.mysql && state.profile?.id === parent.profileId
@@ -299,17 +361,28 @@ class SchemaTree {
     }
     if (!parent) {
       const groups = this.connectionTree?.getChildren() || [];
+      const sources = state.desktop ? groups.flatMap(group => group.kind === 'group' && group.group === ''
+        ? this.profileItems(group, true) : [group]) : groups;
       const savedActive = state.profile?.id && groups.some(group => group.kind === 'group' &&
         this.connectionTree.getChildren(group).some(profile => profile.profileId === state.profile.id));
       const jdbc = this.jdbcSource?.getChildren() || [];
       const sqlite = this.sqliteSource?.getChildren() || [];
+      const duckDb = this.duckDbSource?.getChildren() || [];
+      const sourceIds = new Set(sources.map(item => item.id).filter(Boolean));
+      const separateDuckDb = duckDb.filter(item => !item.id || !sourceIds.has(item.id));
       const sqlServer = this.sqlServerSource?.getChildren() || [];
       const oracle = this.oracleSource?.getChildren() || [];
       const h2 = this.h2Source?.getChildren() || [];
-      if (state.desktop && !state.mysql && !state.sampleData && !groups.length && !jdbc.length && !sqlite.length && !sqlServer.length && !oracle.length && !h2.length) {
+      const hsqldb = this.hsqldbSource?.getChildren() || [];
+      const derby = this.derbySource?.getChildren() || [];
+      const cockroach = this.cockroachSource?.getChildren() || [];
+      const quickStart = state.desktop && !state.mysql && !state.sampleData && !groups.length &&
+        !jdbc.length && !sqlite.length && !duckDb.length && !sqlServer.length && !oracle.length && !h2.length && !hsqldb.length && !derby.length && !cockroach.length;
+      if (state.desktop) this.setQuickStartVisible(quickStart);
+      if (quickStart) {
         return this.quickSourceItems();
       }
-      if ((!state.mysql || savedActive) && !state.sampleData) return [...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
+      if ((!state.mysql || savedActive) && !state.sampleData) return [...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach];
       const root = new vscode.TreeItem(state.label, vscode.TreeItemCollapsibleState.Expanded);
       root.id = JSON.stringify([state.tableLayoutConnection ?? 'database']);
       root.kind = 'database';
@@ -317,7 +390,7 @@ class SchemaTree {
       root.iconPath = new vscode.ThemeIcon('database');
       root.description = state.mysql ? 'MySQL / MariaDB · console sessions' : 'SQLite · sample data';
       Object.assign(root, this.catalogBinding());
-      return [root, ...groups, ...jdbc, ...sqlite, ...sqlServer, ...oracle, ...h2];
+      return [root, ...sources, ...jdbc, ...sqlite, ...separateDuckDb, ...sqlServer, ...oracle, ...h2, ...hsqldb, ...derby, ...cockroach];
     }
     if (parent.kind === 'sqlite-profile') return this.sqliteSource?.getChildren(parent) || [];
     if (parent.kind?.startsWith('duckdb-')) return this.duckDbSource?.getChildren(parent) || [];
@@ -326,6 +399,9 @@ class SchemaTree {
     }
     if (parent.kind === 'oracle-profile') return this.oracleSource?.getChildren(parent) || [];
     if (parent.kind === 'h2-profile' || parent.kind === 'h2-object') return this.h2Source?.getChildren(parent) || [];
+    if (parent.kind === 'hsqldb-profile' || parent.kind === 'hsqldb-object') return this.hsqldbSource?.getChildren(parent) || [];
+    if (parent.kind === 'derby-profile' || parent.kind === 'derby-object') return this.derbySource?.getChildren(parent) || [];
+    if (parent.kind === 'cockroach-profile' || parent.kind === 'cockroach-object') return this.cockroachSource?.getChildren(parent) || [];
     if (parent.kind === 'database') {
       if (!state.mysql) return this.tableItems(parent);
       return this.schemaItems(parent);
@@ -377,7 +453,10 @@ class SchemaTree {
     });
   }
   refresh() { this.events.fire(); }
-  dispose() { this.connectionChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose(); }
+  dispose() {
+    if (this.quickStartVisible) this.setQuickStartVisible(false);
+    this.connectionChanges?.dispose(); this.catalogChanges?.dispose(); this.events.dispose();
+  }
 }
 
 module.exports = { SchemaTree };

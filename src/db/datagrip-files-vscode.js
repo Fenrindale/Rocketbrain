@@ -24,7 +24,7 @@ const scratchLanguages = [
   { label: 'Plain Text', extension: 'txt' }
 ];
 
-function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject,
+function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject, projectAnalysis,
   isDataGripMode = () => true } = {}) {
   const events = new vscode.EventEmitter(), subscriptions = [events];
   const storageUri = localGlobalStorageUri(context, vscode);
@@ -46,6 +46,14 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const item = node(label, isDirectory ? 'directory' : 'file', parent, isDirectory);
     item.resourceUri = uri;
     item.id = uri.toString();
+    const exclusion = projectAnalysis?.exclusionState?.(uri.fsPath);
+    if (exclusion) {
+      item.contextValue = `rocketbrain.dbFiles.excluded${isDirectory ? 'Directory' : 'File'}`;
+      item.description = 'Excluded from project analysis';
+      item.iconPath = new vscode.ThemeIcon('circle-slash');
+    } else if (projectAnalysis?.isExcluded?.(uri.fsPath, isDirectory ? 'directory' : 'file')) {
+      item.description = 'Inside excluded folder';
+    }
     if (!isDirectory) item.command = { command: 'vscode.open', title: 'Open File', arguments: [uri] };
     return item;
   };
@@ -60,6 +68,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   defaultNode.contextValue = 'rocketbrain.dbFiles.defaultProject';
   defaultNode.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
   if (defaultProject) subscriptions.push(defaultProject.onDidChange(refresh));
+  if (projectAnalysis?.onDidChangeExclusions) subscriptions.push(projectAnalysis.onDidChangeExclusions(refresh));
 
   function sourceNode(profileId, name, saved) {
     const item = node(name, saved ? 'consoleSource' : 'consoleSourceOrphan', consoles, true);

@@ -50,6 +50,7 @@ function readFields(source, tokens, start, end) {
   while (pos < end) {
     if (tokens[pos].text === ';') { pos++; continue; }
     const modifiers = new Set();
+    let visibility;
     const initial = pos;
     for (; pos < end;) {
       const keyword = tokens[pos].text;
@@ -59,6 +60,9 @@ function readFields(source, tokens, start, end) {
         pos = next;
       } else if (MODIFIERS.has(keyword)) {
         modifiers.add(keyword);
+        if (['public', 'protected', 'private'].includes(keyword)) {
+          visibility = { start: tokens[pos].start, end: tokens[pos].end, kind: keyword };
+        }
         pos++;
       } else break;
     }
@@ -94,7 +98,11 @@ function readFields(source, tokens, start, end) {
     if (name?.kind === 'id' && type && TYPE_TEXT.test(type) && !combined && !trailing.extra && genericDepth === 0) {
       if (!modifiers.has('static')) fields.push({
         name: name.text, type: type.replace(/\s+/g, ' '), final: modifiers.has('final'),
-        initialized: separator === '=', offset: tokens[initial].start
+        initialized: separator === '=', offset: tokens[initial].start,
+        typeStart: tokens[head].start, visibility,
+        nameStart: name.start, nameEnd: name.end,
+        declarationEnd: tokens[trailing.next - 1]?.end,
+        modifiers: [...modifiers]
       });
     } else excluded++;
     pos = trailing.next;

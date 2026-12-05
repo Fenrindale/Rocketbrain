@@ -35,8 +35,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Space opens a bounded temporary Webview preview with Esc and Open in Editor, but it creates an editor-group tab instead of IntelliJ's floating popup. Custom Scope, Group Tabs, Members/Library Contents, Module creation and complete node menus remain unavailable; installed placement and input are untested.",
-      "nextTask": "Compare the four view modes and header/node actions in both installed products, then implement the floating preview shell and remaining Project options."
+      "largestGap": "Space opens a bounded floating Workbench popup beside the selected Project row without an editor-group tab. Group Tabs now switches the source-tested header between a view selector and four separate view tabs, with view-cycle keys when off; the original off-state layout and installed input remain unpaired. Custom Scope, Members/Library Contents, Module creation and complete node menus remain unavailable.",
+      "nextTask": "Compare Group Tabs on/off, four view modes, Space popup placement and header/node actions in the installed original and Rocketbrain, then implement the remaining Project options."
     },
     {
       "id": "P0-SCREEN-002",
@@ -194,7 +194,7 @@
         "surface": {
           "path": "src/java/usage-popup-vscode.js",
           "symbol": "createUsagePopup",
-          "behavior": "Shows scope, count, filters, 100-row paging and transfer to Find"
+          "behavior": "Shows a movable Workbench popup with scope, count, filters, 100-row paging and transfer to Find; uses Quick Pick outside Rocketbrain Desktop"
         },
         "result": {
           "path": "src/java/usage-vscode.js",
@@ -203,8 +203,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The quick list still uses a Code OSS Quick Pick rather than IntelliJ's movable popup, and installed navigation/persistent Find parity is untested.",
-      "nextTask": "Implement the movable quick popup shell and compare both usages flows in the installed products."
+      "largestGap": "The original IntelliJ popup has no captured observation, its exact position/focus/drag behavior is unverified, and installed navigation/persistent Find parity is untested.",
+      "nextTask": "Observe the original IntelliJ popup with Craft Anything CLI, compare the installed key and mouse flow, and complete persistent Find tree gaps."
     },
     {
       "id": "P0-SCREEN-008",
@@ -399,8 +399,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. Other-schema nodes support guarded DDL/reference/refresh, but N of M sits on a child row rather than by the data-source name; All Namespaces, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
-      "nextTask": "Add All Namespaces and same-position schema selection, then compare each Explorer node and object dialog in both installed products."
+      "largestGap": "Direct New Column/Index/Primary Key/Foreign Key choices and up to 16 shown schemas are source-wired. A connected MySQL/MariaDB source has N of M on its row and a separate inline schema action; source-row selection no longer opens the picker. View Options > All Namespaces, gray uninspected schemas, explicit Refresh/Ctrl+F5 selection, and Schemas tab Apply/OK staging are source-wired. The count text itself is not the inline hit target, and the popup placement and input remain unpaired. Other providers, object-focused dialogs, full action families and installed menu behavior remain incomplete.",
+      "nextTask": "After Windows unlock, compare the N of M text and inline icon, All Namespaces, gray-node Refresh, Schemas tab Apply/Cancel and node actions in the installed original and Rocketbrain; connect the remaining object dialogs."
     },
     {
       "id": "P0-SCREEN-015",
@@ -730,8 +730,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are now explicitly selected and JDT resolves one cross-module declaration, but the original wizard sequence and installed error, cancellation and navigation outcomes still lack paired comparison.",
-      "nextTask": "Compare the original and Rocketbrain installed model and source wizard branches, including final JDT components, Ctrl-click, cancellation and restart."
+      "largestGap": "The chosen Maven, Gradle or Eclipse model enters reviewed trust, window and JDT synchronization. Existing-source module references are explicitly selected and JDT resolves one cross-module declaration. The private Enterprise Gradle fixture still yields zero roots and members in the root model review; separate source-only JDT found a same-module declaration without completing Gradle import. Clone continuation now preserves that source-indexed state and holds incomplete JDT source-root results for review. The original wizard sequence and installed error, cancellation and navigation outcomes remain unpaired.",
+      "nextTask": "Complete nested Gradle model review for the private fixture without publishing its code, then compare the original and Rocketbrain installed wizard, source index limitation, JDT import, Ctrl-click, cancellation and restart."
     },
     {
       "id": "P0-SCREEN-027",
@@ -800,22 +800,22 @@
         "entry": {
           "path": "desktop/workbench/rocketbrainTitlebar.ts",
           "symbol": "openCloneRepository",
-          "behavior": "Opens a central repository clone dialog"
+          "behavior": "Opens the central repository clone dialog; Settings also opens Version Control > GitHub"
         },
         "surface": {
-          "path": "src/git/clone-vscode.js",
-          "symbol": "registerCloneRepository",
-          "behavior": "Provides direct URL and configured Enterprise account clone requests"
+          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "symbol": "renderGithubAccountsPage",
+          "behavior": "Renders three GitHub sign-in branches, an account list, default and removal; Clone selects exact saved account IDs"
         },
         "result": {
           "path": "src/git/clone-vscode.js",
           "symbol": "openClonedProject",
-          "behavior": "Routes a cloned folder into a Java project open request"
+          "behavior": "Uses the selected credential for listing and clone, then routes a cloned folder into a Java project open request"
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Only local Git clone and folder opening were pressed in an installed Desktop. Enterprise account login, remote clone, cancellation, error recovery and model synchronization are not paired with the original.",
-      "nextTask": "Observe the original account and direct URL branches with an isolated test identity, then verify the installed app against the same Enterprise fixture without publishing credentials."
+      "largestGap": "Settings > Version Control > GitHub and same-server multi-account Clone have bounded source tests. Clone now preserves a source-indexed result across the same-window response and pending import continuation, and the UI labels it as source navigation rather than a completed Gradle model. Original account and direct URL branches, Enterprise remote clone, cancellation, error recovery and large-project model synchronization have not been paired under the same input.",
+      "nextTask": "After Windows unlock, observe original GitHub account and direct URL branches with Craft Anything CLI, then compare installed account selection, clone, trust, source-only versus model-import result and Ctrl+click against the same Enterprise fixture without publishing credentials."
     },
     {
       "id": "P0-SCREEN-030",
@@ -842,8 +842,8 @@
         }
       },
       "sourceStatus": "partial",
-      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. DuckDB's saved profile now has a bounded schema hierarchy and shared read-only result tab; original versus installed Test/Apply, explorer and driver settings remain unpaired.",
-      "nextTask": "Compare MySQL/MariaDB Test, Apply, Cancel and restart, then expand each remaining provider only against its own connection contract."
+      "largestGap": "Eight provider families (MySQL, MariaDB, PostgreSQL, SQLite, SQL Server, Oracle, H2, DuckDB) have bounded central connection routes. MongoDB has a separate-only route, and 42 families have no provider-specific route. MySQL/MariaDB/PostgreSQL have four source-tested password periods; the remaining central families retain Never only. Stored user JDBC drivers now stage approved JAR version selection and rollback, while base driver downloads, Advanced settings, provider-specific connection branches and installed Test/Apply/restart behavior remain unpaired.",
+      "nextTask": "Compare user JDBC driver version selection, Test/Apply/Cancel and restart with installed DataGrip and Rocketbrain, then expand each provider only against its own connection contract."
     },
     {
       "id": "P0-SCREEN-031",
@@ -853,8 +853,8 @@
         "result": "Selected settings or defaults lead to a usable Home"
       },
       "sourceStatus": "partial",
-      "largestGap": "Detected IntelliJ IDEA and DataGrip profiles, exported settings ZIP and EditorConfig can preview a few global indentation preferences. Full item selection, keymap, theme, plugin, account and data source import remain absent.",
-      "nextTask": "Observe fresh IDEA profiles and implement the selected JetBrains import and Home transitions before claiming this screen.",
+      "largestGap": "Detected IntelliJ IDEA and DataGrip profiles, exported settings ZIP and EditorConfig preview limited global indentation. VS Code editor values have individual selection and cancellation. The manual menu now opens a ZIP picker and Select Components to Import; only default code-style indentation can be selected, while keymaps, themes, plugins, accounts and database components are shown as unavailable. Original component placement and full JetBrains import remain unpaired.",
+      "nextTask": "Observe fresh IDEA profiles and the manual ZIP component dialog in the original, then extend only observed supported component flows and compare Home transitions in both installed apps.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -884,19 +884,19 @@
         },
         "surface": {
           "status": "partial",
-          "finding": "The JetBrains choice previews supported global indentation from detected IDE-level profiles or exported ZIP, and supported global values from a user-selected EditorConfig. Other settings are not previewed."
+        "finding": "First-run JetBrains choice previews limited global indentation and VS Code editor values can be selected individually. The separate manual ZIP route lists component presence without reading unsupported content; only default code-style indentation is selectable. Other settings are not imported."
         },
         "inputCancel": {
           "status": "bounded",
-          "finding": "Back, Escape, Skip Import and Continue without Import have source handlers."
+        "finding": "Back, Escape, Skip Import and Continue without Import discard pending first-run previews. The manual ZIP picker and component dialog discard late previews on Cancel or Escape without changing first-run completion."
         },
         "error": {
           "status": "partial",
-          "finding": "Supported VS Code, profile, ZIP and EditorConfig import errors appear; unsupported full JetBrains settings import has no route."
+          "finding": "Supported VS Code, profile, ZIP and EditorConfig errors appear. The manual ZIP route rejects changed or unsafe archives, rolls back failed supported-setting updates and reports incomplete rollback; full JetBrains settings import remains unavailable."
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Home, and selected VS Code or limited profile, ZIP and EditorConfig code-style values can apply; full JetBrains settings cannot."
+        "finding": "Skip reveals Home, selected VS Code editor values can apply individually, and limited profile, ZIP, EditorConfig or manual ZIP code-style values can apply; full JetBrains settings cannot."
         },
         "restart": {
           "status": "bounded",
@@ -914,8 +914,8 @@
         "result": "Selected settings or defaults lead to a usable default project"
       },
       "sourceStatus": "partial",
-      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata exist. Detected DataGrip profiles and exported ZIP support only limited default indentation; full prior settings import and default project lifecycle remain absent.",
-      "nextTask": "Observe fresh DataGrip profiles, then compare selected settings import, default Files/attachment behavior and the Welcome transition in both installed apps.",
+      "largestGap": "Per-mode first-run state, a default Files attachment record and project-scoped data source metadata exist. VS Code editor values have individual selection and cancellation. Manual ZIP selection now lists components but applies only default code-style indentation; global data sources, drivers and other prior settings remain unavailable. The original component dialog, full default project lifecycle and installed Welcome transition remain unpaired.",
+      "nextTask": "Observe fresh DataGrip profiles and manual ZIP components, then compare supported setting selection, default Files/attachment behavior and the Welcome transition in both installed apps.",
       "priority": 1,
       "currentSource": {
         "entry": {
@@ -949,15 +949,15 @@
         },
         "inputCancel": {
           "status": "bounded",
-          "finding": "Back, Escape and Skip Import close or navigate the shared overlay."
+          "finding": "Back, Escape and Skip Import discard pending first-run previews; manual ZIP Cancel or Escape discards its separate component preview."
         },
         "error": {
           "status": "partial",
-          "finding": "Supported VS Code, profile, ZIP and EditorConfig errors are shown; unsupported full DataGrip settings import has no route."
+          "finding": "Supported VS Code, profile, ZIP and EditorConfig errors are shown. The manual ZIP route rejects changed or unsafe archives and restores applied indentation settings on failure; global data source and driver import remains unavailable."
         },
         "success": {
           "status": "partial",
-          "finding": "Skip reveals Welcome to DataGrip with a default header; selected limited DataGrip profile or ZIP indentation can apply, while other prior settings are not imported."
+          "finding": "Skip reveals Welcome to DataGrip with a default header; limited DataGrip profile or ZIP indentation can apply, including through manual component selection, while other prior settings are not imported."
         },
         "restart": {
           "status": "partial",
@@ -1748,6 +1748,67 @@
         "src/vs/workbench/services/workingCopy/common/storedFileWorkingCopy.ts"
       ],
       "pairedInstalled": "not-observed"
+    },
+    {
+      "id": "P0-SCREEN-046",
+      "sourceStatus": "partial",
+      "priority": 1,
+      "currentSource": {
+        "entry": {
+          "path": "desktop/patch-workbench.cjs",
+          "symbol": "patchJavaDefinitionGesture",
+          "behavior": "Keeps the Java Ctrl+click definition gesture on Windows in the patched workbench."
+        },
+        "surface": {
+          "path": "desktop/patch-workbench.cjs",
+          "symbol": "patchJavaDefinitionPreview",
+          "behavior": "Preserves a definition link while avoiding a duplicate generic hover preview when Java hover exists."
+        },
+        "result": {
+          "path": "src/java/startup.js",
+          "symbol": "registerJavaDefinitionStartup",
+          "behavior": "Forwards a fresh definition request to the ready Java provider after startup and source checks."
+        }
+      },
+      "largestGap": "The registered user installation 0.59.0 lacks the Java gesture patch and its all-file failure is not reproduced. Candidate source retries automatic Java admission after incomplete engine setup and isolates inherited credential variables in its navigation probe. A cache-only JDT index returned a synthetic cross-module and private Enterprise same-module definition; Windows path aliases now route through canonical physical Java URIs. Actual Enterprise cross-module navigation and installed Ctrl+click remain unverified. Multiple targets, library sources, popup placement and restart are unpaired.",
+      "nextTask": "After Windows unlock, compare the same Java calls in original IntelliJ, the registered installation and a fresh isolated candidate; record the modifier, provider result, popup, destination and Back action.",
+      "sourceGateAudit": {
+        "entry": {
+          "status": "bounded",
+          "finding": "A patched Java workbench keeps Ctrl+click and a Java/SQL-aware Ctrl+B binding; the registered 0.59 installation does not contain the gesture patch."
+        },
+        "enablement": {
+          "status": "partial",
+          "finding": "Trust, model and JDT readiness have source guards; automatic admission recovers after incomplete engine setup when Java context returns. A cache-only source index can be enabled after Gradle import failure and now normalizes Windows document aliases before JDT requests, but it does not reproduce the Gradle classpath. Project and library conditions are not paired in installed apps."
+        },
+        "surface": {
+          "status": "partial",
+          "finding": "Java hover and definition link are source wired; the reference multiple-target chooser and exact preview geometry are not observed."
+        },
+        "inputCancel": {
+          "status": "partial",
+          "finding": "The Code OSS definition action handles click and Back, but Ctrl release, multiple-choice cancellation and original tab behavior remain unpaired."
+        },
+        "error": {
+          "status": "partial",
+          "finding": "Java no-result input shows a message; incomplete engine setup now releases automatic admission for a later Java event. Reference recovery and the reported all-file failure remain unresolved."
+        },
+        "success": {
+          "status": "bounded",
+          "finding": "Managed JDT returned an exact Java method and JDK source in a headless test; candidate source forwards a fresh definition request."
+        },
+        "restart": {
+          "status": "partial",
+          "finding": "The compiled patch survives candidate packaging, but the reported user profile and same-project restart behavior are unverified."
+        }
+      },
+      "hostEvidence": [],
+      "pairedInstalled": "not-observed",
+      "referenceRequired": {
+        "entry": "Java editor Ctrl+hover/click, Ctrl+B and Navigate > Declaration or Usages",
+        "surface": "Definition link and preview, single target editor and multiple target chooser when applicable",
+        "result": "Exact declaration destination and Back navigation without changing the source text"
+      }
     }
   ],
   "round9SourceRevision": "0c535fd59d0334659327f6f2d4a7a1c27316734e",

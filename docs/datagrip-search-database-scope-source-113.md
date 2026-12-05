@@ -1,0 +1,11 @@
+# DataGrip Database Search Everywhere: selected schema scope
+
+Source observation: [DataGrip 2026.3 Search Everywhere](https://www.jetbrains.com/help/datagrip/2026.3/search-in-ide.html) describes the Database tab's **All Places** scope selector, data source filtering, Context Data Sources, and object kind commands such as `/tables` and `/tables film`. This change implements the part that the existing MySQL/MariaDB connection and search service can represent: choosing up to eight account-visible schemas on that one active connection.
+
+The Database tab now labels the active scope as the current schema or names every selected schema with “this connection”. Its scope control lists the first 500 visible schemas and the current schema. Apply sends the selected names and a connection revision through the popup bridge to the server search; Current schema only restores the original range. File Search Everywhere keeps its separate All Places control. The Database tab's kind filter, `/tables` commands, name search, result opening and late-response invalidation continue through the existing popup session.
+
+Server queries verify requested schema visibility with `information_schema.SCHEMATA` before searching the inventory. The popup rejects partial or changed scope coverage instead of displaying a misleading subset. The scope picker and saved result report are invalidated when the connection changes. The search still has the existing 120-result cap and may indicate limited inventory; scope selection does not expand it.
+
+Source checks: `test/unified-search.test.js`, `test/search-everywhere-popup.test.js`, and the DataGrip Search Everywhere cases in `test/desktop-workbench.test.js`. The conditional `test/search-schema-scope-live.test.js` exercised kind-only, kind-and-name, current-only and unavailable-schema queries against owned MySQL 8.4.13 and MariaDB 11.4.8 fixtures. MySQL completed its search and teardown assertions in the combined run. MariaDB search assertions passed there, but fixture shutdown exceeded its old wait; after extending the shutdown wait, a MariaDB-only rerun passed 1/1.
+
+These source, fixture UI and server checks do not establish behavior in the installed desktop app. Multi-server sources, other database providers and DataGrip's full All Places or Context Data Sources semantics remain outside this implementation.

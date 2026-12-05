@@ -358,14 +358,17 @@ test('installed JDT observes an Eclipse source project selected from Project fro
   });
   const root = path.join(scratch, 'eclipse-project');
   const sourceRoot = path.join(root, 'src/main/java');
+  const testRoot = path.join(root, 'qa');
   const source = path.join(sourceRoot, 'fixture/eclipse/Example.java');
   fs.mkdirSync(path.dirname(source), { recursive: true });
+  fs.mkdirSync(testRoot);
   fs.writeFileSync(path.join(root, '.project'), `<?xml version="1.0" encoding="UTF-8"?>
 <projectDescription><name>eclipse-external-fixture</name><comment></comment><projects></projects>
 <buildSpec><buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand></buildSpec>
 <natures><nature>org.eclipse.jdt.core.javanature</nature></natures></projectDescription>`);
   fs.writeFileSync(path.join(root, '.classpath'), `<?xml version="1.0" encoding="UTF-8"?>
 <classpath><classpathentry kind="src" path="src/main/java"/>
+<classpathentry kind="src" path="qa"><attributes><attribute name="test" value="true"/></attributes></classpathentry>
 <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
 <classpathentry kind="output" path="bin"/></classpath>`);
   fs.writeFileSync(source, 'package fixture.eclipse; public class Example { int value() { return 42; } }\n');
@@ -393,13 +396,16 @@ test('installed JDT observes an Eclipse source project selected from Project fro
       const observed = await collectProjects({ request, folders: [rootUri] });
       return observed.projects.find(project => path.resolve(project.root) === path.resolve(root) &&
         project.natures.includes('org.eclipse.jdt.core.javanature') &&
-        project.sourceRoots.some(item => path.resolve(item.path) === path.resolve(sourceRoot)))
+        project.sourceRoots.some(item => path.resolve(item.path) === path.resolve(sourceRoot)) &&
+        project.sourceRoots.some(item => path.resolve(item.path) === path.resolve(testRoot)))
         ? observed : false;
     }, 150000);
     const project = snapshot.projects.find(item => path.resolve(item.root) === path.resolve(root));
     assert.ok(project);
     assert.ok(!project.natures.includes('org.eclipse.m2e.core.maven2Nature'));
     assert.ok(!project.natures.includes('org.eclipse.buildship.core.gradleprojectnature'));
+    assert.equal(project.sourceRoots.find(item => path.resolve(item.path) === path.resolve(testRoot))?.scope,
+      'test');
     const selections = [];
     const vscode = {
       Uri: { file: file => ({ fsPath: file, scheme: 'file' }) },

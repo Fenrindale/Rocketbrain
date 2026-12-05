@@ -35,6 +35,10 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 class DriverWorker {
     private static final int CELL_BYTES = 64 * 1024;
@@ -42,6 +46,8 @@ class DriverWorker {
     private static final String PROTOCOL = "RBJDBC1";
     private static final PrintStream WIRE = System.out;
     private static final AtomicReference<Statement> ACTIVE = new AtomicReference<>();
+    private static Logger CAPTURE_LOGGER;
+    private static Handler CAPTURE_HANDLER;
     private static boolean cancelled = false;
 
     static final class DriverLoader extends SecureClassLoader implements AutoCloseable {
@@ -132,6 +138,45 @@ class DriverWorker {
         String line = reader.readLine();
         if (line == null || line.length() > 176000) throw new Exception("Protocol input invalid");
         return new String(Base64.getDecoder().decode(line), StandardCharsets.UTF_8);
+    }
+
+    // Only fixed metadata from JUL records crosses the worker protocol. Raw
+    // messages, parameters and thrown exceptions can contain SQL or secrets.
+    static void configureDriverLog(String className, String levelName) throws Exception {
+        if (levelName.isEmpty()) return;
+        if (!List.of("INFO", "FINE", "FINEST").contains(levelName))
+            throw new SQLException("Unsupported driver log level", "RB012");
+        String provider, namespace;
+        switch (className) {
+            case "org.mariadb.jdbc.Driver" -> {
+                provider = "mariadb";
+                namespace = "org.mariadb.jdbc";
+                System.setProperty("mariadb.logging.fallback", "JDK");
+            }
+            case "org.postgresql.Driver" -> { provider = "postgresql"; namespace = "org.postgresql"; }
+            case "com.mysql.cj.jdbc.Driver" -> { provider = "mysql"; namespace = "MySQL"; }
+            default -> throw new SQLException("Unsupported driver logger", "RB012");
+        }
+        Logger logger = Logger.getLogger(namespace);
+        logger.setUseParentHandlers(false);
+        logger.setLevel(Level.parse(levelName));
+        Handler handler = new Handler() {
+            private int records;
+            @Override public synchronized void publish(LogRecord record) {
+                if (record == null || !isLoggable(record) || records >= 128) return;
+                String value = record.getLevel().getName();
+                if (!List.of("SEVERE", "WARNING", "INFO", "CONFIG", "FINE", "FINER", "FINEST").contains(value)) return;
+                records++;
+                try { emit("L", provider, value); }
+                catch (Exception ignored) { }
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        handler.setLevel(Level.parse(levelName));
+        logger.addHandler(handler);
+        CAPTURE_LOGGER = logger;
+        CAPTURE_HANDLER = handler;
     }
 
     static void observeCancel(BufferedReader in) {
@@ -692,7 +737,7 @@ class DriverWorker {
             if (count < 0 || count > 6) throw new Exception("Dependency count invalid");
             List<String> hashes = new ArrayList<>();
             for (int i = 0; i < count; i++) hashes.add(input(in));
-            String expectedDatabase = input(in), expectedSchema = input(in);
+            String expectedDatabase = input(in), expectedSchema = input(in), logLevel = input(in);
             observeCancel(in);
             Path jar = Path.of("driver.jar").toAbsolutePath();
             verifyJar(jar, sha);
@@ -703,6 +748,7 @@ class DriverWorker {
                 verifyJar(library, hashes.get(i));
                 artifacts.add(library);
             }
+            configureDriverLog(className, logLevel);
             try (var loader = new DriverLoader(artifacts)) {
                 if (!loader.declaresDriver(className)) throw new SQLException("Driver class is not in primary JAR", "RB004");
                 Thread.currentThread().setContextClassLoader(loader);
@@ -712,6 +758,11 @@ class DriverWorker {
                 var properties = new Properties();
                 properties.setProperty("user", user);
                 properties.setProperty("password", password);
+                if (!logLevel.isEmpty() && className.equals("com.mysql.cj.jdbc.Driver")) {
+                    properties.setProperty("logger", "com.mysql.cj.log.Jdk14Logger");
+                    properties.setProperty("profileSQL", "true");
+                    if (logLevel.equals("FINEST")) properties.setProperty("traceProtocol", "true");
+                }
                 try (Connection connection = driver.connect(url, properties)) {
                     if (connection == null) throw new SQLException("Driver rejected this URL", "08001");
                     DatabaseMetaData metadata = connection.getMetaData();

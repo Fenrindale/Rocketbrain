@@ -1,0 +1,5122 @@
+{
+  "asOf": "2026-12-05",
+  "sourceDesktopCandidate": "0.117.0",
+  "method": "Check every cited public evidence path and classify paths, not behavior. Historical installed states do not establish current same-input parity.",
+  "summary": {
+    "rows": 216,
+    "declaredImplemented": 182,
+    "declaredPartial": 16,
+    "declaredNotImplemented": 6,
+    "declaredHostProvided": 12,
+    "implementedWithDeliveryNone": 0,
+    "noDirectSourceFileCited": 0,
+    "noDirectTestFileCited": 12,
+    "missingPublicEvidencePaths": 0,
+    "historicalInstalledStateRows": 178,
+    "originalProductParityVerifiedRows": 0,
+    "currentPairedScreenGates": 0,
+    "currentPairedProviderGates": 0,
+    "currentPairedSelectedKeymapPairs": 0
+  },
+  "rows": [
+    {
+      "id": "IDEA-001",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "desktop/workbench/rocketbrainWorkbench.css",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/desktop-workbench.test.js",
+          "test/desktop-native-tools.cjs"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "desktop-0.26.0-partial",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-002",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/workbench-source-layout.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-project-layout-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.91-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-003",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/navigation-index.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/search-everywhere-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.90-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-004",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "src/extension.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-005",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-006",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/semantic-selection-vscode.js",
+          "src/java/semantic-selection.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/semantic-selection-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.73-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-007",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/qualifier-completion-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-qualifier-completion-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.93-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-008",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/code-information.js",
+          "src/java/code-information-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/code-information-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.74-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-009",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/live-templates.js",
+          "src/java/editing-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-editing.test.js",
+          "test/java-editing-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-010",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/format-vscode.js",
+          "src/java/kotlin-format-edits.js",
+          "src/java/refactoring.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/kotlin-formatting-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.67-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-011",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/static-import.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-static-import-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.85-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-012",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/code-hints-vscode.js",
+          "src/java/code-hints.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/code-hints-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.76-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-013",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-014",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/file-templates.js",
+          "src/java/utilities-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/template-profiles-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.75-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-015",
+      "declaredStatus": "partial",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/index.js",
+          "src/java/startup.js",
+          "src/java/gradle-runtime-compat.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-startup.test.js",
+          "test/java-symbol-navigation-host.js",
+          "test/java-gradle-runtime-compat.test.js",
+          "test/java-ctrl-click-installed.cjs",
+          "test/java-enterprise-navigation-installed.cjs"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "desktop-0.41.0-installed-bounded-navigation",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-016",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/usage-vscode.js",
+          "src/java/usage-spring.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-usage-search-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.65-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-017",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/navigation-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-navigation-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.29-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-018",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/navigation-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-navigation-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.29-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-019",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/file-structure-vscode.js",
+          "src/java/typed-file-structure.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-inherited-structure-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.70-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-020",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/source-analysis-model.js",
+          "src/java/source-analysis-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-branch-flow-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.97-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-021",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/java-signature/src/rocketbrain/signature/StructuralSearch.java",
+          "src/java/structural-search.js",
+          "src/java/source-analysis-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-structural-search-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.41-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-022",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/source-diagram-view.js",
+          "src/java/source-analysis-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-diagram-relationships-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.92-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-023",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/navigation-vscode.js",
+          "src/java/dependency-workspace.js",
+          "src/java/dependency-attribution.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-attributed-dependencies-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.96-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-024",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/package-rename-qualified-scope.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-jpms-qualified-rename.test.js",
+          "test/java-kotlin-type-rename.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.158-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-025",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/extract-value.js",
+          "src/java/extract-value-vscode.js",
+          "src/java/extract-constant.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-named-extraction-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.64-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-026",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/java-signature/src/rocketbrain/signature/ExtractMethodInspector.java"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-extract-method-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.85-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-027",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/inline-method-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-instance-inline-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.89-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-028",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/package-move-service.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-jpms-service-package-move.test.js",
+          "test/java-jpms-service-package-move-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.160-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-029",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/change-signature-compatibility.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-signature-compatibility.test.js",
+          "test/java-signature-compatibility-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.158-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-030",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/safe-delete-constructor.js",
+          "src/java/safe-delete.js",
+          "runtime/java-signature/src/rocketbrain/signature/ConstructorParameterDelete.java"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-constructor-safe-delete.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.156-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-031",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/extract-interface.js",
+          "src/java/extract-interface-vscode.js",
+          "src/java/refactoring.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-extract-interface-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.42-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-032",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/java-signature/src/rocketbrain/signature/HierarchyInspector.java",
+          "src/java/member-hierarchy.js",
+          "src/java/member-hierarchy-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-member-hierarchy-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.43-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-033",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/type-rename-comments.js",
+          "src/java/refactoring.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-type-rename.test.js",
+          "test/java-type-rename-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.158-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-034",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/java-conversion-vscode.js",
+          "src/java/java-conversion.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-enhanced-iteration-host.js",
+          "test/workflows-v98-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.98-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-035",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/member-generation.js",
+          "src/java/editing-vscode.js",
+          "src/java/signature-compiler.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-editing-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-036",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/null-checks.js",
+          "src/java/null-checks-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/null-checks-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.77-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-037",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/java-cleanup-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-cleanup-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.87-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-038",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/inspection-profiles.js",
+          "src/java/inspection-analysis.js",
+          "src/java/inspections-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-inspections-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.32-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-039",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/inspection-analysis.js",
+          "src/java/inspections-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-inspections.test.js",
+          "test/java-inspections-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.32-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-040",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/advisory-calls.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-advisory-calls-host.js",
+          "test/workflows-v111-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.111-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-041",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "scripts/java-quality-gate.js",
+          "src/java/quality-gate.js",
+          "src/java/quality-gate-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-quality-gate-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.46-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-042",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/module-runtimes-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-runtime-matrix-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.91-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-043",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/kotlin-editor-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/kotlin-mixed-type-rename-host.js",
+          "test/kotlin-nullability-host.js",
+          "test/workflows-v113-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.113-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-044",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/kotlin-editor-vscode.js",
+          "src/java/kotlin-maven-reactor.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/kotlin-maven-editor-host.js",
+          "test/kotlin-maven-reactor-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.134-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-045",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/kmp-ios-debug-vscode.js",
+          "src/java/kmp-ios-debug-adapter.js",
+          "runtime/ios-debug/simulator_lldb.py"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/kmp-ios-debug.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.166-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-046",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/scala-editor-vscode.js",
+          "src/java/scala-semanticdb.js",
+          "src/java/scala-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/scala-language-host.js",
+          "test/scala-test-debug-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.136-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-047",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/groovy-debug-vscode.js",
+          "src/java/groovy-static-members.js",
+          "src/java/groovy-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/groovy-debug-host.js",
+          "test/groovy-static-members-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.148-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-048",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "owned-client-and-jdt",
+      "source": {
+        "citedFiles": [
+          "src/java/library-source.js",
+          "src/java/library-source-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-library-source-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.78-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-049",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/scratch-engine.js",
+          "src/java/utilities-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-utilities.test.js",
+          "test/java-utilities-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.28-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-050",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/annotation-processing.js",
+          "src/java/runtime.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-annotation-processing-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.48-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-051",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/project-tools.js",
+          "src/spring/project-archive-shape.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-initializr-forms-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.75-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-052",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/project-tools.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-maven-imports-host.js",
+          "test/workflows-v108-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.108-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-053",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/spring-registration/src/rocketbrain/spring/BootServletRegistrationTrace.java",
+          "src/spring/registration-trace-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-boot-servlet-trace.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.160-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-054",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/bean-graph.js",
+          "src/spring/vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-bean-graph-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.42-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-055",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/jpa-observer/src/rocketbrain/observer/JpaTransactionTrace.java",
+          "src/jpa/transaction-trace-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-jpa-transaction-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.125-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-056",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/configuration-yaml.js",
+          "src/spring/configuration-metadata.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-configuration-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.74-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-057",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/runtime-health.js",
+          "src/spring/runtime-health-vscode.js",
+          "src/spring/runtime-client.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-actuator-health-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.42-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-058",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/runtime-property.js",
+          "src/spring/runtime-property-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-property-origin-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.68-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-059",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/jpa/derived-query.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-derived-query-host.js",
+          "test/workflows-v99-host.js",
+          "test/jpa-vscode.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.99-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-060",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/jpa/jpql.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jpql-entity-projection-host.js",
+          "test/workflows-v106-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.106-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-061",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/jpa/entity-existing-keys.js",
+          "src/jpa/entity-existing-relationships.js",
+          "src/jpa/entity-existing-relationships-vscode.js",
+          "src/jpa/entity-scaffold-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/fixtures/jpa-entity-proof/DerivedIdentityRelationshipProof.java",
+          "test/jpa-derived-identity-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.40-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-062",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/jpa/relationship-diagram.js",
+          "src/jpa/relationship-diagram-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jpa-relationship-diagram-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.69-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-063",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/jpa/fetch-performance.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jpa-entity-graphs-host.js",
+          "test/hibernate-async-fetch-host.js",
+          "test/jpa-attribute-binding-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.116-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-064",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/jpa-observer/src/rocketbrain/observer/AuthenticationProviderTrace.java",
+          "src/spring/security-trace-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-parent-authentication-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.134-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-065",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/spring/endpoint-contracts.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/spring-feign-contract-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.86-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-066",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/quarkus-vscode.js",
+          "src/java/quarkus-native.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/quarkus-attachable-dev-host.js",
+          "test/quarkus-native-linux.cjs"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.154-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-067",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/micronaut-native.js",
+          "src/java/micronaut-restart.js",
+          "src/java/micronaut-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/micronaut-gradle-restart-host.js",
+          "test/micronaut-native-linux.cjs"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.152-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-068",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/jakarta-manager-journal.js",
+          "src/java/jakarta-tomcat.js",
+          "src/java/jakarta-wildfly.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jakarta-manager-host.js",
+          "test/jakarta-wildfly-ear-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.148-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-069",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/maven-snapshot-cache.js",
+          "src/java/maven-external-models.js",
+          "src/java/maven-snapshot-model-settings.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/maven-snapshot-host.js",
+          "test/maven-snapshot-model-move-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.138-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-070",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/workbench-tasks.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/gradle-composite-tasks-host.js",
+          "test/workflows-v102-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.102-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-071",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/workspace-index.js",
+          "src/java/workspace-index-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-workspace-index.test.js",
+          "test/java-runtime-matrix-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.156-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-072",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/delegated-build-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-delegated-build-host.js",
+          "test/workflows-v102-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.102-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-073",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/shared-run.js",
+          "src/java/workbench.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-shared-runs-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.80-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-074",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-075",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/debug-runtime.js",
+          "src/java/debug.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-async-trace-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.148-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-076",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/debug.js",
+          "src/java/debug-adapter.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-debug-advanced-host.js",
+          "test/java-debug-spring-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-077",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/debug-breakpoints.js",
+          "src/java/debug.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-debug-breakpoints-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.45-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-078",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/debug-exceptions.js",
+          "src/java/debug.js",
+          "scripts/java-debug-exception-patch.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-debug-exceptions-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.58-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-079",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/async-trace.js",
+          "runtime/java-async/src/rocketbrain/async/TaskTrace.java"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-async-trace.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.156-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-080",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/java-debug/JvmStringPages.java",
+          "src/java/debug-local-values.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jvm-long-string-pages.test.js",
+          "test/jvm-long-string-pages-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.156-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-081",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/debug.js",
+          "src/java/debug-adapter.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-debug-advanced-host.js",
+          "test/java-debug-spring-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-082",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/stream-trace.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-stream-trace-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.83-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-083",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/kotlin-coroutine-debug-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/kotlin-coroutine-debug-host.js",
+          "test/workflows-v104-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.104-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-084",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/testing-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-testing-named-testng-host.js",
+          "test/java-testing-module-path-host.js",
+          "test/workflows-v108-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.108-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-085",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/testing-history.js",
+          "src/java/testing-history-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-test-history-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.80-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-086",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/testing/coverage-branches.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-branch-coverage-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.84-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-087",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/jvm-diagnostics.js",
+          "src/java/jvm-diagnostics-model.js",
+          "src/java/jvm-diagnostics-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jvm-diagnostics-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.31-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-088",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/hprof-format.js",
+          "src/java/hprof-graph.js",
+          "src/java/hprof-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-hprof-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.79-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-089",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/jvm-diagnostics.js",
+          "src/java/jvm-diagnostics-model.js",
+          "src/java/jvm-diagnostics-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jvm-diagnostics.test.js",
+          "test/jvm-diagnostics-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.31-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-090",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-091",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/vcs/changelist-git.js",
+          "src/vcs/changelist-state.js",
+          "src/vcs/changelists-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/changelists-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.43-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-092",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/vcs/shelf-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/git-shelf-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.95-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-093",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-094",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/vcs/worktree-context.js",
+          "src/vcs/worktree-context-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/git-worktree-context-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.81-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-095",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/vcs/code-review-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/code-review-actions-host.js",
+          "test/workflows-v106-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.106-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-096",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/remote/ssh-batch.js",
+          "src/remote/ssh-batch-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/ssh-watch-host.js",
+          "test/ssh-batch-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.142-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-097",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/remote/wsl-source-runtime.js",
+          "src/remote/wsl-source-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/wsl-source-watch-host.js",
+          "test/wsl-workspace-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.152-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-098",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/devcontainer/java-lsp.js",
+          "src/devcontainer/java-attach.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/devcontainer-java-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.116-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-099",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/docker/registry-permissions.js",
+          "src/docker/compose-edit.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/docker-registry-permissions.test.js",
+          "test/docker-compose-edit.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.132-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-100",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/infra/kubernetes.js",
+          "src/infra/kubernetes-helm.js",
+          "src/infra/kubernetes-credential.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/kubernetes-explorer.test.js",
+          "test/kubernetes-explorer-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.125-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-101",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-102",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/http/vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/http-workflow-host.js",
+          "test/workflows-v102-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.102-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-103",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/http/openapi.js",
+          "src/http/openapi-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/swagger-spring-server-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.92-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-104",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/http/grpc.js",
+          "src/http/client.js",
+          "src/http/vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grpc-client-host.js",
+          "test/api-protocols-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.47-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-105",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-file-profiles-host.js",
+          "test/workflows-v108-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.108-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-106",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-107",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/web/react-vscode.js",
+          "src/web/angular-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/react-props-host.js",
+          "test/angular-workbench-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.140-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-108",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-109",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/python/pyright-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/python-types-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.128-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-110",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/python/jupyter-kernel.js",
+          "src/python/jupyter-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jupyter-debug-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.125-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-111",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/remote/remote-deployment-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sftp-deployment-host.js",
+          "test/ftps-deployment-host.js",
+          "test/deployment-watch-host.js",
+          "test/workflows-v108-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.108-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-112",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-113",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "scripts/keyboard-profile-manifest.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/keyboard-profile.test.js",
+          "test/keyboard-profile-key-input.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.160-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-114",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "IDEA-115",
+      "declaredStatus": "not-implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/ai/editor-inline-vscode.js",
+          "src/ai/editor-conversation-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/editor-inline-model-host.js",
+          "test/editor-conversation-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.111-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-116",
+      "declaredStatus": "not-implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/ai/acp-workspace-edit-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/acp-workspace-edit-host.js",
+          "test/acp-recovery-host.js",
+          "test/workflows-v106-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.106-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-117",
+      "declaredStatus": "not-implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "scripts/ide-mcp-server.js",
+          "src/mcp/stdio-server.js",
+          "src/mcp/workspace-tools.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/ide-mcp-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.50-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-118",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/index.js",
+          "src/java/debug.js",
+          "src/database-workbench.js",
+          "src/spring/runtime-vscode.js",
+          "src/jpa/observer-vscode.js",
+          "src/java/testing-vscode.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-debug.test.js",
+          "test/spring-runtime-vscode.test.js",
+          "test/jpa-observer-client.test.js",
+          "test/java-testing-vscode.test.js",
+          "test/sql-vscode.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-trust-tests",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-119",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/embedded-language-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-embedded-language-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.88-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "IDEA-120",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/java/javafx-preview-hierarchy.js",
+          "src/java/javafx-preview-panel.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/javafx-hierarchy-host.js",
+          "test/javafx-completion-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.140-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-001",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/vector-result.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/mysql-native-vector-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.94-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-002",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sequence-details.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/mariadb-sequence-details-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.97-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-003",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-profiles-vscode.js",
+          "src/db/data-source-provider-catalog.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sqlite-cell-edit-host.js",
+          "test/workflows-v106-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.106-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-004",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/jdbc-vscode.js",
+          "media/jdbc.tmLanguage.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jdbc-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.47-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-005",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "runtime/jdbc/DriverWorker.java",
+          "src/db/jdbc-profiles.js",
+          "src/db/jdbc-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jdbc-versions-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.48-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-006",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-profiles.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/database-password-free-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.91-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-007",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-profiles-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/openbao-profile-host.js",
+          "test/workflows-v102-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.102-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-008",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/server-tls-trust.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/server-tls-trust-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.92-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-009",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-profiles.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/jks-truststore-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.91-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-010",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-ssh-agent.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/ssh-credential-host.js",
+          "test/workflows-v98-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.98-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-011",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/local-transport.js",
+          "src/db/connection-profiles-vscode.js",
+          "scripts/test-unix-db-transport.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/local-transport-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.43-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-012",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "scripts/verify-cloud-mysql-auth.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/cloud-mysql-auth-proof.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.164-vendor-runtime-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-013",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/session-lifecycle.js",
+          "src/db/mysql.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/session-lifecycle-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.65-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-014",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-profiles-vscode.js",
+          "src/db/profile-session-view.js",
+          "src/database-workbench.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/profile-session-tree-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.75-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-015",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/connection-profiles.js",
+          "src/db/connection-profiles-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/connection-copy-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.66-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-016",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/write-protection.js",
+          "src/db/mysql.js",
+          "src/db/grid.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/write-protection-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.60-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-017",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-catalog-vscode.js",
+          "src/db/unified-search-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-catalog-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.59-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-018",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/metadata-cache.js",
+          "src/database-workbench.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/metadata-cache-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.43-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-019",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/catalog-refresh.js",
+          "src/database-workbench.js",
+          "src/db/lazy-catalog-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/catalog-refresh-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.58-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-020",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/lazy-catalog.js",
+          "src/db/lazy-catalog-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/lazy-catalog.test.js",
+          "test/lazy-catalog-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.33-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-021",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/database-admin-metadata.js",
+          "src/db/database-admin-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/database-admin-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.32-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-022",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/unified-search.js",
+          "src/db/unified-search-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/unified-search-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.58-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-023",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/object-source.js",
+          "src/db/object-source-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/object-source-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.41-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-024",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/routine-call.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/routine-package-output-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.94-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-025",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-erd.js",
+          "src/db/schema-erd-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-erd-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.29-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-026",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/virtual-schema-overlays.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/virtual-schema-overlays-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.79-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-027",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-dml-completion.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-dml-completion-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.90-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-028",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/join-catalog.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/db-scoped-joins-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.60-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-029",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-field-lists.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-field-lists-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.43-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-030",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-call-completion.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-call-completion-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.82-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-031",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-dml-returning.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-returning-host.js",
+          "test/workflows-v100-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.100-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-032",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-resolution-scopes.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-resolution-scopes.test.js",
+          "test/sql-resolution-scopes-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.33-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-033",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-vscode.js",
+          "src/db/ddl-script-indexes.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/live-script-ddl-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.83-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-034",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-bitwise-expressions.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-bitwise-checks-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.87-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-035",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-dml-scope.js",
+          "src/db/sql-vscode.js",
+          "src/db/sql-script-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-dml-scope-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.42-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-036",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-editing-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-context-fix-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.86-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-037",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-usage-sources.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/java-sql-schema-rename-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.93-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-038",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/catalog-routine-usages.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/catalog-usages-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.97-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-039",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-column-origin.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-column-origin-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.80-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-040",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-format.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-format-script-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.51-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-041",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-templates.js",
+          "src/db/sql-editing-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-editing.test.js",
+          "test/sql-editing-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.31-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-042",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/embedded-language.js",
+          "src/db/embedded-language-vscode.js",
+          "src/jpa/xml.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/embedded-language-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.44-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-043",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/parameter-inference.js",
+          "src/db/parameter-presets.js",
+          "src/db/sql-script-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/parameter-presets-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.60-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-044",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js",
+          "src/db/sql-format-script.js",
+          "src/db/sql-script-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-current-statement-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.61-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-045",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-script-call.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-script-output-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.82-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-046",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js",
+          "src/db/mysql.js",
+          "src/db/metadata.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/mysql.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-047",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js",
+          "src/db/profile-console-files.js",
+          "src/db/connection-profiles-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/dedicated-profile-console-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.64-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-048",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js",
+          "src/db/mysql.js",
+          "src/db/metadata.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/mysql.test.js",
+          "test/mysql.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-049",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/transaction-isolation.js",
+          "src/db/session-tools-vscode.js",
+          "src/db/mysql.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/db-session-tools-host.js",
+          "test/db-session-tools.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.28-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-050",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js",
+          "src/db/mysql.js",
+          "src/db/metadata.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/mysql.test.js",
+          "test/mysql.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-051",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/query-history.js",
+          "src/db/query-history-vscode.js",
+          "src/database-workbench.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/query-history-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-052",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/activity-log.js",
+          "src/db/activity-log-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-activity-durable-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.73-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-053",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/saved-queries.js",
+          "src/db/session-tools-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/query-history.test.js",
+          "test/query-history-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-054",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/results.js",
+          "src/db/sql-script-vscode.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/db-results-v33-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.33-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-055",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/explain-plan.js",
+          "src/db/explain-plan-vscode.js",
+          "src/db/explain-plan-view.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/explain-plan-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.33-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-056",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/explain-plan-review.js",
+          "src/db/explain-plan-vscode.js",
+          "src/db/explain-plan-view.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/explain-review-foreign-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.40-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-057",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/explain-plan-series.js",
+          "src/db/explain-plan-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/explain-review-foreign-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.40-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-058",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/sql-notebook.js",
+          "src/db/sql-notebook-vscode.js",
+          "src/database-workbench.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/results.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-notebook-host.js",
+          "test/desktop-workbench.test.js",
+          "test/results.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.41-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-059",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/grid.js",
+          "src/db/grid-window.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grid-continuous-host.js",
+          "test/grid-continuous-ui.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.72-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-060",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/grid-json-sort.js",
+          "src/db/grid-sort.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grid-json-sort-host.js",
+          "test/grid-json-sort-ui.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.77-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-061",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/grid.js",
+          "src/db/result-filters.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/db-results-v33-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.33-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-062",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/table-editor.js",
+          "src/db/grid.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grid.integration.test.js",
+          "test/results.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-063",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/table-editor.js",
+          "src/db/grid.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grid.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-064",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/grid.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grid-multipage-paste-host.js",
+          "test/grid-multipage-paste.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.79-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-065",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/ui/results.js",
+          "src/db/grid.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/results.test.js",
+          "test/db-results-v30-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-066",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/cross-schema-logical.js",
+          "src/db/schema-erd-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/cross-schema-logical-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.67-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-067",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/ui/results.js",
+          "src/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/results.test.js",
+          "test/db-results-v29-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.29-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-068",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/result-layouts.js",
+          "src/db/connection-profiles.js",
+          "src/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/result-layouts.test.js",
+          "test/query-history-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-069",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/table-editor.js",
+          "src/db/grid.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/results.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "source-and-scoped-execution",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-070",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/results.js",
+          "src/ui/results.js",
+          "src/ui/results.css",
+          "src/db/result-export.js",
+          "src/db/result-xlsx.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/results.test.js",
+          "test/db-results-v28-host.js",
+          "test/result-export.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.28-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-071",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/data-extractor.js",
+          "src/db/data-extractor-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/data-extractor-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.46-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-072",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/import-stream.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/utf16-delimited-import-host.js",
+          "test/import-duplicates-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.95-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-073",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/table-transfer.js",
+          "src/db/table-transfer-runs.js",
+          "src/db/table-transfer-verification.js",
+          "src/db/table-transfer-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/table-transfer-checkpoint-host.js",
+          "test/workflows-v40-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.40-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-074",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/native-dump-graph.js",
+          "src/db/native-dump.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/native-dump-graph-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.49-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-075",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/saved-result-compare.js",
+          "src/db/dataset-workflow-batches.js",
+          "src/db/result-snapshots.js",
+          "src/database-workbench.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/saved-result-compare-host.js",
+          "test/dataset-workflow-batches-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.89-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-076",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/result-analysis.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/result-analysis.test.js",
+          "test/db-results-v30-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.30-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-077",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/result-map.js",
+          "src/db/result-map-land.json",
+          "src/results.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/result-map-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.41-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-078",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-designer-ddl.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/generated-composite-foreign-key-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.96-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-079",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-functional-index.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/functional-index-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.88-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-080",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/database-account-access.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/database-account-access-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.93-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-081",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/object-editor-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/function-role-deployment-host.js",
+          "test/workflows-v102-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.102-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-082",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-diff-options.js",
+          "src/db/schema-diff-vscode.js",
+          "src/db/connection-profiles.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-diff-vscode.test.js",
+          "test/schema-compare-options-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.176-offline-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-083",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-diff-vscode.js",
+          "src/db/schema-mapped-view-references.js",
+          "src/db/schema-mapped-triggers.js",
+          "src/db/schema-recovery.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-diff-vscode.test.js",
+          "test/schema-mapped-triggers.test.js",
+          "test/schema-selected-view.integration.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.176-offline-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-084",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/ddl-model.js",
+          "src/db/sql-analysis.js",
+          "src/db/sql-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/sql-ddl-model-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.32-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-085",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-ddl-programs.js",
+          "src/db/schema-ddl-export.js",
+          "src/db/schema-ddl-export-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-ddl-programs-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.65-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-086",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-erd.js",
+          "src/db/schema-erd-view.js",
+          "src/db/schema-erd-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-erd-ui.test.js",
+          "test/schema-erd-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.29-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-087",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/schema-erd-vscode.js",
+          "src/db/schema-erd-view.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/schema-erd-ui.test.js",
+          "test/schema-erd-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.29-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-088",
+      "declaredStatus": "host-provided",
+      "declaredDelivery": "vscode-core",
+      "source": {
+        "citedFiles": [
+          "src/navigation.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "host-baseline",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false,
+      "reviewFlags": [
+        "no-direct-test-file-cited"
+      ]
+    },
+    {
+      "id": "DG-089",
+      "declaredStatus": "not-implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/local-sql-grounding-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/local-sql-exploration-host.js",
+          "test/workflows-v106-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.106-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-090",
+      "declaredStatus": "not-implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/mcp/database-tools.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/db-mcp-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.52-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-091",
+      "declaredStatus": "not-implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/acp-database-vscode.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/acp-database-host.js",
+          "test/workflows-v104-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.104-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-092",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/federated-select.js",
+          "src/db/federated-select-vscode.js",
+          "src/db/connection-profiles.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/federated-select-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.46-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-093",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/duckdb-cli.js",
+          "src/db/duckdb-extensions.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/duckdb-host.js",
+          "test/duckdb.test.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.73-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-094",
+      "declaredStatus": "implemented",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/db/table-edit-recovery.js",
+          "src/db/grid.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/grid-edit-recovery-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.74-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-095",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "src/database-workbench.js",
+          "src/db/connection-profiles-vscode.js",
+          "package.json"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/desktop-workbench.test.js",
+          "test/desktop-native-tools.cjs",
+          "test/desktop-native-output-import-026.cjs"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "desktop-0.26.0-partial",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    },
+    {
+      "id": "DG-096",
+      "declaredStatus": "partial",
+      "declaredDelivery": "rocketbrain",
+      "source": {
+        "citedFiles": [
+          "src/database-workbench.js",
+          "src/results.js",
+          "src/ui/results.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "tests": {
+        "citedFiles": [
+          "test/results.test.js",
+          "test/sql-navigation-host.js"
+        ],
+        "pathPresenceOnly": true
+      },
+      "installed": {
+        "historicalVerificationState": "v0.76-installed-coverage",
+        "currentPairedOriginalAndDesktopOutcome": "unverified"
+      },
+      "originalProductParityVerified": false
+    }
+  ]
+}

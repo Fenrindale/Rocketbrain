@@ -279,6 +279,90 @@ test('installed desktop discovers a newer release after startup without download
     host.context.subscriptions.forEach(item => item.dispose());
   });
 
+test('Updates settings disable automatic checks while manual checks use the selected channel',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let automatic = false, channel = 'stable', onChange;
+    const checks = [], cleared = [];
+    host.options.clearTimer = timer => cleared.push(timer);
+    host.vscode.workspace = {
+      getConfiguration(section) {
+        assert.equal(section, 'rocketbrain.desktop');
+        return { get(key) { return key === 'autoCheckUpdates' ? automatic : channel; } };
+      },
+      onDidChangeConfiguration(listener) { onChange = listener; return { dispose() {} }; },
+    };
+    host.options.updater = { async check(...args) { checks.push(args); return undefined; },
+      async stage() { assert.fail('No release is available.'); } };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    assert.equal(host.deadlines.length, 0, 'automatic checks are not scheduled while disabled');
+    await host.commands.get('rocketbrain.desktop.checkForUpdates')();
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0][2], 'stable', 'manual checks retain the chosen channel');
+    automatic = true;
+    onChange({ affectsConfiguration: key => key === 'rocketbrain.desktop.autoCheckUpdates' });
+    assert.equal(host.stored.get('rocketbrain.desktop.nextUpdateCheckAt.v1'), 0);
+    assert.equal(host.deadlines.length, 1);
+    await host.deadlines.at(-1).run();
+    assert.equal(checks.at(-1)[2], 'stable');
+    channel = 'development';
+    onChange({ affectsConfiguration: key => key === 'rocketbrain.desktop.updateChannel' });
+    assert.equal(host.deadlines.at(-1).delay, 15_000);
+    await host.deadlines.at(-1).run();
+    assert.equal(checks.at(-1)[2], 'development');
+    automatic = false;
+    onChange({ affectsConfiguration: key => key === 'rocketbrain.desktop.autoCheckUpdates' });
+    assert.ok(cleared.length > 0, 'turning automatic checks off clears the scheduled timer');
+    host.context.subscriptions.forEach(item => item.dispose());
+  });
+
+test('Remind Me Tomorrow leaves the installer untouched and postpones automatic discovery',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let stageCount = 0;
+    host.vscode.window.showInformationMessage = async (message, ...buttons) => {
+      host.messages.push(message);
+      if (message.includes('is available on GitHub')) {
+        assert.ok(buttons.includes('Remind Me Tomorrow'));
+        return 'Remind Me Tomorrow';
+      }
+    };
+    host.options.updater = {
+      async check() { return { version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+        installer: { bytes: 218516973, authenticode: 'unsigned-development' } }; },
+      async stage() { stageCount++; },
+    };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    await host.deadlines[0].run();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stageCount, 0);
+    assert.equal(host.stored.get('rocketbrain.desktop.nextUpdateCheckAt.v1'), 1_000_000 + 24 * 60 * 60 * 1000);
+    host.context.subscriptions.forEach(item => item.dispose());
+  });
+
+test('a channel change during a manual check discards the old channel result',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
+    const host = installedDiscoveryHost(t);
+    let channel = 'development', onChange, finishCheck, stageCount = 0;
+    host.vscode.workspace = {
+      getConfiguration: () => ({ get(key) { return key === 'updateChannel' ? channel : true; } }),
+      onDidChangeConfiguration(listener) { onChange = listener; return { dispose() {} }; },
+    };
+    host.options.updater = { check() { return new Promise(resolve => { finishCheck = resolve; }); },
+      async stage() { stageCount++; } };
+    await registerDesktopUpdater(host.context, host.vscode, host.options);
+    const pending = host.commands.get('rocketbrain.desktop.checkForUpdates')();
+    channel = 'stable';
+    onChange({ affectsConfiguration: key => key === 'rocketbrain.desktop.updateChannel' });
+    finishCheck({ version: '0.42.0', releaseUrl: `${repo}/releases/tag/desktop-v0.42.0`,
+      installer: { bytes: 218516973, authenticode: 'unsigned-development' } });
+    await pending;
+    assert.equal(stageCount, 0);
+    assert.ok(host.messages.some(message => message.includes('Update settings changed')));
+    assert.equal(host.messages.some(message => message.includes('0.42.0 is available')), false);
+    host.context.subscriptions.forEach(item => item.dispose());
+  });
+
 test('background metadata failure stays quiet and retries later; manual check still reports a release',
   { skip: process.platform !== 'win32' || process.arch !== 'x64' }, async t => {
     const host = installedDiscoveryHost(t);

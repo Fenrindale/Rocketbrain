@@ -4,6 +4,7 @@ const {SchemaObjectEditor}=require('./object-editor');
 
 const { performance } = require('node:perf_hooks');
 const { validateQuery, validateReadQuery, parameters, tokenize } = require('./sql-policy');
+const { validateDropSql } = require('./confirm-drop');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
 const { readCatalogRefresh } = require('./catalog-refresh');
@@ -435,6 +436,113 @@ class MysqlService {
       result.state = this._state(session); return result;
     });
   }
+  async dropCatalogObject({ sql, schema, name, kind, guard } = {}) {
+    validateDropSql(sql, { schema, name, kind });
+    if (typeof guard !== 'function') throw Error('Confirm Drop requires a current database object.');
+    const id = 'drop-' + randomUUID();
+    const check = () => { if (guard() === false) throw Error('The selected object changed. Open Confirm Drop again.'); };
+    let opened = false, attempted = false, acknowledged = false, failure;
+    let result;
+    check();
+    try {
+      await this.openSession(id, { readOnly: false }); opened = true;
+      check();
+      const observed = await this.query(
+        'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',
+        { sessionId: id, values: [schema, name], maxRows: 2, timeoutMs: 5000 });
+      const expected = kind === 'view' ? 'VIEW' : 'BASE TABLE';
+      if (observed.truncated || observed.rows.length !== 1 || observed.rows[0][0] !== expected) {
+        throw Error('The server object type or identity changed. Refresh Database Explorer.');
+      }
+      check();
+      attempted = true;
+      result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
+      acknowledged = true;
+    } catch (error) {
+      failure = error;
+      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
+          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
+        failure.outcomeUnknown = true;
+      }
+    } finally {
+      if (opened && !this._disposed) {
+        try { await this.closeSession(id); }
+        catch (error) { if (!failure) failure = error; }
+      }
+    }
+    if (failure) { failure.ddlAttempted = attempted; throw failure; }
+    return result;
+  }
+  async createCatalogObject({ sql, schema, name, kind, guard } = {}) {
+    const { validateCreateSql } = require('./confirm-create');
+    validateCreateSql(sql, { schema, name, kind });
+    if (typeof guard !== 'function') throw Error('Create requires a current data source.');
+    const id = 'create-' + randomUUID();
+    const check = () => { if (guard() === false) throw Error('The selected data source changed. Open Create again.'); };
+    const lookup = kind === 'view'
+      ? ['SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?', [schema, name]]
+      : ['SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [name]];
+    let opened = false, attempted = false, acknowledged = false, failure, result;
+    check();
+    try {
+      await this.openSession(id, { readOnly: false }); opened = true;
+      check();
+      const before = await this.query(lookup[0], { sessionId: id, values: lookup[1], maxRows: 2, timeoutMs: 5000 });
+      if (before.truncated || before.rows.length) {
+        throw Error('The server object already exists. Refresh Database Explorer.');
+      }
+      check();
+      attempted = true;
+      if (kind === 'view') {
+        result = await this.query(sql, { sessionId: id, maxRows: 1, timeoutMs: 15000 });
+      } else {
+        // General SQL consoles intentionally forbid database administration.
+        // This explicit path accepts only the narrow, validated CREATE target.
+        const session = this._session(id);
+        result = await this._enqueue(session, async () => {
+          await this._ensureConnection(session);
+          let response, error;
+          try {
+            response = await this._stream(session, sql, [], { maxRows: 1, timeoutMs: 15000 },
+              true, { category: 'schema', operation: 'CREATE ' + kind.toUpperCase() });
+          } catch (caught) { error = caught; }
+          if (session.connected) {
+            try { await this._refreshState(session); }
+            catch (caught) {
+              session.outcomeUnknown = true;
+              if (!error) error = caught;
+            }
+          }
+          this._editor.invalidate(session.id);
+          if (error) throw error;
+          return response;
+        });
+      }
+      acknowledged = true;
+      check();
+      const after = await this.query(lookup[0], { sessionId: id, values: lookup[1], maxRows: 2, timeoutMs: 5000 });
+      if (after.truncated || after.rows.length !== 1 ||
+          (kind === 'view' && after.rows[0][0] !== 'VIEW') ||
+          (kind !== 'view' && String(after.rows[0][0]).toLowerCase() !== name.toLowerCase())) {
+        throw Object.assign(Error('The statement finished, but the created object could not be verified. Refresh Database Explorer before retrying.'),
+          { outcomeUnknown: true });
+      }
+    } catch (error) {
+      failure = error;
+      if (attempted && acknowledged) failure.outcomeUnknown = true;
+      if (attempted && !acknowledged && (this.getSessionState(id)?.outcomeUnknown ||
+          ['ROCKETBRAIN_TIMEOUT', 'ROCKETBRAIN_CONNECTION_LOST', 'ROCKETBRAIN_STATE_UNAVAILABLE'].includes(error.code))) {
+        failure.outcomeUnknown = true;
+      }
+    } finally {
+      if (opened && !this._disposed) {
+        try { await this.closeSession(id); }
+        catch (error) { if (!failure) failure = error; }
+      }
+    }
+    if (failure) { failure.ddlAttempted = attempted; throw failure; }
+    return { ...result, verified: true };
+  }
   async _scriptContext(session){
     await this._ensureConnection(session);
     const result=await this._stream(session,'SELECT @@SESSION.sql_mode, VERSION(), DATABASE(), CONNECTION_ID()',[],{maxRows:2,timeoutMs:5000},false,{category:'metadata',operation:'SELECT'});
@@ -666,7 +774,9 @@ class MysqlService {
   }
   async runProcedureCall(review, inputs, { guard, signal, maxRows = 500, timeoutMs = 10000 } = {}) {
     const bounded = limits({ maxRows, timeoutMs });
-    if (review?.object?.kind === 'package-function') return this._runPackageFunction(review, inputs, { guard, signal, timeoutMs: bounded.timeoutMs });
+    if (['package-function', 'function'].includes(review?.object?.kind)) {
+      return this._runPackageFunction(review, inputs, { guard, signal, timeoutMs: bounded.timeoutMs });
+    }
     return this._withRoutineSession(async (session, query, check) => {
       let invoked = false, committed = false;
       try {
@@ -713,7 +823,7 @@ class MysqlService {
   }
   async _runPackageFunction(review, inputs, { guard, signal, timeoutMs }) {
     if (this._writeProtection) {
-      throw protectionError('Package function calls are unavailable on protected profiles because the full routine effects cannot be verified.');
+      throw protectionError('Function calls are unavailable on protected profiles because the full routine effects cannot be verified.');
     }
     const bounded = { maxRows: 1, timeoutMs };
     return this._withRoutineSession(async (session, query, check) => {
@@ -741,8 +851,8 @@ class MysqlService {
         if (result.truncated || result.columns.length !== 1 || result.columns[0] !== 'return_value' || result.rows.length !== 1 || result.rows[0].length !== 1)
           throw routineCall.fail('FUNCTION_RESULT', 'The package function did not return one scalar value.');
         const outputParameters = await routineCall.readProcedureOutputs(sql => capture(sql, [], 'SELECT'), outputs);
+        result.rows[0][0] = routineCall.exactOutput(before.returns.kind, result.rows[0][0], 'function return');
         if (before.returnSql) {
-          result.rows[0][0] = routineCall.exactOutput(before.returns.kind, result.rows[0][0], 'package function return');
           result.warningCount += invocation.warningCount;
           result.durationMs += invocation.durationMs;
         }

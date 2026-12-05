@@ -1,0 +1,828 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "baseOverlay": "docs/datagrip-official-topic-overlay-20261205.json",
+  "priorProposals": [
+    "docs/datagrip-requirement-link-proposals-106.json",
+    "docs/datagrip-requirement-link-proposals-107.json",
+    "docs/datagrip-requirement-link-proposals-108.json",
+    "docs/datagrip-requirement-link-proposals-109.json"
+  ],
+  "sourceMethod": "A fifth bounded review of official help page bodies without direct requirement URLs, concentrated on clone/account, VCS actions and their windows. Recorded HTML hashes come from the prior census. No original or Rocketbrain installed interaction was observed.",
+  "counts": {
+    "previouslyUnlinkedOfficialTopics": 474,
+    "priorProposalTopics": 107,
+    "remainingBeforeThisBatch": 367,
+    "selectedTopics": 40,
+    "remainingAfterThisBatch": 327,
+    "existingRequirementGapOrCandidateLinksProposed": 58,
+    "newRequirementCandidates": 2,
+    "originalInstalledObserved": 0,
+    "rocketbrainInstalledObserved": 0
+  },
+  "rows": [
+    {
+      "slug": "manage-projects-hosted-on-github.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/manage-projects-hosted-on-github.html",
+      "title": "Manage projects hosted on GitHub | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-REMOTE-VCS-001",
+      "recordedOfficialHtmlSha256": "7cc690db376da03833446065b973ae7130745d303d17c7841deea5727cb546fb",
+      "proposedRequirementIds": [
+        "DG-GAP-REMOTE-VCS-001",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git | Clone > GitHub",
+      "documentedInput": "Log in, choose an account or organization repository, target directory and optional shallow history.",
+      "documentedResult": "Clone creates the local repository; opening it maps its Git root.",
+      "reviewFinding": "The remote VCS gap owns clone and project open. The organization list is documented, but this page alone does not prove GitHub Enterprise Server authentication.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "github-add-cloned-repositories-and-share-directories.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/github-add-cloned-repositories-and-share-directories.html",
+      "title": "Add cloned repositories and share directories on GitHub | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-REMOTE-VCS-001",
+      "recordedOfficialHtmlSha256": "b8aeff83f73e60763204d2edc4c2c343055cab1d863a6dbfa3f80a907d0c1af4",
+      "proposedRequirementIds": [
+        "DG-GAP-REMOTE-VCS-001",
+        "DG-GAP-PROJECT-FILES-001",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git | Clone > URL, then Files > Attach Directory",
+      "documentedInput": "Clone into a folder, choose the trust/open branch, attach the folder and register its Git directory mapping; sharing can instead create a local Git root and remote.",
+      "documentedResult": "Files displays the attached directory and Git controls target that root.",
+      "reviewFinding": "This is a distinct URL clone and attach workflow from account-list clone; the three existing gaps cover each stage.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "fork-github-projects.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/fork-github-projects.html",
+      "title": "Fork GitHub projects | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "90b8ca51608d00ae7571debea0e99828bfab38d3a49294f4b7a6635eae75a445",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-GAP-REMOTE-VCS-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git | GitHub | Sync Fork",
+      "documentedInput": "With origin pointing to a GitHub fork, select an account if prompted and sync against upstream.",
+      "documentedResult": "DataGrip adds or reuses upstream, fetches and rebases; mismatched remotes or unsupported multiple roots give an error.",
+      "reviewFinding": "The VCS gap already has DG-VCS-GITHUB-FORK acceptance.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-github.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-github.html",
+      "title": "GitHub | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-REMOTE-VCS-001",
+      "recordedOfficialHtmlSha256": "3249f2dd04ebeb2f6ac28e516d95a3254d5d2520ce58d6c6a22e250a7c9f0059",
+      "proposedRequirementIds": [
+        "DG-GAP-REMOTE-VCS-001",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > GitHub",
+      "documentedInput": "Add accounts, choose project default, SSH clone, connection timeout and pull-request viewed/unread options.",
+      "documentedResult": "Subsequent clone and review actions use the chosen account and settings.",
+      "reviewFinding": "Account/clone belongs to remote VCS; review presentation belongs to full VCS.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-git.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-git.html",
+      "title": "Git | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "85bcdb375c1941eae62514e9954241c359e0c33a277ce0b530d2178cd6748033",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-GAP-REMOTE-VCS-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Git",
+      "documentedInput": "Test Git executable; select staging, update, fetch, push, protected branch, credential helper and signing options.",
+      "documentedResult": "Git commands and their confirmation dialogs follow those settings.",
+      "reviewFinding": "The VCS gap already includes commit, push, update and signing states; credential helper is relevant to remote clone authentication.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-directory-mappings.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-directory-mappings.html",
+      "title": "Directory Mappings | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "cff52c20279e185951e8d5a487107ca2e2c03961ce343adee622a635c1104ae8",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-GAP-REMOTE-VCS-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Directory Mappings",
+      "documentedInput": "Add, edit or remove a directory-to-VCS mapping and inspect grey unregistered or red invalid roots.",
+      "documentedResult": "The selected root receives Git actions; unmapped or invalid roots do not.",
+      "reviewFinding": "DG-VCS-MAP-02 and DG-VCS-BACKEND-01 already cover this exact mapping dialog.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-gitlab.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-gitlab.html",
+      "title": "GitLab | DataGrip Documentation",
+      "priorWorkGroup": "settings-keymap",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "748e721ddaa7764f28caf617d50086fa91a96c5b4c71846d808bea4540b1c198",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > GitLab",
+      "documentedInput": "Add an account, choose SSH clone and mark opened merge-request files as viewed.",
+      "documentedResult": "GitLab clone and review use the chosen settings when the separate plugin is enabled.",
+      "reviewFinding": "The full VCS gap owns GitLab account and review; do not infer built-in availability.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "set-up-a-gitlab-account.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/set-up-a-gitlab-account.html",
+      "title": "Set up a GitLab account | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "21f4987de38fe2018048f8c15e16f1b1fe168c53c883a9f0da52d89366c5421d",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > GitLab > Add",
+      "documentedInput": "Install the GitLab plugin, enter a token, choose the default account and renew an expired token.",
+      "documentedResult": "Authenticated GitLab projects and merge requests become available or show a token warning.",
+      "reviewFinding": "DG-VCS-GITLAB and backend/plugin conditions already cover this account flow.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "adding-files-to-version-control.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/adding-files-to-version-control.html",
+      "title": "Add files to Git and track changes | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "1ac0de9908659f60664d49ce85ad618463d797ca076f1630ed550d25041b6674",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Commit Alt+0 > Unversioned Files > Add to VCS",
+      "documentedInput": "Select files or a changelist and press Ctrl+Alt+A; inspect tracked, untracked and ignored state.",
+      "documentedResult": "The files become tracked, with status and editor gutter changes visible.",
+      "reviewFinding": "DG-VCS-ADD-STATUS names this action; DG-088 covers SQL file versioning.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "commit-and-push-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/commit-and-push-changes.html",
+      "title": "Commit and push changes to Git repository | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "62f7084e3a3a66b1b783162b0ae3507bbf9e82a83430e55935ae43abda270fd4",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Commit Alt+0 or Ctrl+K; Git > Push",
+      "documentedInput": "Select files, hunks or a changelist, enter message/checks, optionally amend, then review remote/branch in Push.",
+      "documentedResult": "A local commit is created; push publishes it or shows rejection and update choices.",
+      "reviewFinding": "DG-VCS-COMMIT and DG-VCS-PUSH already separate local commit from remote push.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "manage-branches.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/manage-branches.html",
+      "title": "Manage Git branches | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "a358a10c93970eb4f535dde7a7b906bcd273bd36569069be4993112d249404f1",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Header VCS widget or Git tool window > Branches",
+      "documentedInput": "Create, checkout, rename, favorite, compare or delete branches; handle dirty checkout and multi-root choices.",
+      "documentedResult": "Branch state and incoming/outgoing indicators update, with rollback paths if checkout fails.",
+      "reviewFinding": "DG-VCS-BRANCH-DIRTY and DG-VCS-MULTIROOT already specify the stateful branch flow.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "resolve-conflicts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/resolve-conflicts.html",
+      "title": "Resolve Git conflicts | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "c97e4dab12ddbb74deeca616e7d84a5b7cca06b5d2a724660b1d8a42247892bb",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Conflicts dialog after merge, rebase, pull, cherry-pick or patch",
+      "documentedInput": "Accept Yours/Theirs or use three-pane Merge, Apply Changes, Save and Close or Abort.",
+      "documentedResult": "Resolved files leave the conflict list; aborted or incomplete merges retain their distinct Git states.",
+      "reviewFinding": "DG-VCS-MERGE-RESOLVE already specifies this dialog, not just a generic diff.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "sync-with-a-remote-repository.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/sync-with-a-remote-repository.html",
+      "title": "Sync with a remote Git repository (fetch, pull, update) | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "97b2975982b53c1386e19a9da046e9d3e71baeeeebef35be520dfe772daa81e4",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git > Fetch, Pull or Update Project Ctrl+T",
+      "documentedInput": "Choose remote/branch and merge or rebase options; inspect Update Info afterward.",
+      "documentedResult": "Fetch leaves local files unchanged; Pull/Update integrate changes and may show conflicts.",
+      "reviewFinding": "DG-VCS-REMOTE and DG-VCS-UPDATE-INFO already distinguish these outcomes.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "undo-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/undo-changes.html",
+      "title": "Undo changes in Git repository | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "2714287a9951c395a62b7718dc2a6a896e8841e4b07bb4418bb390826f59d144",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Commit > Rollback, or Git Log > Undo/Revert/Drop/Reset",
+      "documentedInput": "Choose files, target changelist or reset mode; respect protected branch limits.",
+      "documentedResult": "Uncommitted files revert or commits are undone, reversed or rewritten according to the selected action.",
+      "reviewFinding": "The full VCS gap includes history editing and rollback, while DG-088 scopes SQL files.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "version-control-tool-window.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window.html",
+      "title": "Version Control tool window | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "19e3ad0949a0ba55789773d29867d4d9325d06bb66ed5acb85d39cd6a090c525",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "View > Tool Windows > Version Control, Alt+9",
+      "documentedInput": "Switch Console, Local Changes, History, Log and Update Info tabs when supported by backend.",
+      "documentedResult": "Each tab shows its own command result, changed files or history; the window can move/hide.",
+      "reviewFinding": "The full VCS gap lists backend-specific tabs; DG-095 covers tool-window placement, not VCS behavior.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "version-control-tool-window-console-tab.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-console-tab.html",
+      "title": "Console tab | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "792be738c3be6541f290005558f0b03d13a3ae3cac77ada545e4e46456be134b",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Version Control > Console after a VCS command",
+      "documentedInput": "Inspect generated command and output, toggle wrapping or clear/close the tab.",
+      "documentedResult": "The output is visible until cleared or closed; closing loses previous input.",
+      "reviewFinding": "DG-VCS-BACKEND-04 already captures the transient console result.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "log-tab.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/log-tab.html",
+      "title": "Log tab | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "a493f9aaec32be43de2d3453b678a58b51e6a666a9dfc3963ff61343612101bf",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git tool window Alt+9 > Log",
+      "documentedInput": "Filter roots/branches, select commits, inspect Changed Files and Commit Details, then use branch actions.",
+      "documentedResult": "The graph and right-side panes update for the selected history and root.",
+      "reviewFinding": "DG-VCS-LOG-SCREEN already defines the four-pane result.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "differences-viewer.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/differences-viewer.html",
+      "title": "Diff Viewer for files | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-088",
+      "recordedOfficialHtmlSha256": "0ec2d80f0469ca6e706b6218664d34b3cc6b17e18f36630a943b3fa1ff784d01",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Files > select two files > Ctrl+D, or Commit > Show Diff",
+      "documentedInput": "Switch side-by-side/unified, navigate F7/Shift+F7, change whitespace granularity and accept or append changes.",
+      "documentedResult": "Diff shows additions, modifications and deletions; editable local side receives accepted changes.",
+      "reviewFinding": "DG-088 covers SQL-file diff; full VCS covers repository diffs, with this page specifying the viewer controls.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "comparing-files-and-folders.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html",
+      "title": "Compare files, folders, and text sources | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-088",
+      "recordedOfficialHtmlSha256": "41b9cfdd60c9dffd36088bfa286238057f445a765888423571deabfc502a060e",
+      "proposedRequirementIds": [
+        "DG-088",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-110-FOLDER-COMPARE-SYNC"
+      ],
+      "documentedEntry": "Files > two files or directories > Ctrl+D",
+      "documentedInput": "Compare files or folder content/timestamps; filter differences and choose left/right copy actions.",
+      "documentedResult": "The viewer displays differences and optional folder synchronization copies the selected files.",
+      "reviewFinding": "DG-088 covers SQL/DDL diff, not arbitrary directory comparison and synchronization; add a separate candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "commit-dialog.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/commit-dialog.html",
+      "title": "Commit | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "73c314892eabdb8ff2d056bd53e4a4d7b6980d3362d401ff521ea7de5ea6083b",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Commit",
+      "documentedInput": "Choose message inspection and reformat, cleanup, TODO or advanced post-commit checks.",
+      "documentedResult": "Commit flow applies the selected checks; post-commit checks do not undo an already created commit.",
+      "reviewFinding": "DG-VCS-COMMIT already includes checks and advanced options.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-confirmation.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-confirmation.html",
+      "title": "Confirmation | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "b828e3815e7c15650f27431efd79479bf016cafe986e8abdd51625a14b58f68b",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Confirmation",
+      "documentedInput": "Choose prompts for created/deleted files, update strategy, read-only unlock and change markers.",
+      "documentedResult": "Subsequent VCS actions show a prompt or proceed silently according to policy.",
+      "reviewFinding": "DG-VCS-CONFIRM already records create/delete/update/patch/unlock distinctions.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-changelist-conflicts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-changelist-conflicts.html",
+      "title": "Changelists | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "5fb892d5a98fc02ebb73c0695d6bb5090a808dafe7d7f69e6a068e719acf7b5f",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Changelists",
+      "documentedInput": "Enable per-file split changes and inactive-list conflict prompts; choose shelf, move, switch or ignore.",
+      "documentedResult": "Editing a file in an inactive changelist follows the selected conflict route.",
+      "reviewFinding": "The full VCS gap includes changelist behavior; this page provides the specific conflict dialog branches.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "managing-changelists.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/managing-changelists.html",
+      "title": "Group changes into changelists | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "bd9b6df9ac6f70b9854114b0560cb4c246b0d9149fb03644a61e1d302b5dd5c2",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Commit Alt+0 > Changes > New Changelist",
+      "documentedInput": "Name a list, mark it active, move files with Alt+Shift+M and optionally track context.",
+      "documentedResult": "New edits join the active list; moved changes commit independently.",
+      "reviewFinding": "DG-VCS-CHANGESET already distinguishes changelists from Git staging.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "shelving-and-unshelving-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/shelving-and-unshelving-changes.html",
+      "title": "Shelve or stash changes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "3beaed57d71935a531693970a705612eb7f20805d9a6de4c8aeb57e803ffc8a2",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Commit Alt+0 > Shelve or Stash",
+      "documentedInput": "Shelve selected tracked changes or stash all; unshelve to a chosen list and resolve patch conflicts.",
+      "documentedResult": "Changes leave or re-enter the working tree; shelf and Git stash remain separate stores.",
+      "reviewFinding": "DG-VCS-SHELF-STASH already states the distinct semantics.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "using-patches.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/using-patches.html",
+      "title": "Use patches | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "9d194b8d78b7661a1ec8882aad16ba1c876bd97aefa512ee89720aaf708ca553",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Commit/Log/History > Create Patch; Git > Patch > Apply",
+      "documentedInput": "Choose file/clipboard, base path, reverse/encoding; preview conflicts and map target path/changelist.",
+      "documentedResult": "Patch is exported or applied to pending changes, with conflicts presented before commit.",
+      "reviewFinding": "DG-VCS-PATCH already covers create/apply and path mapping.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "work-with-github-pull-requests.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-github-pull-requests.html",
+      "title": "Review incoming GitHub pull requests | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "1d68baad9b60a767d9ba4a9ec359e257b2430486946bb8e56e132f089a162c4d",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git > GitHub > View Pull Requests",
+      "documentedInput": "Filter and open a request, checkout branch or worktree, review diff and submit comments.",
+      "documentedResult": "Review status, comments and merge/close state update in the Pull Requests window.",
+      "reviewFinding": "The full VCS gap covers PR lifecycle; this page documents the reviewer branch and inline review mode.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "work-with-gitlab-merge-requests.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/work-with-gitlab-merge-requests.html",
+      "title": "Review incoming GitLab merge requests | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "8ebbc799e79bd11841d58eed523d84959f401abb5f5d8c30ed801f8a991ee258",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git > GitLab > View Merge Requests",
+      "documentedInput": "Filter, open, checkout or worktree, inspect timeline and submit review comments.",
+      "documentedResult": "Review mode and merge-request state update, conditional on the GitLab plugin/account.",
+      "reviewFinding": "DG-VCS-GITLAB-REVIEW already covers this plugin-dependent reviewer flow.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "create-and-merge-gitlab-merge-requests.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/create-and-merge-gitlab-merge-requests.html",
+      "title": "Create and merge GitLab merge requests | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "6f37bbead47c2b7be9c2d0c425cf7b644675ad9745c02e86487963f227493cc4",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "GitLab Merge Requests window > Create Merge Request",
+      "documentedInput": "Choose base/head repository and branch, title, description, reviewers and squash/delete options.",
+      "documentedResult": "A draft becomes a merge request and can be reviewed, merged or closed.",
+      "reviewFinding": "DG-VCS-GITLAB and DG-VCS-GITLAB-REVIEW cover author and reviewer paths.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "edit-project-history.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/edit-project-history.html",
+      "title": "Edit Git history | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "386f41c330e0ea3783868a3029762ea6a1fb48e1c7681b66103c8e9347c1a194",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git Log Alt+9 > commit context",
+      "documentedInput": "Edit message, amend, fixup/squash, drop or extract selected changes, respecting protected branches.",
+      "documentedResult": "History rewrites only where allowed and changed commits receive new hashes.",
+      "reviewFinding": "DG-VCS-HISTORY already names these operations and protected-branch restrictions.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "investigate-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/investigate-changes.html",
+      "title": "Investigate changes in Git repository | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "4dd47d03b5204c3b2cb818a05a7988d8359e14a0f8fd662e7d39445973a94743",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-088"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git Log Alt+9 or file > Show History",
+      "documentedInput": "Filter commits, compare revisions, open a repository snapshot or inspect blame/affected files.",
+      "documentedResult": "Log, History or diff shows the chosen revision and file changes.",
+      "reviewFinding": "DG-VCS-HISTORY-VIEW covers the separate investigation panes; DG-088 covers SQL-file change review.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "use-tags-to-mark-specific-commits.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/use-tags-to-mark-specific-commits.html",
+      "title": "Use tags to mark specific Git commits | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "ffaef194574802c9e62e28f7314f8d1dfb512a19a09298f8b41dc6426fcc0f59",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git Log > New Tag or header VCS widget > Tags",
+      "documentedInput": "Name an ordinary/annotated tag, checkout or push it; select fetch-tag policy.",
+      "documentedResult": "The tag labels a commit and can be searched, pushed or checked out in detached HEAD.",
+      "reviewFinding": "The full VCS gap includes tags as history actions.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "handling-issues.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/handling-issues.html",
+      "title": "Git integration with issue trackers | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "5fe4bd9dc1c1492c8da77e93cfb90b62d88525bbfae20e3187d69560a170a38b",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [
+        "DG-REQ-CAND-110-ISSUE-NAVIGATION"
+      ],
+      "documentedEntry": "Settings > Version Control > Issue Navigation",
+      "documentedInput": "Map an issue-ID regex to a URL replacement expression; click a matching ID in Git Log.",
+      "documentedResult": "The matching commit message segment opens the issue in a browser.",
+      "reviewFinding": "The full VCS gap covers Git history but not configurable external issue links; add a separate candidate.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "opening-files-from-command-line.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/opening-files-from-command-line.html",
+      "title": "Open files from the command line | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-NEW-GENERAL-CLI",
+      "recordedOfficialHtmlSha256": "4087bc99208f38375b7d79e03ad831028da5fc1c3142e83041fc249c795af3e5",
+      "proposedRequirementIds": [
+        "DG-NEW-GENERAL-CLI",
+        "DG-GAP-PROJECT-FILES-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "DataGrip command-line launcher",
+      "documentedInput": "Pass a folder or file path and optional --line/--column values.",
+      "documentedResult": "A project folder opens; a standalone file opens in LightEdit unless already in a project.",
+      "reviewFinding": "The existing general CLI candidate and project-files gap cover the path and open outcome.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "recent-files-and-changes.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/recent-files-and-changes.html",
+      "title": "Recent files and changes | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-094",
+      "recordedOfficialHtmlSha256": "1f79b9546f17d22b58d2edf5ca2d72aa564ef8581c7c29eac5fc0bf00fada874",
+      "proposedRequirementIds": [
+        "DG-094"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Ctrl+E, Ctrl+Shift+E or View > Recent Changes",
+      "documentedInput": "Search recently opened/edited files or locations; select a local change and open its diff.",
+      "documentedResult": "The target file/location opens and a local revision can be inspected or reverted.",
+      "reviewFinding": "DG-094 explicitly covers recent files and Local History recovery.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "main-version-control-shortcuts.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/main-version-control-shortcuts.html",
+      "title": "Main version control shortcuts | DataGrip Documentation",
+      "priorWorkGroup": "project-clone",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "bc058cddc8a3f0ff2cf10e64e57e368c48a1f603a2ddf0dd8a30710cb20de7cb",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-095"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git > VCS Operations Popup or Alt+Backtick",
+      "documentedInput": "Invoke Commit, Update, Rollback, Push or VCS windows using the documented Windows shortcuts.",
+      "documentedResult": "The context action or VCS window opens; available popup commands depend on enabled VCS.",
+      "reviewFinding": "The full VCS gap owns actions; DG-095 covers their menu/popup surface.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "settings-version-control-log.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/settings-version-control-log.html",
+      "title": "Log | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "018baa48ee599d8f7a5b61d27fcbe9eafcdbbcb4af96dacc8103b8492f31189a",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Log",
+      "documentedInput": "Set references/tags, diff preview, columns, indexing and file-history layout.",
+      "documentedResult": "The Log and History panes display commits using those preferences.",
+      "reviewFinding": "DG-VCS-LOG-SCREEN and DG-VCS-HISTORY-VIEW already cover these panes.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "apply-changes-from-one-branch-to-another.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/apply-changes-from-one-branch-to-another.html",
+      "title": "Merge, rebase, or cherry-pick to apply changes | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "9b9f7e09148cf27aad690739cffa0f837172d111c518fa40e81d84cae02ae41a",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git > Merge/Rebase or Log > Cherry-pick",
+      "documentedInput": "Choose branches/commits and options; continue or abort conflicts and inspect the result.",
+      "documentedResult": "Merge preserves commits, rebase rewrites hashes and cherry-pick applies selected changes.",
+      "reviewFinding": "DG-VCS-MERGE, DG-VCS-REBASE and DG-VCS-CHERRY-PICK already separate these operations.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "set-up-GPG-commit-signing.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/set-up-GPG-commit-signing.html",
+      "title": "Sign commits with GPG keys | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "ff04aa40b8c7bf2cd17833baa08a49a8f742be2c930e28a5135947ed6571469e",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Settings > Version Control > Git > Configure GPG Key",
+      "documentedInput": "Select a key available through external GPG and enable commit signing.",
+      "documentedResult": "New commits are signed and Log Commit Details displays signature state.",
+      "reviewFinding": "DG-VCS-GPG already specifies the IDE control and external-key condition.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "version-control-tool-window-update-info-tab.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-update-info-tab.html",
+      "title": "Update info tab | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "81dd308cd461b04d5db3a05b7e77be76be25454868babd0dfa0d9bac063237f2",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "Git > Update Project, then Git tool window > Update Info",
+      "documentedInput": "Filter new commits, select all for changed files, inspect diff or cherry-pick.",
+      "documentedResult": "The tab lists commits and affected files since the last synchronization.",
+      "reviewFinding": "DG-VCS-UPDATE-INFO already specifies the post-update tab.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    },
+    {
+      "slug": "version-control-tool-window-history-tab.html",
+      "url": "https://www.jetbrains.com/help/datagrip/2026.3/version-control-tool-window-history-tab.html",
+      "title": "History tab | DataGrip Documentation",
+      "priorWorkGroup": "backlog-follow-up",
+      "priorTriageTarget": "DG-GAP-VCS-FULL-001",
+      "recordedOfficialHtmlSha256": "2b5f8855235ecaec3bd9b95aec9f69d66b5d7ee1b2c19568e47dbe07f85b4b49",
+      "proposedRequirementIds": [
+        "DG-GAP-VCS-FULL-001",
+        "DG-088"
+      ],
+      "newCandidateIds": [],
+      "documentedEntry": "File/directory context > Git > Show History",
+      "documentedInput": "Filter branch, choose revision, open diff, affected paths or renamed-file trail.",
+      "documentedResult": "A History tab for the selected path shows revisions and preview.",
+      "reviewFinding": "DG-VCS-HISTORY-VIEW covers this tab; DG-088 covers SQL-file history.",
+      "originalInstalledObserved": false,
+      "rocketbrainInstalledObserved": false,
+      "rocketbrainSourceReassessed": false
+    }
+  ],
+  "newCandidates": [
+    {
+      "id": "DG-REQ-CAND-110-FOLDER-COMPARE-SYNC",
+      "sourceSlug": "comparing-files-and-folders.html",
+      "entry": "Files > select two directories > Compare Directories or Ctrl+D.",
+      "input": "Choose content, size or timestamp comparison; filter paths and choose copy direction per file.",
+      "result": "A folder-diff list appears and selected files synchronize from left to right or right to left.",
+      "boundary": "DG-088 is SQL/DDL version diff and merge; DG-GAP-PROJECT-FILES-001 is project file lifecycle, neither specifies arbitrary folder synchronization.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/comparing-files-and-folders.html"
+    },
+    {
+      "id": "DG-REQ-CAND-110-ISSUE-NAVIGATION",
+      "sourceSlug": "handling-issues.html",
+      "entry": "Settings > Version Control > Issue Navigation.",
+      "input": "Map an issue identifier regular expression to an issue URL replacement expression.",
+      "result": "Matching commit-message IDs in Git Log become links to the external issue tracker.",
+      "boundary": "DG-GAP-VCS-FULL-001 covers Git history inspection, without issue-pattern configuration or external issue navigation.",
+      "evidenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/handling-issues.html"
+    }
+  ]
+}

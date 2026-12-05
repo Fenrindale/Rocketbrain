@@ -11,13 +11,24 @@ let activeJava,activeJavaTesting,activeJavaUtilities,activeJavaNavigation,active
 let activeAgentSessions;
 async function activate(context) {
   const { vscode, allows, desktop } = createDesktopExtensionProfile(vscodeApi, context);
+  if (desktop) {
+    const cache = await require('./java/cache-invalidation').applyPendingCacheInvalidation(context, vscode);
+    if (cache.status === 'completed') {
+      void vscode.window.showInformationMessage(cache.removed
+        ? 'Rocketbrain cleared this project’s Java index after restart. Java will rebuild it as needed.'
+        : 'Rocketbrain found no saved Java index for this project after restart.');
+    } else if (cache.status === 'failed' || cache.status === 'partial') {
+      void vscode.window.showWarningMessage(`Java cache invalidation: ${cache.message}`);
+    }
+  }
   if (desktop) require('./desktop-settings-import').registerDesktopSettingsImport(context, vscode);
   if (desktop) require('./jetbrains-code-style-import').registerJetBrainsCodeStyleImport(context, vscode);
   if (desktop) require('./jetbrains-keymap-import').registerJetBrainsKeymapImport(context, vscode);
   if (desktop) context.subscriptions.push(require('./desktop-git-widget').registerDesktopGitWidget(vscode));
   if (desktop) context.subscriptions.push(require('./git/clone-vscode').registerCloneRepository(context, vscode));
   if (desktop) context.subscriptions.push(require('./java/new-project-vscode').registerNewProject(vscode, { context }));
-  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows;
+  let workspaceMode, oracleDebugger, javaRunTools, javaContextLaunch, gitToolWindows, sqlInlayHints;
+  let dataGripProjectAnalysis;
   const agentSessions = desktop && require('./ai/agent-sessions-vscode').registerAgentSessions(context, vscode,
     { getMode: () => workspaceMode });
   activeAgentSessions = agentSessions;
@@ -41,6 +52,8 @@ async function activate(context) {
         javaContextLaunch?.refreshGutter?.();
         void gitToolWindows?.refreshBoth?.();
         void oracleDebugger?.refresh?.();
+        dataGripProjectAnalysis?.refreshMode?.();
+        sqlInlayHints?.refresh?.();
       }, { showAllTools: allows('allTools') });
     });
   activeJava = java;
@@ -68,14 +81,15 @@ async function activate(context) {
   const profileState = desktop && localProject ? await require('./db/datagrip-project-profile-state')
     .createDataGripProjectProfileState({ storageDirectory: applicationStorage,
       workspaceState: context.workspaceState, projectRoot: firstFolder?.fsPath }) : context.workspaceState;
-  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState });
+  const getJavaHome = require('./db/java-home').createDatabaseJavaHome(context, vscode);
+  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState, getJavaHome });
   oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
     { jdbc, getMode: () => workspaceMode });
   if (oracleDebugger) context.subscriptions.push(oracleDebugger);
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
-    {database,desktop,jdbc,sqlite,duckdb,profileState,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
+    {database,desktop,jdbc,sqlite,duckdb,profileState,getJavaHome,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
     { database, dbConnections, getMode: () => workspaceMode });
@@ -83,13 +97,22 @@ async function activate(context) {
     applicationStorage ?? require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath);
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,
     { defaultProject: defaultDataGripProject, isDataGripMode: () => workspaceMode === 'datagrip' });
+  dataGripProjectAnalysis = desktop && require('./db/project-analysis-vscode')
+    .registerDataGripProjectAnalysis(context, vscode,
+      { defaultProject: defaultDataGripProject, getMode: () => workspaceMode });
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
-      isDataGripMode: () => workspaceMode === 'datagrip' });
+      isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
+  const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
+    { getMode: () => workspaceMode });
+  require('./db/todo-vscode').registerDataGripTodo(context, vscode,
+    { defaultProject: defaultDataGripProject, fileScopes: dataGripFileScopes,
+      getMode: () => workspaceMode, desktop });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
+  if (dataGripProjectAnalysis) context.subscriptions.push(dataGripProjectAnalysis);
   if (ideaDirectoryMappings) context.subscriptions.push(ideaDirectoryMappings);
   const federation = require('./db/federated-select-vscode').registerFederatedSelect(vscode, dbConnections);
   context.subscriptions.push(federation);
@@ -106,10 +129,12 @@ async function activate(context) {
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
+  dbConnections.attachSchemaCatalog(schemaCatalog);
   database.setCatalogReveal(schemaCatalog.reveal);
   database.attachSchemaCatalog(schemaCatalog);
   require('./db/database-explorer-actions-vscode').registerDatabaseExplorerActions(context, vscode,
-    { database, dbConnections, schemaCatalog, getMode: () => workspaceMode });
+    { database, dbConnections, schemaCatalog, getMode: () => workspaceMode,
+      diagnosticsStorage: context.globalStorageUri?.fsPath });
   const databaseSearch = require('./db/unified-search-vscode').registerUnifiedSearch(context, vscode, { database, objectSources, schemaCatalog, desktop });
   const explainPlans=require('./db/explain-plan-vscode').registerExplainPlans(context,vscode,{database});
   let localSqlAssistant, sqlProposalReview;
@@ -132,7 +157,8 @@ async function activate(context) {
     { database, objectSources, ddlExport: schemaDdlExport });
   context.subscriptions.push(sqlGenerator);
   const navigation = registerNavigation(vscode, context, {
-    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), desktop
+    databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()),
+    getMode: () => workspaceMode, desktop
   });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
     { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options) });
@@ -164,6 +190,7 @@ async function activate(context) {
   if (javaDebugTool) context.subscriptions.push(javaDebugTool);
   if (desktop) {
     database.setProjectSourceRoots(() => java.workbench.getSnapshot().projects.flatMap(project => project.sourceRoots));
+    database.setProjectImportedProjects(() => java.workbench.getSnapshot().projects);
     context.subscriptions.push(java.workbench.onDidChange(() => database.refreshProjectTree()));
   }
   const temporaryJavaRuns = desktop && require('./java/temporary-run-configurations').createTemporaryRunConfigurations();
@@ -198,6 +225,10 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./java/create-test-vscode').registerCreateTest(vscode, java));
   const javaEditing = require('./java/editing-vscode').registerJavaEditing(context,vscode,{java});
   context.subscriptions.push(javaEditing);
+  const javaImplementOverride = require('./java/implement-override-vscode').registerJavaImplementOverride(context,vscode,{java});
+  context.subscriptions.push(javaImplementOverride);
+  if (desktop) context.subscriptions.push(require('./java/bytecode-viewer-vscode')
+    .registerJavaBytecodeViewer(context,vscode,{java,getMode:()=>workspaceMode}));
   const javaUtilities = require('./java/utilities-vscode').registerJavaUtilities(context, vscode, { java });
   activeJavaUtilities = javaUtilities;
   context.subscriptions.push(javaUtilities);
@@ -235,10 +266,27 @@ async function activate(context) {
     completeRelations:objectSources.completeRelations,confirmObjectReference:objectSources.confirmObjectReference,
     routineArgumentTypes:database.routineArgumentTypes,captureProfileSqlTypeCatalog:database.captureProfileSqlTypeCatalog,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
-    isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,desktop});
+    isProfileConsole:database.isProfileSql,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
+    isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
+    onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop});
   if (desktop) context.subscriptions.push(require('./db/desktop-db-keymap-vscode').registerDesktopDbKeymap(vscode,
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring }));
+  if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
+    { database, dbConnections, schemaCatalog }));
+  if (desktop) context.subscriptions.push(require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode));
+  if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(sqlAnalysis, sqlAnalysisOutput);
+  if (desktop) {
+    sqlInlayHints = require('./db/sql-inlay-hints-vscode').registerSqlInlayHints(vscode, {
+      getMode: () => workspaceMode, catalogSnapshot: database.catalogSnapshot,
+      isProfileSql: database.isProfileSql,
+      captureProfileSqlCatalog: database.captureProfileSqlCopyCatalog,
+      onDidChangeDatabase: database.onDidChangeDatabase,
+      onDidChangeProfileSessions: database.onDidChangeProfileSessions,
+      onDidChangeSqlFileProfile: database.onDidChangeSqlFileProfile
+    });
+    context.subscriptions.push(sqlInlayHints);
+  }
   if (desktop) context.subscriptions.push(require('./db/sql-structure-vscode').registerSqlStructure(vscode, sqlAnalysis.snapshot));
   const sqlCollations = require('./db/sql-collation-vscode').registerSqlCollations(vscode, {
     database, virtualActive: sqlAnalysis.virtualActive, onDidChangeAnalysis: sqlAnalysis.onDidChange

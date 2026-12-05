@@ -6,11 +6,13 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const startup = require('../src/java/startup');
+const projectAnalysis = require('../src/java/project-analysis-core');
+const definitionFeedback = require('../src/java/definition-feedback');
 
 test('a failed Quick Definition command leaves Java activated and native definitions working', async () => {
   const events = [];
   const target = { uri: 'file:///fixture/Greeter.java', range: { start: { line: 2, character: 2 } } };
-  let nativeDefinition, serviceReady;
+  let nativeDefinition, serviceReady, middleware;
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {}, async stopSessions() {},
     hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
   const output = { appendLine(value) { events.push(String(value)); }, dispose() {} };
@@ -41,6 +43,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
     } },
   };
   class LanguageClient {
+    constructor(_id, _name, _server, options) { middleware = options.middleware; }
     getFeature(name) {
       assert.equal(name, 'textDocument/definition');
       return { getProvider: () => ({ provideDefinition(document, position, token) {
@@ -72,6 +75,8 @@ test('a failed Quick Definition command leaves Java activated and native definit
     } }],
     ['./null-checks', { resolveNullChecks: () => ({ profile: 'default' }) }],
     ['./startup', startup],
+    ['./project-analysis-core', projectAnalysis],
+    ['./definition-feedback', definitionFeedback],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
     ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 } }],
   ]);
@@ -90,6 +95,25 @@ test('a failed Quick Definition command leaves Java activated and native definit
   const document = { version: 1, isClosed: false, languageId: 'java', uri: { scheme: 'file' } };
   const result = await nativeDefinition(document, { line: 1, character: 8 }, { isCancellationRequested: false });
   assert.equal(result, target, JSON.stringify(events));
+  vscode.workspace.isTrusted = false;
+  assert.equal(await nativeDefinition(document, { line: 1, character: 8 }, { isCancellationRequested: false }), undefined);
+  assert.match(java.getState().definitionProblem, /Trust this project/);
+  assert.equal(status.command, 'workbench.trust.manage');
+  vscode.workspace.isTrusted = true;
+  assert.equal(await nativeDefinition(document, { line: 1, character: 8 }, { isCancellationRequested: false }), undefined,
+    'after startup the registered JDT provider, rather than the startup fallback, owns the definition');
+  assert.equal(java.getState().definitionProblem, undefined);
+  assert.deepEqual(await middleware.provideDefinition(document, { line: 1, character: 8 },
+    { isCancellationRequested: false }, async () => []), []);
+  assert.match(java.getState().definitionProblem, /No declaration/);
+  assert.equal(status.command, 'rocketbrain.javaProjects.focus');
+  assert.equal(await middleware.provideDefinition(document, { line: 1, character: 8 },
+    { isCancellationRequested: false }, async () => target), target);
+  assert.equal(java.getState().definitionProblem, undefined);
+  vscode.workspace.isTrusted = false;
+  assert.equal(await middleware.provideDefinition(document, { line: 1, character: 8 },
+    { isCancellationRequested: false }, async () => target), undefined);
+  assert.equal(status.command, 'workbench.trust.manage');
   await java.dispose();
   assert.equal(events.filter(value => value === 'definition-disposed').length, 1);
 });

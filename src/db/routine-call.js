@@ -18,8 +18,10 @@ function targetOf(target, database) {
   if (schema === database && ['package-procedure', 'package-function'].includes(target?.kind)) {
     return { schema, name: identifier(name, { table: true }), kind: target.kind, package: identifier(target.package, { table: true }) };
   }
-  if (schema !== database || target?.kind !== 'procedure') throw fail('TARGET', 'Choose a standalone procedure in the connected database.');
-  return { schema, name, kind: 'procedure' };
+  if (schema !== database || !['procedure', 'function'].includes(target?.kind)) {
+    throw fail('TARGET', 'Choose a standalone procedure or function in the connected database.');
+  }
+  return { schema, name, kind: target.kind };
 }
 
 function listProcedures(query, context, { prefix, after } = {}) {
@@ -58,24 +60,48 @@ async function observeProcedure(query, context, target) {
   if (context.dialect === 'mariadb' && String(definition.settings.sql_mode || '').split(',').includes('ORACLE')) {
     throw fail('MODE', 'Stored procedures defined in Oracle compatibility mode require a separate invocation workflow.');
   }
-  const { rows } = await query("SELECT ORDINAL_POSITION,PARAMETER_NAME,PARAMETER_MODE,DTD_IDENTIFIER,CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.PARAMETERS WHERE BINARY SPECIFIC_SCHEMA=BINARY ? AND BINARY SPECIFIC_NAME=BINARY ? AND ROUTINE_TYPE='PROCEDURE' ORDER BY ORDINAL_POSITION LIMIT " + (maxParameters + 1), [object.schema, object.name]);
-  if (rows.length > maxParameters) throw fail('LIMIT', 'Use a procedure with at most 32 parameters.');
+  const scalar = object.kind === 'function';
+  const { rows } = await query("SELECT ORDINAL_POSITION,PARAMETER_NAME,PARAMETER_MODE,DTD_IDENTIFIER,CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.PARAMETERS WHERE BINARY SPECIFIC_SCHEMA=BINARY ? AND BINARY SPECIFIC_NAME=BINARY ? AND ROUTINE_TYPE='" + object.kind.toUpperCase() + "' ORDER BY ORDINAL_POSITION LIMIT " + (maxParameters + (scalar ? 2 : 1)), [object.schema, object.name]);
+  if (rows.length > maxParameters + (scalar ? 1 : 0)) throw fail('LIMIT', 'Use a routine with at most 32 parameters.');
+  let returns, access;
+  if (scalar) {
+    const [ordinal, name, mode, type] = rows[0] || [];
+    const kind = typeof type === 'string' && type.length <= 2048 && typeKind(type);
+    if (Number(ordinal) !== 0 || name !== null || mode !== null || !kind) {
+      throw fail('RETURN', 'The server function return signature is missing or unsupported.');
+    }
+    returns = { type, kind };
+    const { rows: observed } = await query("SELECT SQL_DATA_ACCESS FROM information_schema.ROUTINES WHERE BINARY ROUTINE_SCHEMA=BINARY ? AND BINARY ROUTINE_NAME=BINARY ? AND ROUTINE_TYPE='FUNCTION' LIMIT 2", [object.schema, object.name]);
+    if (observed.length !== 1 || typeof observed[0][0] !== 'string') {
+      throw fail('ACCESS', 'The function SQL access declaration could not be confirmed.');
+    }
+    access = observed[0][0].toUpperCase();
+    if (!['NO SQL', 'READS SQL DATA', 'CONTAINS SQL'].includes(access)) {
+      throw fail('ACCESS', 'Functions declared MODIFIES SQL DATA need a separate reviewed write workflow.');
+    }
+  }
+  const signature = scalar ? rows.slice(1) : rows;
   const names = new Set();
-  const parameters = rows.map(([ordinal, rawName, mode, type], index) => {
+  const parameters = signature.map(([ordinal, rawName, mode, type], index) => {
     const name = identifier(rawName);
     const kind = typeof type === 'string' && type.length <= 2048 && typeKind(type);
-    if (Number(ordinal) !== index + 1 || !['IN', 'OUT', 'INOUT'].includes(mode) || !kind || names.has(name.toLowerCase())) {
+    if (Number(ordinal) !== index + 1 || !(scalar ? mode === 'IN' : ['IN', 'OUT', 'INOUT'].includes(mode)) ||
+        !kind || names.has(name.toLowerCase())) {
       throw fail('PARAMETER', 'The server parameter signature contains unsupported or ambiguous parameters.');
     }
     names.add(name.toLowerCase());
     return { ordinal: index + 1, name, mode, type, kind };
   });
-  const fingerprint = digest([object, context.dialect, context.version, ids[0][1], accounts[0], definition.source, definition.settings, rows]);
+  const fingerprint = digest([object, context.dialect, context.version, ids[0][1], accounts[0], definition.source,
+    definition.settings, rows, access]);
   // On MariaDB a two-part CALL can resolve a package member. The session already pins the exact database.
-  const callee = context.dialect === 'mariadb' ? quote(object.name) : quote(object.schema) + '.' + quote(object.name);
-  const sql = callSql(callee, fingerprint, parameters);
+  const callee = context.dialect === 'mariadb' && !scalar ? quote(object.name) :
+    quote(object.schema) + '.' + quote(object.name);
+  const sql = scalar ? 'SELECT ' + invocationSql(callee, fingerprint, parameters) + ' AS return_value' :
+    callSql(callee, fingerprint, parameters);
   return { object, fingerprint, account: accounts[0][0], role: accounts[0][1], dialect: context.dialect,
-    version: context.version, source: definition.source, settings: definition.settings, parameters, sql, callee };
+    version: context.version, source: definition.source, settings: definition.settings, parameters, sql, callee,
+    ...(returns && { returns, sqlDataAccess: access }) };
 }
 
 function invocationSql(callee, fingerprint, parameters) {

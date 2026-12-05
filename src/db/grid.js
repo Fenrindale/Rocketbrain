@@ -7,6 +7,49 @@ const QUOTE = String.fromCharCode(96);
 const quote = name => QUOTE + name.replaceAll(QUOTE, QUOTE + QUOTE) + QUOTE;
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 const MAX_CHANGES = 500, MAX_CELL_BYTES = 128 * 1024;
+const MAX_EXPRESSION_BYTES = 8192;
+
+// An expression is inserted only in a reviewed UPDATE/INSERT value position.
+// Check both MySQL string-escape modes because a connection's sql_mode may
+// change between editing and submission. Either interpretation must stay
+// inside one balanced expression without SQL comments or bind placeholders.
+function sqlExpression(input) {
+  if (!input || input.kind !== 'expression' || typeof input.text !== 'string' ||
+      Object.keys(input).length !== 2) {
+    throw fail('ROCKETBRAIN_GRID_EXPRESSION', 'Enter one SQL expression for the cell.');
+  }
+  const text = input.text.trim();
+  if (!text || Buffer.byteLength(text, 'utf8') > MAX_EXPRESSION_BYTES ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) {
+    throw fail('ROCKETBRAIN_GRID_EXPRESSION', 'Use one SQL expression of at most 8 KiB without control characters.');
+  }
+  const check = backslashEscapes => {
+    let quoted = '', depth = 0;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i], next = text[i + 1] || '';
+      if (quoted) {
+        if (backslashEscapes && quoted !== QUOTE && ch === '\\') { i++; continue; }
+        if (ch === quoted) {
+          if (next === quoted) i++;
+          else quoted = '';
+        }
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === QUOTE) { quoted = ch; continue; }
+      if (ch === ';' || ch === '?' || ch === '#' || ch === '/' && next === '*' ||
+          ch === '-' && next === '-' && /\s/u.test(text[i + 2] || ' ')) {
+        throw fail('ROCKETBRAIN_GRID_EXPRESSION', 'SQL expressions cannot contain statement separators, comments or bind placeholders.');
+      }
+      if (ch === '(' && ++depth > 32 || ch === ')' && --depth < 0) {
+        throw fail('ROCKETBRAIN_GRID_EXPRESSION', 'Use balanced SQL expression parentheses (at most 32 levels).');
+      }
+    }
+    if (quoted || depth) throw fail('ROCKETBRAIN_GRID_EXPRESSION', 'Complete the SQL expression quotes and parentheses.');
+  };
+  check(true);
+  check(false);
+  return text;
+}
 
 function columnKind(type) {
   const base = type.toLowerCase().split('(')[0].trim().split(' ')[0];
@@ -123,7 +166,8 @@ const reviewDigest = value => createHash('sha256').update(JSON.stringify(value))
 const isDefaultEdit = value => value?.kind === 'default' && Object.keys(value).length === 1;
 const retainedValues = values => Object.fromEntries(values.map(value => [value.column.name, value.display]));
 const draftValues = values => Object.fromEntries(Object.entries(values).map(([name, value]) =>
-  [name, isDefaultEdit(value) ? { kind: 'default' } : value === null ? { kind: 'null' } : { kind: 'value', text: value }]));
+  [name, isDefaultEdit(value) ? { kind: 'default' } : value?.kind === 'expression'
+    ? { kind: 'expression', text: value.text } : value === null ? { kind: 'null' } : { kind: 'value', text: value }]));
 const viewParameter = value => Buffer.isBuffer(value) ? '0x' + value.toString('hex') : value;
 const reviewRowChanged = () => fail('ROCKETBRAIN_GRID_CONFLICT', 'A saved row is absent or its exact values changed.');
 const MAX_PAGE = 2000;
@@ -662,18 +706,25 @@ class TableEditor {
       return Object.entries(values).map(([name, input]) => {
         const column = columns.get(name);
         if (!column || !(inserting ? column.insertable : column.editable)) throw fail('ROCKETBRAIN_GRID_COLUMN', 'A generated, primary-key or unsupported column is not writable in this operation.');
-        const defaultValue = isDefaultEdit(input);
+        const expression = input?.kind === 'expression' ? sqlExpression(input) : undefined;
+        const defaultValue = isDefaultEdit(input) || expression?.toUpperCase() === 'DEFAULT';
         if (defaultValue && (column.required || column.autoIncrement)) {
           throw fail('ROCKETBRAIN_GRID_VALUE', column.name + ' has no usable column default.');
         }
-        const typed = defaultValue ? { defaultValue: true, display: { kind: 'default' } } : typedCell(input, column);
-        changedCells++; changedBytes += typed.parameter == null ? 0 : Buffer.isBuffer(typed.parameter) ? typed.parameter.length : Buffer.byteLength(String(typed.parameter), 'utf8');
+        if (expression?.toUpperCase() === 'NULL' && !column.nullable) {
+          throw fail('ROCKETBRAIN_GRID_VALUE', column.name + ' cannot be NULL.');
+        }
+        const typed = isDefaultEdit(input) ? { defaultValue: true, display: { kind: 'default' } }
+          : expression !== undefined ? { expression, display: { kind: 'expression', text: expression } } : typedCell(input, column);
+        changedCells++; changedBytes += expression !== undefined ? Buffer.byteLength(expression, 'utf8')
+          : typed.parameter == null ? 0 : Buffer.isBuffer(typed.parameter) ? typed.parameter.length : Buffer.byteLength(String(typed.parameter), 'utf8');
         if (changedCells > 2000 || changedBytes > 2 * 1024 * 1024) throw fail('ROCKETBRAIN_GRID_CHANGESET', 'Review at most 2000 edited cells and 2 MiB of values at a time.');
         return { column, ...typed };
       });
     };
-    const marker = value => value.defaultValue ? 'DEFAULT' : '?';
-    const parameters = values => values.filter(value => !value.defaultValue).map(value => value.parameter);
+    const marker = value => value.defaultValue || value.expression?.toUpperCase() === 'DEFAULT' ? 'DEFAULT'
+      : value.expression !== undefined ? '(' + value.expression + ')' : '?';
+    const parameters = values => values.filter(value => !value.defaultValue && value.expression === undefined).map(value => value.parameter);
     const where = pk.map(column => quote(column.name) + ' <=> ?').join(' AND ');
     for (const update of updates) {
       const row = original(update?.rowId), values = valuesFor(update.values, false);
@@ -870,4 +921,4 @@ class TableEditor {
     });
   }
 }
-module.exports = { TableEditor, typedCell, columnKind, columnDefinition, equalRows, normalizedCreate, browseQuery, keysetValue, isDefaultEdit };
+module.exports = { TableEditor, typedCell, columnKind, columnDefinition, equalRows, normalizedCreate, browseQuery, keysetValue, isDefaultEdit, sqlExpression };

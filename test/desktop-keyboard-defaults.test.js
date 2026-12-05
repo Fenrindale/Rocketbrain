@@ -17,6 +17,7 @@ const incoming = [
   rule('down', 'list.focusDown'),
   rule('ctrl+f', 'list.find', null, 'listFocus'),
   rule('enter', 'quickInput.accept'),
+  rule('tab', 'rocketbrain.java.acceptSuggestionByTab'),
   rule('escape', 'closeFindWidget'),
   rule('f1', 'workbench.action.showCommands'),
   rule('ctrl+shift+x', 'workbench.view.extensions'),
@@ -85,6 +86,63 @@ function evaluateProfile(compiled) {
   ]);
 }
 
+test('Java Implement and Override use the IntelliJ Windows keys only in a writable Java editor', () => {
+  for (const compiled of [false, true]) {
+    const rules = evaluateProfile(compiled);
+    for (const [key, command] of [['ctrl+i', 'rocketbrain.java.implementMethods'],
+      ['ctrl+o', 'rocketbrain.java.overrideMethods']]) {
+      const rows = rules.filter(row => row[0] === key && row[1] === command);
+      assert.equal(rows.length, 1);
+      assert.match(rows[0][2], /rocketbrain.workspaceMode == intellij.*editorLangId == java.*!editorReadonly.*isWorkspaceTrusted/);
+      assert.match(rows[0][2], /workspaceFolderCount > 0/);
+    }
+  }
+});
+
+test('Alt+Home focuses the IDEA Navigation Bar in source and compiled Windows profiles', () => {
+  for (const compiled of [false, true]) {
+    const rows = evaluateProfile(compiled).filter(([key, command]) =>
+      key === 'alt+home' && command === 'rocketbrain.desktop.focusNavigationBar');
+    assert.equal(rows.length, 1);
+    assert.match(rows[0][2], /rocketbrain.workspaceMode == intellij/);
+    assert.match(rows[0][2], /!inQuickInput/);
+  }
+});
+
+test('File and Symbol shortcuts preserve their action tabs in source and compiled profiles', () => {
+  for (const compiled of [false, true]) {
+    const routes = evaluateProfile(compiled).filter(row =>
+      row[1] === 'rocketbrain.desktop.searchEverywhereDialog');
+    assert.deepEqual(routes.map(row => [row[0], JSON.parse(row[3]).tab]),
+      [['ctrl+shift+n', 'files'], ['ctrl+alt+shift+n', 'symbols']]);
+    assert.match(routes[1][2], /rocketbrain.workspaceMode == intellij/);
+  }
+});
+
+test('native completion Tab binding survives the desktop keymap filter', () => {
+  for (const compiled of [false,true]) {
+    const matches=evaluateProfile(compiled).filter(([key,command]) =>
+      key === 'tab' && command === 'rocketbrain.java.acceptSuggestionByTab');
+    assert.equal(matches.length,1);
+  }
+});
+
+test('Ctrl+B keeps Java and SQL declaration-or-usages after generic definition in both desktop profiles', () => {
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled).filter(row => row[0] === 'ctrl+b');
+    const generic = bindings.findIndex(row => row[1] === 'editor.action.revealDefinition');
+    const language = bindings.findIndex(row => row[1] === 'rocketbrain.goToDeclarationOrUsages');
+    assert.ok(generic >= 0 && language > generic,
+      'Code OSS evaluates the later matching default rule first');
+    assert.match(bindings[language][2], /editorTextFocus.*!listFocus.*\(editorLangId == java \|\| editorLangId == sql\)/);
+    assert.match(bindings[language][2], /isWorkspaceTrusted.*\(editorHasDefinitionProvider \|\| editorHasReferenceProvider\)/);
+    for (const command of ['rocketbrain.openSelectedTableSource', 'rocketbrain.schemaCatalog.openFocused']) {
+      const row = bindings.find(item => item[1] === command);
+      assert.match(row?.[2] || '', /listFocus && !editorTextFocus/);
+    }
+  }
+});
+
 test('IDEA Find tool keys target its results view without stealing DataGrip F4 and refresh', () => {
   const bindings = evaluateProfile(false);
   const binding = (key, command) => bindings.find(row => row[0] === key && row[1] === command);
@@ -96,7 +154,24 @@ test('IDEA Find tool keys target its results view without stealing DataGrip F4 a
   assert.match(binding('ctrl+f5', 'rocketbrain.java.findUsages.rerun')[2],
     /focusedView == rocketbrain.java.findResults/);
   assert.ok(binding('f4', 'rocketbrain.connections.openFocusedDatabaseObject'));
-  assert.ok(binding('ctrl+f5', 'rocketbrain.db.refreshIncrementalMetadata'));
+  assert.ok(binding('ctrl+f5', 'rocketbrain.db.explorer.refresh'));
+});
+
+test('Find and Replace in Files keys open the IDEA dialog and keep the DataGrip search route', () => {
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    for (const [key, dialogCommand, hostCommand] of [
+      ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', 'workbench.action.findInFiles'],
+      ['ctrl+shift+r', 'rocketbrain.desktop.replaceInFilesDialog', 'workbench.action.replaceInFiles'],
+    ]) {
+      const idea = bindings.filter(row => row[0] === key && row[1] === dialogCommand);
+      const dataGrip = bindings.filter(row => row[0] === key && row[1] === hostCommand);
+      assert.equal(idea.length, 1);
+      assert.equal(dataGrip.length, 1);
+      assert.match(idea[0][2], /rocketbrain.workspaceMode == intellij/);
+      assert.match(dataGrip[0][2], /rocketbrain.workspaceMode == datagrip/);
+    }
+  }
 });
 
 test('test and Database Explorer keys use separate mode, focus, and selection guards', () => {
@@ -174,6 +249,38 @@ test('IntelliJ Java Ctrl+Shift+I uses Quick Definition in an editor', () => {
   assert.match(binding?.[2] ?? '', /editorTextFocus.*rocketbrain.workspaceMode == intellij.*editorLangId == java.*isWorkspaceTrusted/);
 });
 
+test('DataGrip SQL Ctrl+Shift+I opens Quick Definition without taking the IntelliJ binding', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.sql.quickDefinition'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.sql.quickDefinition'));
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    const sql = bindings.find(row => row[0] === 'ctrl+shift+i' &&
+      row[1] === 'rocketbrain.sql.quickDefinition');
+    assert.match(sql?.[2] ?? '', /editorLangId == sql.*rocketbrain.workspaceMode == datagrip/);
+    const java = bindings.find(row => row[0] === 'ctrl+shift+i' &&
+      row[1] === 'rocketbrain.editor.quickDefinition');
+    assert.match(java?.[2] ?? '', /rocketbrain.workspaceMode == intellij.*editorLangId == java/);
+  }
+});
+
+test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable workspace', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.java.extractConstant'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.java.extractConstant'));
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    const rows = bindings.filter(row => row[0] === 'ctrl+alt+c');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0][1], 'rocketbrain.java.extractConstant');
+    for (const clause of ['editorTextFocus', 'rocketbrain.workspaceMode == intellij',
+      'editorLangId == java', '!editorReadonly', 'isWorkspaceTrusted', 'editorHasSelection',
+      '!editorHasMultipleSelections', 'workspaceFolderCount > 0']) {
+      assert.ok(rows[0][2].includes(clause), `Extract Constant lacks ${clause}`);
+    }
+  }
+});
+
 test('Desktop source and bundled resolvers select the same familiar defaults', () => {
   const source = evaluateProfile(false);
   assert.deepEqual(source, evaluateProfile(true));
@@ -201,7 +308,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.java.thirdBasicCompletion'), [],
     'the third Ctrl+Space press stays in the editor cycle instead of switching to Quick Pick');
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='toggleSuggestionDetails')[2],
-    /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && editorLangId == java/u);
+    /suggestWidgetVisible && rocketbrain\.workspaceMode == intellij && \(editorLangId == java \|\| editorLangId == kotlin\)/u);
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='rocketbrain.desktop.previewIntention')[2],
     /codeActionMenuVisible && rocketbrain\.workspaceMode == intellij/u);
   assert.match(source.find(row=>row[0]==='ctrl+q' && row[1]==='editor.action.showHover')[2],
@@ -218,7 +325,7 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('rocketbrain.java.showUsagesPopup'), ['ctrl+alt+f7', 'ctrl+alt+f7']);
   const popupRoutes = source.filter(row => row[1] === 'rocketbrain.java.showUsagesPopup');
   assert.match(popupRoutes[0][2], /editorTextFocus.*!inQuickInput.*rocketbrain.workspaceMode == intellij.*\(editorLangId == java \|\| editorLangId == kotlin\).*isWorkspaceTrusted.*!rocketbrain.java.usagePopupVisible/);
-  assert.match(popupRoutes[1][2], /inQuickInput && rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted/);
+  assert.match(popupRoutes[1][2], /^rocketbrain.java.usagePopupVisible && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted/);
   assert.match(source.find(row => row[0] === 'ctrl+alt+f7' && row[1] === 'editor.action.referenceSearch.trigger')[2],
     /editorHasReferenceProvider && !\(rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && workspaceFolderCount > 0 && resourceScheme == file && \(editorLangId == java \|\| editorLangId == kotlin\)\)/);
   assert.deepEqual(keys('editor.action.triggerParameterHints'), ['ctrl+p']);
@@ -304,6 +411,46 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   assert.deepEqual(keys('unrelated.command'), []);
 });
 
+test('Java Ctrl+Q moves from editor hover into Documentation without stealing suggestion or intention contexts', () => {
+  const rows=evaluateProfile(false).filter(([key])=>key==='ctrl+q');
+  const clause=command=>rows.find(([,id])=>id===command)?.[2];
+  assert.match(clause('rocketbrain.editor.quickDocumentation'),
+    /editorTextFocus.*!suggestWidgetVisible.*rocketbrain\.workspaceMode == intellij.*\(editorLangId == java \|\| editorLangId == kotlin\).* !editorHoverVisible.*!codeActionMenuVisible.*isWorkspaceTrusted.*workspaceFolderCount > 0/u);
+  assert.match(clause('rocketbrain.editor.documentationToolWindow'),
+    /rocketbrain\.workspaceMode == intellij.*editorHoverVisible.*!suggestWidgetVisible.*!codeActionMenuVisible.*isWorkspaceTrusted/u);
+  assert.match(clause('editor.action.showHover'),
+    /rocketbrain\.workspaceMode != intellij \|\| \(editorLangId != java && editorLangId != kotlin\)/u);
+  assert.match(clause('editor.action.showHover'),
+    /resourceScheme != file \|\| !isWorkspaceTrusted \|\| workspaceFolderCount == 0/u);
+  assert.match(clause('toggleSuggestionDetails'),/suggestWidgetVisible/u);
+  assert.match(clause('toggleSuggestionDetails'),/editorLangId == java \|\| editorLangId == kotlin/u);
+  assert.match(clause('rocketbrain.desktop.previewIntention'),/codeActionMenuVisible/u);
+});
+
+test('DataGrip SQL Ctrl+Q uses hover first and Documentation on the second press', () => {
+  const rows = evaluateProfile(false).filter(([key]) => key === 'ctrl+q');
+  const showHover = rows.find(([, command]) => command === 'editor.action.showHover')?.[2];
+  const sqlWindow = rows.find(([, command]) => command === 'rocketbrain.sql.documentationToolWindow')?.[2];
+  assert.match(showHover, /!\(rocketbrain\.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible\)/u);
+  assert.match(sqlWindow, /rocketbrain\.workspaceMode == datagrip && editorLangId == sql && editorHoverVisible/u);
+  assert.match(sqlWindow, /isWorkspaceTrusted/u);
+  assert.equal(evaluateProfile(false).some(([key, command, clause]) => key === 'f4' &&
+    command === 'rocketbrain.sql.documentationSource' && /focusedView == rocketbrain\.db\.documentation/u.test(clause)), true);
+});
+
+test('DataGrip Database Explorer Ctrl+Q opens the selected object in Documentation without taking SQL editor focus', () => {
+  const rows = evaluateProfile(false).filter(([key]) => key === 'ctrl+q');
+  const explorer = rows.find(([, command]) => command === 'rocketbrain.sql.documentationFromExplorer')?.[2];
+  assert.match(explorer, /rocketbrain\.workspaceMode == datagrip/u);
+  assert.match(explorer, /listFocus && !editorTextFocus/u);
+  assert.match(explorer, /focusedView == rocketbrain\.databases/u);
+  assert.match(explorer, /rocketbrain\.mysqlConnected && !rocketbrain\.offlineMetadataActive/u);
+  assert.match(explorer, /isWorkspaceTrusted/u);
+  const sqlWindow = rows.find(([, command]) => command === 'rocketbrain.sql.documentationToolWindow')?.[2];
+  assert.match(sqlWindow, /editorTextFocus/u);
+  assert.match(sqlWindow, /editorLangId == sql/u);
+});
+
 test('Desktop uses familiar Windows editing and symbol navigation keys where available', () => {
   const bindings = new Map(evaluateProfile(false).map(([key, command, clause]) => [command, [key, clause]]));
   for (const [key, command] of [
@@ -385,6 +532,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('alt+shift+f7', 'rocketbrain.oracle.forceStepInto', /debugState == stopped.*datagrip.*isWorkspaceTrusted.*debugType == rocketbrain-oracle-probe/);
   expectRule('ctrl ctrl', 'rocketbrain.java.workbench.runAnything', /intellij.*isWorkspaceTrusted.*workspaceFolderCount > 0.*!inQuickInput.*!inDebugMode/);
   expectRule('shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
+  expectRule('alt+enter', 'rocketbrain.java.workbench.runAnythingCurrentFile', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
 });
 
 test('Java hierarchy keys require a focused Java editor and leave DataGrip replace alone', () => {
@@ -419,7 +567,7 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   const savedView = '(focusedView == rocketbrain.databases || focusedView == rocketbrain.connections)';
   expect('rocketbrain.connections.openFocusedDatabaseObject', 'f4', ...tree, 'focusedView == rocketbrain.databases');
   expect('rocketbrain.sql.openTableData', 'f4', ...text, 'editorLangId == sql', 'rocketbrain.sqlToolbarActiveCatalog');
-  expect('rocketbrain.db.refreshIncrementalMetadata', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
+  expect('rocketbrain.db.explorer.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.databases');
   expect('rocketbrain.schemaCatalog.refresh', 'ctrl+f5', ...tree, 'rocketbrain.mysqlConnected', 'focusedView == rocketbrain.schemaCatalog');
   expect('rocketbrain.connections.disconnectSelectedSource', 'ctrl+f2', ...tree, savedView);
   expect('rocketbrain.cancelQuery', 'ctrl+f2', ...text, 'rocketbrain.sqlToolbarCanCancel');

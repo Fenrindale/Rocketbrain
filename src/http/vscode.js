@@ -8,6 +8,7 @@ const { readWorkspaceBodyFile } = require('./body-file');
 const { HttpCookieJars } = require('./cookie-jar');
 const { previewWorkflow,runWorkflow } = require('./workflow');
 const { websocketWorkbench } = require('./websocket');
+const { namedRequests, documentDigest } = require('./named-requests');
 
 async function readProto(folder,value) {
   const parts=value.split('/');
@@ -34,7 +35,8 @@ const validName = /^[A-Za-z_][A-Za-z0-9_.-]{0,79}$/;
 const ids = {
   run:'rocketbrain.http.run',workflow:'rocketbrain.http.runWorkflow',environment:'rocketbrain.http.environment',secret:'rocketbrain.http.saveSecret',
   schema:'rocketbrain.http.graphqlSchema',websocketSessions:'rocketbrain.http.websocketSessions',
-  websocketSend:'rocketbrain.http.websocketSend',websocketClose:'rocketbrain.http.websocketClose'
+  websocketSend:'rocketbrain.http.websocketSend',websocketClose:'rocketbrain.http.websocketClose',
+  listNamed:'rocketbrain.http.listNamedRequests',runNamed:'rocketbrain.http.runNamedRequest'
 };
 
 function registerHttpTools(context, vscode) {
@@ -97,6 +99,76 @@ function registerHttpTools(context, vscode) {
       throw Error('The workspace or HTTP environment changed.');
     }
     await context.workspaceState.update(environmentKey(key),selected);
+    return selected;
+  }
+
+  async function localHttpDocument(uri) {
+    trust();
+    if (!uri || uri.scheme !== 'file' || !/\.(?:http|rest)$/i.test(uri.fsPath || '')) {
+      throw Error('Choose a local .http or .rest file inside the workspace.');
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (!folder || folder.uri.scheme !== 'file') throw Error('Choose an HTTP file inside an open local workspace.');
+    const root = await fs.realpath(folder.uri.fsPath);
+    const source = await fs.realpath(uri.fsPath);
+    const relative = path.relative(root, source);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+      throw Error('Choose an HTTP file inside the physical workspace root.');
+    }
+    const metadata = await fs.stat(source);
+    if (!metadata.isFile() || metadata.size > 512 * 1024) {
+      throw Error('Choose an HTTP file of at most 512 KiB.');
+    }
+    const document = await vscode.workspace.openTextDocument(uri);
+    workspace(document);
+    return document;
+  }
+
+  async function listNamedRequests() {
+    trust();
+    const files = await vscode.workspace.findFiles('**/*.{http,rest}',
+      '**/{.git,node_modules,build,target,bin,out,.gradle}/**', 201);
+    if (files.length > 200) throw Error('Use at most 200 HTTP request files in this workspace search.');
+    const choices = [];
+    for (const uri of files) {
+      let document;
+      try { document = await localHttpDocument(uri); }
+      catch { continue; }
+      let named;
+      try { named = namedRequests(document.getText()); }
+      catch { continue; }
+      const digest = documentDigest(document.getText());
+      for (const item of named) {
+        choices.push({ uri: uri.toString(), name: item.name, label: item.label,
+          method: item.method, offset: item.offset, digest });
+        if (choices.length > 500) throw Error('Use at most 500 named HTTP requests in the current workspace.');
+      }
+    }
+    trust();
+    return choices.sort((a,b) => a.label.localeCompare(b.label) || a.uri.localeCompare(b.uri) || a.offset-b.offset);
+  }
+
+  async function runNamedRequest(selection) {
+    trust();
+    if (!selection || selection.approved !== true || typeof selection.uri !== 'string' ||
+      typeof selection.name !== 'string' || typeof selection.label !== 'string' ||
+      !Number.isSafeInteger(selection.offset) || selection.offset < 0 ||
+      !/^[0-9a-f]{64}$/.test(selection.digest || '')) {
+      throw Error('Choose one current named HTTP request from Run Anything.');
+    }
+    const document = await localHttpDocument(vscode.Uri.parse(selection.uri));
+    const current = () => {
+      const text = document.getText();
+      if (documentDigest(text) !== selection.digest ||
+        !namedRequests(text).some(item => item.name === selection.name && item.label === selection.label &&
+          item.offset === selection.offset)) {
+        throw Error('The named HTTP request changed. Search again before sending it.');
+      }
+    };
+    current();
+    if (selection.chooseEnvironment === true && await selectEnvironment(document) === undefined) return;
+    current();
+    return runDocument(document, selection.offset, false, current);
   }
   async function saveSecret(document=activeDocument()) {
     const { key }=workspace(document), { name }=currentEnvironment(document,key);
@@ -119,7 +191,8 @@ function registerHttpTools(context, vscode) {
     if (value) await context.secrets.store(secretKey(key,environment,name),value);
     else await context.secrets.delete(secretKey(key,environment,name));
   }
-  async function run(document,offset,{signal,schema=false}={}) {
+  async function run(document,offset,{signal,schema=false,assertCurrent}={}) {
+    assertCurrent?.();
     const { key,folder }=workspace(document), savedVersion=document.version, chosen=currentEnvironment(document,key);
     const request=requestAt(document.getText(),offset);
     const controller=new AbortController();
@@ -129,6 +202,7 @@ function registerHttpTools(context, vscode) {
         readBodyFile:(file,limit)=>readWorkspaceBodyFile(folder.uri.fsPath,file,limit)});
       const proto=ready.method==='GRPC' ? await readProto(folder,ready.proto) : undefined;
       const assertFresh=()=>{
+        assertCurrent?.();
         const now=currentEnvironment(document,key);
         if (workspace(document).key!==key || document.version!==savedVersion || now.name!==chosen.name ||
             JSON.stringify(now.values)!==JSON.stringify(chosen.values)) {
@@ -196,16 +270,16 @@ function registerHttpTools(context, vscode) {
     const id=await chooseConnection(document,'Close WebSocket Connection',true);
     if (id) showTranscript(webSocket.close(document,id));
   }
-  async function runEditor(schema=false) {
-    const editor=vscode.window.activeTextEditor;
-    workspace(editor?.document);
+  async function runDocument(document,offset,schema=false,assertCurrent) {
+    workspace(document);
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
       title:schema?'Inspecting GraphQL Schema':'Running API Request',cancellable:true},async(_,token)=>{
       const controller=new AbortController();
       const subscription=token.onCancellationRequested(()=>controller.abort());
       try {
         if (token.isCancellationRequested) controller.abort();
-        return await run(editor.document,editor.document.offsetAt(editor.selection.active),{signal:controller.signal,schema});
+        assertCurrent?.();
+        return await run(document,offset,{signal:controller.signal,schema,assertCurrent});
       } finally {
         subscription.dispose();
       }
@@ -243,6 +317,10 @@ function registerHttpTools(context, vscode) {
     if (response.truncated) output.appendLine('\nResponse omitted after 2 MiB.');
     output.show(true);
     return response;
+  }
+  async function runEditor(schema=false) {
+    const editor=vscode.window.activeTextEditor;
+    return runDocument(editor?.document,editor?.document.offsetAt(editor.selection.active),schema);
   }
   async function reviewWorkflow(document=activeDocument()) {
     const {key,folder}=workspace(document), version=document.version, chosen=currentEnvironment(document,key);
@@ -325,14 +403,16 @@ function registerHttpTools(context, vscode) {
       return result;
     } finally { workflows.delete(review.id); }
   }
-  const register=(id,action)=>vscode.commands.registerCommand(id,async()=>{
-    try { return await action(); }
+  const register=(id,action,passArgument=false)=>vscode.commands.registerCommand(id,async(argument)=>{
+    try { return await action(...(passArgument ? [argument] : [])); }
     catch (error) { if(!disposed) await vscode.window.showErrorMessage('Rocketbrain HTTP: '+error.message); }
   });
   const subscriptions=[register(ids.run,runEditor),register(ids.workflow,runWorkflowEditor),register(ids.environment,selectEnvironment),register(ids.secret,saveSecret),
+    register(ids.listNamed,listNamedRequests),register(ids.runNamed,runNamedRequest,true),
     register(ids.schema,()=>runEditor(true)),register(ids.websocketSessions,showSessions),
     register(ids.websocketSend,sendMessage),register(ids.websocketClose,closeSocket)];
-  return {run,storeSecret,webSocket,workflow:{review:reviewWorkflow,run:executeWorkflow},dispose(){
+  return {run,storeSecret,webSocket,namedRequests:{list:listNamedRequests,run:runNamedRequest},
+    workflow:{review:reviewWorkflow,run:executeWorkflow},dispose(){
     if(disposed)return;
     disposed=true;
     workflows.clear();

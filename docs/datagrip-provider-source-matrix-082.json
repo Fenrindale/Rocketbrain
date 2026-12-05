@@ -1,0 +1,864 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-04",
+  "assessedSourceRevision": "codex/source-082-hsqldb source candidate",
+  "referenceOfficialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html",
+  "meaning": "51 documented provider families: nine bounded central connection routes, one separate-only route, 41 without a provider-specific route. HSQLDB adds existing Embedded file and loopback Remote default with Explorer, limited read-only SQL/results and metadata. In-memory and URL only are absent. Installed paired acceptance remains zero.",
+  "installedPairedConnectionGates": 0,
+  "stageNames": [
+    "connection",
+    "explorer",
+    "sqlExecution",
+    "resultGrid",
+    "introspection"
+  ],
+  "sourceProfiles": {
+    "mysql": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved MySQL/MariaDB profile with Test, Apply and selected session.",
+        "evidence": [
+          "src/db/connection-profiles-vscode.js",
+          "src/db/mysql.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved profiles, schemas, objects and columns; active and dedicated sessions differ.",
+        "evidence": [
+          "src/db/database-explorer-tree.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Managed SQL console and transaction actions for a connected MySQL/MariaDB session.",
+        "evidence": [
+          "src/database-workbench.js",
+          "src/db/mysql.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Table data, reviewed edits and submit/commit in supported tables.",
+        "evidence": [
+          "src/database-workbench.js",
+          "src/db/grid.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "MySQL-family catalog/metadata refresh for supported objects.",
+        "evidence": [
+          "src/db/metadata.js",
+          "src/db/database-explorer-tree.js"
+        ]
+      }
+    },
+    "postgresql": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Approved local PostgreSQL JDBC JAR and bounded route/profile Test/Apply.",
+        "evidence": [
+          "src/db/jdbc-vscode.js",
+          "src/db/jdbc-profiles.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Approved JDBC profile catalog objects and columns; selected schema scope.",
+        "evidence": [
+          "src/db/jdbc-vscode.js",
+          "src/db/jdbc.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Read-only JDBC query and limited PostgreSQL plan actions.",
+        "evidence": [
+          "src/db/jdbc-vscode.js",
+          "src/db/postgresql-jdbc.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Read-only query result plus opt-in reviewed single-cell edit for eligible tables.",
+        "evidence": [
+          "src/db/postgresql-grid-vscode.js",
+          "src/db/postgresql-object-data.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "JDBC catalog objects and descriptions, subject to driver and schema limits.",
+        "evidence": [
+          "src/db/jdbc-vscode.js",
+          "src/db/jdbc.js"
+        ]
+      }
+    },
+    "sqlite": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved local file profile opens a bounded read-only snapshot.",
+        "evidence": [
+          "src/db/sqlite-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved file profile, query entry and snapshot tables/views.",
+        "evidence": [
+          "src/db/sqlite-profile-tree.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Read-only SQL against the opened local snapshot.",
+        "evidence": [
+          "src/db/sqlite-file-vscode.js",
+          "src/db/sqlite-read.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Snapshot results and separately reviewed single-cell file edits for eligible rows.",
+        "evidence": [
+          "src/db/sqlite-object-data.js",
+          "src/db/sqlite-edit-vscode.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Snapshot table/view catalog with bounded column detail.",
+        "evidence": [
+          "src/db/sqlite-file.js",
+          "src/db/sqlite-profile-tree.js"
+        ]
+      }
+    },
+    "sqlserver": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Default TCP/JDBC route and locally approved Microsoft driver JAR only.",
+        "evidence": [
+          "src/db/sqlserver-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Connected profile, tables/views, columns and query entry.",
+        "evidence": [
+          "src/db/sqlserver-profile-tree.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "One local read-only SELECT at a time, at most 500 rows.",
+        "evidence": [
+          "src/db/sqlserver-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Read-only table/query results; no SQL Server cell commit path.",
+        "evidence": [
+          "src/db/sqlserver-dialog-adapter.js",
+          "src/database-workbench.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Default database tables/views and their columns; not all SQL Server object types.",
+        "evidence": [
+          "src/db/sqlserver-profile-tree.js",
+          "src/db/sqlserver-dialog-adapter.js"
+        ]
+      }
+    },
+    "oracle": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Oracle JDBC driver review with SID/service profile and catalog Test/Apply.",
+        "evidence": [
+          "src/db/oracle-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved Oracle profile and returned catalog object names only.",
+        "evidence": [
+          "src/db/oracle-profile-tree.js",
+          "src/db/oracle-dialog-adapter.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "One simple SELECT projection from an observed ordinary Oracle table; ephemeral password, server read-only transaction, 500-row cap, eight-second query timeout. No functions, joins, filters, scripts or writes.",
+        "evidence": [
+          "src/db/oracle-read-query.js",
+          "src/db/oracle-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js",
+          "runtime/jdbc/DriverWorker.java"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Read-only central result table and observed table data tab. No Oracle cell editing or full DataGrip result-grid behavior.",
+        "evidence": [
+          "src/db/oracle-profile-tree.js",
+          "src/db/connection-profiles-vscode.js",
+          "src/database-workbench.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Catalog object summary only; no column expansion in this profile tree.",
+        "evidence": [
+          "src/db/oracle-profile-tree.js",
+          "src/db/oracle-dialog-adapter.js"
+        ]
+      }
+    },
+    "duckdb": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Central Test, Apply and Cancel save an existing local DuckDB file and installed CLI path. Only default file mode; no in-memory or URL-only mode. Password never stored.",
+        "evidence": [
+          "src/db/duckdb-dialog-adapter.js",
+          "src/db/data-source-dialog-session.js",
+          "src/db/connection-profiles-vscode.js",
+          "desktop/workbench/rocketbrainTitlebar.ts",
+          "test/duckdb-dialog-live.integration.test.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "An active saved file profile expands through schema, tables/views and columns. The first 500 catalog objects and 200 columns are bounded; stale revision, session and object identities fail closed.",
+        "evidence": [
+          "src/db/duckdb-profile-tree.js",
+          "src/db/duckdb-object-data.js",
+          "src/db/database-explorer-tree.js",
+          "test/duckdb-central-explorer.test.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved source opens a bound DuckDB read-only SQL editor; Ctrl+Enter runs one bounded SELECT through the CLI and stale editors reject after a source switch. No writes or arbitrary scripts.",
+        "evidence": [
+          "src/db/connection-profiles-vscode.js",
+          "src/db/duckdb-vscode.js",
+          "src/db/duckdb-cli.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved-source table and query SELECT results open in the shared read-only Results flow. Exact BIGINT/DECIMAL values are text; editing and writes are unavailable.",
+        "evidence": [
+          "src/db/duckdb-object-data.js",
+          "src/db/duckdb-vscode.js",
+          "src/database-workbench.js",
+          "test/duckdb-central-explorer.test.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "The central saved-source tree reads schemas, ordinary tables/views and columns through the read-only CLI. Function search remains in the separate Quick Pick.",
+        "evidence": [
+          "src/db/duckdb-profile-tree.js",
+          "src/db/duckdb-cli.js"
+        ]
+      }
+    },
+    "mongodb": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "separate",
+        "scope": "MongoDB host/auth/TLS flow outside the central data-source dialog.",
+        "evidence": [
+          "src/db/mongodb-vscode.js",
+          "src/db/mongodb.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "separate",
+        "scope": "Database and collection Quick Picks, not a central hierarchical provider tree.",
+        "evidence": [
+          "src/db/mongodb-vscode.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "MongoDB uses separate JSON Find/Aggregation actions, not a SQL console.",
+        "evidence": []
+      },
+      "resultGrid": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "Documents are previewed separately; an opt-in single-field edit is not a DataGrip result grid.",
+        "evidence": []
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "separate",
+        "scope": "Database/collection listing, not relational table/column metadata.",
+        "evidence": [
+          "src/db/mongodb-vscode.js",
+          "src/db/mongodb.js"
+        ]
+      }
+    },
+    "unavailable": {
+      "connection": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "No provider-specific source path; a menu entry or generic JDBC fallback is not vendor support.",
+        "evidence": []
+      },
+      "explorer": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "No provider-specific source path; a menu entry or generic JDBC fallback is not vendor support.",
+        "evidence": []
+      },
+      "sqlExecution": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "No provider-specific source path; a menu entry or generic JDBC fallback is not vendor support.",
+        "evidence": []
+      },
+      "resultGrid": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "No provider-specific source path; a menu entry or generic JDBC fallback is not vendor support.",
+        "evidence": []
+      },
+      "introspection": {
+        "status": "absent-provider-path",
+        "route": "none",
+        "scope": "No provider-specific source path; a menu entry or generic JDBC fallback is not vendor support.",
+        "evidence": []
+      }
+    },
+    "h2": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Central Test, Apply and Cancel for approved local H2 JAR; Remote loopback, existing Embedded file, or constrained URL only. In-memory is disabled; password never stored.",
+        "evidence": [
+          "src/db/h2-jdbc-route.js",
+          "src/db/h2-dialog-adapter.js",
+          "src/db/data-source-dialog-session.js"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Saved profile, observed ordinary tables and columns, query entry and disconnect. No full H2 object hierarchy or schema filtering.",
+        "evidence": [
+          "src/db/h2-profile-tree.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "One restricted read-only SELECT through the approved JDBC worker; at most 500 rows. No direct function calls, scripts or writes; database-defined code remains a trust risk.",
+        "evidence": [
+          "src/db/h2-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js",
+          "src/database-workbench.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Read-only central query/table result. No cell edit, row submit or full DataGrip grid behavior.",
+        "evidence": [
+          "src/db/h2-profile-tree.js",
+          "src/database-workbench.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "JDBC catalog ordinary-table names and column descriptions from an open source; not all H2 objects.",
+        "evidence": [
+          "src/db/h2-dialog-adapter.js",
+          "src/db/h2-profile-tree.js",
+          "runtime/jdbc/DriverWorker.java"
+        ]
+      }
+    },
+    "hsqldb": {
+      "connection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Central Test, Apply and Cancel for approved HSQLDB 2.7.4 JDBC JAR; existing local Embedded file or loopback Remote default. In-memory and URL only are disabled; passwords are never stored.",
+        "evidence": [
+          "src/db/hsqldb-jdbc-route.js",
+          "src/db/hsqldb-dialog-adapter.js",
+          "src/db/data-source-dialog-session.js",
+          "desktop/workbench/rocketbrainTitlebar.ts"
+        ]
+      },
+      "explorer": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "A saved HSQLDB source expands observed ordinary tables and columns after a reviewed connection.",
+        "evidence": [
+          "src/db/hsqldb-profile-tree.js",
+          "src/db/database-explorer-tree.js",
+          "src/db/connection-profiles-vscode.js"
+        ]
+      },
+      "sqlExecution": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Source-bound console accepts simple SELECTs against observed ordinary tables only. A changed source, file, session or driver fails closed.",
+        "evidence": [
+          "src/db/hsqldb-dialog-adapter.js",
+          "src/db/connection-profiles-vscode.js",
+          "test/hsqldb-provider.integration.test.js"
+        ]
+      },
+      "resultGrid": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "Table and console SELECT results use the shared read-only Results path; writes and cell editing are unavailable.",
+        "evidence": [
+          "src/database-workbench.js",
+          "src/db/connection-profiles-vscode.js",
+          "test/hsqldb-command-bridge.test.js"
+        ]
+      },
+      "introspection": {
+        "status": "bounded-source",
+        "route": "central",
+        "scope": "JDBC catalog and column metadata back the saved-source tree. Additional schema selection is unavailable.",
+        "evidence": [
+          "runtime/jdbc/DriverWorker.java",
+          "src/db/hsqldb-profile-tree.js",
+          "test/hsqldb-provider.integration.test.js"
+        ]
+      }
+    }
+  },
+  "families": [
+    {
+      "id": "DG-VENDOR-01",
+      "name": "Amazon DocumentDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-001",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-02",
+      "name": "Amazon DynamoDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-002",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-03",
+      "name": "Amazon Redshift",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-003",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-04",
+      "name": "Apache Cassandra",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-004",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-05",
+      "name": "Apache Derby",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-005",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-06",
+      "name": "Apache Hive",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-006",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-07",
+      "name": "Azure SQL Database",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-007",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-08",
+      "name": "ClickHouse",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-008",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-09",
+      "name": "CockroachDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-009",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-10",
+      "name": "Couchbase Query Service",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-010",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-11",
+      "name": "DuckDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-011",
+      "sourceProfile": "duckdb"
+    },
+    {
+      "id": "DG-VENDOR-12",
+      "name": "Exasol",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-012",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-13",
+      "name": "Google BigQuery",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-013",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-14",
+      "name": "Greenplum",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-014",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-15",
+      "name": "H2",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-015",
+      "sourceProfile": "h2"
+    },
+    {
+      "id": "DG-VENDOR-16",
+      "name": "HSQLDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-016",
+      "sourceProfile": "hsqldb"
+    },
+    {
+      "id": "DG-VENDOR-17",
+      "name": "IBM Db2 LUW",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-017",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-18",
+      "name": "MariaDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-018",
+      "sourceProfile": "mysql"
+    },
+    {
+      "id": "DG-VENDOR-19",
+      "name": "Microsoft SQL Server",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-019",
+      "sourceProfile": "sqlserver"
+    },
+    {
+      "id": "DG-VENDOR-20",
+      "name": "Microsoft SQL Server LocalDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-020",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-21",
+      "name": "MongoDB",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-021",
+      "sourceProfile": "mongodb"
+    },
+    {
+      "id": "DG-VENDOR-22",
+      "name": "MySQL",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-022",
+      "sourceProfile": "mysql"
+    },
+    {
+      "id": "DG-VENDOR-23",
+      "name": "Oracle",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-023",
+      "sourceProfile": "oracle"
+    },
+    {
+      "id": "DG-VENDOR-24",
+      "name": "PostgreSQL",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-024",
+      "sourceProfile": "postgresql"
+    },
+    {
+      "id": "DG-VENDOR-25",
+      "name": "Redis",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-025",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-26",
+      "name": "Snowflake",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-026",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-27",
+      "name": "SQLite",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-027",
+      "sourceProfile": "sqlite"
+    },
+    {
+      "id": "DG-VENDOR-28",
+      "name": "Sybase ASE",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-028",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-29",
+      "name": "Vertica",
+      "referenceTier": "complete",
+      "connectionContractId": "DG-PROV-CONNECT-029",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-30",
+      "name": "Amazon Athena",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-030",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-31",
+      "name": "Apache Ignite",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-031",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-32",
+      "name": "Apache Phoenix",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-032",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-33",
+      "name": "Apache Spark",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-033",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-34",
+      "name": "Databricks",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-034",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-35",
+      "name": "Denodo",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-035",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-36",
+      "name": "Elasticsearch",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-036",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-37",
+      "name": "Firebird",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-037",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-38",
+      "name": "Google Cloud Spanner",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-038",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-39",
+      "name": "IBM Informix",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-039",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-40",
+      "name": "InterSystems IRIS",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-040",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-41",
+      "name": "Mimer SQL",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-041",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-42",
+      "name": "OpenEdge",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-042",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-43",
+      "name": "Presto",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-043",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-44",
+      "name": "SAP HANA",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-044",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-45",
+      "name": "SingleStore",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-045",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-46",
+      "name": "Tarantool",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-046",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-47",
+      "name": "Teradata Vantage",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-047",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-48",
+      "name": "TiDB",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-048",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-49",
+      "name": "TmaxTibero",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-049",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-50",
+      "name": "Trino",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-050",
+      "sourceProfile": "unavailable"
+    },
+    {
+      "id": "DG-VENDOR-51",
+      "name": "YugabyteDB",
+      "referenceTier": "basic",
+      "connectionContractId": "DG-PROV-CONNECT-051",
+      "sourceProfile": "unavailable"
+    }
+  ],
+  "counts": {
+    "mysql": 2,
+    "postgresql": 1,
+    "sqlite": 1,
+    "sqlserver": 1,
+    "oracle": 1,
+    "duckdb": 1,
+    "mongodb": 1,
+    "unavailable": 41,
+    "h2": 1,
+    "centralConnectionRoutes": 9,
+    "separateOnlyConnectionRoutes": 1,
+    "noProviderSpecificRoute": 41,
+    "hsqldb": 1
+  },
+  "genericJdbcFallback": {
+    "path": "src/db/jdbc-vscode.js",
+    "scope": "Other JDBC driver accepts user-supplied JAR/URL in a separate route. It is not assigned to any of the 41 absent provider-specific families."
+  },
+  "sourceCandidateVersion": "0.82.0"
+}

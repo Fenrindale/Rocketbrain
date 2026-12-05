@@ -97,6 +97,29 @@ test('Java Projects keeps a cloned project with a changed model visible for expl
  assert.equal(s.requests.some(request=>request.name==='java.project.changeImportedProjects'),false);
 });
 
+test('Java Projects labels a source-only clone index without offering another Gradle import', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
+ const key='rocketbrain.java.pendingProjectImport.v1.'+
+  createHash('sha256').update(path.resolve(f.root).toLowerCase()).digest('hex');
+ const persisted=new Map([[key,{version:1,root:f.root,origin:'clone',selected:review.selected,reviewId:review.reviewId,
+  model:{model:model.model,file:model.file,digest:model.digest},createdAt:Date.now(),
+  state:'retry-required',reason:'source-indexed'}]]);
+ s.context.globalState={get:name=>persisted.get(name),async update(name,value){
+  if(value===undefined)persisted.delete(name);else persisted.set(name,value);
+ }};
+ s.vscode.Uri.file=file=>({scheme:'file',fsPath:file});
+ s.vscode.commands.executeCommand=async()=>{};
+ const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});
+ t.after(()=>api.dispose());
+ await new Promise(resolve=>setImmediate(resolve));
+ const status=api.getTreeChildren()[0];
+ assert.equal(status.state,'source-indexed');
+ assert.equal(s.provider.getTreeItem(status).label,'Cloned project · Java source index active');
+ assert.deepEqual(api.getTreeChildren(status.id).map(item=>s.provider.getTreeItem(item).label),
+  ['Detach Source Index','Stop Java Import']);
+ assert.equal(persisted.size,1);
+});
+
 test('Java Projects checks an uncertain import outcome through metadata without replaying build configuration', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f),review=reviewProjectSelection(f.root),model=review.available[0];
  const requestWorkspaceCommand=s.java.requestWorkspaceCommand.bind(s.java);
@@ -182,27 +205,41 @@ test('header run configuration selection persists and expires after edit or remo
 });
 
 function runAnythingPicker(vscode) {
- const shown = new vscode.EventEmitter(), context = new Map();
+ const shown = new vscode.EventEmitter(), context = new Map(), routes = [], terminals = [],
+  httpRequests = [], httpRuns = [];
  vscode.QuickPickItemKind = { Separator: -1 };
+ vscode.ThemeIcon = class { constructor(id) { this.id = id; } };
  vscode.commands.executeCommand = async (command, key, value) => {
-  assert.equal(command, 'setContext');
-  context.set(key, value);
+  if (command === 'setContext') context.set(key, value);
+  else if (command === 'workbench.action.showCommands' || command === 'workbench.action.openRecent') routes.push(command);
+  else if (command === 'rocketbrain.http.listNamedRequests') return httpRequests.slice();
+  else if (command === 'rocketbrain.http.runNamedRequest') httpRuns.push(key);
+  else throw Error('Unexpected Run Anything command ' + command);
+ };
+ vscode.window.createTerminal = options => {
+  const terminal = { options, shown: false, text: undefined, show() { this.shown = true; },
+   sendText(value) { this.text = value; } };
+  terminals.push(terminal);
+  return terminal;
  };
  vscode.window.createQuickPick = () => {
-  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter();
+  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter(), changed = new vscode.EventEmitter(), button = new vscode.EventEmitter();
   return {
    activeItems: [], selectedItems: [],
-   onDidAccept: accepted.event, onDidHide: hidden.event,
+   onDidAccept: accepted.event, onDidHide: hidden.event, onDidChangeValue: changed.event,
+   onDidTriggerButton: button.event,
    show() { shown.fire(this); }, hide() { hidden.fire(); },
+   type(value) { this.value = value; changed.fire(value); },
+   pressContextButton() { button.fire(this.buttons[0]); },
    focus(label) { this.activeItems = this.items.filter(item => item.label === label); },
    choose(label) { this.focus(label); this.selectedItems = this.activeItems; accepted.fire(); },
-   dispose() { accepted.dispose(); hidden.dispose(); }
+   dispose() { accepted.dispose(); hidden.dispose(); changed.dispose(); button.dispose(); }
   };
  };
  const next = () => new Promise(resolve => {
   const sub = shown.event(picker => { sub.dispose(); resolve(picker); });
  });
- return { next, context };
+ return { next, context, routes, terminals, httpRequests, httpRuns };
 }
 
 test('Run Anything selects saved Java runs, Shift dispatches debug, and Maven accepts known goals', async t => {
@@ -263,6 +300,165 @@ test('Run Anything discovers Gradle only after a selection, searches exact obser
  await result;
  assert.equal(picker.context.get('rocketbrain.java.runAnythingVisible'), false);
  assert.equal(s.specs.length, 2);
+});
+
+test('Run Anything routes explicit ?, open, and terminal input while Escape runs nothing', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ popup.type('?');
+ popup.choose('? List Commands');
+ await result;
+ assert.deepEqual(picker.routes, ['workbench.action.showCommands']);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('open');
+ popup.choose('open Recent Projects');
+ await result;
+ assert.deepEqual(picker.routes, ['workbench.action.showCommands', 'workbench.action.openRecent']);
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo rocketbrain-run-anything-fixture');
+ assert.equal(picker.terminals.length, 0, 'typing alone must not execute a command');
+ popup.hide();
+ await result;
+ assert.equal(picker.terminals.length, 0, 'Escape must not execute a command');
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo rocketbrain-run-anything-fixture');
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.root, 'src', 'Main.java') } } };
+ s.vscode.workspace.getWorkspaceFolder = () => ({ uri: { fsPath: path.join(f.root, 'src') } });
+ popup.choose('echo rocketbrain-run-anything-fixture');
+ await result;
+ assert.equal(picker.terminals.length, 1);
+ assert.equal(picker.terminals[0].shown, true);
+ assert.equal(picker.terminals[0].text, 'echo rocketbrain-run-anything-fixture');
+ assert.equal(picker.terminals[0].options.cwd, path.join(f.root, 'src'));
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo blocked-after-trust-change');
+ s.vscode.workspace.isTrusted = false;
+ popup.choose('echo blocked-after-trust-change');
+ await result;
+ assert.equal(picker.terminals.length, 1, 'a command must not run after trust is removed');
+ assert.ok(s.messages.some(message => message.includes('Trust the workspace')));
+});
+
+test('Run Anything chooses a working directory inside the popup and Alt runs from the active file directory', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const second = path.join(f.parent, 'second-workspace');
+ fs.mkdirSync(second);
+ s.vscode.workspace.workspaceFolders.push({ name: 'Second Workspace', uri: { fsPath: second } });
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const alt = s.commands.get('rocketbrain.java.workbench.runAnythingCurrentFile');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ popup.type('echo chosen-directory');
+ assert.match(popup.buttons[0].tooltip, /Working directory:/);
+ popup.pressContextButton();
+ assert.equal(popup.items.some(item => item.label === 'Second Workspace'), true);
+ popup.choose('Second Workspace');
+ assert.equal(popup.value, 'echo chosen-directory');
+ popup.choose('echo chosen-directory');
+ await result;
+ assert.equal(picker.terminals[0].options.cwd, second);
+
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.source, 'Main.java') } } };
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo current-file-directory');
+ popup.focus('echo current-file-directory');
+ await alt();
+ await result;
+ assert.equal(picker.terminals[1].options.cwd, f.source);
+ assert.equal(picker.terminals[1].text, 'echo current-file-directory');
+
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.parent, 'outside.java') } } };
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo outside-file');
+ popup.focus('echo outside-file');
+ await alt();
+ await result;
+ assert.equal(picker.terminals[2].options.cwd, f.root, 'Alt must not move a trusted command outside the workspace');
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.pressContextButton();
+ popup.hide();
+ await result;
+ assert.equal(picker.terminals.length, 3, 'Escape from the context selector must not run a command');
+});
+
+test('Run Anything lists named HTTP requests and Shift chooses an environment before sending', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const named = { uri: 'file:///workspace/requests.http', name: 'Read health', label: 'Read health',
+  method: 'GET', offset: 7, digest: 'a'.repeat(64) };
+ picker.httpRequests.push(named);
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const shift = s.commands.get('rocketbrain.java.workbench.runAnythingDebug');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ await new Promise(resolve => setImmediate(resolve));
+ assert.equal(popup.items.some(item => item.label === 'Read health' && item.description === 'HTTP GET'), true);
+ popup.choose('Read health');
+ await result;
+ assert.deepEqual(picker.httpRuns[0], { ...named, approved: true, chooseEnvironment: false });
+
+ ready = picker.next(); result = show(); popup = await ready;
+ await new Promise(resolve => setImmediate(resolve));
+ popup.focus('Read health');
+ await shift();
+ await result;
+ assert.deepEqual(picker.httpRuns[1], { ...named, approved: true, chooseEnvironment: true });
+});
+
+test('desktop Run Anything catalog dispatches exact rows, validates directories, and rejects stale sessions', async t => {
+ const f=F.fixture(t),s=F.fakeVscode(f),picker=runAnythingPicker(s.vscode);
+ const workbench=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner,desktopRunTools:true});
+ t.after(()=>workbench.dispose());
+ await workbench.refresh();
+ const saved=await workbench.saveRunConfiguration({projectUri:f.uri,name:'Run fixture',mainClass:'demo.Main'});
+ const show=s.commands.get('rocketbrain.java.workbench.runAnything');
+ const catalog=s.commands.get('rocketbrain.java.workbench.runAnythingCatalog');
+ const execute=s.commands.get('rocketbrain.java.workbench.runAnythingExecute');
+ const originalExecute=s.vscode.commands.executeCommand;
+ s.vscode.commands.executeCommand=async(command,...args)=>
+  command==='rocketbrain.desktop.runAnythingDialog'?'opened':originalExecute(command,...args);
+ assert.equal(await show(),'opened','standalone command routes to the desktop popup');
+ const first=await catalog(),run=first.rows.find(row=>row.kind==='configuration'&&row.label==='Run fixture');
+ const build=first.rows.find(row=>row.kind==='task');
+ assert.ok(run&&build);
+ assert.equal(first.defaultDirectory,f.root);
+ assert.ok(first.directories.some(row=>row.contextRoot===f.root));
+ assert.equal(await execute({sessionId:first.sessionId,rowId:build.id,debug:true}),null);
+ assert.equal(s.specs.length+s.starts.length,0,'Shift is unavailable for build tasks');
+ assert.equal(await execute({sessionId:first.sessionId,rowId:run.id,
+  selectedDirectory:path.join(f.parent,'outside'),debug:false}),null);
+ assert.equal(s.starts.length,0,'the selected directory must still belong to the listed workspace');
+ await execute({sessionId:first.sessionId,rowId:run.id,debug:true});
+ assert.equal(s.starts.length,1);
+ assert.equal(s.starts[0].configuration.noDebug,false);
+ assert.equal(s.starts[0].configuration.name,'Run fixture');
+ await workbench.stop();
+ assert.equal(await execute({sessionId:first.sessionId,rowId:run.id}),null,'a session is single use');
+ const second=await catalog();
+ await execute({sessionId:second.sessionId,commandLine:'echo desktop-fixture',selectedDirectory:f.root});
+ assert.equal(picker.terminals.length,1);
+ assert.equal(picker.terminals[0].text,'echo desktop-fixture');
+ assert.equal(picker.terminals[0].options.cwd,f.root);
+ const stale=await catalog();
+ s.foldersChanged.fire([]);
+ assert.equal(await execute({sessionId:stale.sessionId,commandLine:'echo stale'}),null);
+ assert.equal(picker.terminals.length,1,'a workspace change invalidates the catalog');
+ assert.ok(saved.id);
 });
 
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{

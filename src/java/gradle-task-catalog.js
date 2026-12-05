@@ -109,7 +109,7 @@ function loadCatalog(directory, project, roots) {
     identities.add(root);
     projects += build.projects;
     if (projects > M.LIMITS.projects || Object.keys(build.inputs).length > 2 * M.LIMITS.projects + standardInputs.length) {
-      throw M.fail('The catalog supports at most 30 Gradle projects and their local build scripts.');
+      throw M.fail(`The catalog supports at most ${M.LIMITS.projects} Gradle projects and their local build scripts.`);
     }
     for (const [file, digest] of Object.entries(build.inputs)) {
       if (!path.isAbsolute(file) || !M.inside(root, file) || (digest !== null && !/^[a-f0-9]{64}$/.test(digest))) {

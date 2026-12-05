@@ -1,7 +1,15 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { statementAt, toCsv, spreadsheetText } = require('../src/sql');
+const { statementAt, statementRangeAt, toCsv, spreadsheetText } = require('../src/sql');
+
+test('statement range keeps the executed query anchor after a multiline statement', () => {
+  const text = 'SELECT 1;\nSELECT\n  name\nFROM people;\nSELECT 3;';
+  const range = statementRangeAt(text, text.indexOf('name'));
+  assert.equal(range.sql, 'SELECT\n  name\nFROM people;');
+  assert.equal(text.slice(range.start, range.end).trim(), range.sql);
+  assert.equal(text.slice(0, range.end).split('\n').length, 4);
+});
 
 test('SQL run at the end of a statement line keeps that statement', () => {
   const sql = 'SELECT 1;   \r\n-- following note\r\nSELECT 2;';

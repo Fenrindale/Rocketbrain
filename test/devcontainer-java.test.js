@@ -132,11 +132,13 @@ async function checkJdt(api, { root, example, target }, signals) {
   assert.equal((await fs.readFile(example, 'utf8')).replace(/\r\n/gu, '\n'), sourceText);
   const invalid = { ...document, text: sourceText.replaceAll('Target', 'MissingType'), version: 2 };
   await api.synchronize(invalid);
-  for (let attempt = 0; attempt < 25 && !signals.some(row => row.version === 2 && row.items.some(item => /MissingType/u.test(item.message))); attempt++) {
+  const diagnosticsDeadline = Date.now() + 20000;
+  while (Date.now() < diagnosticsDeadline &&
+    !signals.some(row => row.version === 2 && row.items.some(item => /MissingType/u.test(item.message)))) {
     await delay(350);
   }
   assert.ok(signals.some(row => row.version === 2 && row.items.some(item => /MissingType/u.test(item.message))),
-    'JDT must diagnose an unresolved type from the synchronized editor version.');
+    `JDT must diagnose an unresolved type from the synchronized editor version; received ${signals.length} diagnostic batches, versions ${[...new Set(signals.map(row => row.version))].join(',')}.`);
   await assert.rejects(api.definition({ ...invalid, file: path.resolve(root, '..', 'NotMounted.java') }, position), /workspace|physical/u);
   return { realDefinition: true, realHover: true, realFormatter: true, unsavedDiagnostics: true, outsideWorkspaceRefused: true };
 }

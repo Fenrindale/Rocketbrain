@@ -67,6 +67,70 @@ test('file-based source import writes its selected format without replacing sour
   assert.equal(fs.existsSync(path.join(f.root, '.rocketbrain')), false);
 });
 
+test('selected Spring support is committed to the created source project and stale evidence is rejected', async t => {
+  const f = fixture(t);
+  const spring = path.join(f.root, 'src/main/java/SpringConfig.java');
+  fs.writeFileSync(spring, 'import org.springframework.context.annotation.Configuration;\n' +
+    '@Configuration public class SpringConfig {}\n');
+  const review = reviewProjectSelection(f.root);
+  const config = reviewExistingSourcesConfiguration(review, { name: 'Standalone',
+    location: f.root, format: 'directory', sourceRoots: ['src/main/java'] });
+  const choices = { ...f.choices, frameworks: ['spring'] };
+  const plan = await prepareExistingSourcesProject(review, config, choices);
+  assert.deepEqual(plan.frameworks, ['spring']);
+  fs.appendFileSync(spring, '// changed after review\n');
+  const stale = await createExistingSourcesProject(review, config, choices, plan.reviewId);
+  assert.equal(stale.status, 'failed');
+  assert.equal(stale.code, 'review-changed');
+  assert.equal(fs.existsSync(path.join(f.root, '.project')), false);
+  const current = await prepareExistingSourcesProject(review, config, choices);
+  const created = await createExistingSourcesProject(review, config, choices, current.reviewId);
+  assert.equal(created.status, 'created');
+  assert.deepEqual(created.frameworks, ['spring']);
+  const metadata = JSON.parse(fs.readFileSync(created.metadataPath, 'utf8'));
+  assert.deepEqual(metadata.frameworks, ['spring']);
+  assert.deepEqual(metadata.frameworkFiles, [
+    { relative: 'src/main/java/SpringConfig.java', kind: 'spring-configuration-java' }
+  ]);
+  assert.equal(metadata.frameworkScanIncomplete, false);
+});
+
+test('NetBeans Ant sources can create reviewed Spring metadata without replacing Ant files', async t => {
+  const f = fixture(t);
+  fs.mkdirSync(path.join(f.root, '.nbproject'));
+  const ant = '<project name="Standalone"><target name="compile"/></project>\n';
+  fs.writeFileSync(path.join(f.root, 'build.xml'), ant);
+  fs.writeFileSync(path.join(f.root, 'src/main/java/SpringConfig.java'),
+    'import org.springframework.context.annotation.Configuration;\n' +
+    '@Configuration public class SpringConfig {}\n');
+  const review = reviewProjectSelection(f.root);
+  assert.equal(review.netBeansAnt, true);
+  const configuration = reviewExistingSourcesConfiguration(review, {
+    name: 'Standalone', location: f.root, format: 'directory', sourceRoots: ['src/main/java']
+  });
+  const choices = { ...f.choices, frameworks: ['spring'] };
+  const plan = await prepareExistingSourcesProject(review, configuration, choices);
+  assert.deepEqual(plan.frameworks, ['spring']);
+  const result = await createExistingSourcesProject(review, configuration, choices, plan.reviewId);
+  assert.equal(result.status, 'created');
+  assert.equal(fs.readFileSync(path.join(f.root, 'build.xml'), 'utf8'), ant);
+  assert.equal(fs.existsSync(path.join(f.root, '.nbproject')), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(result.metadataPath, 'utf8')).frameworks, ['spring']);
+});
+
+test('unrelated Ant build file remains blocked from source project creation', async t => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, 'build.xml'), '<project name="Other"/>');
+  const review = reviewProjectSelection(f.root);
+  assert.equal(review.netBeansAnt, false);
+  const configuration = reviewExistingSourcesConfiguration(review, {
+    name: 'Standalone', location: f.root, format: 'directory', sourceRoots: ['src/main/java']
+  });
+  await assert.rejects(prepareExistingSourcesProject(review, configuration, f.choices),
+    error => error.code === 'external-model');
+  assert.equal(fs.existsSync(path.join(f.root, '.project')), false);
+});
+
 test('a plain Java file at the selected root remains a valid one-module source project', async t => {
   const f = fixture(t);
   const root = path.join(f.base, 'root-source');
@@ -201,10 +265,10 @@ test('creation refuses changed libraries, metadata collisions and a separate out
   assert.equal(fs.existsSync(path.join(other.root, '.project')), false);
 });
 
-test('creation rejects an unavailable SDK, framework choice and a build model', async t => {
+test('creation rejects an unavailable SDK, undetected framework choice and a build model', async t => {
   const f = fixture(t);
   await assert.rejects(prepareExistingSourcesProject(f.review, f.configuration,
-    { ...f.choices, frameworks: ['spring'] }), /framework support/);
+    { ...f.choices, frameworks: ['spring'] }), /no longer detected/);
   await assert.rejects(prepareExistingSourcesProject(f.review, f.configuration,
     { ...f.choices, sdk: { name: 'JavaSE-17', path: f.jdk } }), /SDK version changed/);
   const root = path.join(f.base, 'with-build');

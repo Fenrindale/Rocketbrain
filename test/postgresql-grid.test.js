@@ -42,7 +42,7 @@ test('PostgreSQL grid command writes only after the exact cell confirmation', as
   const edit = { id: 'reviewed', database: 'fixture', schema: 'pilot', table: 'people',
     identity: { column: 'id', value: '9007199254740994' }, column: { name: 'note' }, original: 'before', replacement: 'after' };
   const disposed = { dispose() {} };
-  let receive, approve = false;
+  let receive, approve = false, committed = false, previews = 0;
   const confirmations = [], writes = [], messages = [];
   const panel = { webview: { onDidReceiveMessage(fn) { receive = fn; return disposed; }, async postMessage(value) { messages.push(value); } },
     onDidDispose() { return disposed; } };
@@ -54,9 +54,12 @@ test('PostgreSQL grid command writes only after the exact cell confirmation', as
       return approve ? button : undefined;
     }
   } };
-  const api = { supportsPostgreSqlGrid: () => true, async previewPostgreSqlGrid() { return preview; },
+  const api = { supportsPostgreSqlGrid: () => true, async previewPostgreSqlGrid() {
+    previews++;
+    return committed ? { ...preview, id: 'refreshed', rows: [{ values: ['9007199254740994', 'after'] }] } : preview;
+  },
     preparePostgreSqlGridEdit(...args) { assert.deepEqual(args, ['preview', 0, 1, 'after']); return edit; },
-    async applyPostgreSqlGridEdit(id, approved) { writes.push({ id, approved }); } };
+    async applyPostgreSqlGridEdit(id, approved) { writes.push({ id, approved }); committed = true; } };
   await openPostgreSqlGrid({ vscode, api, progress: async (_, action) => action(), table: 'people' });
   await receive({ type: 'edit', row: 0, field: 0 });
   assert.deepEqual(confirmations, []);
@@ -67,6 +70,46 @@ test('PostgreSQL grid command writes only after the exact cell confirmation', as
   await receive({ type: 'edit', row: 0, field: 1 });
   assert.deepEqual(writes, [{ id: 'reviewed', approved: true }]);
   assert.equal(messages[0].type, 'completed');
+  assert.equal(previews, 2, 'commit reloads a new grid snapshot in the same panel');
+  assert.match(panel.webview.html, /current value after/);
+  assert.match(panel.webview.html, /Committed one cell and refreshed the current rows/);
+});
+
+test('PostgreSQL grid keeps a committed result distinct from later row changes, deletion or reload failure', async () => {
+  const before = { id: 'before', schema: 'pilot', table: 'people',
+    columns: [{ name: 'id', type: 'int8' }, { name: 'note', type: 'text' }],
+    rows: [{ values: ['123', 'old'] }] };
+  for (const after of [{ ...before, id: 'changed', rows: [{ values: ['123', 'peer value'] }] },
+    { ...before, id: 'deleted', rows: [] }, Error('connection lost')]) {
+    let receive, reads = 0, commits = 0;
+    const messages = [], errors = [];
+    const disposed = { dispose() {} };
+    const panel = { webview: { onDidReceiveMessage(fn) { receive = fn; return disposed; },
+      async postMessage(value) { messages.push(value); } }, onDidDispose() { return disposed; } };
+    const vscode = { ViewColumn: { Active: 1 }, window: {
+      createWebviewPanel() { return panel; }, async showInputBox() { return 'new'; },
+      async showWarningMessage(_text, _options, button) { return button; },
+      async showErrorMessage(value) { errors.push(value); }
+    } };
+    const api = { supportsPostgreSqlGrid: () => true, async previewPostgreSqlGrid() {
+      return ++reads === 1 ? before : after instanceof Error ? Promise.reject(after) : after;
+    }, preparePostgreSqlGridEdit() { return { id: 'edit', database: 'fixture', schema: 'pilot', table: 'people',
+      identity: { column: 'id', value: '123' }, column: { name: 'note' }, original: 'old', replacement: 'new' }; },
+    async applyPostgreSqlGridEdit() { commits++; return { committed: true }; } };
+    await openPostgreSqlGrid({ vscode, api, progress: async (_label, action) => action(), table: 'people' });
+    await receive({ type: 'edit', row: 0, field: 1 });
+    assert.equal(commits, 1);
+    assert.equal(reads, 2);
+    assert.deepEqual(errors, [], 'a confirmed commit followed by a reload problem is not reported as a failed write');
+    if (after instanceof Error) {
+      assert.equal(messages.at(-1).type, 'completed');
+      assert.match(messages.at(-1).message, /cell was committed, but the grid could not refresh/);
+      assert.doesNotMatch(panel.webview.html, /Committed one cell and refreshed/);
+    } else {
+      assert.match(panel.webview.html, /row is no longer visible with that value/);
+      assert.doesNotMatch(panel.webview.html, /Committed one cell and refreshed/);
+    }
+  }
 });
 
 const { ROCKETBRAIN_POSTGRES_TEST_BIN: bin, ROCKETBRAIN_POSTGRES_TEST_JAR: jar, ROCKETBRAIN_POSTGRES_JAVA_HOME: javaHome } = process.env;

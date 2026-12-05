@@ -97,6 +97,7 @@ function createSettingsImport(vscode, options = {}) {
   const candidates = sourceCandidates(options.env ?? process.env, options.platform ?? process.platform);
   const previews = new Map();
   const now = options.now ?? Date.now;
+  let previewRequest = 0;
 
   async function readCandidate(candidate) {
     const stat = await fileSystem.stat(candidate.file);
@@ -121,59 +122,89 @@ function createSettingsImport(vscode, options = {}) {
   async function preview(sourceId) {
     const candidate = candidates.find(item => item.id === sourceId);
     if (!candidate) throw Error('Choose an available Visual Studio Code profile.');
+    const request = ++previewRequest;
     const snapshot = await readCandidate(candidate);
+    if (request !== previewRequest) throw Error('A newer settings preview was requested.');
     const entries = snapshot.entries.map(item => ({ ...item,
       previous: vscode.workspace.getConfiguration().inspect(item.key)?.globalValue }));
     const token = crypto.randomUUID();
     previews.clear();
     previews.set(token, { sourceId, fingerprint: snapshot.fingerprint, entries,
-      createdAt: now() });
+      createdAt: now(), applying: false });
     return { token, source: candidate.label, entries: entries.map(item => ({
       key: item.key, value: item.value, previous: item.previous,
       changed: !sameValue(item.previous, item.value),
     })), excluded: 'Keybindings, extensions, accounts, paths and all other settings are left out.' };
   }
 
-  async function apply(token) {
+  function cancel(token) { return previews.delete(token); }
+
+  async function apply(token, selectedKeys) {
     const planned = previews.get(token);
     if (!planned || now() - planned.createdAt > PREVIEW_LIFETIME_MS) {
       throw Error('The settings preview expired. Review the source again.');
     }
-    const candidate = candidates.find(item => item.id === planned.sourceId);
-    const latest = await readCandidate(candidate);
-    if (latest.fingerprint !== planned.fingerprint) {
-      throw Error('The source settings changed after the preview. Review them again.');
-    }
-    for (const item of planned.entries) {
-      const current = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
-      if (!sameValue(item.previous, current)) {
-        throw Error('Rocketbrain settings changed after the preview. Review them again.');
+    if (planned.applying) throw Error('The settings import is already in progress.');
+    let selected;
+    if (selectedKeys !== undefined) {
+      if (!Array.isArray(selectedKeys) || !selectedKeys.length ||
+          selectedKeys.some(key => typeof key !== 'string') ||
+          new Set(selectedKeys).size !== selectedKeys.length) {
+        throw Error('Choose at least one changed editor setting to import.');
+      }
+      selected = new Set(selectedKeys);
+      const changedKeys = new Set(planned.entries.filter(item =>
+        !sameValue(item.previous, item.value)).map(item => item.key));
+      if ([...selected].some(key => !changedKeys.has(key))) {
+        throw Error('The selected editor settings are not in this preview. Review them again.');
       }
     }
-    const changed = planned.entries.filter(item => !sameValue(item.previous, item.value));
-    const applied = [];
+    planned.applying = true;
     try {
-      for (const item of changed) {
-        await vscode.workspace.getConfiguration().update(item.key, item.value, vscode.ConfigurationTarget.Global);
-        applied.push(item);
+      const candidate = candidates.find(item => item.id === planned.sourceId);
+      const latest = await readCandidate(candidate);
+      if (previews.get(token) !== planned) {
+        throw Error('The settings preview was cancelled. Review the source again.');
       }
-    } catch (error) {
-      const failedRollbacks = [];
-      for (const item of applied.reverse()) {
-        try {
-          await vscode.workspace.getConfiguration().update(item.key, item.previous,
-            vscode.ConfigurationTarget.Global);
-        } catch { failedRollbacks.push(item.key); }
+      if (latest.fingerprint !== planned.fingerprint) {
+        throw Error('The source settings changed after the preview. Review them again.');
       }
-      throw Error(failedRollbacks.length
-        ? `Settings import stopped and these settings could not be restored: ${failedRollbacks.join(', ')}.`
-        : `Settings import stopped; earlier changes were restored: ${error.message}`);
+      for (const item of planned.entries.filter(item => !selected || selected.has(item.key))) {
+        const current = vscode.workspace.getConfiguration().inspect(item.key)?.globalValue;
+        if (!sameValue(item.previous, current)) {
+          throw Error('Rocketbrain settings changed after the preview. Review them again.');
+        }
+      }
+      const changed = planned.entries.filter(item =>
+        !sameValue(item.previous, item.value) && (!selected || selected.has(item.key)));
+      const applied = [];
+      try {
+        for (const item of changed) {
+          if (previews.get(token) !== planned) throw Error('The settings preview was cancelled.');
+          await vscode.workspace.getConfiguration().update(item.key, item.value, vscode.ConfigurationTarget.Global);
+          applied.push(item);
+        }
+        if (previews.get(token) !== planned) throw Error('The settings preview was cancelled.');
+      } catch (error) {
+        const failedRollbacks = [];
+        for (const item of applied.reverse()) {
+          try {
+            await vscode.workspace.getConfiguration().update(item.key, item.previous,
+              vscode.ConfigurationTarget.Global);
+          } catch { failedRollbacks.push(item.key); }
+        }
+        throw Error(failedRollbacks.length
+          ? `Settings import stopped and these settings could not be restored: ${failedRollbacks.join(', ')}.`
+          : `Settings import stopped; earlier changes were restored: ${error.message}`);
+      }
+      previews.delete(token);
+      return { count: changed.length, keys: changed.map(item => item.key) };
+    } finally {
+      planned.applying = false;
     }
-    previews.delete(token);
-    return { count: changed.length, keys: changed.map(item => item.key) };
   }
 
-  return { sources, preview, apply };
+  return { sources, preview, cancel, apply };
 }
 
 function registerDesktopSettingsImport(context, vscode, options = {}) {
@@ -181,7 +212,8 @@ function registerDesktopSettingsImport(context, vscode, options = {}) {
   const subscriptions = [
     vscode.commands.registerCommand('rocketbrain.desktop.settingsImport.sources', () => importer.sources()),
     vscode.commands.registerCommand('rocketbrain.desktop.settingsImport.preview', sourceId => importer.preview(sourceId)),
-    vscode.commands.registerCommand('rocketbrain.desktop.settingsImport.apply', token => importer.apply(token)),
+    vscode.commands.registerCommand('rocketbrain.desktop.settingsImport.cancel', token => importer.cancel(token)),
+    vscode.commands.registerCommand('rocketbrain.desktop.settingsImport.apply', (token, selectedKeys) => importer.apply(token, selectedKeys)),
   ];
   context.subscriptions.push(...subscriptions);
   return { dispose() { for (const item of subscriptions) item.dispose(); } };

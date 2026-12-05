@@ -8,6 +8,11 @@ const root = path.resolve(__dirname, '..');
 const read = name => require(path.join(root, 'docs', name));
 const trace = read('workflow-screen-traceability-050.json');
 const previousCandidates = read('workflow-screen-candidates-052.json');
+const newCandidates = read('workflow-screen-candidates-068.json');
+const screenProposals = [
+  ...read('workflow-screen-proposals-050.json').proposals,
+  ...newCandidates.proposals,
+];
 const families = [
   ...read('workflow-family-census-053-idea.json').families,
   ...read('workflow-family-census-053-datagrip.json').families,
@@ -20,7 +25,7 @@ const contracts = [
 const gateKeys = ['entryPoint', 'enabledConditions', 'dialogOrPopup',
   'inputAndCancel', 'errorOutcome', 'successOutcome', 'restartOrPersistence'];
 
-test('all 63 families and 141 workflows have one seven-gate candidate contract', () => {
+test('63 legacy families retain seven-gate contracts in the 184-workflow census', () => {
   const byFamily = new Map(families.map(family => [family.id, family]));
   const byWorkflow = new Map(trace.rows.map(row => [row.id, row]));
   assert.equal(families.length, 63);
@@ -75,9 +80,31 @@ test('all 63 families and 141 workflows have one seven-gate candidate contract',
   ];
   const unresolvedIds = trace.rows.filter(row => row.classification === 'missing-or-uncertain')
     .map(row => row.id).sort();
+  const newProposalIds = newCandidates.proposals.map(row => row.workflowId).sort();
   assert.equal(earlierIds.length, 18);
   assert.equal(new Set([...earlierIds, ...workflowIds]).size, 159);
-  assert.deepEqual([...earlierIds, ...workflowIds, 'IDEA-WF-PROJECT-ANALYSIS-001'].sort(), unresolvedIds);
+  assert.deepEqual(newProposalIds,
+    ['IDEA-WF-DECLARATION-NAVIGATION-001', 'IDEA-WF-PROJECT-ANALYSIS-001']);
+  assert.equal(new Set([...earlierIds, ...workflowIds, ...newProposalIds]).size, 161);
+  const assigned = new Set([...earlierIds, ...workflowIds, 'IDEA-WF-PROJECT-ANALYSIS-001']);
+  assert.equal(assigned.size, 160);
+  for (const id of unresolvedIds) assert.ok(assigned.has(id), id);
+  assert.equal(screenProposals.length, 5);
+  assert.equal(new Set(screenProposals.map(row => row.workflowId)).size, 5);
+  assert.deepEqual(Object.fromEntries(screenProposals.map(row => [row.workflowId, row.id])), {
+    'IDEA-OFFICIAL-GAP-122': 'P1-SCREEN-CAND-IDEA-HOME-FILE-050',
+    'IDEA-OFFICIAL-GAP-052': 'P1-SCREEN-CAND-IDEA-FACETS-050',
+    'BOTH-WF-BOOKMARKS-001': 'P1-SCREEN-CAND-BOTH-BOOKMARKS-050',
+    'IDEA-WF-PROJECT-ANALYSIS-001': 'P1-SCREEN-CAND-IDEA-PROJECT-ANALYSIS-068',
+    'IDEA-WF-DECLARATION-NAVIGATION-001': 'P0-SCREEN-CAND-IDEA-DECLARATION-NAVIGATION-070',
+  });
+  for (const proposal of screenProposals) {
+    const row = byWorkflow.get(proposal.workflowId);
+    if (proposal.workflowId === 'IDEA-WF-DECLARATION-NAVIGATION-001') {
+      assert.deepEqual(row.selectedScreenIds, ['P0-SCREEN-046']);
+      assert.deepEqual(row.proposedScreenIds, []);
+    } else assert.deepEqual(row.proposedScreenIds, [proposal.id]);
+  }
 });
 
 test('candidate detail does not change the installed screen baseline', () => {
@@ -91,9 +118,12 @@ test('candidate detail does not change the installed screen baseline', () => {
     assert.equal(ledger.status, 'candidate-only-no-installed-acceptance');
     assert.ok(['IntelliJ IDEA', 'DataGrip'].includes(ledger.product));
   }
-  assert.equal(trace.counts.screenCovered, 21);
-  assert.equal(trace.counts.sourceOnly, 2);
-  assert.equal(trace.counts.missingOrUncertain, 160);
+  assert.equal(trace.counts.screenCovered, 22);
+  assert.equal(trace.counts.sourceOnly, 24);
+  assert.equal(trace.rows.length, 184);
+  assert.equal(trace.counts.workflowGroups, 184);
+  assert.equal(trace.counts.missingOrUncertain, 138);
+  assert.equal(trace.counts.proposedScreenContracts, 4);
   assert.equal(trace.counts.pairedInstalledAcceptedWorkflowGates, 0);
   assert.equal(trace.counts.pairedInstalledAcceptedSelectedScreenGates, 0);
 });

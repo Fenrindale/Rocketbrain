@@ -15,7 +15,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 // Action IDs are from the exported keymap format. Every target has a Rocketbrain
 // default binding with a known context; the workbench verifies that binding again.
 const ACTIONS = Object.freeze({
-  GotoDeclaration: { command: 'editor.action.revealDefinition', defaultKey: 'ctrl+b', label: 'Go to Declaration' },
+  GotoDeclaration: { command: 'rocketbrain.goToDeclarationOrUsages', defaultKey: 'ctrl+b', label: 'Go to Declaration or Usages' },
   FindUsages: { command: 'rocketbrain.java.findUsages', defaultKey: 'alt+f7', label: 'Find Usages (Java)' },
   ExtractMethod: { command: 'rocketbrain.java.extractMethod', defaultKey: 'ctrl+alt+m', label: 'Extract Method (Java)' },
   RecentFiles: { command: 'rocketbrain.recentFiles', defaultKey: 'ctrl+e', label: 'Recent Files' },

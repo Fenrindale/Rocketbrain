@@ -1,0 +1,11 @@
+# IDEA-OFFICIAL-GAP-087 · Git Tags
+
+Source contract: [IntelliJ IDEA 2026.3, Use tags to mark specific commits](https://www.jetbrains.com/help/idea/2026.3/use-tags-to-mark-specific-commits.html) and [Log tab](https://www.jetbrains.com/help/idea/2026.3/log-tab.html). The public help describes `Git > New Tag`, `Log` commit `New Tag`, a `Tags` node under Branches, and push/delete actions on a tag. It also describes optional annotated messages and force replacement. This is an independent implementation of those visible routes; no JetBrains code or private resources were inspected.
+
+Source implementation in this change:
+
+- `Git > New Tag…`, the VCS operations popup, and Git Log header/commit detail open a New Tag dialog. Right-clicking a commit opens a `New Tag…` context menu. The dialog selects the current Git root, name, commit revision, optional annotation message, and explicit force replacement. Escape and Cancel close it without writing.
+- Git Log shows a Tags group beside Branches. Selecting a tag opens its commit detail. Tag buttons and a right-click menu offer Push and Delete. Push requires a configured remote choice and confirmation; Delete requires confirmation. A changed tag object, changed remote push URL, unmapped repository, untrusted workspace, or changed worktree rejects the operation. Remote tag replacement is never forced.
+- Local tag and remote discovery use Git CLI in the selected workspace repository. The Tags pane displays at most 500 local tags and Log at most 120 commits. The push path is noninteractive and may reject a remote that requires an interactive credential prompt.
+
+Verification: `node --test test/git-tool-windows.test.js` passed 8/8. A disposable local Git repository and bare remote exercised annotated creation, force replacement, view, rejected stale tag and changed remote, nonforced push, remote overwrite rejection, local deletion, and confirmation cancellation. The test does not contact a real remote. The original IntelliJ and installed Rocketbrain GUI flows remain unobserved while Windows is locked; their visual and interaction parity is unknown. Tag checkout, `Go to Hash/Branch/Tag`, and automatic `Push Tags` in the commit push dialog remain outside this bounded change.

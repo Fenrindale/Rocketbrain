@@ -1,9 +1,37 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { execFile } = require('node:child_process');
 
-function accountScope(provider, server) {
-  return `rocketbrain.clone.account.${crypto.createHash('sha256').update(`${provider}|${server}`).digest('hex')}`;
+function accountId(provider, server, label) {
+  return crypto.createHash('sha256').update(`${provider}|${server}|${label.toLowerCase()}`).digest('hex');
+}
+
+function accountScope(provider, server, id) {
+  // The two-argument form is the original server-scoped SecretStorage key.
+  // Keep reading it so an upgrade never strands an existing saved token.
+  const value = id === undefined ? `${provider}|${server}` : `${provider}|${server}|${id}`;
+  const prefix = id === undefined ? 'rocketbrain.clone.account.' : 'rocketbrain.clone.account.v2.';
+  return `${prefix}${crypto.createHash('sha256').update(value).digest('hex')}`;
+}
+
+function githubCliToken(server, options = {}) {
+  let parsed;
+  try { parsed = new URL(server); } catch { return Promise.resolve(undefined); }
+  if (parsed.protocol !== 'https:' || parsed.origin !== server || !parsed.hostname || parsed.port ||
+      parsed.username || parsed.password || parsed.search || parsed.hash ||
+      (parsed.pathname !== '/' && parsed.pathname !== '')) return Promise.resolve(undefined);
+  if (options.signal?.aborted) return Promise.resolve(undefined);
+  return new Promise(resolve => {
+    (options.execFile || execFile)('gh', ['auth', 'token', '--hostname', parsed.hostname], {
+      shell: false, windowsHide: true, timeout: 10000, maxBuffer: 8192,
+      encoding: 'utf8', signal: options.signal
+    }, (error, stdout) => {
+      const token = typeof stdout === 'string' ? stdout.trim() : '';
+      resolve(!error && !options.signal?.aborted && token && token.length <= 4096 &&
+        !/[\r\n\0]/.test(token) ? token : undefined);
+    });
+  });
 }
 
 function tokenGitEnvironment({ provider, server, token }, base = process.env) {
@@ -35,4 +63,4 @@ function tokenGitEnvironment({ provider, server, token }, base = process.env) {
   };
 }
 
-module.exports = { accountScope, tokenGitEnvironment };
+module.exports = { accountId, accountScope, githubCliToken, tokenGitEnvironment };

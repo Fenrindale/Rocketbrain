@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { COMMANDS, registerNewProject } = require('./new-project-vscode');
@@ -82,5 +84,80 @@ test('wizard defaults report a detected JDK and opening preserves Safe Mode and 
   assert.equal(events.at(-1)[0], 'vscode.openFolder');
   assert.equal((await commands.get(COMMANDS.open)({ path: path.parse(folder).root })).code,
     'invalid-project');
+  controller.dispose();
+});
+
+test('wizard defaults read application defaults for future projects and ignore an invalid parent', async () => {
+  const { vscode, commands } = fakeVscode();
+  const values = new Map([
+    ['defaultParent', path.join(process.cwd(), 'NewProjects')],
+    ['defaultBuildSystem', 'gradle'], ['defaultGradleDsl', 'groovy'],
+    ['defaultGroupId', 'org.example.ledger'], ['defaultCreateGitRepository', true],
+    ['defaultAddSampleCode', false],
+  ]);
+  vscode.workspace = { getConfiguration(section) {
+    assert.equal(section, 'rocketbrain.java.newProject');
+    return { get: (key, fallback) => values.has(key) ? values.get(key) : fallback };
+  } };
+  const controller = registerNewProject(vscode, { detectJdk: () => undefined });
+  let defaults = await commands.get(COMMANDS.defaults)();
+  assert.deepEqual({ parent: defaults.parent, buildSystem: defaults.buildSystem,
+    gradleDsl: defaults.gradleDsl, groupId: defaults.groupId,
+    createGitRepository: defaults.createGitRepository, addSampleCode: defaults.addSampleCode },
+  { parent: values.get('defaultParent'), buildSystem: 'gradle', gradleDsl: 'groovy',
+    groupId: 'org.example.ledger', createGitRepository: true, addSampleCode: false });
+  values.set('defaultParent', 'relative/not-a-project-root');
+  values.set('defaultBuildSystem', 'other');
+  defaults = await commands.get(COMMANDS.defaults)();
+  assert.ok(path.isAbsolute(defaults.parent));
+  assert.notEqual(defaults.parent, 'relative/not-a-project-root');
+  assert.equal(defaults.buildSystem, 'intellij');
+  controller.dispose();
+});
+
+test('saved defaults reach a newly created Gradle project without changing the current project', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-default-project-test-'));
+  t.after(async () => {
+    assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+    assert.match(path.basename(root), /^rocketbrain-default-project-test-/);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const parent = path.join(root, 'new-projects');
+  const currentProject = path.join(root, 'current-project');
+  const jdkHome = path.join(root, 'fake-jdk');
+  await fs.mkdir(parent);
+  await fs.mkdir(currentProject);
+  await fs.writeFile(path.join(currentProject, 'settings.txt'), 'current project settings\n');
+  await fs.mkdir(path.join(jdkHome, 'bin'), { recursive: true });
+  const suffix = process.platform === 'win32' ? '.exe' : '';
+  await Promise.all(['java', 'javac'].map(name => fs.writeFile(path.join(jdkHome, 'bin', name + suffix), 'test')));
+  await fs.writeFile(path.join(jdkHome, 'release'), 'JAVA_VERSION="25.0.5"\n');
+  const { vscode, commands } = fakeVscode();
+  const values = new Map([
+    ['defaultParent', parent], ['defaultBuildSystem', 'gradle'], ['defaultGradleDsl', 'groovy'],
+    ['defaultGroupId', 'org.example.ledger'], ['defaultCreateGitRepository', false],
+    ['defaultAddSampleCode', false],
+  ]);
+  vscode.workspace = { getConfiguration(section) {
+    return { get: (key, fallback) => section === 'rocketbrain.java.newProject'
+      ? values.has(key) ? values.get(key) : fallback : undefined };
+  } };
+  const controller = registerNewProject(vscode, { detectJdk: () => ({ path: jdkHome, version: 25 }) });
+  const defaults = await commands.get(COMMANDS.defaults)();
+  const request = { kind: 'language', language: 'java', name: 'Ledger',
+    location: path.join(defaults.parent, 'Ledger'), jdkHome: defaults.jdkHome,
+    buildSystem: defaults.buildSystem, gradleDsl: defaults.gradleDsl,
+    groupId: defaults.groupId, artifactId: 'ledger',
+    createGitRepository: defaults.createGitRepository, addSampleCode: defaults.addSampleCode };
+  const review = await commands.get(COMMANDS.review)(request);
+  assert.equal(review.status, 'ready');
+  const created = await commands.get(COMMANDS.create)({ request, reviewId: review.reviewId });
+  assert.equal(created.status, 'created');
+  assert.equal(created.location, path.join(parent, 'Ledger'));
+  const build = await fs.readFile(path.join(created.location, 'build.gradle'), 'utf8');
+  assert.match(build, /group = 'org\.example\.ledger'/);
+  assert.deepEqual((await fs.readdir(created.location)).sort(),
+    ['.gitignore', 'build.gradle', 'settings.gradle', 'src']);
+  assert.equal(await fs.readFile(path.join(currentProject, 'settings.txt'), 'utf8'), 'current project settings\n');
   controller.dispose();
 });

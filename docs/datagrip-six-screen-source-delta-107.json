@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseAssessment": "docs/datagrip-six-screen-source-delta-106.json",
+  "scope": "Source-only update for Notifications among six additional DataGrip screen flows; no original or installed application result is claimed.",
+  "changes": [
+    {
+      "id": "notifications",
+      "before": "partial",
+      "after": "present-bounded",
+      "evidence": [
+        "desktop/workbench/rocketbrainTitlebar.ts",
+        "desktop/workbench/rocketbrainWorkbench.css",
+        "src/db/notifications-vscode.js",
+        "package.json",
+        "test/datagrip-notifications.test.js",
+        "test/desktop-workbench.test.js"
+      ],
+      "bound": "Database mode has a Notifications panel and rail/View entry, session-native timeline with clear controls, and staged balloon display and position settings. Event-group popup/sound choices, suggestions, unread state and original installed placement remain open."
+    }
+  ],
+  "assessmentCountsAfter": {
+    "present-bounded": 4,
+    "partial": 0,
+    "no-route-found": 2
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "existingSupplemental25GateIncrease": 0,
+  "canonicalP0ScreenGateIncrease": 0
+}

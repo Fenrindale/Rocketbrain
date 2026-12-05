@@ -1,0 +1,680 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "scope": "IntelliJ IDEA 2026.3 UI Reference screen-flow candidates. Official article bodies were reviewed on 2026-12-02; this artifact adds no original-installed or Rocketbrain parity observation.",
+  "sources": {
+    "officialCensus": "docs/idea-official-topic-census-20261205.json",
+    "priorBodyReview": "docs/idea-ui-reference-body-review-20261202.json",
+    "referenceRequirements": "docs/reference-requirements-20261201.json",
+    "p0ScreenContracts": "docs/p0-screen-contracts-round2-20261202.md through docs/p0-screen-contracts-round9-20261204.md"
+  },
+  "counting": {
+    "candidateScreens": 28,
+    "priorBodyReviewVerdicts": {
+      "new-independent-proposal": 4,
+      "existing-workflow-detail": 18,
+      "existing-gap-detail": 6
+    },
+    "newlyMissingFunctionsAsserted": 0,
+    "addToExistingP0ScreenCount": 0,
+    "addToAcceptanceDenominator": 0,
+    "note": "These candidates refine screen gates under existing requirements or previously identified gaps. The old body review proposed six independent topics; external file conflict already has a round-8 P0 contract, and GUI Designer is lower priority."
+  },
+  "evidenceState": {
+    "officialIndexMatchedToPriorBodyReview": true,
+    "priorBodyReviewDate": "2026-12-02",
+    "originalInstalledObserved": false,
+    "rocketbrainInstalledParityVerified": false,
+    "bodyChangesSincePriorReviewCheckedForEveryCandidate": false
+  },
+  "candidates": [
+    {
+      "id": "IDEA-UIREF-SCREEN-103-001",
+      "officialTitle": "Copy dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/copy-dialog.html.md",
+        "bodySha256": "8f8496df242a3d33c751bc2b1848d8d953ba5ab045570eea7d0d09fa0a64fc78",
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-01"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "복사 리팩터링은 이동·이름 변경과 달리 새 대상과 원본을 함께 유지한다.",
+      "gates": {
+        "entry": "Project 또는 편집기에서 Refactor > Copy를 연다.",
+        "input": "새 이름, 대상 폴더·패키지·소스 루트, 편집기 열기를 선택한다.",
+        "cancel": "취소 시 새 파일·패키지를 만들지 않고 원본 선택과 편집 내용을 유지한다.",
+        "result": "새 대상의 경로·내용·참조와 편집기 탭을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-002",
+      "officialTitle": "HTTP Proxy",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-http-proxy.html.md",
+        "bodySha256": "1bc5c2eb85bc7b00b6f9d64b230251746d0aee90243e4864268d43d35717563e",
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-03"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "IDE의 플러그인·서비스 네트워크 경로를 정하는 화면은 Git 복제 인증 창과 다르다.",
+      "gates": {
+        "entry": "Settings > HTTP Proxy를 연다.",
+        "input": "직접 연결·자동 감지·HTTP/SOCKS, 인증, 예외 호스트를 고르고 Check Connection을 실행한다.",
+        "cancel": "설정 취소 또는 연결 검사 취소 후 이전 네트워크 설정을 확인한다.",
+        "result": "적용 후 IDE 연결 검사와 재시작 뒤 선택값을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-003",
+      "officialTitle": "Passwords",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/reference-ide-settings-password-safe.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/reference-ide-settings-password-safe.html.md",
+        "bodySha256": "00e98789455b95e356d817e2a825b444b2d1fa93f59c49d684c94af45be204fd",
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-05"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "Git·DB의 개별 비밀번호 입력과 별개로 보호 자격 증명의 보존 방식을 결정한다.",
+      "gates": {
+        "entry": "Settings > Passwords를 연다.",
+        "input": "Windows에서 제공되는 저장 방식과 저장하지 않기를 선택한다.",
+        "cancel": "취소 후 기존 저장 방식과 재접속 프롬프트를 확인한다.",
+        "result": "재시작 뒤 보호 리소스 재접속 시 기억·재입력 결과를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-004",
+      "officialTitle": "Startup Tasks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-startup-tasks.html.md",
+        "bodySha256": "4ff9770be4b77c7b5a73c7ba9ea27017915ba38228cdceb48e92ec8d16549f79",
+        "verdict": "new-independent-proposal",
+        "relatedIds": [
+          "IDEA-UIREF-PROPOSAL-06"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "실행 구성 편집과 달리 프로젝트를 다시 열 때 자동 시작할 구성을 관리한다.",
+      "gates": {
+        "entry": "Settings > Tools > Startup Tasks를 연다.",
+        "input": "기존 실행 구성을 추가·수정·제거하고 공유 옵션을 고른다.",
+        "cancel": "취소 후 프로젝트 재열기에서 추가한 구성이 시작되지 않는지 확인한다.",
+        "result": "프로젝트 재열기 뒤 선택한 구성의 실행과 공유 저장 범위를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-005",
+      "officialTitle": "Maven. Importing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-importing.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-importing.html.md",
+        "bodySha256": "b403b574d4759f7760457ac0f44b1a72d52235da8637bdb40e0c8d633356ea3b",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "일반 프로젝트 열기와 달리 Maven 모델을 구성하는 생성 소스·importer JDK 선택이 있다.",
+      "gates": {
+        "entry": "Settings의 Maven > Importing을 연다.",
+        "input": "생성 소스 검색, importer JDK, 출력 폴더와 다운로드 설정을 바꾼다.",
+        "cancel": "취소 후 모델·소스 루트가 이전 값으로 남는지 확인한다.",
+        "result": "Maven 재가져오기 뒤 소스 루트와 프로젝트 모델 변화를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-006",
+      "officialTitle": "Maven. Repositories",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-repositories.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-repositories.html.md",
+        "bodySha256": "f21c0e916820ad68535b215d74e58567a235e35fc30c84e53b6d626d080203a3",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "Maven 프로젝트 트리와 별도로 저장소 목록과 아티팩트 인덱스를 갱신한다.",
+      "gates": {
+        "entry": "Settings의 Maven > Repositories를 연다.",
+        "input": "저장소를 선택해 인덱스 Update를 실행한다.",
+        "cancel": "갱신 중 닫기·중단 경로와 기존 인덱스 보존 여부를 기록한다.",
+        "result": "갱신 상태와 pom.xml 의존성 검색 결과를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-007",
+      "officialTitle": "Maven. Runner",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-runner.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/maven-runner.html.md",
+        "bodySha256": "c3767df005d67066a868123434cc4607224b77f547d342dfb3d815fd8457b559",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-069"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "Maven 목표 실행의 JRE·환경 변수·위임 설정은 가져오기 설정과 다르다.",
+      "gates": {
+        "entry": "Settings의 Maven > Runner를 연다.",
+        "input": "빌드 위임, JRE, VM 옵션, 환경 변수, 속성과 테스트 생략을 바꾼다.",
+        "cancel": "취소 후 기존 실행 설정으로 목표가 수행되는지 확인한다.",
+        "result": "목표 실행 명령과 출력에 선택한 설정이 반영됐는지 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-008",
+      "officialTitle": "Gradle settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gradle-settings.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/gradle-settings.html.md",
+        "bodySha256": "d7a36d9d346f37c3f9cd5cabc6e40cd1cab6a7f5c3a864f1d4d34dba89389ddc",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-070"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "연결된 Gradle 프로젝트별 배포판·JVM·빌드와 테스트 위임을 선택한다.",
+      "gates": {
+        "entry": "Settings > Build, Execution, Deployment > Gradle을 연다.",
+        "input": "연결 프로젝트를 선택하고 배포판·JVM·빌드/테스트 위임을 바꾼다.",
+        "cancel": "취소 후 이전 프로젝트 설정과 모델을 유지하는지 확인한다.",
+        "result": "재동기화·빌드·테스트에서 선택한 도구와 JVM을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-009",
+      "officialTitle": "Build tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/build-sync-tool-window.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/build-sync-tool-window.html.md",
+        "bodySha256": "4088393eaa4ce4016f21fec5bef47bfdaeef8bea041da12be270f2d3743a3a66",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-072"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "Maven·Gradle 도구창과 별도로 빌드 출력·동기화 오류를 보여 준다.",
+      "gates": {
+        "entry": "Build Project 또는 프로젝트 동기화로 Build 도구창을 연다.",
+        "input": "Build Output/Sync 탭을 바꾸고 문제 항목·재실행·중지를 조작한다.",
+        "cancel": "Stop 또는 도구창 닫기 후 실행 상태와 편집기 보존을 확인한다.",
+        "result": "오류 링크·F4가 정확한 소스 위치로 이동하는지 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-010",
+      "officialTitle": "Run/debug configurations dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configurations-dialog.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configurations-dialog.html.md",
+        "bodySha256": "bb67b16f8820ab7f6eb5232f2832abeeb1654d71c68dc435927883d19cf8039a",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "상단 실행 구성 선택기와 달리 구성 유형·기본 템플릿·저장 범위를 편집한다.",
+      "gates": {
+        "entry": "Run > Edit Configurations를 연다.",
+        "input": "구성 유형 추가·복제·삭제, 템플릿·공유·시작 전 작업을 바꾼다.",
+        "cancel": "취소 후 실행 구성 목록과 파일이 바뀌지 않는지 확인한다.",
+        "result": "저장한 구성으로 실행·디버그하고 재시작 뒤 목록을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-011",
+      "officialTitle": "Create run/debug configuration for Gradle tasks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-run-debug-configuration-gradle-tasks.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-run-debug-configuration-gradle-tasks.html.md",
+        "bodySha256": "9d328144e0515fd347b4481ceca96585ac0f6d59f129e5ffc2e5bb1bfc0b1e32",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-070",
+          "IDEA-073"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "Gradle 작업 구성은 일반 Java 실행과 다른 프로젝트·작업·시작 전 단계 입력이 있다.",
+      "gates": {
+        "entry": "Gradle 작업에서 실행 구성 만들기를 연다.",
+        "input": "연결 프로젝트, 작업, 인수와 시작 전 작업을 지정한다.",
+        "cancel": "취소 후 구성 목록에 새 항목이 없는지 확인한다.",
+        "result": "실행한 Gradle 작업과 Build/Run 출력의 대응을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-012",
+      "officialTitle": "Run Debug Configuration: JAR Application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-jar.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-debug-configuration-jar.html.md",
+        "bodySha256": "f4e348db6e3156766d8eedcbcbebaf6e8c14d4fc59f9f2dc8b66d1aa0aa94fc4",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-073"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "JAR 실행 구성은 메인 클래스 실행과 다른 JAR 경로·로그·커버리지 입력이 있다.",
+      "gates": {
+        "entry": "Run/Debug Configurations에서 JAR Application을 추가한다.",
+        "input": "JAR 경로, 인수, 환경, 로그와 커버리지 옵션을 지정한다.",
+        "cancel": "취소 후 새 구성과 실행 프로세스가 없는지 확인한다.",
+        "result": "선택한 JAR의 실행·디버그 결과와 저장값을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-013",
+      "officialTitle": "Move Members Dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/move-members-dialog.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/move-members-dialog.html.md",
+        "bodySha256": "10045844f6be5be2623bbb9aef053048670ab85a4e3a8a7a40f622ab34dc1187",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-028"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "일반 Refactor Preview 전에 대상 클래스·정적 멤버·가시성을 고른다.",
+      "gates": {
+        "entry": "정적 멤버에서 Refactor > Move 또는 F6을 연다.",
+        "input": "대상 클래스, 이동할 멤버, 가시성을 선택한다.",
+        "cancel": "취소 후 선언과 모든 사용처가 유지되는지 확인한다.",
+        "result": "대상 선언·참조 갱신·충돌 표시·Undo를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-014",
+      "officialTitle": "Rename dialog for a method",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/rename-dialog-for-a-method.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/rename-dialog-for-a-method.html.md",
+        "bodySha256": "10bf849bea406797a8f41efc8599fd2a8931ac442943cf691f9a68c91df1cec0",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-024"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "단순 이름 입력과 달리 메서드 참조·텍스트 사용처·범위를 선택한다.",
+      "gates": {
+        "entry": "메서드에서 Refactor > Rename을 연다.",
+        "input": "새 이름, 참조·주석·문자열 검색과 범위를 선택한다.",
+        "cancel": "취소 또는 미리보기 닫기 후 선언·호출부가 유지되는지 확인한다.",
+        "result": "선택한 범위의 선언·호출부 변경과 Undo를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-015",
+      "officialTitle": "Extract Interface dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-interface-dialog.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/extract-interface-dialog.html.md",
+        "bodySha256": "5fb70a00cc2ab97051b7cedf9d5ebe618301a94f734f3e4e227844669d420a42",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-031"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "추출 미리보기 전에 새 인터페이스의 멤버·패키지·적용 방식을 고른다.",
+      "gates": {
+        "entry": "클래스에서 Refactor > Extract Interface를 연다.",
+        "input": "이름, 패키지, 멤버와 원본 클래스에 적용할 방식을 선택한다.",
+        "cancel": "취소 후 새 타입과 참조 변경이 없는지 확인한다.",
+        "result": "인터페이스 파일, 구현 관계와 선택한 사용처 변화를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-016",
+      "officialTitle": "Inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inspections-settings.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inspections-settings.html.md",
+        "bodySha256": "e35a5fcef169a241538325126dfc9755911a346865a015ac288ec529c45f2762",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-038"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "일반 Settings 창 안에서 검사 프로필·심각도·스코프의 별도 수명주기가 있다.",
+      "gates": {
+        "entry": "Settings > Editor > Inspections를 연다.",
+        "input": "프로필 생성·복제·가져오기, 검사별 심각도와 스코프를 바꾼다.",
+        "cancel": "취소 후 이전 검사 프로필·진단 상태를 확인한다.",
+        "result": "적용 뒤 진단과 재시작 후 프로필 보존을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-017",
+      "officialTitle": "Language Injections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/language-injections-settings.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/language-injections-settings.html.md",
+        "bodySha256": "cf5c93cb0bca1877524b3c2d004b75f570635b9fcf4a41115666dfaff8f52526",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-119"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "주입 규칙의 언어·대상 패턴 편집은 편집기 안 일회성 주입과 다르다.",
+      "gates": {
+        "entry": "Settings > Editor > Language Injections를 연다.",
+        "input": "주입 규칙을 추가·수정·비활성화하고 적용 범위를 고른다.",
+        "cancel": "취소 후 규칙 목록과 기존 파일 강조를 확인한다.",
+        "result": "대상 문자열의 언어 강조·완성과 재시작 후 규칙을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-018",
+      "officialTitle": "Live Templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-live-templates.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-live-templates.html.md",
+        "bodySha256": "6b5d4d02aca4ad66e5a904144ce1ed5d90e1b462f1c19918902a32387c045860",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-009"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "완성 팝업과 별도로 템플릿 본문·변수·사용 문맥을 편집한다.",
+      "gates": {
+        "entry": "Settings > Editor > Live Templates를 연다.",
+        "input": "약어, 본문, 변수와 적용 문맥을 지정한다.",
+        "cancel": "취소 후 목록과 기존 약어 확장 동작을 확인한다.",
+        "result": "편집기에서 새 약어를 확장하고 저장 범위를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-019",
+      "officialTitle": "File and Code Templates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-file-and-code-templates.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-file-and-code-templates.html.md",
+        "bodySha256": "8140b9dcd38bfa7355630ae8e42e094ce76478481b3b2e498c1c155d5c666e33",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-014"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "New File 마법사와 별도로 생성 원본 템플릿을 수정한다.",
+      "gates": {
+        "entry": "Settings > Editor > File and Code Templates를 연다.",
+        "input": "템플릿 본문·이름·확장자와 변수 사용을 편집한다.",
+        "cancel": "취소 후 기존 템플릿과 생성 파일 내용을 확인한다.",
+        "result": "새 파일을 만들어 템플릿 결과와 재시작 보존을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-020",
+      "officialTitle": "Scopes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-scopes.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-scopes.html.md",
+        "bodySha256": "ca6da115e6bc1dfa611835461a6a9fa5e374e0475a1a46127f26170ac9359d7d",
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-080"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "검사·검색에서 쓰는 사용자 파일 집합을 프로젝트 트리와 패턴으로 정의한다.",
+      "gates": {
+        "entry": "Settings > Appearance & Behavior > Scopes를 연다.",
+        "input": "이름·패턴을 만들고 트리 미리보기에서 포함 범위를 조정한다.",
+        "cancel": "취소 후 기존 스코프와 적용 순서를 확인한다.",
+        "result": "검사·검색에서 새 스코프 선택과 파일 포함 결과를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-021",
+      "officialTitle": "Endpoints tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/endpoints-tool-window.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/endpoints-tool-window.html.md",
+        "bodySha256": "4f40639718423a77dfbf5d9ea3e778850ac7af007a1873d729a0fe02a286f0c5",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-065",
+          "IDEA-102"
+        ],
+        "condition": "Bundled HTTP Client plugin enabled by default; may be disabled"
+      },
+      "whyStandalone": "Spring 엔드포인트 목록·필터·요청 생성은 Services의 실행 프로세스 목록과 다르다.",
+      "gates": {
+        "entry": "View > Tool Windows > Endpoints를 연다.",
+        "input": "모듈·유형·프레임워크를 필터하고 엔드포인트를 선택한다.",
+        "cancel": "필터 초기화·창 닫기 후 소스와 요청 편집 상태 보존을 확인한다.",
+        "result": "선언 이동, 상세 패널과 생성 요청의 결과를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-022",
+      "officialTitle": "Beans tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/beans-tool-window.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/beans-tool-window.html.md",
+        "bodySha256": "d4855303f5e3c28325de244797d45f9a767a1f787312e4b23374461a8943abb1",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-053",
+          "IDEA-054"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "Bean 구조 탐색은 실행 중 Spring 서비스·Actuator 목록과 별개다.",
+      "gates": {
+        "entry": "View > Tool Windows > Beans를 연다.",
+        "input": "Bean을 선택하고 표시되는 탐색·관계 동작을 기록한다.",
+        "cancel": "선택 취소·창 닫기 후 편집 상태 보존을 확인한다.",
+        "result": "선언 또는 관계 탐색 결과를 실제 프로젝트에서 기록한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-023",
+      "officialTitle": "TODO tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/todo-tool-window.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/todo-tool-window.html.md",
+        "bodySha256": "848b9c6b62a60102928114c7ba747b7898a31c171d7fb6f53a9042e25ca023f8",
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-TODO-WINDOW-001"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "TODO 패턴·필터와 결과 탐색은 일반 Find 도구창과 다르다.",
+      "gates": {
+        "entry": "View > Tool Windows > TODO를 연다.",
+        "input": "패턴·필터를 선택하고 결과를 탐색한다.",
+        "cancel": "필터 초기화·창 닫기 후 원본 파일 상태를 확인한다.",
+        "result": "선택한 TODO 위치와 결과 집합 갱신을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-024",
+      "officialTitle": "Documentation tool window",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/documentation-tool-window.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/documentation-tool-window.html.md",
+        "bodySha256": "239e43b4bdf7df539402cd1161000aec478216325c901192072dbd29b5d27119",
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-DOCUMENTATION-WINDOW-001"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "빠른 문서 팝업과 달리 고정 도구창의 선택·닫기·갱신 흐름이 있다.",
+      "gates": {
+        "entry": "View > Tool Windows > Documentation을 연다.",
+        "input": "Java 기호를 선택하고 문서 고정·추적 동작을 조작한다.",
+        "cancel": "창 닫기·고정 해제 후 편집기 포커스를 확인한다.",
+        "result": "기호 변경·선언 이동 뒤 문서 내용과 탭 상태를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-025",
+      "officialTitle": "External tools settings",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-external-tools.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-external-tools.html.md",
+        "bodySha256": "889a825ce5bf609df9d10ed461ead489499b64de6dfa4cc7dbdc1a0bffc07976",
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-EXTERNAL-TOOLS-001"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "외부 명령의 정의·변수·실행 방식은 터미널 입력과 별도다.",
+      "gates": {
+        "entry": "Settings > Tools > External Tools를 연다.",
+        "input": "명령, 인수, 작업 디렉터리와 매크로를 추가·수정한다.",
+        "cancel": "취소 후 메뉴 항목과 저장 구성이 유지되는지 확인한다.",
+        "result": "도구 실행의 프로세스·출력·오류 표시를 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-026",
+      "officialTitle": "File Watchers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-file-watchers.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-file-watchers.html.md",
+        "bodySha256": "be405131dd8b11ac6e89d5f86aed1bc80362c30b839f789ed32d6311fb713d61",
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-GAP-FILE-WATCHERS-001",
+          "IDEA-OFFICIAL-GAP-117"
+        ],
+        "condition": "File Watchers plugin must be installed and enabled"
+      },
+      "whyStandalone": "파일 저장으로 자동 실행하는 규칙은 수동 External Tools와 다르다.",
+      "gates": {
+        "entry": "File Watchers 플러그인을 활성화한 뒤 Settings > Tools > File Watchers를 연다.",
+        "input": "파일 유형, 실행 프로그램, 인수와 트리거를 지정한다.",
+        "cancel": "취소 후 저장 이벤트에서 새 watcher가 실행되지 않는지 확인한다.",
+        "result": "대상 파일 변경 시 실행 출력과 생성 파일을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-027",
+      "officialTitle": "Server Certificates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-server-certificates.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-server-certificates.html.md",
+        "bodySha256": "cf69fe04c31c8f74bf37cf0198af7af071578baf5b5c52421e97d3059aaae2f5",
+        "verdict": "existing-gap-detail",
+        "relatedIds": [
+          "IDEA-OFFICIAL-GAP-121"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "IDE/JDK의 신뢰 인증서 관리이며 Git CLI 인증서 설정과 다르다.",
+      "gates": {
+        "entry": "Settings > Tools > Server Certificates를 연다.",
+        "input": "인증서 추가·제거와 비신뢰 인증서 경고를 조작한다.",
+        "cancel": "취소 후 신뢰 목록·연결 결과가 유지되는지 확인한다.",
+        "result": "IDE·Maven·Gradle 연결의 신뢰 결과를 확인하고 Git CLI는 별도 기록한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    },
+    {
+      "id": "IDEA-UIREF-SCREEN-103-028",
+      "officialTitle": "SSH Configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-ssh-configurations.html",
+      "bodyReview": {
+        "source": "docs/idea-ui-reference-body-review-20261202.json",
+        "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-tools-ssh-configurations.html.md",
+        "bodySha256": "5af39e618e4b4e81d72a0bdd6e53e538d4ccf5c916f7a47fd3ca53b29c528594",
+        "verdict": "existing-workflow-detail",
+        "relatedIds": [
+          "IDEA-096"
+        ],
+        "condition": null
+      },
+      "whyStandalone": "원격 개발·배포에서 재사용하는 SSH 프로필은 일회성 Git clone 입력과 다르다.",
+      "gates": {
+        "entry": "Settings > Tools > SSH Configurations를 연다.",
+        "input": "호스트, 포트, 인증 방식과 연결 옵션을 지정한다.",
+        "cancel": "취소 후 저장 프로필·원격 연결 상태를 확인한다.",
+        "result": "연결 검사와 원격 작업에서 프로필 재사용을 확인한다."
+      },
+      "status": "candidate-original-installed-unobserved"
+    }
+  ]
+}

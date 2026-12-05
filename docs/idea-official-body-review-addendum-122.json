@@ -1,0 +1,1027 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json",
+    "docs/idea-official-body-review-addendum-118.json",
+    "docs/idea-official-body-review-addendum-119.json",
+    "docs/idea-official-body-review-addendum-120.json",
+    "docs/idea-official-body-review-addendum-121.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 905,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 945,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 330,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 6
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-122-001",
+      "title": "Custom Swing component palette registration dialog",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/add-edit-palette-component.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-122-002",
+      "title": "Remote storage file explorer, editor viewer and transfer flow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-data-files.html",
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-122-003",
+      "title": "Managed and external Jupyter server configuration flow",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/configuring-jupyter-notebook.html",
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-122-004",
+      "title": "Save/load workspace contexts for tabs, bookmarks and breakpoints",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/contexts.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-122-005",
+      "title": "Swing form designer create, edit, preview and source binding",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-122-006",
+      "title": "Plugin installation by command line and custom repository",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html",
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "add-edit-palette-component.html",
+      "officialTitle": "Add/Edit palette component",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/add-edit-palette-component.html",
+      "markdownBodySha256": "dd324d2efe877bf01e3e12cf0cb22d38d5f572e3d7276d862a8dc432a5a2e786",
+      "markdownBodyBytes": 3437,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-122-001",
+        "title": "Custom Swing component palette registration dialog"
+      },
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Install Swing UI Designer; open GUI Designer Palette and Add/Edit Palette Component.",
+        "interaction": "Enter component class, form binding, icon and group in the palette component dialog.",
+        "result": "Custom Swing component appears in the selected Palette group."
+      },
+      "nextSameInputCheck": "Compare Palette context action, dialog fields, validation and resulting component.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-alibaba-oss.html",
+      "officialTitle": "Alibaba OSS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-alibaba-oss.html",
+      "markdownBodySha256": "a74af13bdb38117ee7ff24a557bc8585d1c9ffa59daa106e2ea233ba59f41257",
+      "markdownBodyBytes": 3832,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Install Remote File Systems; Big Data Tools tool window > Add connection > Alibaba OSS.",
+        "interaction": "Fill credential provider chain, scope, proxy and SSL and test/save the connection.",
+        "result": "The Alibaba OSS storage appears as a browsable Big Data Tools connection."
+      },
+      "nextSameInputCheck": "Compare provider menu, connection dialog fields, validation and tree result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-aws-s3.html",
+      "officialTitle": "AWS S3",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-aws-s3.html",
+      "markdownBodySha256": "bce5199c81973f5ab7d09a9272a226b08279a1e039abac979acabc4d558e4570",
+      "markdownBodyBytes": 4795,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Install Remote File Systems; Big Data Tools tool window > Add connection > AWS S3.",
+        "interaction": "Fill default credentials chain or credentials profile, scope, proxy and SSL and test/save the connection.",
+        "result": "The AWS S3 storage appears as a browsable Big Data Tools connection."
+      },
+      "nextSameInputCheck": "Compare provider menu, connection dialog fields, validation and tree result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-azure.html",
+      "officialTitle": "Azure",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-azure.html",
+      "markdownBodySha256": "e72286b4697854a277f5230a616995ab138f0813882814d2f5779900a01e92a6",
+      "markdownBodyBytes": 3048,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Install Remote File Systems; Big Data Tools tool window > Add connection > Azure.",
+        "interaction": "Fill Azure account authentication, storage scope and SSL and test/save the connection.",
+        "result": "The Azure storage appears as a browsable Big Data Tools connection."
+      },
+      "nextSameInputCheck": "Compare provider menu, connection dialog fields, validation and tree result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-cloudflare-r2.html",
+      "officialTitle": "Cloudflare R2",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-cloudflare-r2.html",
+      "markdownBodySha256": "b2796b2e191a93c4ff31b6084342dd1c62fce61457badf6c7b95fd72e9da7371",
+      "markdownBodyBytes": 2996,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Install Remote File Systems; Big Data Tools tool window > Add connection > Cloudflare R2.",
+        "interaction": "Fill endpoint, access keys, scope, proxy and SSL and test/save the connection.",
+        "result": "The Cloudflare R2 storage appears as a browsable Big Data Tools connection."
+      },
+      "nextSameInputCheck": "Compare provider menu, connection dialog fields, validation and tree result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-configuration.html",
+      "officialTitle": "Big Data Tools plugin",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-configuration.html",
+      "markdownBodySha256": "0a3c4da5d76a11ce3c1f9a7af734f2e41ec7f960bb2d16be999d9c1a638f118b",
+      "markdownBodyBytes": 932,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and locate Big Data Tools/Remote File Systems.",
+        "interaction": "Read compatibility and dependency status; the legacy umbrella plugin is no longer supported.",
+        "result": "Only current Remote File Systems and Big Data Tools Core routes remain documented."
+      },
+      "nextSameInputCheck": "Check plugin availability and dependencies; do not infer legacy plugin UI parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-data-files.html",
+      "officialTitle": "Work with data files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-data-files.html",
+      "markdownBodySha256": "5a656d4408d4d4f86c32f6124ba94760551111044104f20cd39757c30018607d",
+      "markdownBodyBytes": 11316,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-122-002",
+        "title": "Remote storage file explorer, editor viewer and transfer flow"
+      },
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools tool window: select a connected storage, directory or file.",
+        "interaction": "Use context menu create/copy/move/rename/upload, Find path with Tab completion, Preview, viewer columns and drag/drop confirmation.",
+        "result": "Storage tree and editor viewer reflect file operation; table preview for Parquet/ORC/Avro/CSV is explicitly unavailable."
+      },
+      "nextSameInputCheck": "Compare tree context menu, Find popup, file info/editor viewer, drag confirmation and resulting storage.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-digitalocean-spaces.html",
+      "officialTitle": "DigitalOcean Spaces",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-digitalocean-spaces.html",
+      "markdownBodySha256": "e76ffb1eb741ce5f48a71f958333f6dc7aaf09446e32f099bdfdd44a1d8ecf8f",
+      "markdownBodyBytes": 3007,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > DigitalOcean Spaces.",
+        "interaction": "Supply endpoint, access keys and project/proxy/SSL options; test and save.",
+        "result": "The storage appears in the Big Data Tools tree."
+      },
+      "nextSameInputCheck": "Compare provider-specific form, test feedback and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-flink.html",
+      "officialTitle": "Flink",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-flink.html",
+      "markdownBodySha256": "8ee2bb1e2ad0646aa08a6c837ffec2b333fbd457d4aca3d1912e1046e4b2d59d",
+      "markdownBodyBytes": 548,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and look up Flink.",
+        "interaction": "Check documented compatibility: plugin is unsupported after IDEA 2026.2.",
+        "result": "This 2026.3 page supplies no current job-monitoring UI procedure."
+      },
+      "nextSameInputCheck": "Do not count Flink job UI as an installed-base requirement.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-google-cloud-storage.html",
+      "officialTitle": "Google Cloud Storage",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-google-cloud-storage.html",
+      "markdownBodySha256": "a08313bc0848b614cc435b97c79867ca9f30d0f1a996d1297c2468b61f1cc73b",
+      "markdownBodyBytes": 2913,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > Google Cloud Storage.",
+        "interaction": "Authenticate GCloud account through browser and select Project ID; save connection.",
+        "result": "Google Cloud Storage buckets appear in tree."
+      },
+      "nextSameInputCheck": "Compare sign-in, Project ID, connection test and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-hdfs.html",
+      "officialTitle": "HDFS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-hdfs.html",
+      "markdownBodySha256": "63c27c0fd0ec889757b0b5382139f5835d08f997d39a6cad02d60b4596fb2957",
+      "markdownBodyBytes": 5105,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > HDFS.",
+        "interaction": "Set cluster URI or configuration, optional Kerberos and SSH tunnel, then test/save.",
+        "result": "HDFS directories become browsable."
+      },
+      "nextSameInputCheck": "Compare cluster selector, auth/SSH tabs, validation and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-kafka.html",
+      "officialTitle": "Kafka",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-kafka.html",
+      "markdownBodySha256": "f5b20709362b0f8ae65380d83f4f6b1606a64918b520950cad9ffca97daa1abc",
+      "markdownBodyBytes": 639,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and find Kafka.",
+        "interaction": "Install separate Kafka plugin if supported; current page refers to external documentation.",
+        "result": "No Kafka monitoring UI procedure is established by this IDEA page."
+      },
+      "nextSameInputCheck": "Record plugin availability only; do not claim same-input monitoring parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-kerberos.html",
+      "officialTitle": "Kerberos",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-kerberos.html",
+      "markdownBodySha256": "830b471749685ae40b76478e967d219e63021c56f2bda5cace2328fc11fb6580",
+      "markdownBodyBytes": 3924,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage-auth",
+      "documented": {
+        "entry": "Big Data Tools HDFS connection settings > Authentication > Kerberos.",
+        "interaction": "Choose Kerberos settings and configuration for HDFS access.",
+        "result": "Authenticated HDFS connection can browse storage or report auth error."
+      },
+      "nextSameInputCheck": "Compare Kerberos settings, account selector, error message and connection test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-linode.html",
+      "officialTitle": "Linode",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-linode.html",
+      "markdownBodySha256": "72d9963bc02299333cacc66424d8c2bce242fae11c0fb3df9b1b703515f93d04",
+      "markdownBodyBytes": 2929,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > Linode.",
+        "interaction": "Supply endpoint, keys, project scope, proxy and SSL options; test/save.",
+        "result": "Linode storage appears in connection tree."
+      },
+      "nextSameInputCheck": "Compare provider form, validation and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-local-file-system.html",
+      "officialTitle": "Local file system",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-local-file-system.html",
+      "markdownBodySha256": "e4f0f3d06b5d3d5d51fcebc90d4150f45a49893fd143ff4c540c84e1ad126f8f",
+      "markdownBodyBytes": 1646,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > Local file system.",
+        "interaction": "Select a local directory and project scope; save.",
+        "result": "Local directory appears alongside remote storages."
+      },
+      "nextSameInputCheck": "Compare directory picker, scope field and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-metastore-core.html",
+      "officialTitle": "Metastore Core",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-metastore-core.html",
+      "markdownBodySha256": "fabb4a3ef302f7d68be7658ddf66f409a581ec9a6aab6bbfca390e5f2617d042",
+      "markdownBodyBytes": 596,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and locate Metastore Core.",
+        "interaction": "Read unsupported plugin status for current IDEA 2026.3.",
+        "result": "No current Hive/Glue/YARN/EMR/Dataproc UI workflow is established by this page."
+      },
+      "nextSameInputCheck": "Do not count obsolete Metastore UI as installed-base parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-minio.html",
+      "officialTitle": "MinIO",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-minio.html",
+      "markdownBodySha256": "30d06411eb7850c758e5c3a5b72b621e257120ffd76fe756be0e4d5f90e71849",
+      "markdownBodyBytes": 2959,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > MinIO.",
+        "interaction": "Supply S3-compatible endpoint and credentials, scope, proxy and SSL; test/save.",
+        "result": "MinIO buckets appear in tree."
+      },
+      "nextSameInputCheck": "Compare endpoint/auth fields, test feedback and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-remote-file-systems.html",
+      "officialTitle": "Remote File Systems",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-remote-file-systems.html",
+      "markdownBodySha256": "1ae1c02eb513c67f10104ba210e364b5d3a30c83bdedf5ad612247742b76f835",
+      "markdownBodyBytes": 2504,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin",
+      "documented": {
+        "entry": "Settings > Plugins > Remote File Systems, then View > Tool Windows > Big Data Tools.",
+        "interaction": "Install plugin with Big Data Tools Core dependency and open tool window.",
+        "result": "Remote storage providers are offered through one tree and connection settings."
+      },
+      "nextSameInputCheck": "Compare plugin entitlement/dependency, tool-window stripe and provider list.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-sftp.html",
+      "officialTitle": "SFTP",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-sftp.html",
+      "markdownBodySha256": "7fcd78066d18ac81a45bfce603e408a01e83bf28fe6da4cb5c2e4f433c6a5cdf",
+      "markdownBodyBytes": 3634,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > SFTP.",
+        "interaction": "Select an SSH configuration and optional custom server command; test/save.",
+        "result": "SFTP server files appear in Big Data Tools tree."
+      },
+      "nextSameInputCheck": "Compare SSH configuration picker, command field and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-spark.html",
+      "officialTitle": "Spark",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-spark.html",
+      "markdownBodySha256": "773013ab65dcbba18e912ee44b297c7fad548f64afafec690c88c1f8e327942c",
+      "markdownBodyBytes": 575,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and look up Spark.",
+        "interaction": "Check documented compatibility: plugin is unsupported after IDEA 2026.2.",
+        "result": "This page supplies no current Spark job UI procedure."
+      },
+      "nextSameInputCheck": "Do not infer job submission UI from obsolete-plugin status.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-support.html",
+      "officialTitle": "Big Data Tools",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-support.html",
+      "markdownBodySha256": "59d42195e43031700cbc2b99fa1cebabf42e2ab2e90cb7a87bc982a3f7c3de61",
+      "markdownBodyBytes": 3052,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Install Remote File Systems and open right-side Big Data Tools window or View > Tool Windows > Big Data Tools.",
+        "interaction": "Use toolbar Add/Delete/Refresh/Settings/Find/Open in Editor; configure under Settings > Tools > Big Data Tools.",
+        "result": "Connections are controlled from the window and settings page."
+      },
+      "nextSameInputCheck": "Compare right tool-window stripe, toolbar order and Settings page.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-tencent-cos.html",
+      "officialTitle": "Tencent COS",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-tencent-cos.html",
+      "markdownBodySha256": "47202b9d5e42f1bc96ffbd8a10f14d534a6b6f860bf776b2b6f67258feba3ff4",
+      "markdownBodyBytes": 2884,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > Tencent COS.",
+        "interaction": "Enter endpoint/keys, scope, proxy and SSL; test/save.",
+        "result": "Tencent COS buckets appear in tree."
+      },
+      "nextSameInputCheck": "Compare provider form, validation and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-yandex-object-storage.html",
+      "officialTitle": "Yandex Object Storage",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-yandex-object-storage.html",
+      "markdownBodySha256": "d31e171e3f92b78281489c6b8c134da55ad3a16feccc4fa3fa572f2c1a4eacdc",
+      "markdownBodyBytes": 3216,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-storage",
+      "documented": {
+        "entry": "Big Data Tools > Add connection > Yandex Object Storage.",
+        "interaction": "Enter endpoint/keys, scope, proxy and SSL; test/save.",
+        "result": "Yandex storage appears in tree."
+      },
+      "nextSameInputCheck": "Compare provider form, validation and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "big-data-tools-zeppelin-notebooks.html",
+      "officialTitle": "Zeppelin",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/big-data-tools-zeppelin-notebooks.html",
+      "markdownBodySha256": "86e6a429885302f61be207012764146f98c5766e3ac54e6d14d5f98e82c24859",
+      "markdownBodyBytes": 585,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and look up Zeppelin.",
+        "interaction": "Check documented compatibility: plugin is unsupported after IDEA 2023.3.",
+        "result": "This current page supplies no Zeppelin notebook UI procedure."
+      },
+      "nextSameInputCheck": "Do not infer supported Zeppelin UI from obsolete plugin.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "code-with-me.html",
+      "officialTitle": "Getting started with Code With Me",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/code-with-me.html",
+      "markdownBodySha256": "e2617b1936489f81adcc6b32fc871ba401dcbbef41dc306617f6ccac532a2cfd",
+      "markdownBodyBytes": 786,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Open Settings > Plugins and locate Code With Me.",
+        "interaction": "Check separate plugin compatibility: latest listed compatible IDEA is 2026.1.",
+        "result": "This 2026.3 page gives no current collaboration UI procedure."
+      },
+      "nextSameInputCheck": "Check availability only; keep original UI observation unknown.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "components-properties.html",
+      "officialTitle": "Component properties",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/components-properties.html",
+      "markdownBodySha256": "9a4dab9ff19dc2c04ba5ff4c5380e4d6708f66dfcd3fa8b3b7ec4306a1a18b68",
+      "markdownBodyBytes": 11722,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Open a .form with Swing UI Designer; select component.",
+        "interaction": "Edit code binding, sizing, alignment and component properties in Property inspector.",
+        "result": "Selected component and bound class update from property changes."
+      },
+      "nextSameInputCheck": "Compare property categories, value editors and form/source effect.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "components-treeview.html",
+      "officialTitle": "Component Tree",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/components-treeview.html",
+      "markdownBodySha256": "608f1f2774844b27d0f968004c82827f42a74ee3a193f99dafeaf7924f37cda4",
+      "markdownBodyBytes": 1978,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Open a .form in Swing UI Designer and focus Component Tree.",
+        "interaction": "Expand containment hierarchy, multi-select or drag components between containers.",
+        "result": "Form selection and containment mirror the tree."
+      },
+      "nextSameInputCheck": "Compare tree placement, selection sync and drag result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-jupyter-notebook.html",
+      "officialTitle": "Manage Jupyter notebook servers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-jupyter-notebook.html",
+      "markdownBodySha256": "30bded406ffce95828fb2f83f8ef9ffff776047425883e2ac5cd6cd9f140db87",
+      "markdownBodyBytes": 12489,
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-122-003",
+        "title": "Managed and external Jupyter server configuration flow"
+      },
+      "workGroup": "jupyter-server",
+      "documented": {
+        "entry": "Open Jupyter tool window or Project context menu > New > Jupyter connection.",
+        "interaction": "Add Managed or External server, configure executable/URL/token/SSH and Test connection; remove via configuration window.",
+        "result": "Server node and notebook access appear in Project/Jupyter views."
+      },
+      "nextSameInputCheck": "Compare add popup, Managed/External settings branches, Test connection and remove flow.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "contexts.html",
+      "officialTitle": "Contexts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/contexts.html",
+      "markdownBodySha256": "354881e936c3eb768138f2f8f86ab93048735fe1493133e10a1bb03b5489c103",
+      "markdownBodyBytes": 2683,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-122-004",
+        "title": "Save/load workspace contexts for tabs, bookmarks and breakpoints"
+      },
+      "workGroup": "tasks-contexts",
+      "documented": {
+        "entry": "Install Issue Trackers; Tools > Tasks & Contexts > Save Context.",
+        "interaction": "Name a context, then Load Context popup, Clear Context or Remove; capture tabs, bookmarks and breakpoints.",
+        "result": "Saved workspace context restores selected editor and navigation state."
+      },
+      "nextSameInputCheck": "Compare menu, Save dialog, Load popup and restore/clear results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "design-gui-using-swing.html",
+      "officialTitle": "Tutorial: Build UI using Swing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/design-gui-using-swing.html",
+      "markdownBodySha256": "ac1b52450942034d80b568094db03bfce6103ab8528690be243f174e2d64b98a",
+      "markdownBodyBytes": 13513,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-122-005",
+        "title": "Swing form designer create, edit, preview and source binding"
+      },
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Install Swing UI Designer; Project tool window > New > GUI Form.",
+        "interaction": "Create bound class, place Palette components, inspect tree/properties, preview and set look and feel.",
+        "result": "Form and Java binding are created; preview shows the assembled UI."
+      },
+      "nextSameInputCheck": "Compare New GUI Form dialog, four-pane layout, Palette drag, preview and bound source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "detecting-and-fixing-data-issues.html",
+      "officialTitle": "Detect and fix data issues",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/detecting-and-fixing-data-issues.html",
+      "markdownBodySha256": "4cf7ecdc866b96bc2180c3593d6510fbf0e5689eef22417f7c7106ac3c51f448",
+      "markdownBodyBytes": 7938,
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jupyter-dataframe",
+      "documented": {
+        "entry": "Open a pandas DataFrame viewer and its Dataset Issues toolbar button.",
+        "interaction": "Inspect missing values, duplicates, outliers and constant columns; apply offered fixes.",
+        "result": "DataFrame quality issues are highlighted and can be corrected."
+      },
+      "nextSameInputCheck": "Compare Dataset Quality Issues dialog and DataFrame changes; this is not a database result grid.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "editing-jupyter-notebook-files.html",
+      "officialTitle": "Create and edit Jupyter notebooks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editing-jupyter-notebook-files.html",
+      "markdownBodySha256": "10155d829e31e8aee99eabb6db3f61b7be1baee811d7f99f056206576bf6cc65",
+      "markdownBodyBytes": 16854,
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jupyter-editor",
+      "documented": {
+        "entry": "Project context menu > New > Jupyter Notebook or open an .ipynb file.",
+        "interaction": "Switch edit/command mode; add/run/move Markdown and code cells, convert/export notebook and edit toolbar.",
+        "result": "Notebook cells, outputs and converted Python file update."
+      },
+      "nextSameInputCheck": "Compare notebook toolbar, mode keyboard behavior, context actions and output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "form-workspace.html",
+      "officialTitle": "Form workspace",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/form-workspace.html",
+      "markdownBodySha256": "28ecd33e4734ee8f059248316d7783619f1dcd1dac6a2eef933e3ffe67ed4026",
+      "markdownBodyBytes": 3342,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Open a .form; use the central Swing form workspace context menu.",
+        "interaction": "Place components and invoke Preview, Show Grid/Tags, Jump to Source, Duplicate, Morph, Surround or listener actions.",
+        "result": "Canvas, selection and Java binding reflect the action."
+      },
+      "nextSameInputCheck": "Compare central canvas layout and each context-menu branch.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "how-to-use-wsl-development-environment-in-product.html",
+      "officialTitle": "WSL",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/how-to-use-wsl-development-environment-in-product.html",
+      "markdownBodySha256": "ab0d583c8d8622f8cd557fd593058c4352668c77927cb64bb8765a2fd811abd0",
+      "markdownBodyBytes": 13609,
+      "relatedRequirementIds": [
+        "IDEA-097",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "wsl-project",
+      "documented": {
+        "entry": "Welcome > Connect to Remote or File > Connect to Remote; choose WSL.",
+        "interaction": "Create/open project in WSL filesystem, select instance/location/JDK/build, or configure Run on > WSL.",
+        "result": "Project opens with remote environment and run target."
+      },
+      "nextSameInputCheck": "Compare Welcome/File entry, WSL instance wizard, location settings and Run target.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "inspector.html",
+      "officialTitle": " Property inspector",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/inspector.html",
+      "markdownBodySha256": "6a5ad93f9e926fff6c31ce2438e1815a9b5633a784ef5d70b028320293fb7fc7",
+      "markdownBodyBytes": 3178,
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "swing-designer",
+      "documented": {
+        "entry": "Open Swing GUI form and select component; focus Property inspector.",
+        "interaction": "Change basic/expert and layout values, open value dialog, Restore Default, Quick Documentation or Jump to Source.",
+        "result": "Property value and form layout update; source/docs action navigates."
+      },
+      "nextSameInputCheck": "Compare inspector groups, Expert toggle, editors and context menu.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "install-plugins-from-the-command-line.html",
+      "officialTitle": "Install plugins from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/install-plugins-from-the-command-line.html",
+      "markdownBodySha256": "9e6862d897b321178dbe0fddfcc4eb79f17d02b84bf9177a30e8164231802222",
+      "markdownBodyBytes": 4695,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-122-006",
+        "title": "Plugin installation by command line and custom repository"
+      },
+      "workGroup": "plugin-cli",
+      "documented": {
+        "entry": "Quit IDE and invoke idea64.exe installPlugins from the Windows command line.",
+        "interaction": "Provide plugin IDs and optional repository URL; restart IDE after installation.",
+        "result": "Plugin is installed into IDE plugin directory and appears at next launch."
+      },
+      "nextSameInputCheck": "Compare CLI syntax/result, first-launch settings-import effect and plugin listing.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "interactive-js-widgets.html",
+      "officialTitle": "Use interactive widgets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/interactive-js-widgets.html",
+      "markdownBodySha256": "888bc8d3007a07ba3cd618d2a3f508f1b3838eba11314e6a8d73a2d74d85e929",
+      "markdownBodyBytes": 2489,
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jupyter-editor",
+      "documented": {
+        "entry": "Open a Jupyter notebook and write a supported JavaScript widget in a code cell.",
+        "interaction": "Run cell, grant/handle notebook security requirements and interact with rendered control.",
+        "result": "Widget is rendered with interactive state in notebook output."
+      },
+      "nextSameInputCheck": "Compare supported widget rendering, trust/security prompt and live interaction.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jshell-console.html",
+      "officialTitle": "JShell Console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jshell-console.html",
+      "markdownBodySha256": "0853e20e89f1f31b077414c3c161f7f08396bbc900c13afcdbf7d7479b6e97cf",
+      "markdownBodyBytes": 609,
+      "relatedRequirementIds": [
+        "IDEA-049",
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin-status",
+      "documented": {
+        "entry": "Tools > JShell Console is documented only for an optional JShell plugin.",
+        "interaction": "Check plugin availability; current page links procedural help to IDEA 2025.2.",
+        "result": "No bundled JShell UI procedure is established by 2026.3 page."
+      },
+      "nextSameInputCheck": "Check optional plugin state without claiming bundled console parity.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jupyter-notebook-support.html",
+      "officialTitle": "Jupyter notebook support",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jupyter-notebook-support.html",
+      "markdownBodySha256": "7d41958cfcfccaf72151031fc56b109cbaf0eb63aadd6c96639c46ae60d35758",
+      "markdownBodyBytes": 15530,
+      "relatedRequirementIds": [
+        "IDEA-110"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "jupyter-editor",
+      "documented": {
+        "entry": "Open an .ipynb notebook; use notebook toolbar, cell toolbar, Jupyter tool window and Variables window.",
+        "interaction": "Run cells, customize sticky/cell toolbar under Settings, open console, inspect variables.",
+        "result": "Cells execute and outputs/variables update in companion views."
+      },
+      "nextSameInputCheck": "Compare editor toolbar, cell actions, settings, console and variables window.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "linkedin-connected-apps.html",
+      "officialTitle": "LinkedIn Connected Apps",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/linkedin-connected-apps.html",
+      "markdownBodySha256": "e930be2913ee1aabae5bca7cb44a3f07755ebd5a26b7fe16c812e0b7a5de8d33",
+      "markdownBodyBytes": 5874,
+      "relatedRequirementIds": [
+        "IDEA-114"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "optional-plugin",
+      "documented": {
+        "entry": "Install LinkedIn Connected Apps; open its IDE widget.",
+        "interaction": "View proficiency level, share badge or use widget More > Disconnect from LinkedIn.",
+        "result": "Profile widget and LinkedIn connection state update."
+      },
+      "nextSameInputCheck": "Compare widget placement, proficiency flow and disconnect confirmation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

@@ -4,6 +4,7 @@ const { identifier } = require('./schema-rename');
 const { qualifiedSqlName } = require('./object-reference');
 
 const prefix = 'rocketbrain.schemaCatalog.';
+const allNamespacesKey = prefix + 'allNamespaces.v1';
 const maxSchemas = 16;
 const maxExcluded = 500;
 const maxVisiblePages = 5;
@@ -15,6 +16,8 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   let generation = 0;
   let disposed = false;
   let pending = Promise.resolve();
+  let namespacePageCount = 1;
+  const allNamespacesEnabled = () => context.workspaceState.get(allNamespacesKey) === true;
 
   function frame() {
     const live = database.liveCatalogIdentity();
@@ -52,7 +55,8 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     const names = [];
     let after = '';
     let kinds = [];
-    for (let page = 0; page < maxVisiblePages; page++) {
+    const pages = maxVisiblePages * (allNamespacesEnabled() ? namespacePageCount : 1);
+    for (let page = 0; page < pages; page++) {
       const observed = await objectSources.listSchemas({ after });
       guard(offer);
       names.push(...observed.items.map(item => item.name));
@@ -74,6 +78,44 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     });
     invalidate();
     return ordered;
+  }
+
+  async function setAllNamespaces(enabled) {
+    if (typeof enabled !== 'boolean') throw Error('Choose whether to show all namespaces.');
+    if (allNamespacesEnabled() === enabled) return enabled;
+    await context.workspaceState.update(allNamespacesKey, enabled);
+    namespacePageCount = 1;
+    invalidate();
+    return enabled;
+  }
+
+  async function loadMoreNamespaces(offer = frame()) {
+    if (!allNamespacesEnabled()) throw Error('Enable All Namespaces first.');
+    const inventory = await queued(offer, () => availableSchemas(offer));
+    if (!inventory.truncated) return false;
+    namespacePageCount++;
+    invalidate();
+    return true;
+  }
+
+  async function introspectSchema(item) {
+    if (item?.kind !== 'uninspectedSchema') throw Error('Choose an uninspected schema in Database Explorer.');
+    const offer = item?.schemaCatalogOffer;
+    guard(offer);
+    if (!allNamespacesEnabled()) throw Error('Enable All Namespaces first.');
+    const name = identifier(item?.schemaName, { table: true });
+    const { selected, changed } = await queued(offer, async () => {
+      const inventory = await availableSchemas(offer);
+      if (!inventory.names.includes(name)) throw Error('Choose a schema visible to the current account.');
+      const { schemas, excluded } = settings(offer);
+      if (schemas.includes(name)) return { selected: schemas, changed: false };
+      if (schemas.length >= maxSchemas) throw Error('Choose up to 16 visible schemas.');
+      const selected = [...schemas, name];
+      await context.workspaceState.update(prefix + offer.connection, { schemas: selected, excluded });
+      return { selected, changed: true };
+    });
+    if (changed) invalidate();
+    return selected;
   }
 
   async function list(schema, kind, after = '', offer = frame()) {
@@ -228,6 +270,17 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
         placeHolder: visible.truncated ? 'Showing the first 500 visible schemas' : 'Select schemas to explore together' });
       if (desired) return select(desired.map(item => item.label), offer);
     }),
+    command('viewOptions', async () => {
+      const enabled = allNamespacesEnabled();
+      const option = await vscode.window.showQuickPick([
+        { label: `${enabled ? '$(check) ' : ''}All Namespaces`, id: 'allNamespaces',
+          description: enabled ? 'On' : 'Off' }
+      ], { title: 'View Options', placeHolder: 'Choose a Database Explorer view option' });
+      if (option?.id === 'allNamespaces') return setAllNamespaces(!enabled);
+    }),
+    command('toggleAllNamespaces', value => setAllNamespaces(value === undefined ? !allNamespacesEnabled() : value)),
+    command('loadMoreNamespaces', item => loadMoreNamespaces(item?.schemaCatalogOffer ?? frame())),
+    command('introspectSchema', introspectSchema),
     command('open', item => open(item?.object, item?.offer)),
     command('copyReference', item => {
       item ??= view?.visible ? view.activeItem : undefined;
@@ -263,6 +316,8 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }));
 
   return { select, list, open, setExcluded, reveal, onDidChange: events.event,
+    allNamespacesEnabled, setAllNamespaces, loadMoreNamespaces, introspectSchema,
+    currentOffer: frame,
     captureFocusedSchema() {
       const item = view?.visible && view.activeItem;
       if (!item?.offer || !item.object && !item.objectKind && item.contextValue !== 'rocketbrain.schemaCatalogSchema') return;

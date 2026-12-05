@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "baseAssessment": "docs/datagrip-six-screen-source-delta-107.json",
+  "scope": "Source-only change for the remaining two DataGrip diagnostics screen routes. The original and installed applications have not been compared by the same input.",
+  "changes": [
+    {
+      "id": "jdbc-log-settings",
+      "before": "no-route-found",
+      "after": "partial",
+      "evidence": [
+        "src/db/jdbc-connection-diagnostics.js",
+        "src/db/jdbc-driver-log-capture.js",
+        "src/db/jdbc-vscode.js",
+        "runtime/jdbc/DriverWorker.java",
+        "package.json",
+        "test/jdbc-connection-diagnostics.test.js",
+        "test/jdbc-driver-log-capture.test.js",
+        "test/jdbc-driver-jul-live.test.js",
+        "docs/datagrip-jdbc-log-settings-source-107.md"
+      ],
+      "bound": "The data source Diagnostics menu opens JDBC Log Settings. Approved pgJDBC, MariaDB and MySQL drivers can enable a bounded in-memory JUL event metadata capture with level filtering; connection attempt summaries remain separate. Original messages, custom JUL configuration, extra path, output file and other providers remain unsupported. MySQL driver catalog succeeded live; MariaDB emitted events but its catalog failed with the same S1009 when logging was off."
+    },
+    {
+      "id": "introspector-diagnostic-files",
+      "before": "no-route-found",
+      "after": "partial",
+      "evidence": [
+        "src/db/database-explorer-actions-vscode.js",
+        "src/db/introspector-diagnostics.js",
+        "package.json",
+        "test/datagrip-introspector-diagnostics.test.js",
+        "test/datagrip-introspector-live.manual.integration.test.js",
+        "docs/datagrip-introspector-diagnostics-source-108.md"
+      ],
+      "bound": "An active MySQL/MariaDB source offers Diagnostics > Generate Introspector Diagnostic Files and writes redacted dataSource.txt, introspector.txt and model.xml from the loaded catalog. The notification opens the output directory. The format and provider range are bounded and no original operation profile is captured."
+    }
+  ],
+  "assessmentCountsAfter": {
+    "present-bounded": 4,
+    "partial": 2,
+    "no-route-found": 0
+  },
+  "originalInstalledObserved": 0,
+  "rocketbrainInstalledObserved": 0,
+  "pairedAccepted": 0,
+  "existingSupplemental25GateIncrease": 0,
+  "canonicalP0ScreenGateIncrease": 0
+}

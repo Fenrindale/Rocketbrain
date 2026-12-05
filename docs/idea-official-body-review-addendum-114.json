@@ -1,0 +1,991 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 585,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 625,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 650,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 4
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-114-001",
+      "title": "Editor and project bookmarks with mnemonic and lists",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html",
+      "relatedRequirementIds": [
+        "IDEA-004"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-114-002",
+      "title": "Encapsulate Java fields and rewrite accessors",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/encapsulate-fields.html",
+      "relatedRequirementIds": [
+        "IDEA-025",
+        "IDEA-033"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-114-003",
+      "title": "Make Java method or inner class static with usage updates",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html",
+      "relatedRequirementIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-114-004",
+      "title": "Replace Java constructor with factory method",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html",
+      "relatedRequirementIds": [
+        "IDEA-033",
+        "IDEA-034"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "altering-the-program-s-execution-flow.html",
+      "officialTitle": "Alter the program's execution flow",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/altering-the-program-s-execution-flow.html",
+      "markdownBodySha256": "ef234b16b7f8875e4b90fec83649f7714e7e90885f73b1d932ccbc75c8ed0724",
+      "markdownBodyBytes": 9971,
+      "relatedRequirementIds": [
+        "IDEA-076",
+        "IDEA-080",
+        "IDEA-081"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "debugger-control",
+      "documented": {
+        "entry": "Pause a Java debug session at a breakpoint and open Frames or breakpoint properties.",
+        "interaction": "Return to an earlier frame, use a non-suspending expression, force return or throw, and reload modified classes.",
+        "result": "The suspended process takes the selected alternative flow or applies supported class changes."
+      },
+      "nextSameInputCheck": "Compare Frames context actions, breakpoint expression fields, Force Return/Throw and HotSwap outcomes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "analyze-objects-in-the-jvm-heap.html",
+      "officialTitle": "Analyze objects in the JVM heap",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/analyze-objects-in-the-jvm-heap.html",
+      "markdownBodySha256": "5a11ef82566e44cfaca4042b3c479f5e4d02dcca90e0dd7031e3405092420f5c",
+      "markdownBodyBytes": 6699,
+      "relatedRequirementIds": [
+        "IDEA-088"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "debugger-memory",
+      "documented": {
+        "entry": "Pause a JVM debug session and open the Memory tab.",
+        "interaction": "Load classes and object counts on demand, sort/search classes, inspect instances and compare counts between stops.",
+        "result": "The Memory view shows live object counts and differences for the selected class."
+      },
+      "nextSameInputCheck": "Compare Memory tab, Load classes, class/instance drilldown and two-stop difference view.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "analyzing-data-flow.html",
+      "officialTitle": "Analyze data flow",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/analyzing-data-flow.html",
+      "markdownBodySha256": "8556800406decb027295156a6089d0ee3fd85fc1a806ab59f49e5b952bad368d",
+      "markdownBodyBytes": 5489,
+      "relatedRequirementIds": [
+        "IDEA-020"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "static-analysis",
+      "documented": {
+        "entry": "Place the caret on an identifier and open Code > Analyze Code > Data Flow to Here or from Here.",
+        "interaction": "Choose analysis scope and test-source inclusion, inspect possible values and refresh or export results.",
+        "result": "The analysis view traces producers or consumers for the selected symbol."
+      },
+      "nextSameInputCheck": "Compare caret selection, to/from actions, scope dialog, result tree and export.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "analyzing-duplicates.html",
+      "officialTitle": "Analyze duplicates",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/analyzing-duplicates.html",
+      "markdownBodySha256": "d1fdb1d50432975224519773f2625ee310cdc56aef9a66cec890054f75b7b86d",
+      "markdownBodyBytes": 12043,
+      "relatedRequirementIds": [
+        "IDEA-039"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "inspection",
+      "documented": {
+        "entry": "Open Editor > Inspections > Duplicated code fragment or a duplicate-analysis action.",
+        "interaction": "Select profile/scope and ignore-name/value settings, then examine duplicate groups.",
+        "result": "Similar fragments are highlighted or listed with navigation to their sources."
+      },
+      "nextSameInputCheck": "Compare inspection configuration, duplicate scope/settings dialog and source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "annotation-processors-support.html",
+      "officialTitle": "Configure annotation processors",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/annotation-processors-support.html",
+      "markdownBodySha256": "533cb3e2c97c2bf3d36d576a591383e8dd1d55e0ef8e49de46f66bfd0ea1b303",
+      "markdownBodyBytes": 5973,
+      "relatedRequirementIds": [
+        "IDEA-050",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-build",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Compiler > Annotation Processors.",
+        "interaction": "Create an annotation profile, assign modules, enable processing and configure processor path or generated-source output.",
+        "result": "Processor-generated sources are recognized for assigned modules after build/import."
+      },
+      "nextSameInputCheck": "Compare profile creation, module assignment, processor path/output controls and generated source roots.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "apply-changes-from-one-branch-to-another.html",
+      "officialTitle": "Merge, rebase, or cherry-pick to apply changes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/apply-changes-from-one-branch-to-another.html",
+      "markdownBodySha256": "cb415ccf8de920606c113f6b83fe9f76a152db4bdd48b53bcdae095bc5ef4f76",
+      "markdownBodyBytes": 31514,
+      "relatedRequirementIds": [
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-branch",
+      "documented": {
+        "entry": "Open Git > Branches or the Branches pane in the Git tool window.",
+        "interaction": "Merge, rebase, cherry-pick commits or apply selected changes/files between branches.",
+        "result": "The current branch receives the selected changes; conflicts open the merge flow if needed."
+      },
+      "nextSameInputCheck": "Compare merge/rebase/cherry-pick entry, branch picker, options and conflict result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "artifacts.html",
+      "officialTitle": "Artifacts reference",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/artifacts.html",
+      "markdownBodySha256": "cbf0af129c5df857362d1dfe5ad7412ec12cc6740d8e59ba58f02f1536c58880",
+      "markdownBodyBytes": 1927,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "build-artifact",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts.",
+        "interaction": "Inspect artifact name, type, output directory and layout fields on the reference page.",
+        "result": "The Artifacts page defines the artifact configuration used by Build Artifacts."
+      },
+      "nextSameInputCheck": "Compare Artifacts page controls and type/layout/output fields; use the linked procedure for creation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "bookmarks.html",
+      "officialTitle": "Bookmarks",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/bookmarks.html",
+      "markdownBodySha256": "de410fa4925d5b6a4d2f565efcc1fb931ac8fe44ce532081bf2273e4cef52f74",
+      "markdownBodyBytes": 17985,
+      "relatedRequirementIds": [
+        "IDEA-004"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-114-001",
+        "title": "Editor and project bookmarks with mnemonic and lists"
+      },
+      "workGroup": "navigation",
+      "documented": {
+        "entry": "Place the caret on a line or select a project item and invoke Bookmark actions.",
+        "interaction": "Add anonymous or mnemonic bookmarks, organize lists, navigate, rename and delete bookmarks.",
+        "result": "Bookmarks appear in the Bookmarks tool window and return to their saved locations."
+      },
+      "nextSameInputCheck": "Compare line/project bookmark actions, mnemonic popup, tool window lists and branch switching.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "change-class-signature-dialog.html",
+      "officialTitle": "Change Class Signature dialog",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/change-class-signature-dialog.html",
+      "markdownBodySha256": "b90c04c38a98a9652447455fba95be40aac75af9682fc3b8aac8fbaeb6806a12",
+      "markdownBodyBytes": 2481,
+      "relatedRequirementIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Select a Java class and invoke Refactor > Change Signature.",
+        "interaction": "Add, remove, reorder or bound type parameters and choose Preview or Refactor.",
+        "result": "The class declaration and its usages adopt the new generic signature."
+      },
+      "nextSameInputCheck": "Compare parameter table, default/bound controls, Preview and applied type arguments.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "change-signature.html",
+      "officialTitle": "Change signature",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/change-signature.html",
+      "markdownBodySha256": "aafef164612cfad36730ec7a44a44ac22ec3b1507d8b8e97fedb1400154348a0",
+      "markdownBodyBytes": 14451,
+      "relatedRequirementIds": [
+        "IDEA-029",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Select a class or method and invoke Refactor > Change Signature, or edit parameters in place.",
+        "interaction": "Modify name, parameters, exceptions or type parameters; propagate through calls and preview changes.",
+        "result": "Declarations, overriding implementations and applicable call sites update together."
+      },
+      "nextSameInputCheck": "Compare inlay hint, Ctrl+F6 dialog, propagation options, preview and call-site edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "class-diagram.html",
+      "officialTitle": "UML class diagrams",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/class-diagram.html",
+      "markdownBodySha256": "d4358fea0c9f5c23dd6ba8c1451ca89e26ff53af6029cac311cd3b417b8f7b80",
+      "markdownBodyBytes": 11336,
+      "relatedRequirementIds": [
+        "IDEA-022"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-analysis",
+      "documented": {
+        "entry": "Right-click a package in Project and choose Diagrams > Show Diagram > Java Class Diagram.",
+        "interaction": "Inspect relationships, manage visible nodes and navigate from diagram elements to source.",
+        "result": "The UML view displays classes and their dependencies for the chosen scope."
+      },
+      "nextSameInputCheck": "Compare diagram entry, node/edge types, filters and source navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "coding-assistance-for-rest-development.html",
+      "officialTitle": "Coding assistance for REST development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/coding-assistance-for-rest-development.html",
+      "markdownBodySha256": "2b45b9765e103d5cdef690c3165d178087b941b003e7467eca9eef695e013c79",
+      "markdownBodyBytes": 3327,
+      "relatedRequirementIds": [
+        "IDEA-065",
+        "IDEA-102"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-web",
+      "documented": {
+        "entry": "Open a REST resource method or the built-in HTTP Client editor.",
+        "interaction": "Inspect MIME completion, REST annotation inspections/quick fixes and request editing.",
+        "result": "The editor offers REST-specific diagnostics and HTTP request assistance."
+      },
+      "nextSameInputCheck": "Compare annotation quick fixes, MIME completion and linked HTTP Client entry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "commit-and-push-changes.html",
+      "officialTitle": "Commit and push changes to Git repository",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/commit-and-push-changes.html",
+      "markdownBodySha256": "51a7ec7dd7fbe7f37cef4a6294aef67453e2e4f9c5a3019023e47ee6bd717d3f",
+      "markdownBodyBytes": 32205,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-commit",
+      "documented": {
+        "entry": "Open the Commit tool window for a Git project.",
+        "interaction": "Select files or hunks, enter a message, run checks, commit, then use Push to choose remote/branch.",
+        "result": "The local commit appears in Log and is sent to the selected remote after push."
+      },
+      "nextSameInputCheck": "Compare Commit selections, partial-file staging, checks, Push dialog and Log/remote state.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "commit-dialog.html",
+      "officialTitle": "Commit",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/commit-dialog.html",
+      "markdownBodySha256": "15c2339992282a83fd7290e15332b5548aa21bdec25bbc6d14b28ce92ade9c5f",
+      "markdownBodyBytes": 3652,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-settings",
+      "documented": {
+        "entry": "Open Settings > Version Control > Commit.",
+        "interaction": "Configure initial message behavior, message inspections and pre-commit checks such as formatting or tests.",
+        "result": "Later commits apply the selected checks and message behavior."
+      },
+      "nextSameInputCheck": "Compare Commit settings fields and visible checks when committing a change.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "compare-profiler-snapshots.html",
+      "officialTitle": "Compare profiler snapshots",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/compare-profiler-snapshots.html",
+      "markdownBodySha256": "f905f845ad2240d9cd48b026ce7eccbab044292d0b06d2d915bf1f2695f610a8",
+      "markdownBodyBytes": 2553,
+      "relatedRequirementIds": [
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-analysis",
+      "documented": {
+        "entry": "Open two profiler snapshots and select one snapshot tab.",
+        "interaction": "Choose Compare With Baseline and select the other snapshot.",
+        "result": "Profiler views display differences between the selected snapshot and baseline."
+      },
+      "nextSameInputCheck": "Compare two-snapshot picker, baseline label and changed method metrics.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "comparing-deployed-files-and-folders-with-their-local-versions.html",
+      "officialTitle": "Compare deployed files and folders with their local versions",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/comparing-deployed-files-and-folders-with-their-local-versions.html",
+      "markdownBodySha256": "a4e558b7938fa9997b78818b51032c32b077c75529a20a101765165c4cd95881",
+      "markdownBodyBytes": 13538,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Open Tools > Deployment > Browse Remote Host and select a configured server.",
+        "interaction": "Compare remote and local files or folders in Diff Viewer, then synchronize selected differences.",
+        "result": "The viewer shows differences and the selected transfer updates the appropriate side."
+      },
+      "nextSameInputCheck": "Compare Remote Host tree, remote/local compare actions, folder diff and synchronization controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "comparing-file-versions.html",
+      "officialTitle": "Compare file and folder versions using Diff viewer",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/comparing-file-versions.html",
+      "markdownBodySha256": "044f58913ca2d2d73cc8e97312a890aa3737a19ed03c135603a9157dd29e22f1",
+      "markdownBodyBytes": 12237,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-diff",
+      "documented": {
+        "entry": "Select a changed file in Commit or a file/folder in Project history.",
+        "interaction": "Compare working content to base or select a historical revision in the Diff viewer.",
+        "result": "The Diff viewer highlights changes between the chosen versions."
+      },
+      "nextSameInputCheck": "Compare base/current and history comparison entries, revision picker and diff navigation.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "comparing-files-and-folders.html",
+      "officialTitle": "Compare files, folders, and text sources",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/comparing-files-and-folders.html",
+      "markdownBodySha256": "48c9a89e1267a39b9c3ed7939ac22cc6b3c9d68ca33239a045a12cf9d870a869",
+      "markdownBodyBytes": 15529,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "editor-diff",
+      "documented": {
+        "entry": "Select files or folders in Project, or use an active editor and comparison action.",
+        "interaction": "Compare two or three files, folders, editor versus clipboard, or arbitrary text sources.",
+        "result": "The Diff viewer shows side-by-side differences and navigation controls."
+      },
+      "nextSameInputCheck": "Compare file/folder/text comparison menus, three-way view and editor/clipboard entry.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "compiling-applications.html",
+      "officialTitle": "Compile and build applications with IntelliJ IDEA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/compiling-applications.html",
+      "markdownBodySha256": "c163da1851579033092559e5186470525a351a4b5f107874127f0c2834eeadb7",
+      "markdownBodyBytes": 16939,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-build",
+      "documented": {
+        "entry": "Open a class or module and use Build > Recompile, Build Project or Rebuild Project.",
+        "interaction": "Set compiler output paths, invoke incremental or clean build, inspect Build output and package a JAR.",
+        "result": "Compiled classes or artifacts appear at configured output paths with diagnostics in Build."
+      },
+      "nextSameInputCheck": "Compare Recompile/Build/Rebuild actions, output paths, Build tool window and JAR packaging.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configuring-and-managing-application-server-integration.html",
+      "officialTitle": "Integration with application servers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configuring-and-managing-application-server-integration.html",
+      "markdownBodySha256": "d105a038902903dad90e189edebdbe8b3e565578860b07c35d23da1acc5f9354",
+      "markdownBodyBytes": 2338,
+      "relatedRequirementIds": [
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "application-server",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Application Servers.",
+        "interaction": "Enable the application-server plugin, add a server type and select its installation directory.",
+        "result": "The defined server becomes available in run/debug configurations."
+      },
+      "nextSameInputCheck": "Compare plugin enablement, server Add dialog, installation path and run configuration picker.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "content-roots.html",
+      "officialTitle": "Content roots",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/content-roots.html",
+      "markdownBodySha256": "91856953a081e99f669b297db2851cad59e8916b0ce31a6edcf52eec0434c55b",
+      "markdownBodyBytes": 12470,
+      "relatedRequirementIds": [
+        "IDEA-002",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "project-module",
+      "documented": {
+        "entry": "Right-click a folder in Project or open File > Project Structure > Modules.",
+        "interaction": "Mark source, test, resource or excluded folders; add a content root and set package prefix or resource output path.",
+        "result": "The module model and Project tree use the selected folder roles."
+      },
+      "nextSameInputCheck": "Compare Mark Directory as, Modules content-root toolbar, exclude patterns and package prefix.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-a-memory-snapshot.html",
+      "officialTitle": "Create and open memory snapshots",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-a-memory-snapshot.html",
+      "markdownBodySha256": "ca753882869fb3038d202ac85aed1615213b24ce6fe89f68c71e519ffaa91d43",
+      "markdownBodyBytes": 3048,
+      "relatedRequirementIds": [
+        "IDEA-088"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-memory",
+      "documented": {
+        "entry": "Open View > Tool Windows > Profiler or attach to a JVM process.",
+        "interaction": "Capture a memory snapshot, open an existing hprof and change snapshot storage folder.",
+        "result": "The snapshot opens in the memory analysis viewer and appears in Recent Snapshots."
+      },
+      "nextSameInputCheck": "Compare capture action, Recent Snapshots, Open Snapshot file picker and storage folder.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-a-profiling-report.html",
+      "officialTitle": "Create and open snapshots",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-a-profiling-report.html",
+      "markdownBodySha256": "a58631e0321f41cdac73327b55913609452986187dd6bdcfd5e396bcb8ce77c0",
+      "markdownBodyBytes": 8561,
+      "relatedRequirementIds": [
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-capture",
+      "documented": {
+        "entry": "Open the Profiler tool window or a run configuration's profiling action.",
+        "interaction": "Profile a launched configuration or attach to a process, stop recording and open the snapshot.",
+        "result": "A CPU or allocation snapshot is saved and opened for inspection."
+      },
+      "nextSameInputCheck": "Compare run/attach actions, recording controls, Recent Snapshots and file location.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "creating-custom-inspections.html",
+      "officialTitle": "Create custom inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-custom-inspections.html",
+      "markdownBodySha256": "20f69c095fce157676bfbaef77296b6d48f9eb5fae1863bb8d2347fd23d6395d",
+      "markdownBodyBytes": 3726,
+      "relatedRequirementIds": [
+        "IDEA-021",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "inspection",
+      "documented": {
+        "entry": "Open Settings > Editor > Inspections and select an inspection profile.",
+        "interaction": "Add a Structural Search inspection, configure patterns, name, tooltip and suppression ID.",
+        "result": "The custom inspection appears in the profile and flags matching code."
+      },
+      "nextSameInputCheck": "Compare Add Custom Inspection flow, template editor, severity and matching diagnostic.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "disabling-and-enabling-inspections.html",
+      "officialTitle": "Disable and suppress inspections",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/disabling-and-enabling-inspections.html",
+      "markdownBodySha256": "129be78e0d56ba4390266154992c1cce595008d39f86175516ab1cf933e97f7d",
+      "markdownBodyBytes": 9466,
+      "relatedRequirementIds": [
+        "IDEA-037",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "inspection",
+      "documented": {
+        "entry": "Open Settings > Editor > Inspections or place the caret on a highlighted issue.",
+        "interaction": "Enable/disable an inspection, suppress it locally, hide highlighting while keeping fixes or change file highlighting level.",
+        "result": "The affected diagnostics and context actions follow the chosen scope."
+      },
+      "nextSameInputCheck": "Compare profile checkbox, editor context action, suppression comment and highlighting-level control.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "encapsulate-fields.html",
+      "officialTitle": "Encapsulate fields",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/encapsulate-fields.html",
+      "markdownBodySha256": "62356ecbb3772bbaff0c63485aecaf75e9a3bd9e607b3cc8b6297bc86818e1c5",
+      "markdownBodyBytes": 5123,
+      "relatedRequirementIds": [
+        "IDEA-025",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-114-002",
+        "title": "Encapsulate Java fields and rewrite accessors"
+      },
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Place the caret in a Java class or field and invoke Refactor > Encapsulate Fields.",
+        "interaction": "Select fields and getter/setter options, choose accessor use, preview and apply.",
+        "result": "Accessors are generated and selected field usages update to the chosen access pattern."
+      },
+      "nextSameInputCheck": "Compare field table, accessor options, Preview and updated Java usages.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "keyboard-shortcuts-troubleshooting.html",
+      "officialTitle": "Troubleshooting problems with keyboard shortcuts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/keyboard-shortcuts-troubleshooting.html",
+      "markdownBodySha256": "84a4cd84ebdf0ad2e66b278590a76bc80bb6bd163872734e1080c2db3b5030bb",
+      "markdownBodyBytes": 8844,
+      "relatedRequirementIds": [
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "keymap",
+      "documented": {
+        "entry": "Open Settings > Keymap when a shortcut does not invoke its expected action.",
+        "interaction": "Check active keymap, search action mappings, inspect keyboard-layout and OS/application conflicts.",
+        "result": "The cause can be narrowed to mapping, keystroke delivery or IDE processing."
+      },
+      "nextSameInputCheck": "Compare keymap search and actual keystroke behavior under the same Windows layout/context.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "investigate-changes.html",
+      "officialTitle": "Investigate changes in Git repository",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/investigate-changes.html",
+      "markdownBodySha256": "0ae4ec71356561f590fb8aad2dabbf427cf946857d672bf64ea71896463b1416",
+      "markdownBodyBytes": 22270,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-history",
+      "documented": {
+        "entry": "Open the Git tool window Log tab or a file's Git history.",
+        "interaction": "Navigate commits, open repository at a revision, compare commits/files and inspect blame or merge origins.",
+        "result": "History and Diff views reveal when and by whom selected content changed."
+      },
+      "nextSameInputCheck": "Compare Log search, repository snapshot, file history, diff and Annotate actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "make-method-static.html",
+      "officialTitle": "Make Static",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/make-method-static.html",
+      "markdownBodySha256": "99e65c67383c8ae0247b50077cf1d8b543f8e9f3796ae1a6ebca2fd92e9ff543",
+      "markdownBodyBytes": 4278,
+      "relatedRequirementIds": [
+        "IDEA-028",
+        "IDEA-033"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-114-003",
+        "title": "Make Java method or inner class static with usage updates"
+      },
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Select a Java method or inner class and invoke Refactor > Make Static.",
+        "interaction": "Set refactoring options, preview changes and apply.",
+        "result": "Declaration and applicable callers are rewritten for static access."
+      },
+      "nextSameInputCheck": "Compare Make Static dialog, instance-state handling, preview and caller edits.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "manage-branches.html",
+      "officialTitle": "Manage Git branches",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/manage-branches.html",
+      "markdownBodySha256": "16c1f9b5ba2c87eb3eddd4f0af514a7c6c3077c13b2eccd61477ddd530eae31c",
+      "markdownBodyBytes": 20826,
+      "relatedRequirementIds": [
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-branch",
+      "documented": {
+        "entry": "Open the VCS branch widget or Git tool window Branches pane.",
+        "interaction": "Create, rename, favorite, group, check out, compare or delete local and remote branches.",
+        "result": "Branch list, current checkout and repository state reflect the selected action."
+      },
+      "nextSameInputCheck": "Compare branch widget/pane, create/checkout dialogs, comparison and delete safeguards.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "mastering-keyboard-shortcuts.html",
+      "officialTitle": "IntelliJ IDEA keyboard shortcuts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/mastering-keyboard-shortcuts.html",
+      "markdownBodySha256": "101af7ba68836bf25e009fdc983a6d8082975085a6764266d7466109edc187fb",
+      "markdownBodyBytes": 12676,
+      "relatedRequirementIds": [
+        "IDEA-113"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "keymap",
+      "documented": {
+        "entry": "Open Settings > Keymap or use an action's shortcut hint.",
+        "interaction": "Choose a predefined keymap, install/import a keymap, edit action shortcuts and learn shortcuts as work proceeds.",
+        "result": "The active keymap determines which action runs for each contextual key input."
+      },
+      "nextSameInputCheck": "Compare keymap selection/import/edit flows and shortcut hints in menus/search.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "profiler-intro.html",
+      "officialTitle": "Introduction to profiling",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/profiler-intro.html",
+      "markdownBodySha256": "19dc8b2facce28438067a835335d561ff5a2daed49a6879f5e66d320f06690e2",
+      "markdownBodyBytes": 3094,
+      "relatedRequirementIds": [
+        "IDEA-087",
+        "IDEA-088"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-overview",
+      "documented": {
+        "entry": "Open View > Tool Windows > Profiler.",
+        "interaction": "Identify CPU, allocation, thread and memory snapshot entry points from the overview and linked procedures.",
+        "result": "The overview defines supported profiling modes; it does not itself prove a recording flow."
+      },
+      "nextSameInputCheck": "Follow the linked capture and report procedures, then compare Profiler home tabs.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "read-the-profiling-report.html",
+      "officialTitle": "Read the profiler snapshot",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/read-the-profiling-report.html",
+      "markdownBodySha256": "436a1eda7576cd0ac88ce8dd3594958444dd3beaf6cb87fc60114c382f825e3d",
+      "markdownBodyBytes": 16225,
+      "relatedRequirementIds": [
+        "IDEA-087"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "profiler-analysis",
+      "documented": {
+        "entry": "Open a saved profiler snapshot.",
+        "interaction": "Switch among Threads, Line Profiler, Flame Graph, Call Tree, Method List and Timeline; filter or focus methods.",
+        "result": "The selected view exposes hotspots, callers, timing and thread context."
+      },
+      "nextSameInputCheck": "Compare snapshot tabs, flame graph interaction, Call Tree filters and method metrics.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "replace-constructor-with-factory-method.html",
+      "officialTitle": "Replace constructor with factory method",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/replace-constructor-with-factory-method.html",
+      "markdownBodySha256": "99adebe089b812a416f946b3f6f38af8a423a569b9be3ce8ec4293f9da9ca0ed",
+      "markdownBodyBytes": 1984,
+      "relatedRequirementIds": [
+        "IDEA-033",
+        "IDEA-034"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-114-004",
+        "title": "Replace Java constructor with factory method"
+      },
+      "workGroup": "java-refactor",
+      "documented": {
+        "entry": "Place the caret on a constructor and open its context actions.",
+        "interaction": "Choose Replace constructor with factory method and enter the factory name.",
+        "result": "A factory method is created and constructor call sites update where applicable."
+      },
+      "nextSameInputCheck": "Compare context action, inline factory name prompt and rewritten call sites.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "resolve-conflicts.html",
+      "officialTitle": "Resolve Git conflicts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/resolve-conflicts.html",
+      "markdownBodySha256": "a50ea35b960e88aed2ed8c479467d30432c666cab887c5836629bc1ef7b449b4",
+      "markdownBodyBytes": 12068,
+      "relatedRequirementIds": [
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-merge",
+      "documented": {
+        "entry": "Open the Conflicts dialog after a merge, rebase or cherry-pick conflict.",
+        "interaction": "Select Resolve Manually, apply non-conflicting changes and edit the remaining sides in the merge viewer.",
+        "result": "Resolved files leave the conflict list and the VCS operation can continue."
+      },
+      "nextSameInputCheck": "Compare Conflicts dialog, three-pane merge controls, accept actions and final status.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tdd-with-intellij-idea.html",
+      "officialTitle": "Tutorial: Test-driven development",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tdd-with-intellij-idea.html",
+      "markdownBodySha256": "2802014766d694d0e3d9363e2c032e9bb24dee02a0f3b3f8d20c02d647fd97ca",
+      "markdownBodyBytes": 13205,
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-084",
+        "IDEA-085"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-testing",
+      "documented": {
+        "entry": "Create a Java Gradle project through the New Project wizard.",
+        "interaction": "Write a test first, run the failing test, implement production code and rerun iteratively.",
+        "result": "The test runner changes from failure to passing as implementation is added."
+      },
+      "nextSameInputCheck": "Reproduce tutorial project wizard, test creation, gutter run, failure view and rerun.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "tests-in-ide.html",
+      "officialTitle": "Testing",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tests-in-ide.html",
+      "markdownBodySha256": "a01f423a95e269e2bd790ac8e93a4b43088da1176e8519942e0f1d1663421b94",
+      "markdownBodyBytes": 1412,
+      "relatedRequirementIds": [
+        "IDEA-084",
+        "IDEA-085",
+        "IDEA-086"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-testing",
+      "documented": {
+        "entry": "Read the Testing documentation index.",
+        "interaction": "Follow linked Run tests, result exploration, JUnit/TestNG/Spock, coverage and TMS topics.",
+        "result": "The index maps separate test workflows; it documents no single in-app result."
+      },
+      "nextSameInputCheck": "Review linked procedure bodies and compare test run/debug/results/coverage UI.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "undo-changes.html",
+      "officialTitle": "Undo changes in Git repository",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/undo-changes.html",
+      "markdownBodySha256": "aa844556be3a63be39884646936d9c851860ff273b2726b0093d4c3be2bc5d01",
+      "markdownBodyBytes": 10073,
+      "relatedRequirementIds": [
+        "IDEA-090"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-undo",
+      "documented": {
+        "entry": "Open the Commit tool window or select the latest commit in Git Log.",
+        "interaction": "Revert uncommitted edits, unstage files or invoke Undo Commit on the latest local commit.",
+        "result": "Working tree, index or local history returns to the selected earlier state."
+      },
+      "nextSameInputCheck": "Compare Rollback/Unstage/Undo Commit entries, confirmation dialogs and resulting status.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-artifacts.html",
+      "officialTitle": "Artifacts",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-artifacts.html",
+      "markdownBodySha256": "d520a20f2e081141de21719f4353ee290d3a0343e118cce49fac5af5965be0ba",
+      "markdownBodyBytes": 7474,
+      "relatedRequirementIds": [
+        "IDEA-071",
+        "IDEA-072"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "build-artifact",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts.",
+        "interaction": "Create JAR or other artifact layout, build via Build > Build Artifacts and run/deploy the output.",
+        "result": "The configured output artifact is built to its selected directory."
+      },
+      "nextSameInputCheck": "Compare artifact creation wizard, layout editor, Build Artifacts menu and generated file.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "version-control-integration.html",
+      "officialTitle": "Version control",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/version-control-integration.html",
+      "markdownBodySha256": "ec20a08a377db13d4e949b125c020c561529adf81a25dcc1e1c9d0d1c280b6eb",
+      "markdownBodyBytes": 888,
+      "relatedRequirementIds": [
+        "IDEA-090",
+        "IDEA-095"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "vcs-overview",
+      "documented": {
+        "entry": "Read the Version control documentation index.",
+        "interaction": "Follow links to Git setup, shortcuts and GitHub/GitLab review procedures.",
+        "result": "The index identifies separate VCS workflows; it documents no single in-app result."
+      },
+      "nextSameInputCheck": "Compare the linked concrete Git and code-review procedures in their own pages.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}

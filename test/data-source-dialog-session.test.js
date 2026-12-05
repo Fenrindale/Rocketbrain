@@ -21,13 +21,15 @@ function manager(initial=[]){
    return {database:request.profile.database,serverVersion:'8.4'};
   },
   async save(request){calls.push({type:'save',profile:structuredClone(request.profile),
-   rememberPassword:request.rememberPassword,verify:request.verify,password:request.password,
+   rememberPassword:request.rememberPassword,passwordPolicy:request.passwordPolicy,
+   verify:request.verify,password:request.password,
    expectedRevision:request.expectedRevision});
    if(request.profile.name===api.failOnSaveName)throw Object.assign(Error('Could not save this data source.'),{code:'ROCKETBRAIN_PROFILE'});
    const old=rows.get(request.profile.id);
    if(old&&old.revision!==request.expectedRevision)throw Object.assign(Error('The profile edit is stale.'),{code:'ROCKETBRAIN_PROFILE'});
    const row={id:request.profile.id,profile:structuredClone(request.profile),
-    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true};
+    revision:(old?.revision||0)+1,hasSavedPassword:request.rememberPassword===true,
+    passwordPolicy:request.passwordPolicy};
    rows.set(row.id,row);return structuredClone(row);
   },
   async remove(request){calls.push({type:'remove',...request});rows.delete(request.id);return {removed:true};}
@@ -35,7 +37,132 @@ function manager(initial=[]){
  return api;
 }
 
-test('51 official provider tiers remain separate from central dialog implementation',()=>{
+function schemaFixture(engine='mysql'){
+ const profile={...base(),provider:engine};
+ const profiles=manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]);
+ const active={id:profile.id};
+ const live={connection:'catalog-1',epoch:4,database:'app',generation:1};
+ const selected=['app'],commits=[];
+ const catalog={
+  currentOffer:()=>({...live}),
+  async visibleSchemas(){return {names:['app','audit','reporting'],truncated:false,kinds:[]};},
+  selection:()=>({schemas:[...selected],excluded:[]}),
+  async select(names,offer){
+   if(JSON.stringify(offer)!==JSON.stringify(live))throw Error('The schema catalog changed.');
+   commits.push([...names]);selected.splice(0,selected.length,...names);live.generation++;
+   return [...names];
+  }
+ };
+ const database={activeConnectionProfile:()=>({...active})};
+ const open=()=>createDataSourceDialogSession(profiles,{selectedId:profile.id,schemaCatalog:catalog,database});
+ return {profile,profiles,active,live,selected,commits,catalog,database,open};
+}
+
+test('MySQL and MariaDB Schemas tab stages the same catalog selection until Apply or OK',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const f=schemaFixture(engine);
+  let dialog=f.open();
+  let state=await dialog.dispatch({action:'tab',value:'Schemas'});
+  assert.deepEqual(state.schemaSelection.names,['app','audit','reporting']);
+  assert.deepEqual(state.schemaSelection.selected,['app']);
+  assert.equal(state.schemaSelection.available,true);
+  state=await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+  assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+  assert.equal(state.actions.apply,true);
+  assert.deepEqual(f.selected,['app']);
+  state=await dialog.dispatch({action:'test'});
+  assert.equal(state.selected.test.ok,true);
+  assert.deepEqual(f.selected,['app']);
+  await dialog.dispatch({action:'cancel'});
+  assert.deepEqual(f.selected,['app']);
+  assert.deepEqual(f.commits,[]);
+
+  dialog=f.open();
+  await dialog.dispatch({action:'tab',value:'Schemas'});
+  await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+  state=await dialog.dispatch({action:'apply'});
+  assert.deepEqual(f.selected,['app','audit']);
+  assert.deepEqual(f.commits,[['app','audit']]);
+  assert.equal(state.schemaSelection.dirty,false);
+  assert.equal(state.actions.apply,false);
+  assert.deepEqual(state.lastApply,{attempted:1,applied:1,partial:false,failed:false});
+  assert.equal(f.profiles.calls.filter(call=>call.type==='save').length,0);
+  await dialog.dispatch({action:'schemaSelect',name:'reporting',checked:true});
+  assert.deepEqual(f.selected,['app','audit']);
+  assert.deepEqual(await dialog.dispatch({action:'ok'}),{closed:true,applied:true});
+  assert.deepEqual(f.selected,['app','audit','reporting']);
+ }
+});
+
+test('Schemas tab rejects stale profile revision, switched connection and unsaved source edits',async()=>{
+ const f=schemaFixture(),dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await assert.rejects(dialog.dispatch({action:'edit',values:{name:'Changed'}}),
+  /Apply the schema selection/);
+ await f.profiles.save({profile:f.profile,expectedRevision:1,rememberPassword:false});
+ let state=await dialog.dispatch({action:'schemaSelect',name:'reporting',checked:true});
+ assert.match(state.problem.message,/catalog changed/);
+ assert.deepEqual(state.schemaSelection.selected,['app','audit']);
+ state=await dialog.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.equal(state.lastApply.applied,0);
+ assert.deepEqual(f.selected,['app']);
+
+ const switched=f.open();
+ await switched.dispatch({action:'tab',value:'Schemas'});
+ await switched.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ f.active.id='other-source';
+ state=await switched.dispatch({action:'apply'});
+ assert.equal(state.lastApply.failed,true);
+ assert.equal(state.lastApply.applied,0);
+ assert.deepEqual(f.selected,['app']);
+ f.active.id=f.profile.id;
+ const edited=f.open();
+ await edited.dispatch({action:'edit',values:{name:'Changed'}});
+ state=await edited.dispatch({action:'tab',value:'Schemas'});
+ assert.equal(state.schemaSelection.available,false);
+ assert.match(state.schemaSelection.note,/Apply the connection settings/);
+ await edited.dispatch({action:'cancel'});
+});
+
+test('a profile saved before a catalog change is reported as partial Apply without committing schemas',async()=>{
+ const f=schemaFixture();
+ const other={...base(),id:'22222222-2222-4222-8222-222222222222',name:'Other source',provider:'mysql'};
+ await f.profiles.save({profile:other,expectedRevision:undefined,rememberPassword:false});
+ const dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await dialog.dispatch({action:'select',id:other.id});
+ await dialog.dispatch({action:'edit',values:{name:'Other source edited'}});
+ const save=f.profiles.save;
+ f.profiles.save=async request=>{const result=await save(request);f.live.generation++;return result;};
+ const state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:1,partial:true,failed:true});
+ assert.match(state.problem.message,/catalog changed/);
+ assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source edited');
+ assert.deepEqual(f.selected,['app']);
+ assert.deepEqual(f.commits,[]);
+});
+
+test('failed profile Apply leaves a staged schema selection uncommitted',async()=>{
+ const f=schemaFixture();
+ const other={...base(),id:'22222222-2222-4222-8222-222222222222',name:'Other source',provider:'mysql'};
+ await f.profiles.save({profile:other,expectedRevision:undefined,rememberPassword:false});
+ const dialog=f.open();
+ await dialog.dispatch({action:'tab',value:'Schemas'});
+ await dialog.dispatch({action:'schemaSelect',name:'audit',checked:true});
+ await dialog.dispatch({action:'select',id:other.id});
+ await dialog.dispatch({action:'edit',values:{name:'Rejected source'}});
+ f.profiles.failOnSaveName='Rejected source';
+ const state=await dialog.dispatch({action:'apply'});
+ assert.deepEqual(state.lastApply,{attempted:2,applied:0,partial:false,failed:true});
+ assert.deepEqual(f.selected,['app']);
+ assert.deepEqual(f.commits,[]);
+ assert.equal(f.profiles.list().find(row=>row.id===other.id).profile.name,'Other source');
+});
+
+test('51 documented provider tiers remain separate from bounded central routes',()=>{
  const official=require('../docs/datagrip-p0-topic-triage-20261202.json')
   .gapRefinements['DG-GAP-PER-VENDOR-CAPABILITY-001'].vendors;
  assert.equal(providers.length,51);
@@ -44,9 +171,12 @@ test('51 official provider tiers remain separate from central dialog implementat
  assert.equal(providers.filter(row=>row.referenceTier==='complete').length,29);
  assert.equal(providers.filter(row=>row.referenceTier==='basic').length,22);
  assert.deepEqual(providers.filter(row=>row.dialogAdapter).map(row=>row.name),
-  ['DuckDB','H2','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+  ['Apache Derby','CockroachDB','DuckDB','H2','HSQLDB','MariaDB','Microsoft SQL Server','MySQL','Oracle','PostgreSQL','SQLite']);
+ assert.equal(providerFor('Apache Derby').rocketbrainDialogStatus,'derby-embedded-central');
+ assert.equal(providerFor('CockroachDB').rocketbrainDialogStatus,'cockroach-default-central');
  assert.equal(providerFor('DuckDB').rocketbrainDialogStatus,'duckdb-file-central');
  assert.equal(providerFor('H2').rocketbrainDialogStatus,'h2-jdbc-central');
+ assert.equal(providerFor('HSQLDB').rocketbrainDialogStatus,'hsqldb-jdbc-central');
  assert.equal(providerFor('PostgreSQL').rocketbrainDialogStatus,'jdbc-central');
  assert.equal(providerFor('SQLite').rocketbrainDialogStatus,'sqlite-file-central');
  assert.equal(providerFor('Microsoft SQL Server').rocketbrainDialogStatus,'sqlserver-default-central');
@@ -69,6 +199,60 @@ test('MySQL and MariaDB start with their observed default General values without
   assert.equal(state.selected.passwordPolicy,'forever');
   assert.equal(profiles.list().length,0);
  }
+});
+
+test('MySQL and MariaDB comments stay in drafts until Apply and survive selection, reopen, duplicate and removal',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const profiles=manager();
+  const cancelled=createDataSourceDialogSession(profiles,{engine});
+  await cancelled.dispatch({action:'edit',values:{user:'dev',database:'app',comment:'Reporting source'}});
+  assert.equal(cancelled.snapshot().selected.profile.comment,'Reporting source');
+  await cancelled.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,0);
+
+  const dialog=createDataSourceDialogSession(profiles,{engine});
+  const id=dialog.snapshot().selectedId;
+  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app',comment:'  Reporting source  '}});
+  await dialog.dispatch({action:'passwordPolicy',value:'never'});
+  let state=await dialog.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(state.selected.profile.comment,'Reporting source');
+  assert.equal(profiles.list()[0].profile.comment,'Reporting source');
+  await dialog.dispatch({action:'cancel'});
+
+  const reopened=createDataSourceDialogSession(profiles,{selectedId:id});
+  assert.equal(reopened.snapshot().selected.profile.comment,'Reporting source');
+  state=await reopened.dispatch({action:'duplicate'});
+  assert.equal(state.selected.profile.comment,'Reporting source');
+  const copyId=state.selectedId;
+  await reopened.dispatch({action:'edit',values:{comment:'Staging source'}});
+  state=await reopened.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(profiles.list().find(row=>row.id===copyId).profile.comment,'Staging source');
+  assert.equal(profiles.list().find(row=>row.id===id).profile.comment,'Reporting source');
+  await reopened.dispatch({action:'select',id});
+  assert.equal(reopened.snapshot().selected.profile.comment,'Reporting source');
+  await reopened.dispatch({action:'remove'});
+  await reopened.dispatch({action:'cancel'});
+  assert.equal(profiles.list().length,2);
+
+  const cleanup=createDataSourceDialogSession(profiles,{selectedId:copyId});
+  await cleanup.dispatch({action:'remove'});
+  state=await cleanup.dispatch({action:'apply'});
+  assert.equal(state.problem,null);
+  assert.equal(profiles.list().some(row=>row.id===copyId),false);
+  assert.equal(profiles.list()[0].profile.comment,'Reporting source');
+ }
+});
+
+test('MySQL comment edit rejects credentials and oversized or multiline text before a draft changes',async()=>{
+ const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mysql'});
+ for(const comment of ['password=private','jdbc:mysql://user:private@localhost:3306/app',
+  ['-----BEGIN','PRIVATE KEY-----'].join(' '),'x'.repeat(1025),'first\nsecond']){
+  await assert.rejects(dialog.dispatch({action:'edit',values:{comment}}));
+  assert.equal(dialog.snapshot().selected.profile.comment,undefined);
+ }
+ assert.equal(profiles.calls.length,0);
 });
 
 test('an explicit missing source never selects a different saved profile',async()=>{
@@ -295,22 +479,28 @@ test('removal is deferred until Apply and uses the observed revision',async()=>{
  assert.equal(profiles.list().length,0);
 });
 
-test('unimplemented password lifetimes are visible errors and cannot silently become Forever',async()=>{
+test('MySQL family forwards session and run lifetimes without silently selecting Forever',async()=>{
  const profiles=manager(),dialog=createDataSourceDialogSession(profiles,{engine:'mariadb'});
  let state=dialog.snapshot();
  assert.equal(state.selected.engine,'mariadb');
  await dialog.dispatch({action:'edit',values:{user:'dev',database:'app'}});
  await dialog.dispatch({action:'passwordPolicy',value:'forSession'});
- state=await dialog.dispatch({action:'apply'});
- assert.match(state.problem.message,/not implemented/);
- assert.equal(profiles.list().length,0);
- await dialog.dispatch({action:'passwordPolicy',value:'forever'});
  state=await dialog.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'saved-secret'}}});
  assert.equal(state.problem,null);
  assert.equal(profiles.list().length,1);
- assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,true);
- assert.equal(profiles.calls.find(call=>call.type==='save').verify,true);
+ assert.equal(profiles.calls.find(call=>call.type==='save').rememberPassword,false);
+ assert.equal(profiles.calls.find(call=>call.type==='save').verify,false);
  assert.equal(JSON.stringify(state).includes('saved-secret'),false);
+ assert.equal(state.selected.passwordPolicy,'forSession');
+ assert.equal(profiles.calls.find(call=>call.type==='save').passwordPolicy,'forSession');
+ const next=createDataSourceDialogSession(profiles,{selectedId:state.selectedId});
+ await next.dispatch({action:'passwordPolicy',value:'untilRestart'});
+ const run=await next.dispatch({action:'apply',credentialsById:{[state.selectedId]:{password:'run-secret'}}});
+ assert.equal(run.problem,null);
+ assert.equal(run.selected.passwordPolicy,'untilRestart');
+ assert.equal(profiles.calls.at(-1).passwordPolicy,'untilRestart');
+ assert.equal(profiles.calls.at(-1).rememberPassword,false);
+ assert.equal(JSON.stringify(run).includes('run-secret'),false);
 });
 
 test('provider selection never makes unsupported providers connectable',async()=>{
@@ -369,14 +559,22 @@ test('PostgreSQL stays in the central draft, tests without persistence, and surv
  assert.deepEqual(calls.map(row=>row[0]),['test','save']);
 });
 
-test('PostgreSQL central dialog refuses password persistence and unsupported driver fields',async()=>{
- const jdbc={list:()=>[],normalize:profile=>profile,async test(){throw Error('No server');},
-  async save(){throw Error('Apply must not reach storage.');},async remove(){}};
+test('PostgreSQL central dialog forwards Forever only to its credential adapter and rejects unsupported fields',async()=>{
+ const saved=[],profiles=new Map();
+ const jdbc={list:()=>[...profiles.values()],normalize:profile=>profile,async test(){throw Error('No server');},
+  async save(request){saved.push(request);const row={id:request.profile.id,profile:request.profile,revision:1,
+   engine:'postgresql',hasSavedPassword:request.rememberPassword};profiles.set(row.id,row);return row;},async remove(){}};
  const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
  await assert.rejects(dialog.dispatch({action:'edit',values:{group:'hidden'}}),/unsupported/);
  await dialog.dispatch({action:'passwordPolicy',value:'forever'});
- const state=await dialog.dispatch({action:'apply'});
- assert.match(state.problem.message,/never stored/);
+ let state=await dialog.dispatch({action:'apply',credentialsById:{[dialog.snapshot().selectedId]:{password:'secret-value'}}});
+ assert.equal(state.problem,null);
+ assert.equal(saved.length,1);
+ assert.equal(saved[0].rememberPassword,true);
+ assert.equal(saved[0].verify,true);
+ assert.equal(saved[0].password,'secret-value');
+ assert.equal(state.selected.passwordPolicy,'forever');
+ assert.doesNotMatch(JSON.stringify(state),/secret-value/);
 });
 
 test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, and Cancel',async()=>{
@@ -396,6 +594,8 @@ test('PostgreSQL URL only synchronizes the endpoint across Test, Apply, reopen, 
  const dialog=createDataSourceDialogSession(manager(),{jdbcAdapter:jdbc,engine:'PostgreSQL'});
  let state=dialog.snapshot();
  assert.equal(state.selected.profile.connectionType,'default');
+ assert.equal(state.selected.profile.name,'postgres@localhost');
+ assert.equal(state.selected.profile.host,'127.0.0.1');
  assert.equal(state.selected.profile.jdbcUrl,'jdbc:postgresql://127.0.0.1:5432/postgres');
  await dialog.dispatch({action:'edit',values:{name:'Reports',user:'reader',jar:'C:\\driver.jar'}});
  state=await dialog.dispatch({action:'edit',values:{connectionType:'url-only'}});

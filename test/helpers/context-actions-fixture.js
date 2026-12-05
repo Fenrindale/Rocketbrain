@@ -76,6 +76,7 @@ function createContextHarness(root) {
   };
   const map = new Map();
   const context = { extension: { id: 'rocketbrain-local.rocketbrain', isActive: true, packageJSON: manifest },
+    subscriptions: [],
     workspaceState: { get: (key, fallback) => map.get(key) ?? fallback, async update(key, value) { map.set(key, value); } } };
   const available = [
     'rocketbrain.java.fileStructure', 'rocketbrain.java.findUsages', 'rocketbrain.java.workbench.sourceTarget', 'rocketbrain.spring.beans',

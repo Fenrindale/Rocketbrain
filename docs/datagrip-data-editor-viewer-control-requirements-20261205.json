@@ -1,0 +1,940 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "DataGrip 2026.3",
+  "referencePage": "Data Editor and Viewer",
+  "referenceUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-tools-database-data-views.html",
+  "referenceHtmlSha256": "4aa11dd3baf87fbe2cf3e4529bfafa5d1ff4962274025449a33d2d4148e7305e",
+  "sourceCapture": "docs/datagrip-ui-reference-controls-20261203.json",
+  "sourceRouteScope": "desktop/workbench/rocketbrainTitlebar.ts",
+  "baselineContextIds": [
+    "DG-059",
+    "DG-067",
+    "DG-068"
+  ],
+  "interpretation": "Each row is an official reference table label, not proof of an actionable control or its behavior.",
+  "countedInCanonicalP0ScreenGates": false,
+  "rowCount": 34,
+  "candidateGateCells": 238,
+  "pairedAcceptedGateCells": 0,
+  "rows": [
+    {
+      "id": "DG-DV-001",
+      "referenceTable": 1,
+      "referenceRow": 1,
+      "referenceSection": "Limitations",
+      "referenceLabel": "Limit page size to",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "possible-bounded-correspondence",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": "rocketbrain.database.dataEditor.pageSize",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-002",
+      "referenceTable": 1,
+      "referenceRow": 2,
+      "referenceSection": "Limitations",
+      "referenceLabel": "Result set prefetch size",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-003",
+      "referenceTable": 1,
+      "referenceRow": 3,
+      "referenceSection": "Limitations",
+      "referenceLabel": "Filter history size",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "possible-bounded-correspondence",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": "rocketbrain.database.dataEditor.filterHistorySize",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-004",
+      "referenceTable": 1,
+      "referenceRow": 4,
+      "referenceSection": "Limitations",
+      "referenceLabel": "Maximum number of bytes loaded per value",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-005",
+      "referenceTable": 1,
+      "referenceRow": 5,
+      "referenceSection": "Limitations",
+      "referenceLabel": "Show first N data rows in preview",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-006",
+      "referenceTable": 2,
+      "referenceRow": 1,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Use custom font",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-007",
+      "referenceTable": 2,
+      "referenceRow": 2,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Alternate row colors",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-008",
+      "referenceTable": 2,
+      "referenceRow": 3,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Show boolean values as",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-009",
+      "referenceTable": 2,
+      "referenceRow": 4,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Automatically transpose tables",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-010",
+      "referenceTable": 2,
+      "referenceRow": 5,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Automatically detect binary values",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-011",
+      "referenceTable": 2,
+      "referenceRow": 6,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Enable local filter by default",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "possible-bounded-correspondence",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": "rocketbrain.database.dataEditor.localFilterByDefault",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-012",
+      "referenceTable": 2,
+      "referenceRow": 7,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Enable immediate completion in grid text cells",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-013",
+      "referenceTable": 2,
+      "referenceRow": 8,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Show geometry values as hex strings",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-014",
+      "referenceTable": 2,
+      "referenceRow": 9,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Edit array values as text",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-015",
+      "referenceTable": 2,
+      "referenceRow": 10,
+      "referenceSection": "Data Presentation",
+      "referenceLabel": "Display temporal data in time zone",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-016",
+      "referenceTable": 3,
+      "referenceRow": 1,
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Enable paging in in-editor results by default",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-017",
+      "referenceTable": 3,
+      "referenceRow": 2,
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Position of the grid pagination control",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-018",
+      "referenceTable": 3,
+      "referenceRow": 3,
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Show quick actions popup toolbar for grid cells",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-019",
+      "referenceTable": 3,
+      "referenceRow": 4,
+      "referenceSection": "Controls Customization",
+      "referenceLabel": "Enable customization of the quick actions popup toolbar",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-020",
+      "referenceTable": 4,
+      "referenceRow": 1,
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Decimal separator",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-021",
+      "referenceTable": 4,
+      "referenceRow": 2,
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Grouping separator",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-022",
+      "referenceTable": 4,
+      "referenceRow": 3,
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Infinity",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-023",
+      "referenceTable": 4,
+      "referenceRow": 4,
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "NaN",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-024",
+      "referenceTable": 4,
+      "referenceRow": 5,
+      "referenceSection": "Custom Number Formats",
+      "referenceLabel": "Number pattern",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-025",
+      "referenceTable": 5,
+      "referenceRow": 1,
+      "referenceSection": "Data Sorting",
+      "referenceLabel": "Sort via ORDER BY",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "possible-bounded-correspondence",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": "rocketbrain.database.dataEditor.sortViaOrderBy",
+        "note": "A bounded local setting and runtime effect exist; exact original options, persistence and installed behavior have not been paired."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-026",
+      "referenceTable": 5,
+      "referenceRow": 2,
+      "referenceSection": "Data Sorting",
+      "referenceLabel": "Sort tables by numeric primary key",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-027",
+      "referenceTable": 5,
+      "referenceRow": 3,
+      "referenceSection": "Data Sorting",
+      "referenceLabel": "Add columns to sorting",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-028",
+      "referenceTable": 6,
+      "referenceRow": 1,
+      "referenceSection": "Data Modification",
+      "referenceLabel": "Submit changes immediately",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-029",
+      "referenceTable": 7,
+      "referenceRow": 1,
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Datetime/timestamp",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-030",
+      "referenceTable": 7,
+      "referenceRow": 2,
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Datetime/timestamp with time zone",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-031",
+      "referenceTable": 7,
+      "referenceRow": 3,
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Time",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-032",
+      "referenceTable": 7,
+      "referenceRow": 4,
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Time with time zone",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-033",
+      "referenceTable": 7,
+      "referenceRow": 5,
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Date",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    },
+    {
+      "id": "DG-DV-034",
+      "referenceTable": 7,
+      "referenceRow": 6,
+      "referenceSection": "Custom Date/Time Formats",
+      "referenceLabel": "Time zone",
+      "evidenceLevel": "official-reference-table-label-only",
+      "controlType": "unknown",
+      "behavior": "unknown-until-original-input",
+      "currentSourceEntry": {
+        "status": "not-linked-in-current-settings-form",
+        "path": "desktop/workbench/rocketbrainTitlebar.ts",
+        "setting": null,
+        "note": "This scoped form check is not a whole-repository implementation verdict."
+      },
+      "originalInstalledObservation": "not-observed",
+      "rocketbrainInstalledObservation": "not-observed",
+      "pairedAcceptanceGates": {
+        "entryPoint": "pending",
+        "enabledConditions": "pending",
+        "dialogOrPopup": "pending",
+        "inputAndCancel": "pending",
+        "errorOutcome": "pending",
+        "successOutcome": "pending",
+        "restartOrPersistence": "pending"
+      }
+    }
+  ]
+}

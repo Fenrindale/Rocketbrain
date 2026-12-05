@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const zlib = require('node:zlib');
 const { parseGlobalCodeStyleXml, discoverJetBrainsProfiles, readProfileCodeStyle,
-  readCodeStylesFromZip, readKeymapsFromZip } = require('../src/jetbrains-settings-profiles');
+  readCodeStylesFromZip, readKeymapsFromZip, readZipComponentPreview } = require('../src/jetbrains-settings-profiles');
 const { createJetBrainsCodeStyleImport } = require('../src/jetbrains-code-style-import');
 const { createJetBrainsKeymapImport } = require('../src/jetbrains-keymap-import');
 
@@ -180,6 +180,120 @@ test('selected settings ZIP requires review and keeps cancel free of writes', as
   await fs.writeFile(file, zip([{ name: 'codestyles/Default.xml', data: xml(false, 6) }]));
   await assert.rejects(importer.apply(preview.token, ['editor.tabSize']), /changed after the preview/);
   assert.deepEqual(updates, []);
+});
+
+test('manual ZIP component review shows supported scope without exposing database content', async t => {
+  const root = await tempRoot(t);
+  const file = path.join(root, 'settings.zip');
+  const privateValue = 'synthetic-private-url-password-do-not-show';
+  await fs.writeFile(file, zip([
+    { name: 'codestyles/Default.xml', data: xml() },
+    { name: 'keymaps/Custom.xml', data: '<keymap version="1" name="Custom" />' },
+    { name: 'options/dataSources.xml', data: `<database>${privateValue}</database>` },
+    { name: 'options/other.xml', data: '<state />' },
+  ]));
+  const snapshot = await readZipComponentPreview(file);
+  assert.deepEqual(snapshot.components.map(item => [item.id, item.supported]), [
+    ['code-style', true], ['keymap', false], ['global-data-sources', false], ['other', false],
+  ]);
+  assert.equal(JSON.stringify(snapshot).includes(privateValue), false);
+  const values = new Map([['editor.insertSpaces', false], ['editor.tabSize', 2]]);
+  const updates = [];
+  const vscode = {
+    ConfigurationTarget: { Global: 1 },
+    window: { showOpenDialog: async () => [{ fsPath: file }] },
+    workspace: { getConfiguration: () => ({
+      inspect: key => ({ globalValue: values.get(key) }),
+      update: async (key, value) => { updates.push([key, value]); values.set(key, value); },
+    }) },
+  };
+  const importer = createJetBrainsCodeStyleImport(vscode);
+  const cancelled = await importer.chooseArchiveComponentsAndPreview();
+  assert.equal(importer.cancel(cancelled.token), true);
+  await assert.rejects(importer.applyArchiveComponents(cancelled.token, ['code-style']), /expired/);
+  assert.deepEqual(updates, []);
+  const preview = await importer.chooseArchiveComponentsAndPreview();
+  await assert.rejects(importer.applyArchiveComponents(preview.token, ['keymap']), /supported component/);
+  assert.deepEqual(await importer.applyArchiveComponents(preview.token, ['code-style']), {
+    count: 2, keys: ['editor.insertSpaces', 'editor.tabSize'],
+    components: ['code-style'], restartRequired: false,
+  });
+  assert.deepEqual(updates, [['editor.insertSpaces', true], ['editor.tabSize', 4]]);
+});
+
+test('manual ZIP rejects unsafe unsupported entries without reading their content', async t => {
+  const root = await tempRoot(t);
+  const file = path.join(root, 'settings.zip');
+  for (const entries of [
+    [{ name: '../dataSources.xml', data: '<database />' }],
+    [{ name: 'dataSources.xml', data: '<database />' },
+      { name: 'DATASOURCES.XML', data: '<database />' }],
+    [{ name: 'dataSources.xml', data: '<database />', flags: 1 }],
+  ]) {
+    await fs.writeFile(file, zip(entries));
+    await assert.rejects(readZipComponentPreview(file), /unsafe or duplicate|ZIP is damaged/);
+  }
+});
+
+test('manual ZIP component import rejects changed archive and rolls back a failed update', async t => {
+  const root = await tempRoot(t);
+  const file = path.join(root, 'settings.zip');
+  await fs.writeFile(file, zip([{ name: 'codestyles/Default.xml', data: xml() }]));
+  const values = new Map([['editor.insertSpaces', false], ['editor.tabSize', 2]]);
+  let failSecond = false;
+  const vscode = {
+    ConfigurationTarget: { Global: 1 },
+    window: { showOpenDialog: async () => [{ fsPath: file }] },
+    workspace: { getConfiguration: () => ({
+      inspect: key => ({ globalValue: values.get(key) }),
+      update: async (key, value) => {
+        if (failSecond && key === 'editor.tabSize') throw Error('synthetic write failure');
+        values.set(key, value);
+      },
+    }) },
+  };
+  const importer = createJetBrainsCodeStyleImport(vscode);
+  const stale = await importer.chooseArchiveComponentsAndPreview();
+  await fs.writeFile(file, zip([{ name: 'codestyles/Default.xml', data: xml(false, 6) }]));
+  await assert.rejects(importer.applyArchiveComponents(stale.token, ['code-style']), /changed after the preview/);
+  assert.deepEqual([...values], [['editor.insertSpaces', false], ['editor.tabSize', 2]]);
+  const preview = await importer.chooseArchiveComponentsAndPreview();
+  failSecond = true;
+  await assert.rejects(importer.applyArchiveComponents(preview.token, ['code-style']), /earlier changes were restored/);
+  assert.deepEqual([...values], [['editor.insertSpaces', false], ['editor.tabSize', 2]]);
+});
+
+test('cancelling manual ZIP application restores a completed first setting', async t => {
+  const root = await tempRoot(t);
+  const file = path.join(root, 'settings.zip');
+  await fs.writeFile(file, zip([{ name: 'codestyles/Default.xml', data: xml() }]));
+  const values = new Map([['editor.insertSpaces', false], ['editor.tabSize', 2]]);
+  let firstUpdateStarted;
+  const started = new Promise(resolve => { firstUpdateStarted = resolve; });
+  let releaseFirst;
+  const hold = new Promise(resolve => { releaseFirst = resolve; });
+  const vscode = {
+    ConfigurationTarget: { Global: 1 },
+    window: { showOpenDialog: async () => [{ fsPath: file }] },
+    workspace: { getConfiguration: () => ({
+      inspect: key => ({ globalValue: values.get(key) }),
+      update: async (key, value) => {
+        values.set(key, value);
+        if (key === 'editor.insertSpaces' && value === true) {
+          firstUpdateStarted();
+          await hold;
+        }
+      },
+    }) },
+  };
+  const importer = createJetBrainsCodeStyleImport(vscode);
+  const preview = await importer.chooseArchiveComponentsAndPreview();
+  const applying = importer.applyArchiveComponents(preview.token, ['code-style']);
+  await started;
+  assert.equal(importer.cancel(preview.token), true);
+  releaseFirst();
+  await assert.rejects(applying, /earlier changes were restored/);
+  assert.deepEqual([...values], [['editor.insertSpaces', false], ['editor.tabSize', 2]]);
 });
 
 test('settings ZIP rejects traversal, duplicates, links, encryption, and bad CRC', async () => {

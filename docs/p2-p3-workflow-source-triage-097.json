@@ -1,0 +1,850 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "sourceHead": "497f88558410a80555b98100ae019187231f9a33",
+  "input": "docs/workflow-census-delta-096.json",
+  "scope": "Scoped Rocketbrain source and package-entry review only. No original or installed application input. A missing dedicated source route is not proof of whole-product absence or proof that packaged Code OSS lacks the behavior.",
+  "counts": {
+    "rows": 88,
+    "bounded-source": 0,
+    "partial-source": 27,
+    "no-dedicated-route": 41,
+    "host-unknown": 20,
+    "pairedInstalledAccepted": 0
+  },
+  "classificationMeaning": {
+    "bounded-source": "A specific entry and functional route were found in Rocketbrain source; installed result remains unobserved.",
+    "partial-source": "Related source exists, but defining steps of this workflow were not found.",
+    "no-dedicated-route": "No dedicated Rocketbrain route was found in the scoped review; host behavior may still need inspection.",
+    "host-unknown": "The behavior may be inherited from Code OSS or another packaged component, but that host was not verified."
+  },
+  "rows": [
+    {
+      "id": "DG-CAND-EMMET",
+      "priority": "P2",
+      "title": "Emmet expansion for supported file types",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "No Rocketbrain Emmet route was found; the packaged Code OSS editor's Emmet behavior has not been verified."
+    },
+    {
+      "id": "DG-CAND-REGEX-EDITOR-TOOLS",
+      "priority": "P2",
+      "title": "Editor regular-expression check, explanation and fragment editing",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/db/embedded-language-vscode.js",
+        "src/java/regex-check.js"
+      ],
+      "finding": "An embedded Java Pattern editor can validate a regex and return a diagnostic; explanation and fragment-editing flow were not found."
+    },
+    {
+      "id": "DG-CAND-SPELLCHECKING",
+      "priority": "P2",
+      "title": "Built-in spelling inspection and dictionaries",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No DataGrip spelling inspection, dictionary editor, or custom word persistence route was found in the scoped source."
+    },
+    {
+      "id": "DG-CAND-XSLT-RUN",
+      "priority": "P2",
+      "title": "XSLT run configuration and result routing",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No XSLT run configuration, transformation execution, or result panel route was found."
+    },
+    {
+      "id": "DG-CAND-YAML-EDITOR",
+      "priority": "P2",
+      "title": "YAML schema navigation and structural editing",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/spring/configuration-yaml.js",
+        "src/docker/compose-edit-vscode.js"
+      ],
+      "finding": "YAML-specific Spring and Compose handling exists; DataGrip YAML schema navigation and structural editor behavior were not found."
+    },
+    {
+      "id": "DG-NEW-ACCESSIBILITY",
+      "priority": "P2",
+      "title": "Accessibility setup, navigation and feedback",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "Code OSS may provide keyboard and screen-reader support; the packaged DataGrip-mode accessibility setup and feedback flow was not audited."
+    },
+    {
+      "id": "DG-NEW-CLI-DATA-SOURCE",
+      "priority": "P2",
+      "title": "Data source list/manage CLI action protocol",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/db/connection-profiles-vscode.js"
+      ],
+      "finding": "Interactive data-source profiles exist, but no user-facing CLI protocol to list or manage them was found."
+    },
+    {
+      "id": "DG-NEW-CLI-FILE-TOOLS",
+      "priority": "P2",
+      "title": "CLI diff, format, and merge tools",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS executable may inherit diff/merge CLI flags; the exact installed Rocketbrain CLI behavior was not audited."
+    },
+    {
+      "id": "DG-NEW-CLI-INSPECTION",
+      "priority": "P2",
+      "title": "CLI code inspection execution",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/db/sql-inspection-shortcut.js"
+      ],
+      "finding": "SQL inspection code exists, but no CLI inspection runner or report exit-code contract was found."
+    },
+    {
+      "id": "DG-NEW-CODE-FOLDING",
+      "priority": "P2",
+      "title": "Code folding and default fold behavior",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS editor may fold code; DataGrip-specific default fold settings and installed results remain unverified."
+    },
+    {
+      "id": "DG-NEW-COMPOUND-RUN",
+      "priority": "P2",
+      "title": "Run several configurations as a compound target",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/db/sql-run-configurations-vscode.js"
+      ],
+      "finding": "Saved SQL script configurations exist, including multiple files, but no compound configuration that launches several targets was found."
+    },
+    {
+      "id": "DG-NEW-CUSTOM-INSPECTIONS",
+      "priority": "P2",
+      "title": "User-created code inspections",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/db/sql-inspection-shortcut.js",
+        "src/db/sql-insert-inspections.js"
+      ],
+      "finding": "Fixed SQL inspections exist; a user-created inspection definition, scope, and execution flow were not found."
+    },
+    {
+      "id": "DG-NEW-DOCUMENTATION-WINDOW",
+      "priority": "P2",
+      "title": "Documentation tool window",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "Editor hover/documentation could be inherited from Code OSS, but a dedicated DataGrip Documentation tool window and installed result were not verified."
+    },
+    {
+      "id": "DG-NEW-EDITOR-MACROS",
+      "priority": "P2",
+      "title": "Record and replay editor macros",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No DataGrip-mode macro recording, editing, persistence, or replay route was found."
+    },
+    {
+      "id": "DG-NEW-FILE-SAVE-ACTIONS",
+      "priority": "P2",
+      "title": "File autosave and Actions on Save",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "Code OSS may supply autosave; DataGrip Actions on Save configuration and behavior were not audited in the packaged host."
+    },
+    {
+      "id": "DG-NEW-FILE-SCOPES-COLORS",
+      "priority": "P2",
+      "title": "Project file scopes and colors",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/project-scopes.js",
+        "desktop/workbench/rocketbrainTitlebar.ts"
+      ],
+      "finding": "Named project scopes and a chooser exist; scope-based file colors and their editor/project tree presentation were not found."
+    },
+    {
+      "id": "DG-NEW-FOLDER-DIFF-SYNC",
+      "priority": "P2",
+      "title": "Compare and synchronize folders",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No folder-to-folder comparison and synchronization review flow was found; individual file compare behavior was not treated as equivalent."
+    },
+    {
+      "id": "DG-NEW-GENERAL-CLI",
+      "priority": "P2",
+      "title": "General command-line entry points",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS command-line entry may retain base open/configuration flags, but Rocketbrain's exact installed CLI surface was not checked."
+    },
+    {
+      "id": "DG-NEW-INLAY-HINTS",
+      "priority": "P2",
+      "title": "Editor inlay hints",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/code-hints-vscode.js"
+      ],
+      "finding": "Java code hints have a source route; DataGrip SQL/editor inlay-hint settings and outcomes were not found."
+    },
+    {
+      "id": "DG-NEW-INSPECTION-PROFILES",
+      "priority": "P2",
+      "title": "Inspection profile create, scope, import/export, and sharing",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/inspection-profiles.js",
+        "src/java/inspections-vscode.js"
+      ],
+      "finding": "Java inspection profiles exist; DataGrip SQL profile create/scope/import/export/sharing was not found."
+    },
+    {
+      "id": "DG-NEW-LIGHTEDIT",
+      "priority": "P2",
+      "title": "LightEdit mode",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No separate LightEdit launch/state flow for opening a file outside a project was found."
+    },
+    {
+      "id": "DG-NEW-MULTICURSOR",
+      "priority": "P2",
+      "title": "Multiple cursors and selection ranges",
+      "classification": "host-unknown",
+      "sourcePaths": [
+        "desktop/patch-workbench.cjs"
+      ],
+      "finding": "The Code OSS editor's multiple-cursor behavior may remain; its packaged keys and DataGrip selection workflow were not verified."
+    },
+    {
+      "id": "DG-NEW-PRINT-FILES",
+      "priority": "P2",
+      "title": "File print workflow",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No file print preview, printer selection, or PDF export route was found."
+    },
+    {
+      "id": "DG-NEW-REPAIR-IDE",
+      "priority": "P2",
+      "title": "Stepwise project and file cache repair",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/cache-recovery-vscode.js",
+        "src/db/project-analysis-vscode.js"
+      ],
+      "finding": "Java has stepwise Repair IDE; DataGrip analysis can invalidate and restart, but a DataGrip stepwise repair workflow was not found."
+    },
+    {
+      "id": "DG-NEW-STICKY-LINES",
+      "priority": "P2",
+      "title": "Sticky editor lines",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "Code OSS may provide sticky scroll; the packaged DataGrip editor defaults and installed state were not audited."
+    },
+    {
+      "id": "DG-NEW-STRUCTURAL-SEARCH",
+      "priority": "P2",
+      "title": "Structural search and replace",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/source-analysis-vscode.js"
+      ],
+      "finding": "Java structural source analysis exists; no DataGrip SQL structural search/replace template workflow was found."
+    },
+    {
+      "id": "DG-NEW-TODO",
+      "priority": "P2",
+      "title": "TODO comment indexing and tool window",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No DataGrip TODO comment index, pattern settings, or TODO tool window route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-006",
+      "priority": "P2",
+      "title": "생성자 호출을 Builder로 치환",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No constructor-call-to-Builder refactoring plan, generated builder type, or call-site rewrite command was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-013",
+      "priority": "P2",
+      "title": "Jakarta Data 저장소·JDQL 개발",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/jpa/derived-query.js",
+        "src/jpa/console-vscode.js"
+      ],
+      "finding": "JPA query and repository-related support exists; Jakarta Data repository and JDQL-specific authoring were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-015",
+      "priority": "P2",
+      "title": "Bazel 프로젝트 가져오기·동기화·대상 실행",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js"
+      ],
+      "finding": "Maven/Gradle project import exists, but no Bazel workspace sync or target run route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-016",
+      "priority": "P2",
+      "title": "여러 프로젝트를 하나의 Workspace로 결합",
+      "classification": "host-unknown",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js"
+      ],
+      "finding": "Project import exists and Code OSS may provide multi-root workspaces; the exact combined-project Workspace workflow was not audited in the packaged host."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-017",
+      "priority": "P2",
+      "title": "웹 UI 테스트 자동화 프로젝트·실행 흐름",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/web/angular-vscode.js",
+        "src/web/react-vscode.js"
+      ],
+      "finding": "Web-language support exists, but no web UI testing project template, browser test runner, or result flow was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-018",
+      "priority": "P2",
+      "title": "외부 테스트 관리 시스템 연결",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/testing-vscode.js"
+      ],
+      "finding": "Java tests have an owned runner; no external test-management connector or case synchronization route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-019",
+      "priority": "P2",
+      "title": "테스트 데이터 생성기",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/testing-vscode.js"
+      ],
+      "finding": "Test execution exists; no test-data generator UI or generated fixture contract was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-023",
+      "priority": "P2",
+      "title": "Mercurial·Perforce·Subversion VCS 플러그인 호환 흐름",
+      "classification": "host-unknown",
+      "sourcePaths": [
+        "src/vcs/git-tool-windows-vscode.js"
+      ],
+      "finding": "Git VCS UI exists; Mercurial, Perforce and Subversion plugin behavior in the packaged host was not audited."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-034",
+      "priority": "P2",
+      "title": "GraalVM Native Image 소스 디버깅",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/quarkus-native.js",
+        "src/java/micronaut-native.js",
+        "src/java/debug-runtime.js"
+      ],
+      "finding": "Native-image build-related paths and JVM debugging exist; source-level GraalVM native executable debugging was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-035",
+      "priority": "P2",
+      "title": "MCP 에이전트의 JVM 디버거 제어",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/mcp/workspace-tools.js",
+        "src/java/debug-tool-vscode.js"
+      ],
+      "finding": "An MCP workspace surface and Java debugger exist separately; an MCP method that controls a live JVM debug session was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-036",
+      "priority": "P2",
+      "title": "디버거 오버헤드 계측·기능별 비활성",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/debug-runtime.js"
+      ],
+      "finding": "Debugger runtime exists, but feature-by-feature overhead measurement and disable controls were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-037",
+      "priority": "P2",
+      "title": "자연어 맞춤법·문법 검사와 사용자 사전",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No natural-language spelling/grammar inspection or user dictionary route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-038",
+      "priority": "P2",
+      "title": "Ktor 프로젝트 생성·라우트 개발·실행",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/kotlin-editor-vscode.js",
+        "src/java/new-project-vscode.js"
+      ],
+      "finding": "Kotlin editing and generic new-project creation exist; Ktor-specific template, route navigation and run flow were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-039",
+      "priority": "P2",
+      "title": "Kotlin Exposed SQL DSL·DAO와 DB 스키마 연결",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/kotlin-editor-vscode.js"
+      ],
+      "finding": "Kotlin editing exists, but Exposed SQL DSL/DAO binding to database schema was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-040",
+      "priority": "P2",
+      "title": "Terraform·OpenTofu·Terragrunt IaC 편집·실행",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No Terraform, OpenTofu or Terragrunt language and execution route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-041",
+      "priority": "P2",
+      "title": "IDE Scripting Console 자동화",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No IDE Scripting Console with a stable automation API was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-042",
+      "priority": "P2",
+      "title": "Gant 스크립트·타깃 실행",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/groovy-project-console.js"
+      ],
+      "finding": "Groovy project console support exists; Gant script model and target-run integration were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-046",
+      "priority": "P2",
+      "title": "Boolean 의미 반전 리팩터링",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/refactoring.js"
+      ],
+      "finding": "Java refactoring infrastructure exists; an invert-Boolean transformation across declarations and usages was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-048",
+      "priority": "P2",
+      "title": "클래스·패키지 마이그레이션 규칙 적용",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/java-package-rename.js"
+      ],
+      "finding": "Package rename exists; reusable migration-rule definitions and bulk application were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-049",
+      "priority": "P2",
+      "title": "생성자를 팩터리 메서드로 치환",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/refactoring.js"
+      ],
+      "finding": "No constructor-to-factory-method rewrite and call-site migration route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-050",
+      "priority": "P2",
+      "title": "상속을 위임으로 치환",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/refactoring.js"
+      ],
+      "finding": "No inheritance-to-delegation analysis, generated delegate, and usage rewrite route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-051",
+      "priority": "P2",
+      "title": "가능한 참조를 인터페이스 타입으로 치환",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/extract-interface-vscode.js"
+      ],
+      "finding": "Extract Interface exists; replace eligible references with the interface type was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-053",
+      "priority": "P2",
+      "title": "소스 파일·선택 영역을 HTML로 내보내기",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No source-file or selection-to-HTML export flow was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-054",
+      "priority": "P2",
+      "title": "파일·선택 영역 인쇄 및 PDF 저장",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No source print or save-as-PDF workflow was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-056",
+      "priority": "P2",
+      "title": "UI 언어·지역 변경",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS localization and locale selection flow was not audited against IDEA's UI language and region behavior."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-058",
+      "priority": "P2",
+      "title": "프로젝트 경로 변수 관리",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/project-structure-vscode.js"
+      ],
+      "finding": "Project Structure exists, but a named path-variable editor and substitution into project configuration were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-060",
+      "priority": "P2",
+      "title": "IntelliJ 프로젝트를 Eclipse 형식으로 내보내기",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js"
+      ],
+      "finding": "Eclipse-format project import is present in the import surface; exporting an IntelliJ project into Eclipse format was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-061",
+      "priority": "P2",
+      "title": "IDE 명령행 진입점",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Rocketbrain executable's inherited Code OSS CLI entry behavior has not been verified against IDEA's command-line workflow."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-062",
+      "priority": "P2",
+      "title": "외부 Language Server 연결·파일 매핑",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/index.js",
+        "src/java/kotlin-editor-vscode.js"
+      ],
+      "finding": "Configured JDT and Kotlin language servers exist; arbitrary external server registration and file-type mapping were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-063",
+      "priority": "P2",
+      "title": "TextMate 문법 번들 가져오기",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "Code OSS uses TextMate grammars, but an imported bundle's exact installation and mapping flow in Rocketbrain was not verified."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-066",
+      "priority": "P2",
+      "title": "XML에서 DTD 생성·XSD 변환",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/jpa/xml.js"
+      ],
+      "finding": "JPA XML handling exists; XML-to-DTD generation and DTD-to-XSD conversion were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-067",
+      "priority": "P2",
+      "title": "HTML·XML 전체 구조 검증",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged HTML/XML language services may provide validation; complete structure-validation behavior was not audited."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-068",
+      "priority": "P2",
+      "title": "Java shebang 스크립트 실행",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/scratch-engine.js"
+      ],
+      "finding": "Java scratch execution exists; shebang Java source launch and interpreter routing were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-069",
+      "priority": "P2",
+      "title": "웹 패키지·작업 러너 통합",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/web/angular-project.js",
+        "src/web/vue-vscode.js"
+      ],
+      "finding": "Framework-aware web editing exists; general npm/yarn/pnpm package and task-runner integration was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-070",
+      "priority": "P2",
+      "title": "웹 린터·포맷터 통합",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/web/angular-check.js"
+      ],
+      "finding": "Angular project checks exist; configurable web linter/formatter integration across languages was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-071",
+      "priority": "P2",
+      "title": "JavaScript 테스트 프레임워크 실행·디버깅",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/testing-vscode.js"
+      ],
+      "finding": "Java test runner exists; JavaScript test framework discovery, run and debug routes were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-073",
+      "priority": "P2",
+      "title": "Next.js 프로젝트·라우트 개발",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/web/react-vscode.js"
+      ],
+      "finding": "React editing exists; Next.js project/route conventions and run flow were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-074",
+      "priority": "P2",
+      "title": "Nuxt 프로젝트·라우트 개발",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/web/vue-vscode.js"
+      ],
+      "finding": "Vue editing exists; Nuxt project/route conventions and run flow were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-075",
+      "priority": "P2",
+      "title": "Tailwind CSS 클래스 지원",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No Tailwind class completion, config awareness, or preview route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-081",
+      "priority": "P2",
+      "title": "Presentation Assistant 명령·단축키 팝업",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No Presentation Assistant overlay that displays invoked commands and key chords was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-083",
+      "priority": "P2",
+      "title": "GitHub fork 생성·upstream 동기화",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/git/clone-vscode.js",
+        "src/vcs/git-tool-windows-vscode.js"
+      ],
+      "finding": "Git clone and remote UI exist; GitHub fork creation and upstream-sync workflow were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-084",
+      "priority": "P2",
+      "title": "커밋 이슈 링크 규칙",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/vcs/changelist-git.js"
+      ],
+      "finding": "Commit/changelist support exists; issue-link pattern configuration and commit-message linking were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-085",
+      "priority": "P2",
+      "title": "GitHub Gist·GitLab Snippet 공유",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No GitHub Gist or GitLab Snippet publish/open action was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-089",
+      "priority": "P2",
+      "title": "XML 인스턴스·XSD 상호 생성",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/jpa/xml.js"
+      ],
+      "finding": "JPA XML parsing exists; instance-to-XSD and XSD-to-instance generation were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-091",
+      "priority": "P2",
+      "title": "Markdown 편집·미리보기",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS Markdown editor and preview may be available; this pass did not verify their exact actions and installed result."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-093",
+      "priority": "P2",
+      "title": "Shell 스크립트 편집·검사·실행",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS shell editor and terminal may cover parts of the workflow; Shell inspection and run behavior were not audited."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-094",
+      "priority": "P2",
+      "title": "XML 전용 리팩터링",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/java-type-rename-xml.js"
+      ],
+      "finding": "Java type rename can update a bounded XML reference; general XML rename/extract refactorings were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-104",
+      "priority": "P2",
+      "title": "편집기 Command Completion",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/second-basic-completion.js"
+      ],
+      "finding": "Repeated Java completion has an owned path; IDEA Command Completion's command selection and insertion behavior were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-106",
+      "priority": "P2",
+      "title": "편집기 매크로 기록·편집·재생",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No editor macro recording, editing, persistence, or playback route was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-107",
+      "priority": "P2",
+      "title": "RegExp Search Inspection 사용자 정의",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/java/inspection-profiles.js"
+      ],
+      "finding": "Inspection profiles can scope existing rules; authoring a RegExp Search Inspection with custom pattern and replacement was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-111",
+      "priority": "P2",
+      "title": "Smart Keys의 괄호·인용부호 자동 짝",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "Code OSS may auto-close brackets and quotes; exact IDEA Smart Keys settings and installed input behavior were not audited."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-114",
+      "priority": "P2",
+      "title": "Kubernetes Pod 원격 디버깅",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/remote/ssh-java-debug-vscode.js",
+        "src/docker/workbench.js"
+      ],
+      "finding": "SSH Java debugging and Docker tools exist; Kubernetes Pod discovery/attach and remote debug routing were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-116",
+      "priority": "P2",
+      "title": "브라우저·Node Live Edit와 실제 DOM 검사",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/web/react-vscode.js"
+      ],
+      "finding": "Web source editing exists; browser/Node Live Edit and live DOM inspection were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-117",
+      "priority": "P2",
+      "title": "CSS 전처리 컴파일과 File Watcher",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/web/angular-vscode.js"
+      ],
+      "finding": "Web editing exists; CSS preprocessor compiler and File Watcher configuration were not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-123",
+      "priority": "P2",
+      "title": "프로젝트 이미지 미리보기·외부 편집",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS image viewer and external-editor action were not verified against the IDEA project preview workflow."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-125",
+      "priority": "P2",
+      "title": "Learn 도구창의 IDE 기능 교육",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [],
+      "finding": "No Learn tool window with guided IDE feature lessons was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-128",
+      "priority": "P2",
+      "title": "HTTP Client CLI로 .http 요청·테스트 실행",
+      "classification": "partial-source",
+      "sourcePaths": [
+        "src/http/vscode.js",
+        "src/http/workflow.js"
+      ],
+      "finding": "Interactive HTTP Client workflows exist; a CLI runner for .http requests and tests was not found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-132",
+      "priority": "P2",
+      "title": "Swing GUI Designer 폼 설정과 생성 산출물",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/javafx-vscode.js"
+      ],
+      "finding": "JavaFX tooling exists, but no Swing GUI Designer form settings or generated form artifacts were found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-072",
+      "priority": "P3",
+      "title": "CSS·JavaScript 압축 산출물 생성",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/web/angular-project.js"
+      ],
+      "finding": "Web project support exists, but no CSS or JavaScript minification artifact task was found."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-078",
+      "priority": "P3",
+      "title": "텍스트 기본 방향 설정",
+      "classification": "host-unknown",
+      "sourcePaths": [],
+      "finding": "The packaged Code OSS editor's text-direction option and its mapping to IDEA's behavior were not audited."
+    },
+    {
+      "id": "IDEA-OFFICIAL-GAP-126",
+      "priority": "P3",
+      "title": "레거시 프로젝트 형식을 디렉터리 기반으로 변환",
+      "classification": "no-dedicated-route",
+      "sourcePaths": [
+        "src/java/project-import-vscode.js"
+      ],
+      "finding": "Project import exists; a legacy project format conversion into directory-based metadata was not found."
+    }
+  ]
+}

@@ -16,6 +16,8 @@ next.asOf = '2026-12-04';
 next.assessedSourceRevision = 'codex/desktop-063-integration source candidate';
 next.sourceCandidateVersion = '0.63.0';
 next.meaning = '51 documented provider families: eight bounded central connection routes, one separate-only route, 42 without a provider-specific route. DuckDB saved sources now have a bounded central schema tree and shared read-only result tab. Installed paired acceptance remains zero.';
+next.genericJdbcFallback.scope = 'Other JDBC driver accepts user-supplied JAR/URL in a separate route. It is not assigned to any of the ' +
+  next.counts.noProviderSpecificRoute + ' absent provider-specific families.';
 next.sourceProfiles.duckdb.explorer = {
   status: 'bounded-source', route: 'central',
   scope: 'An active saved file profile expands through schema, tables/views and columns. The first 500 catalog objects and 200 columns are bounded; stale revision, session and object identities fail closed.',

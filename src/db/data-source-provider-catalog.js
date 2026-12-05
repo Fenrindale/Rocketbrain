@@ -23,7 +23,7 @@ const documented = [
 ];
 
 const executable = new Map([['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],
- ['SQLite','sqlite'],['DuckDB','duckdb'],['Microsoft SQL Server','sqlserver'],['Oracle','oracle'],['H2','h2']]);
+ ['SQLite','sqlite'],['DuckDB','duckdb'],['Microsoft SQL Server','sqlserver'],['Oracle','oracle'],['H2','h2'],['HSQLDB','hsqldb'],['Apache Derby','derby'],['CockroachDB','cockroach']]);
 const delegated = new Map([
  ['PostgreSQL','rocketbrain.jdbc.addDriver'],['SQLite','rocketbrain.sqlite.open'],
  ['DuckDB','rocketbrain.duckdb.open'],['MongoDB','rocketbrain.mongodb.open']
@@ -37,6 +37,9 @@ const providers = Object.freeze(documented.map(([name,referenceTier],index)=>Obj
   name==='DuckDB'?'duckdb-file-central':
   name==='Microsoft SQL Server'?'sqlserver-default-central':
   name==='Oracle'?'oracle-jdbc-central':name==='H2'?'h2-jdbc-central':
+  name==='HSQLDB'?'hsqldb-jdbc-central':
+  name==='Apache Derby'?'derby-embedded-central':
+  name==='CockroachDB'?'cockroach-default-central':
   executable.has(name)?'mysql-family-draft':delegated.has(name)?'separate-flow':'unavailable'
 })));
 
