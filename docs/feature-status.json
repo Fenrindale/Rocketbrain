@@ -19,6 +19,13 @@
     "postIntegrationFocusedTests": { "total": 317, "passed": 317, "failed": 0 },
     "postUpdatesFocusedTests": { "total": 302, "passed": 302, "failed": 0 },
     "wholeOfflineSuiteThisRound": "stopped before completion; no passing result claimed",
+    "publicCi": {
+      "sourceCommit": "6d143de188f30cd508ba45651ac8fc32e9f3ecda",
+      "checksPassed": 10,
+      "checksTotal": 10,
+      "windowsOfflineTests": { "total": 3770, "passed": 3424, "skipped": 346, "failed": 0 },
+      "windowsRun": "https://github.com/Fenrindale/Rocketbrain/actions/runs/47477302082"
+    },
     "isolatedPackage": {
       "vsixSha256": "5a6ab522f47732800443cc6cc24b6980c9b6972a73969718bdcbfdce48e2f3a4",
       "installerSha256": "63b694a384b0ebd902745dcece2b67e4952203f86661ce15405f696889d6d860",
