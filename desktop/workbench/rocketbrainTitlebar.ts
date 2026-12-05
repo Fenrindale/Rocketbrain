@@ -13961,6 +13961,8 @@ class RocketbrainWorkbench {
 		let customizationKind: 'toolbar' | 'menu' = 'toolbar';
 		let keymapSearch = '';
 		let expandedKeymapRow: string | undefined;
+		const collapsedKeymapCategories = new Set<string>();
+		let selectedKeymapTreeItem: string | undefined;
 		let keymapImportPreview: ImportedKeymapPreview | undefined;
 		let keymapImportSources: { id: string; label: string; older: boolean }[] | undefined;
 		const keymapImportSelected = new Set<string>();
@@ -14888,14 +14890,42 @@ class RocketbrainWorkbench {
 				importPanel.append(importSelected, cancelPreview);
 			}
 			content.append(importPanel);
+			const toolbar = this.element('div', 'rb-settings-keymap-toolbar');
+			toolbar.setAttribute('role', 'toolbar'); toolbar.setAttribute('aria-label', 'Keymap action tree controls');
+			const expandAll = this.element('button', 'rb-clone-button'); expandAll.type = 'button';
+			expandAll.textContent = 'Expand All'; expandAll.setAttribute('aria-keyshortcuts', 'Control+NumpadAdd');
+			const collapseAll = this.element('button', 'rb-clone-button'); collapseAll.type = 'button';
+			collapseAll.textContent = 'Collapse All'; collapseAll.setAttribute('aria-keyshortcuts', 'Control+NumpadSubtract');
+			const editSelected = this.element('button', 'rb-clone-button'); editSelected.type = 'button';
+			editSelected.textContent = 'Edit Shortcut'; editSelected.setAttribute('aria-keyshortcuts', 'Enter');
+			editSelected.disabled = true;
+			toolbar.append(expandAll, collapseAll, editSelected); content.append(toolbar);
 			const filter = this.element('input', 'rb-settings-input rb-settings-keymap-search'); filter.type = 'search';
 			filter.placeholder = 'Search actions and shortcuts'; filter.setAttribute('aria-label', filter.placeholder);
 			filter.value = keymapSearch; content.append(filter);
-			const rowsHost = this.element('div', 'rb-settings-keymap-list'); content.append(rowsHost);
+			const count = this.element('p', 'rb-settings-note'); content.append(count);
+			const rowsHost = this.element('div', 'rb-settings-keymap-list');
+			rowsHost.setAttribute('role', 'tree'); rowsHost.setAttribute('aria-label', 'Keymap actions');
+			content.append(rowsHost);
 			let keymapCaptureFocus: HTMLInputElement | undefined;
-			const renderRows = () => {
+			let treeItems = new Map<string, HTMLElement>();
+			let treeOrder: string[] = [];
+			let treeCategories = new Map<string, string>();
+			let keymapActions = new Map<string, () => void>();
+			const selectTreeItem = (id: string, focus = false) => {
+				if (!treeItems.has(id)) return;
+				selectedKeymapTreeItem = id;
+				for (const [itemId, element] of treeItems) {
+					element.tabIndex = itemId === id ? 0 : -1;
+					element.setAttribute('aria-selected', itemId === id ? 'true' : 'false');
+				}
+				editSelected.disabled = !keymapActions.has(id);
+				if (focus) treeItems.get(id)?.focus();
+			};
+			const renderRows = (focusSelection = false) => {
 				rowsHost.replaceChildren();
 				keymapCaptureFocus = undefined;
+				treeItems = new Map(); treeOrder = []; treeCategories = new Map(); keymapActions = new Map();
 				const rows: { id: string; item: ResolvedKeybindingItem; category: string; label: string; display: string }[] = [];
 				const boundCommands = new Set<string>();
 				keybindings.getKeybindings().forEach((item, index) => {
@@ -14913,27 +14943,94 @@ class RocketbrainWorkbench {
 				const term = keymapSearch.trim().toLocaleLowerCase();
 				const visible = rows.filter(row => `${row.label} ${row.display} ${row.category} ${row.item.resolvedKeybinding?.getUserSettingsLabel() || ''}`
 					.toLocaleLowerCase().includes(term));
-				const count = this.element('p', 'rb-settings-note');
-				rowsHost.append(count);
-				let category = '';
 				const displayed = keymapCategories.flatMap(group => visible.filter(row => row.category === group)
-					.sort((a, b) => a.display.localeCompare(b.display)).slice(0, 40));
-				count.textContent = `${visible.length} actions and bindings${displayed.length < visible.length ? ' · showing up to 40 per category; search to narrow' : ''}`;
-				for (const row of displayed) {
-					if (row.category !== category) {
-						category = row.category;
-						const group = this.element('h4', 'rb-settings-keymap-group'); group.textContent = category; rowsHost.append(group);
-					}
+					.sort((a, b) => a.display.localeCompare(b.display)));
+				count.textContent = `${visible.length} actions and bindings`;
+				const registerTreeItem = (id: string, element: HTMLElement, category: string, isCategory: boolean) => {
+					treeItems.set(id, element); treeCategories.set(id, category); treeOrder.push(id);
+					element.tabIndex = -1; element.setAttribute('role', 'treeitem');
+					element.setAttribute('aria-level', isCategory ? '1' : '2');
+					element.addEventListener('click', event => {
+						if (event?.target && event.target !== element &&
+							(event.target as HTMLElement).closest?.('[role="treeitem"]') !== element) return;
+						selectTreeItem(id);
+						if (isCategory) {
+							if (collapsedKeymapCategories.has(category)) collapsedKeymapCategories.delete(category);
+							else collapsedKeymapCategories.add(category);
+							renderRows(true);
+						}
+					});
+					element.addEventListener('keydown', event => {
+						if (event.target !== element) return;
+						const numpadExpand = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey &&
+							event.code === 'NumpadAdd';
+						const numpadCollapse = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey &&
+							event.code === 'NumpadSubtract';
+						if (numpadExpand || numpadCollapse) {
+							event.preventDefault(); event.stopPropagation();
+							if (numpadExpand) collapsedKeymapCategories.clear();
+							else {
+								for (const name of keymapCategories) collapsedKeymapCategories.add(name);
+								selectedKeymapTreeItem = `category:${category}`;
+							}
+							renderRows(true); return;
+						}
+						if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+						const index = treeOrder.indexOf(id);
+						let next: string | undefined;
+						if (event.key === 'ArrowDown') next = treeOrder[Math.min(index + 1, treeOrder.length - 1)];
+						else if (event.key === 'ArrowUp') next = treeOrder[Math.max(index - 1, 0)];
+						else if (event.key === 'Home') next = treeOrder[0];
+						else if (event.key === 'End') next = treeOrder[treeOrder.length - 1];
+						else if (event.key === 'ArrowLeft') {
+							if (isCategory && !collapsedKeymapCategories.has(category)) {
+								collapsedKeymapCategories.add(category); event.preventDefault(); renderRows(true); return;
+							}
+							next = `category:${category}`;
+						} else if (event.key === 'ArrowRight' && isCategory) {
+							if (collapsedKeymapCategories.has(category)) {
+								collapsedKeymapCategories.delete(category); event.preventDefault(); renderRows(true); return;
+							}
+							next = treeOrder[index + 1];
+						} else if (event.key === 'Enter' || (event.key === ' ' && isCategory)) {
+							event.preventDefault(); event.stopPropagation();
+							if (isCategory) {
+								if (collapsedKeymapCategories.has(category)) collapsedKeymapCategories.delete(category);
+								else collapsedKeymapCategories.add(category);
+								renderRows(true);
+							} else keymapActions.get(id)?.();
+							return;
+						}
+						if (next) { event.preventDefault(); event.stopPropagation(); selectTreeItem(next, true); }
+					});
+				};
+				for (const category of keymapCategories) {
+					const groupRows = displayed.filter(row => row.category === category);
+					if (!groupRows.length) continue;
+					const group = this.element('div', 'rb-settings-keymap-group');
+					const groupLabel = this.element('span', 'rb-settings-keymap-group-label');
+					groupLabel.textContent = `${category} (${groupRows.length})`;
+					const children = this.element('div', 'rb-settings-keymap-group-children');
+					children.setAttribute('role', 'group');
+					children.hidden = collapsedKeymapCategories.has(category);
+					group.append(groupLabel, children); rowsHost.append(group);
+					group.setAttribute('aria-label', category);
+					group.setAttribute('aria-expanded', collapsedKeymapCategories.has(category) ? 'false' : 'true');
+					registerTreeItem(`category:${category}`, group, category, true);
+					if (collapsedKeymapCategories.has(category)) continue;
+					for (const row of groupRows) {
 					const item = this.element('div', 'rb-settings-keymap-row');
 					const name = this.element('span', 'rb-settings-keymap-action'); name.textContent = row.display;
 					if (row.display !== row.label) name.setAttribute('title', row.label);
 					const currentKey = row.item.resolvedKeybinding?.getUserSettingsLabel() || 'No shortcut';
+					item.setAttribute('aria-label', `${row.display}, ${currentKey}`);
 					const draft = keybindingDrafts.get(row.id);
 					const key = this.element('span', 'rb-settings-keymap-key');
 					key.textContent = draft?.kind === 'remove' ? 'Pending removal' : draft?.kind === 'reset' ? 'Pending reset'
 						: draft?.key ? `${currentKey} → ${draft.key}` : currentKey;
 					item.append(name, key);
 					const stage = (kind: KeybindingDraft['kind']) => {
+						selectedKeymapTreeItem = row.id;
 						if (kind === 'remove' || kind === 'reset') {
 							keybindingDrafts.set(row.id, { kind, item: row.item }); expandedKeymapRow = undefined;
 						} else {
@@ -14943,6 +15040,8 @@ class RocketbrainWorkbench {
 						}
 						message = ''; updateFooter(); renderRows(); keymapCaptureFocus?.focus();
 					};
+					keymapActions.set(row.id, () => stage(row.item.resolvedKeybinding ? 'edit' : 'add'));
+					registerTreeItem(row.id, item, category, false);
 					const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add Shortcut';
 					add.setAttribute('aria-label', `Add Shortcut: ${row.label}`); add.addEventListener('click', () => stage('add'));
 					item.append(add);
@@ -14964,7 +15063,7 @@ class RocketbrainWorkbench {
 						undo.addEventListener('click', () => { keybindingDrafts.delete(row.id); updateFooter(); renderRows(); });
 						item.append(undo);
 					}
-					rowsHost.append(item);
+					children.append(item);
 					if (draft && expandedKeymapRow === row.id && (draft.kind === 'add' || draft.kind === 'edit')) {
 						const editor = this.element('div', 'rb-settings-keymap-editor');
 						const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = draft.key || '';
@@ -14992,11 +15091,26 @@ class RocketbrainWorkbench {
 						}
 						const discard = this.element('button', 'rb-clone-button'); discard.type = 'button'; discard.textContent = 'Discard Change';
 						discard.addEventListener('click', () => { keybindingDrafts.delete(row.id); expandedKeymapRow = undefined; updateFooter(); renderRows(); });
-						editor.append(discard); rowsHost.append(editor);
+						editor.append(discard); children.append(editor);
+					}
 					}
 				}
+				if (!selectedKeymapTreeItem || !treeItems.has(selectedKeymapTreeItem))
+					selectedKeymapTreeItem = treeOrder[0];
+				if (selectedKeymapTreeItem) selectTreeItem(selectedKeymapTreeItem, focusSelection);
+				else editSelected.disabled = true;
 			};
-			filter.addEventListener('input', () => { keymapSearch = filter.value; renderRows(); });
+			expandAll.addEventListener('click', () => { collapsedKeymapCategories.clear(); renderRows(); });
+			collapseAll.addEventListener('click', () => {
+				for (const category of keymapCategories) collapsedKeymapCategories.add(category);
+				if (selectedKeymapTreeItem && !selectedKeymapTreeItem.startsWith('category:')) {
+					const category = treeCategories.get(selectedKeymapTreeItem);
+					if (category) selectedKeymapTreeItem = `category:${category}`;
+				}
+				renderRows();
+			});
+			editSelected.addEventListener('click', () => keymapActions.get(selectedKeymapTreeItem || '')?.());
+			filter.addEventListener('input', () => { keymapSearch = filter.value; collapsedKeymapCategories.clear(); renderRows(); });
 			renderRows();
 		};
 		const renderMainMenuPage = () => {

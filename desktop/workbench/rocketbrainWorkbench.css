@@ -3110,9 +3110,17 @@
 .monaco-workbench.rb-workbench .rb-settings-input:not([type="checkbox"]) { width: 100%; }
 .monaco-workbench.rb-workbench .rb-settings-input[type="checkbox"] { justify-self: start; width: 16px; height: 16px; }
 .monaco-workbench.rb-workbench .rb-settings-keymap-scheme { margin-bottom: 12px; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-toolbar { display: flex; gap: 6px; margin: 8px 0; }
 .monaco-workbench.rb-workbench .rb-settings-keymap-search { width: 100%; margin-bottom: 8px; }
 .monaco-workbench.rb-workbench .rb-settings-keymap-list { max-height: calc(100% - 95px); overflow: auto; }
-.monaco-workbench.rb-workbench .rb-settings-keymap-group { margin: 16px 0 4px; padding: 6px 0; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-settings-keymap-group { margin: 6px 0; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-group-label { display: block; padding: 7px 8px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); font-weight: 600; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-group-label::before { content: '▾'; display: inline-block; width: 18px; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-group[aria-expanded="false"] > .rb-settings-keymap-group-label::before { content: '▸'; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-group-children { padding-left: 18px; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-list [role="treeitem"]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .rb-settings-keymap-list [role="treeitem"][aria-selected="true"] > .rb-settings-keymap-group-label,
+.monaco-workbench.rb-workbench .rb-settings-keymap-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .monaco-workbench.rb-workbench .rb-settings-keymap-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
 .monaco-workbench.rb-workbench .rb-settings-keymap-action { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-settings-keymap-key { flex: 0 0 auto; color: var(--vscode-descriptionForeground); }

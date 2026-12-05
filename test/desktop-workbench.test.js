@@ -2265,6 +2265,86 @@ test('Keymap stages edits, checks conflicts, applies through persistent bindings
   assert.equal(dialog(), undefined);
 });
 
+test('IDEA and DataGrip Keymap tree handles physical NumPad expand/collapse, selection, Enter edit, and Cancel', async () => {
+  for (const mode of ['intellij', 'datagrip']) {
+    const writes = [];
+    const item = { command: 'rocketbrain.desktop.settingsDialog', isDefault: true, when: undefined,
+      resolvedKeybinding: { getUserSettingsLabel: () => 'ctrl+alt+s' } };
+    const workbench = createWorkbench(mode, false, 1, [], {
+      keybindingService: { getKeybindings: () => [item], customKeybindingsCount: () => 0,
+        resolveUserBinding: () => [] },
+      keybindingEditingService: { async addKeybinding(...args) { writes.push(['add', ...args]); },
+        async editKeybinding(...args) { writes.push(['edit', ...args]); },
+        async removeKeybinding(...args) { writes.push(['remove', ...args]); },
+        async resetKeybinding(...args) { writes.push(['reset', ...args]); } },
+    });
+    const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+    const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+    const find = predicate => descendants(dialog()).find(predicate);
+    const field = label => find(element => element.attributes.get('aria-label') === label);
+    const button = label => find(element => element.tag === 'button' && element.textContent === label);
+    const tree = () => field('Keymap actions');
+    const nodes = () => descendants(tree()).filter(element => element.attributes.get('role') === 'treeitem');
+    const keydown = (element, key, code, modifiers = {}) => {
+      let prevented = false;
+      element.listeners.get('keydown')({ target: element, key, code, ctrlKey: false, altKey: false,
+        shiftKey: false, metaKey: false, preventDefault() { prevented = true; }, stopPropagation() {}, ...modifiers });
+      return prevented;
+    };
+
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+    assert.equal(tree().attributes.get('role'), 'tree', mode);
+    assert.equal(button('Expand All').parentElement.attributes.get('role'), 'toolbar', mode);
+    const search = field('Search actions and shortcuts'); search.value = 'settingsDialog';
+    search.listeners.get('input')();
+    assert.equal(nodes().length, 2, mode);
+    let category = nodes()[0], action = nodes()[1];
+    assert.equal(category.attributes.get('aria-expanded'), 'true', mode);
+    assert.equal(category.attributes.get('aria-selected'), 'true', mode);
+
+    assert.equal(keydown(category, '-', 'NumpadSubtract', { ctrlKey: true }), true, mode);
+    category = nodes()[0];
+    assert.equal(nodes().length, 1, mode);
+    assert.equal(category.attributes.get('aria-expanded'), 'false', mode);
+    assert.equal(workbench.activeElement, category, mode);
+    assert.equal(keydown(category, '-', 'Minus', { ctrlKey: true }), false, mode);
+    assert.equal(category.attributes.get('aria-expanded'), 'false', mode);
+    assert.equal(keydown(category, '+', 'NumpadAdd', { ctrlKey: true }), true, mode);
+    category = nodes()[0]; action = nodes()[1];
+    assert.equal(category.attributes.get('aria-expanded'), 'true', mode);
+    assert.equal(keydown(category, 'ArrowDown', 'ArrowDown'), true, mode);
+    assert.equal(workbench.activeElement, action, mode);
+    assert.equal(action.attributes.get('aria-selected'), 'true', mode);
+    assert.equal(button('Edit Shortcut').disabled, false, mode);
+    assert.equal(keydown(action, '-', 'NumpadSubtract', { ctrlKey: true }), true, mode);
+    assert.equal(nodes().length, 1, mode);
+    assert.equal(workbench.activeElement, nodes()[0], mode);
+    button('Expand All').click();
+    assert.equal(nodes().length, 2, mode);
+    category = nodes()[0]; action = nodes()[1];
+    assert.equal(keydown(category, 'ArrowDown', 'ArrowDown'), true, mode);
+    assert.equal(keydown(action, 'Enter', 'Enter'), true, mode);
+    assert.equal(workbench.activeElement, field('Shortcut for rocketbrain.desktop.settingsDialog'), mode);
+    assert.equal(button('Apply').disabled, false, mode);
+    button('Cancel').click();
+    assert.equal(dialog(), undefined, mode);
+    assert.deepEqual(writes, [], mode);
+
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
+    const reopened = field('Search actions and shortcuts'); reopened.value = 'settingsDialog';
+    reopened.listeners.get('input')();
+    assert.equal(nodes().length, 2, mode);
+    button('Collapse All').click();
+    assert.equal(nodes().length, 1, mode);
+    button('Expand All').click();
+    assert.equal(nodes().length, 2, mode);
+    nodes()[1].click();
+    button('Edit Shortcut').click();
+    assert.ok(field('Shortcut for rocketbrain.desktop.settingsDialog'), mode);
+    button('Cancel').click();
+  }
+});
+
 test('DataGrip Quick Lists settings create and rearrange actions, apply, cancel, and delete', async () => {
   const setting = 'rocketbrain.workbench.quickLists';
   const stored = new Map([[setting, []]]);

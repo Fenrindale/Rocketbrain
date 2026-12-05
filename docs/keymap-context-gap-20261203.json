@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-03",
+  "asOf": "2026-12-06",
   "unit": "product + physical input + action + focus/selection context",
   "scope": "official Windows summary selected set plus documented outside-summary and additional context inputs",
   "fullInstalledDefaultKeymapDenominator": null,
@@ -22,8 +22,8 @@
     "outsideSummaryTargetContextOwnedRouteLocated": 16,
     "outsideSummaryTargetContextRouteNotLocatedInInspectedOwnedSurfaces": 18,
     "additionalDocumentedContextInputs": 9,
-    "additionalContextOwnedRouteLocated": 2,
-    "additionalContextSettingsPagePresentKeyRouteUnlocated": 6,
+    "additionalContextOwnedRouteLocated": 8,
+    "additionalContextSettingsPagePresentKeyRouteUnlocated": 0,
     "additionalContextOfficialConflictUnresolved": 1,
     "latestInstalledReplaysOfTheseAdditionalRows": 0,
     "originalSameConditionPairsOfTheseAdditionalRows": 0
@@ -1096,7 +1096,13 @@
       "key": "Ctrl+NumPad +",
       "action": "Expand all actions",
       "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
-      "sourceState": "settings-page-present-key-route-unlocated",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/workbench/rocketbrainTitlebar.ts",
+        "line": 14966,
+        "marker": "event.code === 'NumpadAdd'"
+      },
+      "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1108,7 +1114,13 @@
       "key": "Ctrl+NumPad -",
       "action": "Collapse all actions",
       "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
-      "sourceState": "settings-page-present-key-route-unlocated",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/workbench/rocketbrainTitlebar.ts",
+        "line": 14968,
+        "marker": "event.code === 'NumpadSubtract'"
+      },
+      "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1120,7 +1132,13 @@
       "key": "Enter",
       "action": "Edit shortcut",
       "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/settings-keymap.html",
-      "sourceState": "settings-page-present-key-route-unlocated",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/workbench/rocketbrainTitlebar.ts",
+        "line": 14995,
+        "marker": "event.key === 'Enter' || (event.key === ' ' && isCategory)"
+      },
+      "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1132,7 +1150,13 @@
       "key": "Ctrl+NumPad +",
       "action": "Expand all actions",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
-      "sourceState": "settings-page-present-key-route-unlocated",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/workbench/rocketbrainTitlebar.ts",
+        "line": 14966,
+        "marker": "event.code === 'NumpadAdd'"
+      },
+      "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1144,7 +1168,13 @@
       "key": "Ctrl+NumPad -",
       "action": "Collapse all actions",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
-      "sourceState": "settings-page-present-key-route-unlocated",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/workbench/rocketbrainTitlebar.ts",
+        "line": 14968,
+        "marker": "event.code === 'NumpadSubtract'"
+      },
+      "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
@@ -1156,7 +1186,13 @@
       "key": "Enter",
       "action": "Edit shortcut",
       "officialUrl": "https://www.jetbrains.com/help/datagrip/2026.3/settings-keymap.html",
-      "sourceState": "settings-page-present-key-route-unlocated",
+      "sourceState": "located-in-source-bounded-context",
+      "route": {
+        "file": "desktop/workbench/rocketbrainTitlebar.ts",
+        "line": 14995,
+        "marker": "event.key === 'Enter' || (event.key === ' ' && isCategory)"
+      },
+      "boundedContext": "Focused Settings > Keymap action tree; selected action Enter opens the existing keyboard shortcut editor. Source and headless tests only; original and installed behavior are not paired.",
       "originalInstalledResult": "not-observed",
       "currentInstalledResult": "not-replayed",
       "pairedSameConditions": "not-observed"
