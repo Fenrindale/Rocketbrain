@@ -291,7 +291,10 @@ class SchemaTree {
       const item = new this.vscode.TreeItem(object.name, this.vscode.TreeItemCollapsibleState.None);
       item.id = JSON.stringify([parent.catalogConnection, schema, object.kind, object.name]);
       item.kind = 'catalogObject';
-      item.contextValue = 'rocketbrain.catalogObject';
+      item.contextValue = schema === this.catalogBinding().catalogDatabase && object.kind === 'function'
+        ? 'rocketbrain.catalogFunction' :
+        schema === this.catalogBinding().catalogDatabase && object.kind === 'procedure'
+          ? 'rocketbrain.catalogProcedure' : 'rocketbrain.catalogObject';
       item.parent = parent;
       item.schemaName = schema;
       item.object = object;

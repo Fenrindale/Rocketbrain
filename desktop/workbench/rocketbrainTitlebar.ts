@@ -315,6 +315,21 @@ interface CreateDatabaseObjectResponse {
 	sql: string;
 }
 
+interface ExecuteRoutineRequest {
+	object: { schema: string; name: string; kind: 'function' | 'procedure' };
+	parameters: { name: string; mode: string; type: string; kind: string }[];
+	returns?: { type: string; kind: string };
+	sql: string;
+	account: string;
+	sqlDataAccess?: string;
+}
+
+interface ExecuteRoutineResponse {
+	action: 'ok' | 'cancel';
+	inputs: { kind: string; value?: string }[];
+	sql: string;
+}
+
 type CloneProvider = 'url' | 'github' | 'githubEnterprise' | 'gitlab';
 type CloneCommandResult = { status: string; code?: string; message?: string; destination?: string; accountLabel?: string;
 	repositories?: { name: string; url: string }[];
@@ -2166,6 +2181,8 @@ class RocketbrainWorkbench {
 			(_, request: ConfirmDropRequest) => this.confirmDropDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.createDatabaseObjectDialog',
 			(_, request: CreateDatabaseObjectRequest) => this.createDatabaseObjectDialog(request)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.executeRoutineDialog',
+			(_, request: ExecuteRoutineRequest) => this.executeRoutineDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectTrustDialog',
 			(_, request: { path: string }) => this.projectTrustDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectModelDialog',
@@ -2386,6 +2403,95 @@ class RocketbrainWorkbench {
 		const onWindowFocus = () => { void this.refreshHeaderWidgets(); };
 		window.addEventListener('focus', onWindowFocus);
 		this.disposables.add({ dispose: () => window.removeEventListener('focus', onWindowFocus) });
+	}
+
+	private executeRoutineDialog(request: ExecuteRoutineRequest): Promise<ExecuteRoutineResponse> {
+		if (this.disposed || this.closeDialog || !request || !['function', 'procedure'].includes(request.object?.kind) ||
+			!request.object.schema || !request.object.name || !Array.isArray(request.parameters) ||
+			request.parameters.length > 32 || typeof request.sql !== 'string' || request.sql.length > 4096 ||
+			!request.sql || typeof request.account !== 'string') {
+			throw new Error('The Execute Routine request is invalid or another dialog is open.');
+		}
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-execute-routine-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-confirm-drop-dialog rb-execute-routine-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Execute Routine');
+		const header = this.element('div', 'rb-clone-header');
+		const title = this.element('h2', 'rb-clone-title'); title.textContent = 'Execute Routine';
+		const close = this.element('button', 'rb-clone-close'); close.type = 'button';
+		close.textContent = '×'; close.setAttribute('aria-label', 'Close'); header.append(title, close);
+		const body = this.element('div', 'rb-confirm-drop-body');
+		const identity = this.element('p', 'rb-confirm-drop-object');
+		identity.textContent = `${request.object.kind === 'function' ? 'Function' : 'Procedure'}: ${request.object.schema}.${request.object.name}`;
+		body.append(identity);
+		const parameters = request.parameters.filter(parameter => parameter.mode !== 'OUT');
+		const fields: { parameter: ExecuteRoutineRequest['parameters'][number]; input: HTMLInputElement; nullChoice: HTMLInputElement }[] = [];
+		for (const parameter of parameters) {
+			if (!parameter || typeof parameter.name !== 'string' || typeof parameter.type !== 'string' ||
+				!['IN', 'INOUT'].includes(parameter.mode) || typeof parameter.kind !== 'string') {
+				throw new Error('The routine parameter signature is invalid.');
+			}
+			const field = this.element('div', 'rb-execute-routine-field');
+			const label = this.element('label', 'rb-create-db-field');
+			const caption = this.element('span', ''); caption.textContent = `${parameter.mode} ${parameter.name} · ${parameter.type}`;
+			const input = this.element('input', 'rb-dialog-input'); input.type = /password|secret|token/i.test(parameter.name) ? 'password' : 'text';
+			input.maxLength = 128 * 1024; input.setAttribute('aria-label', `Value for ${parameter.name}`);
+			label.append(caption, input);
+			const nullLabel = this.element('label', 'rb-confirm-drop-checkbox');
+			const nullChoice = this.element('input', ''); nullChoice.type = 'checkbox';
+			nullChoice.setAttribute('aria-label', `SQL NULL for ${parameter.name}`);
+			const nullText = this.element('span', ''); nullText.textContent = 'SQL NULL';
+			nullLabel.append(nullChoice, nullText); field.append(label, nullLabel); body.append(field);
+			nullChoice.addEventListener('change', () => { input.disabled = nullChoice.checked; });
+			fields.push({ parameter, input, nullChoice });
+		}
+		if (request.returns) {
+			const returns = this.element('p', 'rb-confirm-drop-note');
+			returns.textContent = `Returns: ${request.returns.type}`; body.append(returns);
+		}
+		const previewHeading = this.element('div', 'rb-confirm-drop-preview-heading');
+		previewHeading.textContent = 'SQL Preview'; body.append(previewHeading);
+		const preview = this.element('textarea', 'rb-confirm-drop-preview');
+		preview.setAttribute('aria-label', 'SQL Preview'); preview.setAttribute('spellcheck', 'false');
+		preview.readOnly = true; preview.value = request.sql; body.append(preview);
+		const note = this.element('p', 'rb-confirm-drop-note');
+		note.textContent = request.object.kind === 'function'
+			? 'Arguments are bound privately. The function runs in a dedicated read-only transaction.'
+			: 'Arguments are bound privately. This procedure can change or commit data.';
+		body.append(note);
+		const footer = this.element('div', 'rb-clone-footer');
+		const actions = this.element('div', 'rb-clone-actions');
+		const cancel = this.element('button', 'rb-dialog-button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const ok = this.element('button', 'rb-dialog-button rb-dialog-primary'); ok.type = 'button'; ok.textContent = 'OK';
+		actions.append(cancel, ok); footer.append(actions);
+		dialog.append(header, body, footer); backdrop.append(dialog); this.root.append(backdrop);
+		return new Promise(resolve => {
+			let finished = false;
+			const finish = (action: ExecuteRoutineResponse['action']) => {
+				if (finished) return;
+				finished = true; this.closeDialog = undefined; backdrop.remove(); previous?.focus?.();
+				resolve({ action, sql: preview.value, inputs: action === 'ok' ? fields.map(({ parameter, input, nullChoice }) =>
+					nullChoice.checked ? { kind: 'null' } : { kind: parameter.kind, value: input.value }) : [] });
+			};
+			this.closeDialog = () => finish('cancel');
+			close.addEventListener('click', () => finish('cancel'));
+			cancel.addEventListener('click', () => finish('cancel'));
+			ok.addEventListener('click', () => finish('ok'));
+			dialog.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish('cancel'); }
+				else if (event.key === 'Tab') {
+					const focusable = [close, ...fields.flatMap(field => [field.input, field.nullChoice]), preview, cancel, ok];
+					if (event.shiftKey && document.activeElement === focusable[0]) {
+						event.preventDefault(); focusable.at(-1)?.focus();
+					} else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
+						event.preventDefault(); focusable[0].focus();
+					}
+				}
+			});
+			(fields[0]?.input || ok).focus();
+		});
 	}
 
 	private createDatabaseObjectDialog(request: CreateDatabaseObjectRequest): Promise<CreateDatabaseObjectResponse> {

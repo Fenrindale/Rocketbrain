@@ -20,6 +20,8 @@ const commands = Object.freeze({
   ddlToConsole: 'rocketbrain.db.explorer.ddlToConsole',
   editData: 'rocketbrain.db.explorer.editData',
   goToDdl: 'rocketbrain.db.explorer.goToDdl',
+  runFunction: 'rocketbrain.db.explorer.runFunction',
+  runProcedure: 'rocketbrain.db.explorer.runProcedure',
   newObject: 'rocketbrain.db.explorer.newObject',
   newDatabase: 'rocketbrain.db.explorer.newDatabase',
   newSchema: 'rocketbrain.db.explorer.newSchema',
@@ -224,6 +226,18 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     requireKind(active(item), 'table', 'column');
     return execute('rocketbrain.db.openObjectSource', item);
   }
+  async function runRoutine(item, kind) {
+    const selected = item ?? database.selectedDatabaseExplorerItem?.();
+    const context = requireKind(active(selected), 'catalogObject');
+    if (selected.object?.kind !== kind || selected.object.schema !== selected.schemaName ||
+        selected.schemaName !== context.catalog.database) {
+      throw Error('Select a current ' + kind + ' in Database Explorer.');
+    }
+    context.assertSource();
+    return execute('rocketbrain.db.executeRoutineFromExplorer', structuredClone(selected.object));
+  }
+  const runFunction = item => runRoutine(item, 'function');
+  const runProcedure = item => runRoutine(item, 'procedure');
   async function newTable(item) {
     const context = requireKind(active(item, { writable: true }), 'schema');
     return execute('rocketbrain.schema.createTable', { assertSource: context.assertSource });
@@ -450,7 +464,8 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     return { state: 'created', directory };
   }
   return { capture, connectSource, properties, duplicateSource, selectSchema, disconnectSource,
-    removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl, newObject,
+    removeSource, newConsole, refresh, forceRefresh, copyDdl, ddlToConsole, editData, goToDdl,
+    runFunction, runProcedure, newObject,
     newDatabase, newSchema, newView, newTable,
     newColumn, newIndex, newPrimaryKey, newForeignKey, modifyTable, rename, drop,
     copyReference, importData, diagram, diagramPopup, generatePojos, sqlGenerator, exportDdl,

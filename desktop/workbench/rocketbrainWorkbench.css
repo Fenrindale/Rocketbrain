@@ -1409,6 +1409,13 @@
 	min-height: 180px;
 }
 
+.monaco-workbench.rb-workbench .rb-execute-routine-field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: 12px;
+}
+
 .monaco-workbench.rb-workbench .rb-confirm-drop-object,
 .monaco-workbench.rb-workbench .rb-confirm-drop-note {
 	margin: 0;

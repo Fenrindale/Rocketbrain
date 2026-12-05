@@ -774,7 +774,9 @@ class MysqlService {
   }
   async runProcedureCall(review, inputs, { guard, signal, maxRows = 500, timeoutMs = 10000 } = {}) {
     const bounded = limits({ maxRows, timeoutMs });
-    if (review?.object?.kind === 'package-function') return this._runPackageFunction(review, inputs, { guard, signal, timeoutMs: bounded.timeoutMs });
+    if (['package-function', 'function'].includes(review?.object?.kind)) {
+      return this._runPackageFunction(review, inputs, { guard, signal, timeoutMs: bounded.timeoutMs });
+    }
     return this._withRoutineSession(async (session, query, check) => {
       let invoked = false, committed = false;
       try {
@@ -821,7 +823,7 @@ class MysqlService {
   }
   async _runPackageFunction(review, inputs, { guard, signal, timeoutMs }) {
     if (this._writeProtection) {
-      throw protectionError('Package function calls are unavailable on protected profiles because the full routine effects cannot be verified.');
+      throw protectionError('Function calls are unavailable on protected profiles because the full routine effects cannot be verified.');
     }
     const bounded = { maxRows: 1, timeoutMs };
     return this._withRoutineSession(async (session, query, check) => {
@@ -849,8 +851,8 @@ class MysqlService {
         if (result.truncated || result.columns.length !== 1 || result.columns[0] !== 'return_value' || result.rows.length !== 1 || result.rows[0].length !== 1)
           throw routineCall.fail('FUNCTION_RESULT', 'The package function did not return one scalar value.');
         const outputParameters = await routineCall.readProcedureOutputs(sql => capture(sql, [], 'SELECT'), outputs);
+        result.rows[0][0] = routineCall.exactOutput(before.returns.kind, result.rows[0][0], 'function return');
         if (before.returnSql) {
-          result.rows[0][0] = routineCall.exactOutput(before.returns.kind, result.rows[0][0], 'package function return');
           result.warningCount += invocation.warningCount;
           result.durationMs += invocation.durationMs;
         }

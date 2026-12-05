@@ -42,6 +42,39 @@ test('routine review signs the exact visible object, definition, signature and a
   assert.throws(() => bindProcedure(first.parameters, [{ kind: 'integer', value: '1' }]), /one typed value/);
 });
 
+test('standalone function review verifies its return, input signature, SQL access and exact invocation', async () => {
+  const functionTarget = { schema: 'db', name: 'total`for', kind: 'function' };
+  let access = 'READS SQL DATA';
+  const query = async (sql, values) => {
+    if (sql.startsWith('SHOW GLOBAL VARIABLES')) return { rows: [['server_uuid', 'fixture-identity']] };
+    if (sql.startsWith('SELECT CURRENT_USER')) {
+      return { rows: [['fixture@localhost', null, 'database-host', 3306, 1, 'SYSTEM', 'utf8mb4', 'ANSI_QUOTES']] };
+    }
+    if (sql.startsWith('SELECT ROUTINE_NAME')) {
+      assert.deepEqual(values, ['db', functionTarget.name]);
+      return { rows: [[functionTarget.name]] };
+    }
+    if (sql.startsWith('SHOW CREATE FUNCTION')) {
+      assert.equal(sql, 'SHOW CREATE FUNCTION `db`.`total``for`');
+      return { columns: ['Function', 'Create Function', 'sql_mode'],
+        rows: [[functionTarget.name, 'CREATE FUNCTION f(a BIGINT) RETURNS DECIMAL(30,6) RETURN a + 1', 'ANSI_QUOTES']] };
+    }
+    if (sql.includes('information_schema.PARAMETERS')) {
+      return { rows: [[0, null, null, 'decimal(30,6)', null, null],
+        [1, 'a', 'IN', 'bigint', null, null]] };
+    }
+    if (sql.includes('information_schema.ROUTINES')) return { rows: [[access]] };
+    assert.fail('Unexpected function query ' + sql);
+  };
+  const inspected = await observeProcedure(query, context, functionTarget);
+  assert.equal(inspected.sql, 'SELECT `db`.`total``for`(?) AS return_value');
+  assert.deepEqual(inspected.returns, { type: 'decimal(30,6)', kind: 'decimal' });
+  assert.deepEqual(inspected.parameters.map(parameter => parameter.kind), ['integer']);
+  assert.equal(inspected.sqlDataAccess, 'READS SQL DATA');
+  access = 'MODIFIES SQL DATA';
+  await assert.rejects(observeProcedure(query, context, functionTarget), /separate reviewed write workflow/);
+});
+
 test('routine binding allocates only internal writable variables and preserves output positions and exact values', async () => {
   const create = 'CREATE PROCEDURE p(OUT i BIGINT, IN a DECIMAL(30,6), INOUT b BIGINT, OUT note VARCHAR(20)) SELECT a, b';
   const rows = [[1, 'i', 'OUT', 'bigint'], [2, 'a', 'IN', 'decimal(30,6)'], [3, 'b', 'INOUT', 'bigint'], [4, 'note', 'OUT', 'varchar(20)']];

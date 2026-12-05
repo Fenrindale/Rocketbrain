@@ -282,6 +282,43 @@ test('Create Database and View dialogs expose Name, Source Text, editable Previe
   assert.equal((await pending).action, 'cancel');
 });
 
+test('Execute Routine dialog binds typed inputs, SQL NULL, read-only SQL preview, and cancellation', async () => {
+  const workbench = createWorkbench('datagrip');
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-execute-routine-backdrop')?.children[0];
+  const find = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const request = { object: { schema: 'app', name: 'total', kind: 'function' },
+    parameters: [{ name: 'amount', mode: 'IN', type: 'BIGINT', kind: 'integer' },
+      { name: 'adjustment', mode: 'IN', type: 'DECIMAL(10,2)', kind: 'decimal' }],
+    returns: { type: 'BIGINT', kind: 'integer' }, account: 'user@localhost',
+    sql: 'SELECT `app`.`total`(?, ?) AS return_value' };
+  let pending = workbench.commands.executeCommand('rocketbrain.desktop.executeRoutineDialog', request);
+  await flush();
+  assert.equal(dialog().attributes.get('aria-modal'), 'true');
+  assert.equal(find('SQL Preview').readOnly, true);
+  assert.equal(find('SQL Preview').value, request.sql);
+  button('Cancel').click();
+  assert.equal((await pending).action, 'cancel');
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.executeRoutineDialog', request);
+  await flush();
+  find('Value for amount').value = '9007199254740993';
+  find('SQL NULL for adjustment').checked = true;
+  find('SQL NULL for adjustment').listeners.get('change')();
+  assert.equal(find('Value for adjustment').disabled, true);
+  button('OK').click();
+  const response = await pending;
+  assert.equal(response.action, 'ok');
+  assert.equal(response.inputs[0].kind, 'integer');
+  assert.equal(response.inputs[0].value, '9007199254740993');
+  assert.equal(response.inputs[1].kind, 'null');
+  assert.equal(response.sql, request.sql);
+  pending = workbench.commands.executeCommand('rocketbrain.desktop.executeRoutineDialog', request);
+  await flush();
+  dialog().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal((await pending).action, 'cancel');
+});
+
 test('list context menus keep Shift+F10 and let chords with other modifiers reach the IDE', () => {
   for (const compiled of [false, true]) {
     const sample = compiled

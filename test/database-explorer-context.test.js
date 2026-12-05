@@ -179,6 +179,42 @@ test('Desktop Explorer shows schema count on the source and groups active tables
   f.tree.dispose();
 });
 
+test('Explorer shows Run Function and Run Procedure only on current routine rows', async () => {
+  const f = fixture({ desktop: true });
+  const catalog = { selection: () => ({ schemas: ['app'] }), onDidChange: () => ({ dispose() {} }),
+    async visibleSchemas() { return { names: ['app'], kinds: [{ kind: 'function' }, { kind: 'procedure' }] }; },
+    async list(schema, kind) {
+      assert.equal(schema, 'app');
+      return { items: [{ schema, kind, name: kind === 'function' ? 'calculate_total' : 'rebuild_totals' }], next: '' };
+    } };
+  f.tree.attachSchemaCatalog(catalog);
+  f.tree.getChildren(f.schema);
+  await new Promise(resolve => setImmediate(resolve));
+  const routineGroup = f.tree.getChildren(f.schema).find(item => item.objectKind === 'routine');
+  const rows = await f.tree.getChildren(routineGroup);
+  const functionRow = rows.find(item => item.object?.kind === 'function');
+  const procedureRow = rows.find(item => item.object?.kind === 'procedure');
+  assert.ok(functionRow && procedureRow, JSON.stringify(rows.map(item => item.label)));
+  assert.equal(functionRow.contextValue, 'rocketbrain.catalogFunction');
+  assert.equal(procedureRow.contextValue, 'rocketbrain.catalogProcedure');
+  const actions = createDatabaseExplorerActions(f.vscode, {
+    database: f.database, dbConnections: f.dbConnections, schemaCatalog: catalog
+  });
+  await actions.runFunction(functionRow);
+  await actions.runProcedure(procedureRow);
+  assert.deepEqual(f.calls.map(call => call[0]),
+    ['rocketbrain.db.executeRoutineFromExplorer', 'rocketbrain.db.executeRoutineFromExplorer']);
+  assert.equal(f.calls[0][1].name, 'calculate_total');
+  await assert.rejects(actions.runFunction(procedureRow), /current function/);
+  f.state.epoch++;
+  await assert.rejects(actions.runFunction(functionRow), /no longer shown|changed/);
+  const menus = manifest.contributes.menus['view/item/context'];
+  assert.ok(menus.some(item => item.command === commands.runFunction &&
+    item.when.includes('viewItem == rocketbrain.catalogFunction')));
+  assert.ok(menus.some(item => item.command === commands.runProcedure &&
+    item.when.includes('viewItem == rocketbrain.catalogProcedure')));
+});
+
 test('All Namespaces shows gray uninspected schemas below the source and Refresh targets the focused node', async () => {
   const f = fixture({ desktop: true });
   let enabled = false, changed, truncated = false;
