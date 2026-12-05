@@ -67,6 +67,7 @@ function publicPath(name) {
   if (/^test\/fixtures\/[^\0]+\/src\/(?:main|test)\/resources\/META-INF\/services\/[A-Za-z_$][\w.$]*$/.test(name)) return true;
   if (name === 'scripts/verify-oracle-probe.sh') return true;
   if (name === 'scripts/build-datagrip-orphan-control-ledger-131.mjs' ||
+      name === 'scripts/build-idea-priority-control-acceptance-132.mjs' ||
       name === 'scripts/build-idea-p1-traceability-gaps-131.mjs' ||
       name === 'scripts/reconcile-p0-source-130.mjs' ||
       name === 'scripts/check-datagrip-popup-screen-candidates-111.mjs' ||
