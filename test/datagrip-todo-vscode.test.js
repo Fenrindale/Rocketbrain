@@ -1,0 +1,153 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { registerDataGripTodo } = require('../src/db/todo-vscode');
+
+function mockVscode(root, values = {}) {
+  const commands = new Map(), calls = [], messages = [];
+  let provider, onMessage, activeDocument, shown = [];
+  class Uri {
+    constructor(fsPath) { this.scheme = 'file'; this.fsPath = fsPath; }
+    toString() { return 'file:///' + this.fsPath.replaceAll('\\', '/'); }
+    static file(value) { return new Uri(path.resolve(value)); }
+    static joinPath(uri, name) { return new Uri(path.join(uri.fsPath, name)); }
+  }
+  const on = () => ({ dispose() {} });
+  const vscode = {
+    Uri, FileType: { File: 1, Directory: 2, SymbolicLink: 64 },
+    Position: class { constructor(line, character) { this.line = line; this.character = character; } },
+    Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
+    Range: class { constructor(start, end) { this.start = start; this.end = end; } },
+    TextEditorRevealType: { InCenterIfOutsideViewport: 2 },
+    workspace: {
+      workspaceFolders: [{ uri: Uri.file(root), name: 'Project' }],
+      getConfiguration: () => ({ get(key, fallback) { return Object.hasOwn(values, key) ? values[key] : fallback; } }),
+      fs: {
+        async readDirectory(uri) {
+          const entries = await fs.readdir(uri.fsPath, { withFileTypes: true });
+          return entries.map(entry => [entry.name, entry.isSymbolicLink() ? 64 : entry.isDirectory() ? 2 : 1]);
+        },
+        async stat(uri) { return fs.stat(uri.fsPath); },
+        async readFile(uri) { return fs.readFile(uri.fsPath); },
+      },
+      async openTextDocument(uri) {
+        const text = await fs.readFile(uri.fsPath, 'utf8');
+        return { uri, fileName: uri.fsPath, getText: () => text };
+      },
+      onDidChangeConfiguration: on, onDidSaveTextDocument: on,
+    },
+    window: {
+      get activeTextEditor() { return activeDocument && { document: activeDocument }; },
+      set activeTextEditor(value) { activeDocument = value?.document; },
+      registerWebviewViewProvider(id, value) { assert.equal(id, 'rocketbrain.todo.view'); provider = value; return on(); },
+      onDidChangeActiveTextEditor: on,
+      async showTextDocument(document) {
+        const editor = { document, selection: undefined, revealRange() {} };
+        shown.push(editor); return editor;
+      },
+    },
+    commands: {
+      registerCommand(id, run) { commands.set(id, run); return on(); },
+      async executeCommand(id, ...args) { calls.push({ id, args }); return undefined; },
+    },
+  };
+  const view = {
+    visible: true, show() {},
+    onDidDispose: on,
+    webview: {
+      cspSource: 'vscode-resource:', options: {}, html: '',
+      onDidReceiveMessage(callback) { onMessage = callback; return on(); },
+      async postMessage(message) { messages.push(message); return true; },
+    },
+  };
+  return { vscode, view, commands, calls, messages, shown,
+    resolve() { provider.resolveWebviewView(view); },
+    send(message) { onMessage(message); },
+    setActive(uri, text) { activeDocument = { uri, fileName: uri.fsPath, getText: () => text }; },
+    last() { return messages.filter(message => message.type === 'results').at(-1); },
+  };
+}
+
+async function waitUntil(predicate) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw Error('TODO view did not reach the expected state.');
+}
+
+test('DataGrip TODO scans project and attached SQL, applies a named filter, and revalidates F4 navigation', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-view-'));
+  try {
+    const project = path.join(root, 'project'), attached = path.join(root, 'attached');
+    await fs.mkdir(project); await fs.mkdir(attached);
+    await fs.writeFile(path.join(project, 'main.sql'), "SELECT '-- TODO false'; -- TODO review join\n");
+    await fs.writeFile(path.join(attached, 'other.sql'), '-- FIXME index\n');
+    await fs.writeFile(path.join(project, 'too-big.sql'), '-- TODO should be skipped\n' + 'a'.repeat(1024 * 1024));
+    const setup = mockVscode(project, { todoFilters: [{ name: 'Fixes', patterns: ['fixme'] }] });
+    const context = { subscriptions: [] };
+    const result = registerDataGripTodo(context, setup.vscode,
+      { defaultProject: { read: async () => ({ attachedDirectories: [attached] }) }, getMode: () => 'datagrip' });
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('2 TODO'));
+    assert.ok(setup.view.webview.html.includes('Current File'));
+    assert.ok(setup.view.webview.html.includes('F4'));
+    assert.ok(setup.view.webview.html.includes('Content-Security-Policy'));
+    assert.deepEqual(setup.last().items.map(item => item.text).sort(), ['FIXME index', 'TODO review join']);
+    setup.send({ type: 'previous' });
+    await waitUntil(() => setup.shown.length === 1);
+    assert.equal(setup.shown[0].document.fileName, path.join(project, 'main.sql'));
+    setup.send({ type: 'next' });
+    await waitUntil(() => setup.shown.length === 2);
+    assert.equal(setup.shown[1].document.fileName, path.join(attached, 'other.sql'));
+    setup.send({ type: 'filter', value: 'Fixes' });
+    await waitUntil(() => setup.last().filter === 'Fixes' && setup.last().status.startsWith('1 TODO'));
+    assert.deepEqual(setup.last().items.map(item => item.text), ['FIXME index']);
+    setup.send({ type: 'navigate', value: 0 });
+    await waitUntil(() => setup.shown.length === 3);
+    assert.equal(setup.shown[2].selection.start.line, 0);
+    assert.equal(setup.shown[2].document.fileName, path.join(attached, 'other.sql'));
+    await fs.writeFile(path.join(attached, 'other.sql'), '-- changed\n');
+    setup.send({ type: 'navigate', value: 0 });
+    await waitUntil(() => setup.last().status.startsWith('This TODO changed'));
+    assert.equal(setup.shown.length, 3, 'stale row must not navigate');
+    result.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('DataGrip TODO Current File and Scope Based tabs preserve selection and do not scan other roots', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-tabs-'));
+  try {
+    const project = path.join(root, 'project'), attached = path.join(root, 'attached');
+    await fs.mkdir(project); await fs.mkdir(attached);
+    await fs.writeFile(path.join(project, 'a.sql'), '-- TODO project\n');
+    await fs.writeFile(path.join(attached, 'b.sql'), '-- FIXME attachment\n');
+    const setup = mockVscode(project);
+    const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
+      { defaultProject: { read: async () => ({ attachedDirectories: [attached] }) }, getMode: () => 'datagrip' });
+    setup.resolve(); setup.send({ type: 'ready' });
+    await waitUntil(() => setup.last()?.status.startsWith('2 TODO'));
+    setup.setActive(setup.vscode.Uri.file(path.join(project, 'a.sql')), '-- TODO unsaved edit\n');
+    setup.send({ type: 'tab', value: 'current' });
+    await waitUntil(() => setup.last().tab === 'current' && setup.last().items[0]?.text === 'TODO unsaved edit');
+    setup.send({ type: 'navigate', value: 0 });
+    await waitUntil(() => setup.shown.length === 1);
+    assert.equal(setup.shown[0].document.getText(), '-- TODO unsaved edit\n',
+      'F4 uses the still-active unsaved editor document for the selected TODO');
+    setup.send({ type: 'tab', value: 'scope' });
+    await waitUntil(() => setup.last().tab === 'scope' && setup.last().items[0]?.text === 'TODO project');
+    assert.equal(setup.last().items[0].text, 'TODO project');
+    const attachedRoot = setup.last().roots.find(row => row.label === 'attached');
+    setup.send({ type: 'scope', value: attachedRoot.id });
+    await waitUntil(() => setup.last().scopeId === attachedRoot.id && setup.last().items[0]?.text === 'FIXME attachment');
+    setup.send({ type: 'settings' });
+    await waitUntil(() => setup.calls.some(call => call.id === 'rocketbrain.desktop.settingsDialog'));
+    assert.deepEqual(setup.calls.find(call => call.id === 'rocketbrain.desktop.settingsDialog').args,
+      [{ page: 'todo' }]);
+    result.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

@@ -87,6 +87,7 @@
     "onView:rocketbrain.docker",
     "onView:rocketbrain.databases",
     "onView:rocketbrain.dbServices",
+    "onView:rocketbrain.todo.view",
     "onView:rocketbrain.schemaCatalog",
     "onCommand:rocketbrain.schemaCatalog.viewOptions",
     "onCommand:rocketbrain.schemaCatalog.toggleAllNamespaces",
@@ -702,6 +703,11 @@
       { "command": "rocketbrain.db.projectAnalysis.excludeFile", "title": "Exclude File from Project Analysis", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.projectAnalysis.includeFile", "title": "Include File in Project Analysis", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.newScratch", "title": "New Scratch File...", "category": "Database", "icon": "$(new-file)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
+      { "command": "rocketbrain.todo.open", "title": "TODO", "category": "View", "icon": "$(tasklist)", "enablement": "rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.todo.refresh", "title": "Refresh TODO", "category": "TODO", "icon": "$(refresh)", "enablement": "rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.todo.previous", "title": "Previous TODO", "category": "TODO", "enablement": "rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.todo.next", "title": "Next TODO", "category": "TODO", "enablement": "rocketbrain.workspaceMode == datagrip" },
+      { "command": "rocketbrain.todo.settings", "title": "TODO Settings", "category": "TODO", "icon": "$(settings-gear)", "enablement": "rocketbrain.workspaceMode == datagrip" },
       { "command": "rocketbrain.db.files.newConsole", "title": "New Query Console...", "category": "Database", "icon": "$(terminal)", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.openConsole", "title": "Open Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.openDefaultConsole", "title": "Open Default Query Console", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
@@ -1955,6 +1961,11 @@
           "id": "rocketbrain-git-log",
           "title": "Git Log",
           "icon": "media/rocketbrain.svg"
+        },
+        {
+          "id": "rocketbrain-db-todo",
+          "title": "TODO",
+          "icon": "media/rocketbrain.svg"
         }
       ]
     },
@@ -1996,6 +2007,14 @@
           "id": "rocketbrain.gitLog",
           "name": "Git Log",
           "type": "webview"
+        }
+      ],
+      "rocketbrain-db-todo": [
+        {
+          "id": "rocketbrain.todo.view",
+          "name": "TODO",
+          "type": "webview",
+          "when": "rocketbrain.workspaceMode == datagrip"
         }
       ],
       "rocketbrain-git-commit": [
@@ -3355,6 +3374,29 @@
           "enum": [25, 50, 100, 200, 500],
           "scope": "window",
           "description": "Database | Data Editor and Viewer: rows loaded when opening a MySQL or MariaDB table. Applies to newly opened tables."
+        },
+        "rocketbrain.database.todoPatterns": {
+          "type": "array",
+          "default": [
+            { "id": "todo", "pattern": "\\bTODO\\b.*", "icon": "tasklist", "caseSensitive": false },
+            { "id": "fixme", "pattern": "\\bFIXME\\b.*", "icon": "warning", "caseSensitive": false }
+          ],
+          "scope": "application",
+          "maxItems": 64,
+          "description": "Editor | TODO: regular expressions used to find TODO comments in supported project files."
+        },
+        "rocketbrain.database.todoFilters": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "maxItems": 32,
+          "description": "Editor | TODO: named sets of TODO pattern IDs for the TODO tool window."
+        },
+        "rocketbrain.database.todoMultiline": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | TODO: include indented following comment lines in the same TODO item."
         },
         "rocketbrain.database.dataEditor.filterHistorySize": {
           "type": "integer",

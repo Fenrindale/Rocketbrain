@@ -807,7 +807,7 @@
 	display: none;
 }
 
-.monaco-workbench.rb-workbench .rb-java-bottom-tools {
+.monaco-workbench.rb-workbench :is(.rb-java-bottom-tools, .rb-database-bottom-tools) {
 	margin-top: auto;
 }
 
@@ -3538,6 +3538,35 @@
 	max-height: 260px;
 	overflow: auto;
 	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-todo-settings-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 5px 12px;
+	margin-block: 14px;
+}
+.monaco-workbench.rb-workbench .rb-todo-settings-section h4 {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+.monaco-workbench.rb-workbench .rb-todo-settings-list {
+	min-height: 80px;
+	max-height: 190px;
+	overflow: auto;
+	border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.monaco-workbench.rb-workbench .rb-todo-child-backdrop { z-index: 10002; }
+.monaco-workbench.rb-workbench .rb-todo-child-dialog { max-width: 580px; }
+.monaco-workbench.rb-workbench .rb-todo-pattern-choices {
+	max-height: 180px;
+	overflow: auto;
+	margin-block: 12px;
+}
+.monaco-workbench.rb-workbench .rb-todo-pattern-choice {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 3px;
 }
 .monaco-workbench.rb-workbench .rb-quick-list-action-backdrop {
 	z-index: 20;

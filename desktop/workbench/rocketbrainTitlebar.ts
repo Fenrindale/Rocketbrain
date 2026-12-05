@@ -466,6 +466,9 @@ interface SettingsPage {
 	id: string; path: string[]; fields: SettingField[]; note?: string; mode?: WorkspaceMode;
 	newProjectOnly?: boolean; desktopOnly?: boolean;
 }
+interface TodoPatternSetting { id: string; pattern: string; icon: string; caseSensitive: boolean }
+interface TodoFilterSetting { name: string; patterns: string[] }
+interface TodoSettingsDraft { patterns: TodoPatternSetting[]; filters: TodoFilterSetting[] }
 
 type SearchEverywhereTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text' | 'git' | 'database';
 type ToolbarSection = 'java' | 'database' | 'common';
@@ -582,6 +585,11 @@ const settingsPages: SettingsPage[] = [
 		{ key: 'editor.wordWrap', label: 'Soft wrap', kind: 'select', description: 'Wrap long lines in the editor.',
 			options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' },
 				{ value: 'wordWrapColumn', label: 'At wrap column' }, { value: 'bounded', label: 'Bounded' }] },
+	] },
+	{ id: 'todo', path: ['Editor', 'TODO'], mode: 'database', fields: [
+		{ key: 'rocketbrain.database.todoMultiline',
+			label: 'Treat the indented text on the following lines as part of the same TODO',
+			kind: 'checkbox', source: 'application' },
 	] },
 	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], mode: 'database', fields: [
 		{ key: 'editor.autoClosingBrackets', label: 'Insert pair brackets (), [], {}', kind: 'checkbox',
@@ -769,6 +777,7 @@ const gradleContainer = 'workbench.view.extension.rocketbrain-gradle-tools';
 const javaRunContainer = 'workbench.view.extension.rocketbrain-java-run';
 const javaDebugContainer = 'workbench.view.extension.rocketbrain-java-debug';
 const documentationContainer = 'workbench.view.extension.rocketbrain-java-documentation';
+const todoContainer = 'workbench.view.extension.rocketbrain-db-todo';
 const gitLogContainer = 'workbench.view.extension.rocketbrain-git-log';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
@@ -1280,6 +1289,7 @@ class RocketbrainWorkbench {
 	private readonly javaRightTools: HTMLElement;
 	private readonly javaBottomTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
+	private readonly databaseBottomTools: HTMLElement;
 	private readonly databaseTopTools: HTMLElement;
 	private readonly databasePinnedTools: HTMLElement;
 	private readonly databaseTopActions: WorkbenchAction[];
@@ -1816,6 +1826,7 @@ class RocketbrainWorkbench {
 		];
 		this.databaseSupplementaryActions = [
 			this.toolWindow('Services', 'server', 'rocketbrain.dbServices', Parts.PANEL_PART),
+			this.toolWindow('TODO', 'tasklist', todoContainer, Parts.PANEL_PART, 'container'),
 			infrastructure,
 		];
 		this.toolActions = [...this.javaToolActions, ...this.databaseToolActions, ...this.javaSupplementaryActions,
@@ -1831,9 +1842,11 @@ class RocketbrainWorkbench {
 		this.databaseTools = this.group('Database tool windows', 'rb-workbench-tool-group');
 		this.databaseTools.append(...this.databaseToolActions.map(action => this.button(action)),
 			this.button(this.databaseSupplementaryActions[0]));
+		this.databaseBottomTools = this.group('Database lower tool windows', 'rb-workbench-tool-group rb-database-bottom-tools');
+		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]));
 		rail.append(this.javaTools, this.databaseTools,
 			this.button({ label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(), compact: true }),
-			this.javaBottomTools);
+			this.javaBottomTools, this.databaseBottomTools);
 
 		const style = this.element('style', 'rb-workbench-style');
 		style.textContent = shellStyles;
@@ -7733,7 +7746,7 @@ class RocketbrainWorkbench {
 		this.javaNavigation.hidden = database || !hasProject;
 		for (const element of [this.javaTools, this.javaBottomTools]) element.hidden = database;
 		this.javaRightTools.hidden = database || !hasProject || this.toolWindowBarsHidden;
-		for (const element of [this.databaseNavigation, this.databaseTools]) {
+		for (const element of [this.databaseNavigation, this.databaseTools, this.databaseBottomTools]) {
 			element.hidden = !database;
 		}
 		for (const action of [...this.commonActions, ...this.javaActions, ...this.databaseActions]) {
@@ -12739,6 +12752,9 @@ class RocketbrainWorkbench {
 		let toolbarIndex = -1;
 		let mainMenuDraft: MainMenuState | undefined;
 		let quickListDraft: RocketbrainQuickList[] | undefined;
+		let todoDraft: TodoSettingsDraft | undefined;
+		let todoSelectedPattern = -1, todoSelectedFilter = -1;
+		let closeTodoChildDialog: (() => void) | undefined;
 		let quickListSelectedId: string | undefined;
 		let quickListSelectedItem = -1;
 		let closeQuickListActionPicker: (() => void) | undefined;
@@ -12771,13 +12787,13 @@ class RocketbrainWorkbench {
 		const subscriptions = new DisposableStore();
 		const hasPending = () => drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
-			Boolean(quickListDraft);
+			Boolean(quickListDraft) || Boolean(todoDraft);
 		const runtimeAction = () => installed.map(extension => extension.runtimeState?.action)
 			.find(action => action === 'reloadWindow' || action === 'restartExtensions');
 		const updateFooter = () => {
 			status.textContent = message || (hasPending() ? `${drafts.size + pluginDrafts.size + keybindingDrafts.size +
 				(toolbarDraft ? 1 : 0) + (mainMenuDraft ? 1 : 0) + (ideaMappingDraft ? 1 : 0) +
-				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0)} pending changes` : '');
+				(databaseMappingDraft ? 1 : 0) + (quickListDraft ? 1 : 0) + (todoDraft ? 1 : 0)} pending changes` : '');
 			apply.disabled = busy || !hasPending(); cancel.disabled = busy; ok.disabled = busy;
 			const action = runtimeAction();
 			restart.hidden = !action; restart.disabled = busy || hasPending();
@@ -12786,6 +12802,7 @@ class RocketbrainWorkbench {
 		const finish = () => {
 			if (closed || busy) return;
 			closeQuickListActionPicker?.();
+			closeTodoChildDialog?.();
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			closeGithubAccountDialog?.();
 			closed = true; this.closeDialog = undefined;
@@ -12797,6 +12814,7 @@ class RocketbrainWorkbench {
 			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
 			mainMenuDraft = undefined; ideaMappingDraft = undefined; databaseMappingDraft = undefined;
 			quickListDraft = undefined;
+			todoDraft = undefined;
 			backdrop.remove(); previous?.focus?.();
 		};
 		this.closeDialog = finish;
@@ -12995,6 +13013,205 @@ class RocketbrainWorkbench {
 			}
 			const candidate = MenuRegistry.getCommand(command)?.title || CommandsRegistry.getCommand(command)?.metadata?.description;
 			return typeof candidate === 'string' ? candidate : candidate?.value || command;
+		};
+		const todoIcons = ['tasklist', 'warning', 'info', 'question', 'star'];
+		const readTodoState = (): TodoSettingsDraft => {
+			const rawPatterns = configuration.getValue<TodoPatternSetting[]>('rocketbrain.database.todoPatterns');
+			const patterns = Array.isArray(rawPatterns) ? rawPatterns.filter(row => row &&
+				typeof row.id === 'string' && typeof row.pattern === 'string' &&
+				typeof row.caseSensitive === 'boolean' && typeof row.icon === 'string')
+				.map(row => ({ id: row.id, pattern: row.pattern, icon: row.icon, caseSensitive: row.caseSensitive }))
+				: [{ id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false },
+					{ id: 'fixme', pattern: '\\bFIXME\\b.*', icon: 'warning', caseSensitive: false }];
+			const rawFilters = configuration.getValue<TodoFilterSetting[]>('rocketbrain.database.todoFilters');
+			const filters = Array.isArray(rawFilters) ? rawFilters.filter(row => row &&
+				typeof row.name === 'string' && Array.isArray(row.patterns))
+				.map(row => ({ name: row.name, patterns: [...row.patterns] })) : [];
+			return { patterns, filters };
+		};
+		const todoState = () => todoDraft ?? readTodoState();
+		const editTodo = () => {
+			if (!todoDraft) todoDraft = readTodoState();
+			return todoDraft;
+		};
+		const validTodoPattern = (value: string) => {
+			if (!value.trim() || value.length > 256 || /[\x00-\x1f\x7f]/u.test(value) || /[()|{}]/u.test(value) ||
+				/\\[1-9]/u.test(value)) return false;
+			const leading = value.endsWith('.*') ? value.slice(0, -2) : value;
+			if ((leading.match(/[+*]/gu) || []).length > 1) return false;
+			try { new RegExp(value); return true; } catch { return false; }
+		};
+		const validateTodo = (state: TodoSettingsDraft): string | undefined => {
+			if (state.patterns.length > 64 || state.filters.length > 32) return 'Too many TODO patterns or filters.';
+			const ids = new Set<string>();
+			for (const row of state.patterns) {
+				if (!/^[A-Za-z0-9_-]{1,64}$/u.test(row.id) || ids.has(row.id) ||
+					!validTodoPattern(row.pattern) || !todoIcons.includes(row.icon)) return 'A TODO pattern is invalid.';
+				ids.add(row.id);
+			}
+			const names = new Set<string>();
+			for (const row of state.filters) {
+				const name = row.name.trim().toLocaleLowerCase();
+				if (!name || row.name.length > 80 || names.has(name) || !row.patterns.length ||
+					new Set(row.patterns).size !== row.patterns.length || row.patterns.some(id => !ids.has(id))) {
+					return 'A TODO filter is invalid or names an unavailable pattern.';
+				}
+				names.add(name);
+			}
+			return undefined;
+		};
+		const openTodoEditor = (kind: 'pattern' | 'filter', index: number) => {
+			if (closeTodoChildDialog) return;
+			const state = todoState();
+			const childBackdrop = this.element('div', 'rb-clone-backdrop rb-todo-child-backdrop');
+			const child = this.element('div', 'rb-clone-dialog rb-todo-child-dialog');
+			child.setAttribute('role', 'dialog'); child.setAttribute('aria-modal', 'true');
+			const editing = index >= 0;
+			const title = this.element('h3', 'rb-settings-heading');
+			title.textContent = `${editing ? 'Edit' : 'Add'} ${kind === 'pattern' ? 'Pattern' : 'Filter'}`;
+			child.setAttribute('aria-label', title.textContent);
+			child.append(title);
+			const field = (labelText: string, value: string) => {
+				const row = this.element('label', 'rb-settings-field');
+				const caption = this.element('span', 'rb-settings-field-name'); caption.textContent = labelText;
+				const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = value;
+				input.setAttribute('aria-label', labelText);
+				row.append(caption, input); child.append(row); return input;
+			};
+			let patternInput: HTMLInputElement | undefined, iconInput: HTMLSelectElement | undefined;
+			let caseInput: HTMLInputElement | undefined, nameInput: HTMLInputElement | undefined;
+			const selectedIds = new Set<string>(editing && kind === 'filter' ? state.filters[index].patterns : []);
+			if (kind === 'pattern') {
+				patternInput = field('Pattern', editing ? state.patterns[index].pattern : '');
+				const iconRow = this.element('label', 'rb-settings-field');
+				const iconLabel = this.element('span', 'rb-settings-field-name'); iconLabel.textContent = 'Icon';
+				iconInput = this.element('select', 'rb-clone-select'); iconInput.setAttribute('aria-label', 'Icon');
+				for (const icon of todoIcons) {
+					const option = this.element('option', ''); option.value = icon; option.textContent = icon;
+					iconInput.append(option);
+				}
+				iconInput.value = editing ? state.patterns[index].icon : 'tasklist';
+				iconRow.append(iconLabel, iconInput); child.append(iconRow);
+				const caseRow = this.element('label', 'rb-settings-field');
+				const caseLabel = this.element('span', 'rb-settings-field-name'); caseLabel.textContent = 'Case sensitive';
+				caseInput = this.element('input', ''); caseInput.type = 'checkbox';
+				caseInput.checked = editing ? state.patterns[index].caseSensitive : false;
+				caseInput.setAttribute('aria-label', 'Case sensitive'); caseRow.append(caseLabel, caseInput); child.append(caseRow);
+			} else {
+				nameInput = field('Name', editing ? state.filters[index].name : '');
+				const choices = this.element('div', 'rb-todo-pattern-choices');
+				choices.setAttribute('aria-label', 'Patterns');
+				for (const pattern of state.patterns) {
+					const row = this.element('label', 'rb-todo-pattern-choice');
+					const box = this.element('input', ''); box.type = 'checkbox'; box.checked = selectedIds.has(pattern.id);
+					box.setAttribute('aria-label', pattern.pattern);
+					box.addEventListener('change', () => box.checked ? selectedIds.add(pattern.id) : selectedIds.delete(pattern.id));
+					const caption = this.element('span', ''); caption.textContent = pattern.pattern;
+					row.append(box, caption); choices.append(row);
+				}
+				child.append(choices);
+			}
+			const childStatus = this.element('div', 'rb-settings-status'); childStatus.setAttribute('role', 'status');
+			const actions = this.element('div', 'rb-clone-actions');
+			const cancelChild = this.element('button', 'rb-clone-button'); cancelChild.type = 'button'; cancelChild.textContent = 'Cancel';
+			const save = this.element('button', 'rb-clone-button rb-clone-primary'); save.type = 'button'; save.textContent = 'OK';
+			const close = () => { childBackdrop.remove(); closeTodoChildDialog = undefined; };
+			closeTodoChildDialog = close;
+			cancelChild.addEventListener('click', close);
+			save.addEventListener('click', () => {
+				if (kind === 'pattern') {
+					const expression = patternInput!.value.trim();
+					if (!validTodoPattern(expression)) { childStatus.textContent = 'Enter a valid bounded regular expression.'; return; }
+					const next = editTodo();
+					const id = editing ? next.patterns[index].id : `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+					const row = { id, pattern: expression, icon: iconInput!.value, caseSensitive: caseInput!.checked };
+					if (editing) next.patterns[index] = row; else { next.patterns.push(row); todoSelectedPattern = next.patterns.length - 1; }
+				} else {
+					const name = nameInput!.value.trim();
+					if (!name || name.length > 80 || !selectedIds.size ||
+						state.filters.some((row, position) => position !== index && row.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+						childStatus.textContent = 'Enter a unique name and select at least one pattern.'; return;
+					}
+					const next = editTodo(); const row = { name, patterns: [...selectedIds] };
+					if (editing) next.filters[index] = row; else { next.filters.push(row); todoSelectedFilter = next.filters.length - 1; }
+				}
+				close(); message = ''; renderPage(); updateFooter();
+			});
+			actions.append(cancelChild, save); child.append(childStatus, actions); childBackdrop.append(child); this.root.append(childBackdrop);
+			childBackdrop.addEventListener('keydown', event => {
+				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+				else if (event.key === 'Enter' && document.activeElement !== cancelChild) {
+					event.preventDefault(); event.stopPropagation(); save.click();
+				}
+			});
+			(patternInput || nameInput)?.focus();
+		};
+		const renderTodoPage = () => {
+			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Editor › TODO'; content.append(heading);
+			const multiline = this.element('label', 'rb-settings-field');
+			const caption = this.element('span', 'rb-settings-field-name');
+			caption.textContent = 'Treat the indented text on the following lines as part of the same TODO';
+			const checkbox = this.element('input', ''); checkbox.type = 'checkbox'; checkbox.setAttribute('aria-label', caption.textContent);
+			const multilineKey = 'rocketbrain.database.todoMultiline';
+			checkbox.checked = Boolean(drafts.get(`${ConfigurationTarget.USER}:${multilineKey}`)?.value ??
+				configuration.getValue<boolean>(multilineKey));
+			checkbox.addEventListener('change', () => {
+				drafts.set(`${ConfigurationTarget.USER}:${multilineKey}`, { field: settingsPages.find(page => page.id === 'todo')!.fields[0],
+					value: checkbox.checked, target: ConfigurationTarget.USER }); message = ''; updateFooter();
+			});
+			multiline.append(caption, checkbox); content.append(multiline);
+			const state = todoState();
+			const section = (kind: 'pattern' | 'filter') => {
+				const rows = kind === 'pattern' ? state.patterns : state.filters;
+				if (kind === 'pattern' && (todoSelectedPattern < 0 || todoSelectedPattern >= rows.length)) {
+					todoSelectedPattern = rows.length ? 0 : -1;
+				} else if (kind === 'filter' && (todoSelectedFilter < 0 || todoSelectedFilter >= rows.length)) {
+					todoSelectedFilter = rows.length ? 0 : -1;
+				}
+				const selected = kind === 'pattern' ? todoSelectedPattern : todoSelectedFilter;
+				const label = kind === 'pattern' ? 'Patterns' : 'Filters';
+				const wrapper = this.element('section', 'rb-todo-settings-section');
+				const name = this.element('h4', ''); name.textContent = label; wrapper.append(name);
+				const list = this.element('div', 'rb-todo-settings-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label);
+				rows.forEach((row, index) => {
+					const button = this.element('button', 'rb-settings-quick-list-row'); button.type = 'button';
+					button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(index === selected));
+					button.textContent = kind === 'pattern' ? `${(row as TodoPatternSetting).pattern}  ·  ${(row as TodoPatternSetting).caseSensitive ? 'Aa' : 'aa'}`
+						: `${(row as TodoFilterSetting).name}  ·  ${(row as TodoFilterSetting).patterns.length} pattern(s)`;
+					button.addEventListener('click', () => {
+						if (kind === 'pattern') todoSelectedPattern = index; else todoSelectedFilter = index;
+						renderPage();
+					});
+					button.addEventListener('dblclick', () => openTodoEditor(kind, index)); list.append(button);
+				});
+				const controls = this.element('div', 'rb-settings-quick-list-tools');
+				const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add';
+				const edit = this.element('button', 'rb-clone-button'); edit.type = 'button'; edit.textContent = 'Edit';
+				const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
+				add.disabled = rows.length >= (kind === 'pattern' ? 64 : 32);
+				edit.disabled = selected < 0 || selected >= rows.length;
+				remove.disabled = edit.disabled;
+				add.addEventListener('click', () => openTodoEditor(kind, -1));
+				edit.addEventListener('click', () => { if (!edit.disabled) openTodoEditor(kind, selected); });
+				remove.addEventListener('click', () => {
+					if (remove.disabled) return;
+					const next = editTodo();
+					if (kind === 'pattern') {
+						const [removed] = next.patterns.splice(selected, 1);
+						next.filters = next.filters.map(row => ({ ...row, patterns: row.patterns.filter(id => id !== removed.id) }))
+							.filter(row => row.patterns.length);
+						todoSelectedPattern = Math.min(selected, next.patterns.length - 1);
+					} else { next.filters.splice(selected, 1); todoSelectedFilter = Math.min(selected, next.filters.length - 1); }
+					message = ''; renderPage(); updateFooter();
+				});
+				list.addEventListener('keydown', event => {
+					if (event.altKey && event.key === 'Insert') { event.preventDefault(); add.click(); }
+					else if (event.altKey && event.key === 'Delete') { event.preventDefault(); remove.click(); }
+					else if (event.key === 'Enter') { event.preventDefault(); edit.click(); }
+				});
+				controls.append(add, edit, remove); wrapper.append(list, controls); content.append(wrapper);
+			};
+			section('pattern'); section('filter');
 		};
 		const renderQuickListsPage = () => {
 			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Appearance & Behavior › Quick Lists';
@@ -14254,6 +14471,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (page.id === 'keymap') { renderKeymapPage(); return; }
 			if (page.id === 'quick-lists') { renderQuickListsPage(); return; }
+			if (page.id === 'todo') { renderTodoPage(); return; }
 			if (page.id === 'menus-toolbars') { renderToolbarPage(); return; }
 			if (page.id === 'github-accounts') { void renderGithubAccountsPage(); return; }
 			if (page.id === 'version-control') {
@@ -14345,6 +14563,10 @@ class RocketbrainWorkbench {
 		};
 		const applyChanges = async (): Promise<boolean> => {
 			if (busy || closed) return false;
+			if (todoDraft) {
+				const problem = validateTodo(todoDraft);
+				if (problem) { message = problem; updateFooter(); return false; }
+			}
 			if (quickListDraft) {
 				const normalized = readQuickLists(quickListDraft);
 				if (normalized.length !== quickListDraft.length ||
@@ -14435,6 +14657,13 @@ class RocketbrainWorkbench {
 					this.quickLists = next; this.syncQuickListCommands();
 					quickListDraft = undefined; applied++;
 				} catch (error) { failed++; message = `Quick Lists: ${String(error)}`; }
+			}
+			if (todoDraft) {
+				try {
+					await configuration.updateValue('rocketbrain.database.todoPatterns', todoDraft.patterns, ConfigurationTarget.USER);
+					await configuration.updateValue('rocketbrain.database.todoFilters', todoDraft.filters, ConfigurationTarget.USER);
+					todoDraft = undefined; applied++;
+				} catch (error) { failed++; message = `TODO: ${String(error)}`; }
 			}
 			if (ideaMappingDraft) {
 				try {

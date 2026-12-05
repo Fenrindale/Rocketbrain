@@ -2905,6 +2905,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['workbench.view.debug', settings.initialDebugLocation ?? 0],
     ['workbench.view.extension.rocketbrain-query-panel', 1], ['outline', restoredOutline ? 2 : 0],
     ['workbench.view.extension.rocketbrain-db-services-panel', 1], ['rocketbrain.results', 1],
+    ['workbench.view.extension.rocketbrain-db-todo', 1], ['rocketbrain.todo.view', 1],
     ['workbench.view.scm', 0], ['workbench.panel.output', 1], ['rocketbrain.java.runTool', 1], ['rocketbrain.java.testResults', 1],
     ['rocketbrain.java.debugTool', 1], ['rocketbrain.java.documentation', 1], ['rocketbrain.gitLog', 1], ['rocketbrain.gitCommit', 0], ['rocketbrain.bookmarks.view', 0],
     ['rocketbrain.java.servicesTool', 1], ['rocketbrain.java.findResults', 1], ['rocketbrain.agentSessions.view', 1],
@@ -2918,6 +2919,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run'],
     ['rocketbrain.java.documentation', 'workbench.view.extension.rocketbrain-java-documentation']]);
   viewContainers.set('rocketbrain.results', 'workbench.view.extension.rocketbrain-query-panel');
+  viewContainers.set('rocketbrain.todo.view', 'workbench.view.extension.rocketbrain-db-todo');
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
     ['rocketbrain.project', !settings.projectTreeInitiallyUnrendered],
     ['rocketbrain.databases', !settings.databaseTreeInitiallyUnrendered]]);
@@ -7713,6 +7715,73 @@ test('DataGrip Settings stages a Git Directory Mapping until Apply', async () =>
   assert.equal(mapped, true);
 });
 
+test('DataGrip TODO Settings keeps pattern and filter child edits staged until Apply', async () => {
+  const defaults = [
+    { id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false },
+    { id: 'fixme', pattern: '\\bFIXME\\b.*', icon: 'warning', caseSensitive: false },
+  ];
+  const values = new Map([
+    ['rocketbrain.database.todoPatterns', defaults],
+    ['rocketbrain.database.todoFilters', []],
+    ['rocketbrain.database.todoMultiline', true],
+  ]);
+  const writes = [];
+  const configurationService = {
+    keys: () => ({ default: [...values.keys()] }),
+    getValue: key => values.get(key),
+    inspect: key => ({ defaultValue: values.get(key), userValue: values.get(key) }),
+    async updateValue(key, value, target) { writes.push([key, value, target]); values.set(key, value); },
+  };
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
+  const child = () => workbench.root.querySelector('.rb-todo-child-backdrop')?.children[0];
+  const button = (container, label) => descendants(container).find(element =>
+    element.tag === 'button' && element.textContent === label);
+  const field = (container, label) => descendants(container).find(element =>
+    element.attributes.get('aria-label') === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Editor › TODO'));
+  button(dialog(), 'Add').click();
+  field(child(), 'Pattern').value = '\\bOPTIMIZE\\b.*';
+  button(child(), 'Cancel').click();
+  assert.equal(button(dialog(), 'Apply').disabled, true, 'child Cancel leaves no draft');
+  button(dialog(), 'Add').click();
+  field(child(), 'Pattern').value = '\\bOPTIMIZE\\b.*';
+  field(child(), 'Icon').value = 'star';
+  field(child(), 'Case sensitive').checked = true;
+  button(child(), 'OK').click();
+  assert.equal(button(dialog(), 'Apply').disabled, false);
+  const sections = descendants(dialog()).filter(element => element.className === 'rb-todo-settings-section');
+  button(sections[1], 'Add').click();
+  field(child(), 'Name').value = 'Optimization';
+  field(child(), '\\bOPTIMIZE\\b.*').checked = true;
+  field(child(), '\\bOPTIMIZE\\b.*').listeners.get('change')();
+  button(child(), 'OK').click();
+  assert.equal(writes.length, 0);
+  button(dialog(), 'Apply').click(); await flush();
+  assert.deepEqual(writes.map(row => row[0]),
+    ['rocketbrain.database.todoPatterns', 'rocketbrain.database.todoFilters']);
+  assert.equal(values.get('rocketbrain.database.todoPatterns')[2].caseSensitive, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(values.get('rocketbrain.database.todoFilters'))),
+    [{ name: 'Optimization', patterns: [values.get('rocketbrain.database.todoPatterns')[2].id] }]);
+  button(dialog(), 'Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'todo' });
+  assert.ok(descendants(dialog()).some(element => element.textContent?.includes('Optimization')));
+  button(dialog(), 'Cancel').click();
+});
+
+test('DataGrip TODO button opens the bottom panel and appears in View Tool Windows', async () => {
+  const workbench = createWorkbench('datagrip');
+  await flush();
+  const todo = workbench.button('TODO');
+  assert.ok(todo);
+  todo.click(); await flush();
+  assert.ok(workbench.events.some(event => event[0] === 'open-container' &&
+    event[1] === 'workbench.view.extension.rocketbrain-db-todo'));
+  assert.ok(workbench.menus.some(entry => entry.item.command?.title === 'TODO'));
+});
+
 test('DataGrip mapping Remove, Edit and Ignore follow Settings Cancel and Apply', async () => {
   const root = 'C:\\Projects\\attached-db';
   let mapped = true;
@@ -11237,7 +11306,7 @@ test('the side rail connects each tool button directly to its native view or com
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);
   await click('More Tools');
-  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Services', 'Infrastructure']]);
+  assert.deepEqual(events.at(-1), ['pick', 'Select a tool window', ['Database Explorer', 'Database Output', 'Files', 'Agent Sessions', 'Services', 'TODO', 'Infrastructure']]);
   await click('Agent Sessions');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.agentSessions.view']);
   assert.equal(pressed('Agent Sessions'), 'true');

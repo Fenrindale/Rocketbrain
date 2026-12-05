@@ -104,6 +104,8 @@ async function activate(context) {
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
+  require('./db/todo-vscode').registerDataGripTodo(context, vscode,
+    { defaultProject: defaultDataGripProject, getMode: () => workspaceMode, desktop });
   const tabularFiles = require('./db/tabular-file-vscode').registerTabularFiles(context, vscode);
   context.subscriptions.push(dataGripProjects, dataGripFiles, tabularFiles);
   if (dataGripProjectAnalysis) context.subscriptions.push(dataGripProjectAnalysis);
