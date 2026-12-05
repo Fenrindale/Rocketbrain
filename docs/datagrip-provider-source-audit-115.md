@@ -1,5 +1,9 @@
 # DataGrip 공급자 51종: 연결 원장과 0.114 소스 경로 대조
 
+## 0.119 소스 갱신
+
+Firebird Basic의 제한된 중앙 Test·Apply·탐색기·F4 콘솔·결과 경로를 추가했다. 중앙 제한 어댑터는 **12계열**, 별도 MongoDB는 **1계열**, 공급자별 전용 경로가 없는 계열은 **38계열**이다. 이 아래의 11·1·39 표와 목록은 **0.114 당시 기록**으로 유지한다. Firebird의 전체 DataGrip 연결 계약 7개 관문과 원본·설치본 동일 입력 수락은 완료되지 않았으며, 공급자 관문 전체 수락은 **0/357**이다. [범위와 실서버 근거](datagrip-firebird-basic-provider-120.md).
+
 2026-12-05. 이 문서는 [51개 공급자 × 연결 관문 7개](datagrip-provider-connection-contracts-20261203.json)에 [Desktop 0.114.0 소스 경로](datagrip-provider-source-overlay-115.json)를 겹쳐 본 결과다. [DataGrip 2026.3의 공급자 목록](https://www.jetbrains.com/help/datagrip/2026.3/managing-data-sources.html)은 Complete Support 29종과 [Basic Support 22종](https://www.jetbrains.com/help/datagrip/2026.3/other-databases.html)을 구분한다. 여기서 51은 공급자 **계열** 수다. 메뉴 표시 행, 클라우드 변형, 사용자 추가 드라이버 수를 더하지 않았다. 이 문서는 원본·설치본 입력 결과를 새로 관찰한 기록이 아니다.
 
 ## 연결 관문과 현재 경로

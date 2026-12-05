@@ -1,8 +1,66 @@
 {
-  "version": "0.269.0",
+  "version": "0.270.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01190SourceRound": {
+    "date": "2026-12-05",
+    "status": "source-live-database-and-isolated-package-hash-verified-installed-input-unverified",
+    "desktopVersion": "0.119.0",
+    "extensionVersion": "0.270.0",
+    "scope": [
+      "MySQL/MariaDB three session distribution modes in central Options and connected Apply Changes flow",
+      "Firebird Basic central source, explorer, console and result path",
+      "Firebird General form reachability and Java Ctrl+click registered-versus-isolated read-only diagnosis"
+    ],
+    "integratedSourceAndHeadlessUiTests": { "total": 360, "passed": 360, "failed": 0 },
+    "ownedMysqlMariaDbSessionControl": {
+      "mariaDbVersion": "11.4.8",
+      "mysqlVersion": "8.4.13",
+      "threeModeConnectionIdAndTransactionTestsPassed": true,
+      "activeCatalogSavedConsoleTableSharedOwnerTestsPassed": true,
+      "tableCloseRetainsSharedDirtyTransaction": true,
+      "originalInstalledSameInputVerified": false
+    },
+    "ownedFirebirdBasic": {
+      "firebirdVersion": "5.0.4",
+      "jaybirdVersion": "6.0.7",
+      "liveTestsPassed": 7,
+      "liveTestsFailed": 0,
+      "providerConnectionGatesAccepted": 0,
+      "installedInputVerified": false
+    },
+    "providerSourceRoutes": { "documentedFamilies": 51, "limitedCentralAdapters": 12,
+      "separateMongoDb": 1, "noDedicatedRoute": 38, "familiesFullyAccepted": 0 },
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "6aa3e631e78e335cb6d09523f545d835b019d23b92262ee2037ffa963a678618",
+      "installerSha256": "aec3d611a1e864e54cc9656e3d1c760604999982aeec18714a560ba2ed412015",
+      "workbenchSha256": "7031dda76f7ae685365ee560ebe854db1acb1d6c2892b3cd13932c2a757ddae6",
+      "installedManifestSha256": "2f8cd855a3aa6011b5b031a8ca33f007cac1db3a66f19a16e1ec20e1c7cb47a3",
+      "installedBundleSha256": "420de7feedb3e7425a0b8d51e0d818ee08c392886098f82e53aa837781661bc2",
+      "installedResultsBundleSha256": "ad0d47848d4851f3cffcf567829531b0a947e21c8824e9d74875af6f18b48a27",
+      "installedBundlesMatchSource": true,
+      "updateMetadataMatchesReceipt": true,
+      "registeredDesktopVersionUnaffected": "0.59.0",
+      "installedInputVerified": false
+    },
+    "craftCleanRoomSession": { "newTargets": 0, "newInputEvidenceRecords": 0,
+      "reason": "Windows unlock completion notice pending" },
+    "baseline216RowStatusesChanged": 0,
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01190-source-status-20261205.md",
+      "docs/desktop-01190-package-candidate-20261205.md",
+      "docs/datagrip-session-control-source-120.md",
+      "docs/datagrip-firebird-basic-provider-120.md",
+      "docs/java-ctrl-click-120-readonly-diagnosis.md"
+    ]
+  },
   "desktop01180SourceRound": {
     "date": "2026-12-05",
     "status": "source-real-jdt-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1758,11 +1816,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.118.0",
-    "extensionVersion": "0.269.0",
-    "scope": "gradle-64-project-real-jdt31-ctrlb-disjoint-grid-range-revert-source-and-isolated-package-awaiting-installed-input-comparison",
+    "desktopVersion": "0.119.0",
+    "extensionVersion": "0.270.0",
+    "scope": "mysql-mariadb-session-control-firebird-basic-central-ui-source-and-isolated-package-awaiting-installed-input-comparison",
     "currentRoundIsolatedPackageProduced": true,
     "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn119": true,
     "historicalCarryForwardFieldsNotRecheckedIn118": true,
     "historicalCarryForwardFieldsNotRecheckedIn117": true,
     "historicalCarryForwardFieldsNotRecheckedIn116": true,
