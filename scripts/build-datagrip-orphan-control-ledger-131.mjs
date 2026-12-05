@@ -8,12 +8,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceFiles = {
   links: 'docs/ui-control-requirement-links-20261203.json',
   reference: 'docs/datagrip-ui-reference-controls-20261203.json',
+  copyContracts: 'docs/datagrip-copy-dialog-contract-132.json',
 };
 const output = 'docs/datagrip-orphan-control-ledger-131.json';
 const read = file => readFileSync(join(root, file), 'utf8');
 const sha256 = content => createHash('sha256').update(content).digest('hex');
 const links = JSON.parse(read(sourceFiles.links));
 const reference = JSON.parse(read(sourceFiles.reference));
+const copyContracts = JSON.parse(read(sourceFiles.copyContracts));
 const referencePages = new Map(reference.pages.map(page => [page.slug, page]));
 
 function codeFiles(directory, result = []) {
@@ -95,6 +97,32 @@ const acceptanceContracts = new Map([
 for (const [id, contract] of acceptanceContracts) {
   assert.deepEqual(Object.keys(contract.gates).sort(), [...acceptanceGateNames].sort(), id);
   assert.ok(contract.fixture && Object.values(contract.gates).every(value => typeof value === 'string' && value.trim()), id);
+}
+assert.equal(copyContracts.pageId, 'DG-UI-copy-dialog');
+assert.equal(copyContracts.rows.length, 3);
+for (const row of copyContracts.rows) {
+  assert.ok(!acceptanceContracts.has(row.id) && row.id.startsWith('DG-UI-copy-dialog:T1R'), row.id);
+  assert.deepEqual(Object.keys(row.acceptance).sort(), [...copyContracts.gateNames].sort(), row.id);
+  assert.ok(Object.values(row.acceptance).every(value => typeof value === 'string' && value.trim()), row.id);
+  acceptanceContracts.set(row.id, {
+    fixture: 'Public project with a regular file and directory under an attached DataGrip Files root.',
+    gates: {
+      entryPoint: row.acceptance.entryPoint,
+      visibleAndEnabledConditions: row.acceptance.enabledConditions,
+      dialogOrPopup: row.acceptance.dialogOrPopup,
+      inputAndCancel: row.acceptance.inputAndCancel,
+      errorOutcome: row.acceptance.errorOutcome,
+      successOutcome: row.acceptance.successOutcome,
+      persistenceOrRestart: row.acceptance.restartOrPersistence,
+    },
+    ...(row.knownDifference ? { knownDifference: row.knownDifference } : {}),
+    sourceContractFile: sourceFiles.copyContracts,
+  });
+  verifiedSource.set(row.id, {
+    status: row.sourceStatus,
+    evidence: row.sourceEvidence,
+    bound: row.knownDifference || 'The current source has a bounded DataGrip Files Copy dialog and guarded file operation. Original and installed results are not paired.',
+  });
 }
 
 const rows = [];

@@ -15,7 +15,8 @@
       "docs/ui-control-requirement-links-20261203.json",
       "docs/requirements-coverage-ledger-20261202.json",
       "docs/idea-official-body-review-addendum-131.json",
-      "docs/idea-official-body-digest-backfill-133.json"
+      "docs/idea-official-body-digest-backfill-133.json",
+      "docs/idea-priority-control-acceptance-132.json"
     ]
   },
   "counts": {
@@ -23,12 +24,12 @@
     "ideaOnlyCandidateGroups": 92,
     "sharedCandidateGroups": 11,
     "candidateGroupsWithAcceptedIdeaScreenContract": 0,
-    "candidateGroupsWithOwnedSourceMarker": 6,
-    "candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated": 15,
+    "candidateGroupsWithOwnedSourceMarker": 7,
+    "candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated": 14,
     "candidateGroupsWithoutSourceRouteReview": 82,
     "settingsPages": 4,
     "settingsRows": 226,
-    "settingsRowsWithIndividualAcceptanceContract": 0,
+    "settingsRowsWithIndividualAcceptanceContract": 25,
     "pairedInstalledRows": 0
   },
   "workflowCandidates": [
@@ -60,9 +61,14 @@
         "acceptedIdeaScreenContractIds": [],
         "proposedCrossProductScreenIds": [],
         "ownedSourceRoute": {
-          "assessment": "no-dedicated-owned-source-marker-located",
+          "assessment": "owned-source-marker-found",
           "searchedPattern": "save project as template|manage project templates|projectTemplates?",
-          "matchedPaths": []
+          "matchedPaths": [
+            "src/java/new-project-vscode.js",
+            "src/java/project-templates.js",
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "package.json"
+          ]
         }
       },
       "verification": {
@@ -1061,6 +1067,10 @@
             "desktop/keyboard-defaults.cjs",
             "desktop/workbench/rocketbrainTitlebar.ts",
             "package.json"
+          ],
+          "reviewedRuntimePaths": [
+            "src/java/run-anything.js",
+            "src/java/workbench.js"
           ]
         }
       },
@@ -3890,7 +3900,10 @@
           "section": "Build Tools. Gradle",
           "sourceMarkdownLine": 51,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L51"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -3900,7 +3913,10 @@
           "section": "Build Tools. Gradle",
           "sourceMarkdownLine": 52,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L52"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -3910,7 +3926,10 @@
           "section": "Build Tools. Gradle",
           "sourceMarkdownLine": 53,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L53"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -3920,7 +3939,10 @@
           "section": "Code Completion",
           "sourceMarkdownLine": 61,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L61"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -4350,7 +4372,10 @@
           "section": "Editor Tabs",
           "sourceMarkdownLine": 193,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L193"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -4380,7 +4405,10 @@
           "section": "Editor Tabs",
           "sourceMarkdownLine": 196,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L196"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -4400,7 +4428,10 @@
           "section": "Find / Replace",
           "sourceMarkdownLine": 207,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L207"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -4430,7 +4461,10 @@
           "section": "Frameworks. Spring Boot",
           "sourceMarkdownLine": 224,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-755:L224"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5515,7 +5549,10 @@
           "section": "UI Options",
           "sourceMarkdownLine": 34,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-757:L34"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5595,7 +5632,10 @@
           "section": "UI Options",
           "sourceMarkdownLine": 42,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-757:L42"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5645,7 +5685,10 @@
           "section": "Tool Windows",
           "sourceMarkdownLine": 61,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-757:L61"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5665,7 +5708,10 @@
           "section": "Tool Windows",
           "sourceMarkdownLine": 63,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-757:L63"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5810,7 +5856,10 @@
           "section": "Code Structure",
           "sourceMarkdownLine": 37,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-758:L37"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5820,7 +5869,10 @@
           "section": "Code Structure",
           "sourceMarkdownLine": 38,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-758:L38"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5840,7 +5892,10 @@
           "section": "Presentation",
           "sourceMarkdownLine": 47,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-758:L47"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5850,7 +5905,10 @@
           "section": "Presentation",
           "sourceMarkdownLine": 48,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-758:L48"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5860,7 +5918,10 @@
           "section": "Presentation",
           "sourceMarkdownLine": 49,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-758:L49"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5984,7 +6045,10 @@
           "section": "Appearance",
           "sourceMarkdownLine": 24,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L24"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -5994,7 +6058,10 @@
           "section": "Appearance",
           "sourceMarkdownLine": 25,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L25"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -6004,7 +6071,10 @@
           "section": "Appearance",
           "sourceMarkdownLine": 26,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L26"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -6064,7 +6134,10 @@
           "section": "Appearance",
           "sourceMarkdownLine": 32,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L32"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -6094,7 +6167,10 @@
           "section": "Opening Policy",
           "sourceMarkdownLine": 49,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L49"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -6104,7 +6180,10 @@
           "section": "Closing Policy",
           "sourceMarkdownLine": 57,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L57"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -6114,7 +6193,10 @@
           "section": "Closing Policy",
           "sourceMarkdownLine": 58,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L58"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },
@@ -6124,7 +6206,10 @@
           "section": "Closing Policy",
           "sourceMarkdownLine": 59,
           "association": "page-context-only",
-          "individualAcceptanceContract": false,
+          "individualAcceptanceContract": {
+            "file": "docs/idea-priority-control-acceptance-132.json",
+            "rowId": "IDEA-UI-835:L59"
+          },
           "originalInstalledUi": "unknown",
           "rocketbrainInstalledUi": "unknown"
         },

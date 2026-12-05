@@ -10,6 +10,7 @@ const links = read('docs/ui-control-requirement-links-20261203.json');
 const manifest = read('docs/requirements-coverage-ledger-20261202.json');
 const bodyReview = read('docs/idea-official-body-review-addendum-131.json');
 const bodyDigest = read('docs/idea-official-body-digest-backfill-133.json');
+const priorityContracts = read('docs/idea-priority-control-acceptance-132.json');
 
 const assert = (condition, message) => { if (!condition) throw Error(message); };
 assert(bodyReview.counts.currentUniqueBodyReviewed === 1275, 'IDEA body-review count changed');
@@ -26,7 +27,7 @@ const canonicalText = canonicalPaths.map(file => fs.readFileSync(path.join(root,
 
 // This is a scoped static route search, never a negative installed-behavior verdict.
 const routeCheckDefinitions = [
-  ['IDEA-CAND-109-001', 'not-located', 'save project as template|manage project templates|projectTemplates?'],
+  ['IDEA-CAND-109-001', 'route-found', 'save project as template|manage project templates|projectTemplates?'],
   ['IDEA-CAND-109-002', 'not-located', 'modulith'],
   ['IDEA-CAND-109-003', 'not-located', 'generate javadoc|render.{0,30}javadoc|javadoc generation'],
   ['IDEA-CAND-110-003', 'not-located', 'file nesting|project file nesting'],
@@ -67,6 +68,12 @@ for (const [id, expectation, pattern] of routeCheckDefinitions) {
   routeChecks.set(id, { assessment: expectation === 'route-found' ? 'owned-source-marker-found' : 'no-dedicated-owned-source-marker-located',
     searchedPattern: pattern, matchedPaths: matches });
 }
+const runAnythingRuntimePaths = ['src/java/run-anything.js', 'src/java/workbench.js'];
+for (const file of runAnythingRuntimePaths) {
+  const source = sourceBodies.find(item => item.file === file);
+  assert(source && /runAnything|run-anything/.test(source.text), `Run Anything runtime path changed: ${file}`);
+}
+routeChecks.get('IDEA-CAND-115-005').reviewedRuntimePaths = runAnythingRuntimePaths;
 
 const reviewNext = new Set([
   'IDEA-CAND-109-001', 'IDEA-CAND-109-003', 'IDEA-CAND-110-001', 'IDEA-CAND-110-002',
@@ -96,6 +103,9 @@ const groups = ideaGroups.map(group => {
 });
 
 const linkedPages = new Map(links.pages.filter(page => page.product === 'IntelliJ IDEA').map(page => [page.id, page]));
+const priorityContractIds = new Set(priorityContracts.rows.map(row => row.id));
+assert(priorityContracts.rows.length === 25 && priorityContractIds.size === 25,
+  'Prioritized IDEA control contracts changed');
 const settingsPages = controls.pages.map(page => {
   const id = `IDEA-UI-${page.number}`;
   const linked = linkedPages.get(id);
@@ -107,7 +117,9 @@ const settingsPages = controls.pages.map(page => {
     const link = rowsById.get(rowId);
     assert(link?.association === 'page-context-only', `Individual IDEA row linkage changed: ${rowId}`);
     return { id: rowId, label: control.label, section: control.section, sourceMarkdownLine: control.sourceMarkdownLine,
-      association: link.association, individualAcceptanceContract: false,
+      association: link.association,
+      individualAcceptanceContract: priorityContractIds.has(rowId)
+        ? { file: 'docs/idea-priority-control-acceptance-132.json', rowId } : false,
       originalInstalledUi: 'unknown', rocketbrainInstalledUi: 'unknown' };
   });
   return { id, title: page.title, officialUrl: page.officialUrl, bodySha256: page.bodySha256,
@@ -116,6 +128,8 @@ const settingsPages = controls.pages.map(page => {
     relatedBroadRequirementIds: page.relatedIds, acceptedIdeaScreenContractIds: linked.exactP0ScreenIds, rows };
 });
 assert(settingsPages.reduce((sum, page) => sum + page.rows.length, 0) === 226, 'IDEA control row count changed');
+assert(settingsPages.flatMap(page => page.rows).filter(row => row.individualAcceptanceContract).length === 25,
+  'Prioritized IDEA contracts do not match the official settings rows');
 assert(links.counts.directRowAcceptanceContracts === 0, 'Individual UI control contracts changed');
 
 const result = {
@@ -129,7 +143,8 @@ const result = {
     sourceRouteSearch: 'Static marker search of owned src/, desktop/, and package.json runtime files; excludes tests and Code OSS upstream. A missing marker is a review lead, not proof of absent functionality.',
     sourceFiles: ['docs/requirements-successor-121.json', 'docs/idea-ui-settings-controls-20261203.json',
       'docs/ui-control-requirement-links-20261203.json', 'docs/requirements-coverage-ledger-20261202.json',
-      'docs/idea-official-body-review-addendum-131.json', 'docs/idea-official-body-digest-backfill-133.json']
+      'docs/idea-official-body-review-addendum-131.json', 'docs/idea-official-body-digest-backfill-133.json',
+      'docs/idea-priority-control-acceptance-132.json']
   },
   counts: { ideaCandidateGroups: groups.length,
     ideaOnlyCandidateGroups: groups.filter(group => group.products.length === 1).length,
@@ -139,8 +154,11 @@ const result = {
     candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated: groups.filter(group => group.traceability.ownedSourceRoute.assessment === 'no-dedicated-owned-source-marker-located').length,
     candidateGroupsWithoutSourceRouteReview: groups.filter(group => group.traceability.ownedSourceRoute.assessment === 'not-reviewed-in-this-audit').length,
     settingsPages: settingsPages.length, settingsRows: settingsPages.reduce((sum, page) => sum + page.rows.length, 0),
-    settingsRowsWithIndividualAcceptanceContract: 0, pairedInstalledRows: 0 },
+    settingsRowsWithIndividualAcceptanceContract: 25, pairedInstalledRows: 0 },
   workflowCandidates: groups, settingsControlPages: settingsPages
 };
-fs.writeFileSync(path.join(root, output), JSON.stringify(result, null, 2) + '\n');
+const serialized = JSON.stringify(result, null, 2) + '\n';
+if (process.argv.includes('--check')) {
+  assert(fs.readFileSync(path.join(root, output), 'utf8') === serialized, 'IDEA traceability ledger is stale');
+} else fs.writeFileSync(path.join(root, output), serialized);
 console.log(`${output}: ${result.counts.ideaCandidateGroups} IDEA candidate groups, ${result.counts.settingsRows} settings controls, ${result.counts.candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated} source leads, ${result.counts.candidateGroupsWithOwnedSourceMarker} bounded routes`);
