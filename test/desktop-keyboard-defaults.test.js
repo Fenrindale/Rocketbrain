@@ -284,6 +284,18 @@ test('DataGrip SQL Ctrl+Shift+I opens Quick Definition without taking the Intell
   }
 });
 
+test('DataGrip SQL Ctrl+Shift+P requests Type Info only in its trusted SQL editor', () => {
+  const manifest = require('../package.json');
+  assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.sql.typeInfo'));
+  assert.ok(manifest.contributes.commands.some(row => row.command === 'rocketbrain.sql.typeInfo'));
+  for (const compiled of [false, true]) {
+    const bindings = evaluateProfile(compiled);
+    const row = bindings.find(item => item[0] === 'ctrl+shift+p' &&
+      item[1] === 'rocketbrain.sql.typeInfo');
+    assert.match(row?.[2] ?? '', /editorTextFocus.*isWorkspaceTrusted.*editorLangId == sql.*rocketbrain.workspaceMode == datagrip/u);
+  }
+});
+
 test('IntelliJ Ctrl+Alt+C extracts a selected Java constant only in an editable workspace', () => {
   const manifest = require('../package.json');
   assert.ok(manifest.activationEvents.includes('onCommand:rocketbrain.java.extractConstant'));

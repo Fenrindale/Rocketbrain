@@ -4,8 +4,8 @@
   "sourceRevision": "current-worktree",
   "sourceVersion": "0.274.0",
   "sourceSha256": {
-    "keyboard": "5f33f4e44ff7d6534ff4ac647be3a8203014a9c2be05da2b46640c07fd3ab65c",
-    "manifest": "fb3de401a400aa4a1ea08aa06942714d5a21941e1d66564ea90b857fb7468849"
+    "keyboard": "4cecfeb13a1824af77a37ef0def31e7be6ed07ff4579ed1cc6222a2faebda98e",
+    "manifest": "f48332acae716e91270d73ce9b13224de4f0d951ac511a36e720bd67531c20a8"
   },
   "unit": "selected product + action + Windows input; not the full installed default keymap",
   "sourceFiles": [

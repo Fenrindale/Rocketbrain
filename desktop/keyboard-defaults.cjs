@@ -211,6 +211,7 @@ const newBindings = [
   ['ctrl+q', 'rocketbrain.desktop.previewIntention', 'codeActionMenuVisible && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+i', 'rocketbrain.editor.quickDefinition', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
   ['ctrl+shift+i', 'rocketbrain.sql.quickDefinition', databaseSqlEditor],
+  ['ctrl+shift+p', 'rocketbrain.sql.typeInfo', databaseSqlEditor],
   ['ctrl+shift+b', 'editor.action.goToTypeDefinition', editor + ' && editorHasTypeDefinitionProvider'],
   ['ctrl+alt+b', 'editor.action.goToImplementation', editor + ' && editorHasImplementationProvider'],
   ['ctrl+p', 'editor.action.triggerParameterHints', editor + ' && editorHasSignatureHelpProvider'],

@@ -40,6 +40,59 @@ test('native SQL diagnostics map multiple statements and CTE definitions without
   const source='WITH chosen AS (SELECT p.id AS person_id FROM people p)\nSELECT c.person_id FROM chosen c;\nSELECT p.missing FROM people p;',h=host(source);
   try{const report=h.api.analyzeDocument(h.doc);assert.equal(h.calls(),0);assert.equal(report.statements.length,2);assert.equal(report.state,'invalid');assert.ok(h.diagnostics().some(d=>d.code==='sql.name.column'&&d.range.start.line===2));const pos=h.doc.positionAt(source.indexOf('c.person_id')+3),defs=h.providers.definition.provideDefinition(h.doc,pos);assert.ok(defs.length>0);assert.equal(defs[0].range.start.line,0);const hover=h.providers.hover.provideHover(h.doc,pos);assert.ok(hover.contents[0].value.includes('person_id'));assert.equal(h.api.documentationAt(h.doc,pos),hover.contents[0].value);assert.equal(h.calls(),0);}finally{h.api.dispose();}
 });
+
+test('Type Info asks for an editor anchored popup and never leaves a stale type in ordinary hover', async () => {
+  const source='SELECT p.name FROM people p',h=host(source);
+  const position=h.doc.positionAt(source.indexOf('name')+2);
+  h.vscode.window.activeTextEditor.selection={active:position};
+  let popup,requests=0;
+  h.vscode.commands.executeCommand=async command=>{
+    assert.equal(command,'editor.action.showHover');requests++;
+    popup=h.providers.hover.provideHover(h.doc,position);
+  };
+  try {
+    const result=await h.commands.get('rocketbrain.sql.typeInfo')();
+    assert.equal(result.status,'known');
+    assert.equal(result.type,'varchar(100)');
+    assert.equal(requests,1);
+    assert.match(popup.contents[0].value,/varchar\(100\).*Column name/su);
+    const ordinary=h.providers.hover.provideHover(h.doc,position);
+    assert.match(ordinary.contents[0].value,/Static SELECT model/u);
+    assert.notEqual(ordinary.contents[0].value,popup.contents[0].value);
+  } finally { h.api.dispose(); }
+});
+
+test('Type Info refuses a stale editor document before the popup provider reads it', async () => {
+  const source='SELECT p.id FROM people p',h=host(source);
+  const position=h.doc.positionAt(source.indexOf('id')+1);
+  h.vscode.window.activeTextEditor.selection={active:position};
+  let popup;
+  h.vscode.commands.executeCommand=async command=>{
+    assert.equal(command,'editor.action.showHover');h.doc.version++;
+    popup=h.providers.hover.provideHover(h.doc,position);
+  };
+  try {
+    assert.equal((await h.commands.get('rocketbrain.sql.typeInfo')()).status,'known');
+    assert.match(popup.contents[0].value,/Static SELECT model/u);
+  } finally { h.api.dispose(); }
+});
+
+test('Type Info shows an explicit unknown result at the caret without a server query', async () => {
+  const source='SELECT p.missing FROM people p',h=host(source);
+  const position=h.doc.positionAt(source.indexOf('missing')+2);
+  h.vscode.window.activeTextEditor.selection={active:position};
+  let popup;
+  h.vscode.commands.executeCommand=async command=>{
+    assert.equal(command,'editor.action.showHover');
+    popup=h.providers.hover.provideHover(h.doc,position);
+  };
+  try {
+    const result=await h.commands.get('rocketbrain.sql.typeInfo')();
+    assert.equal(result.status,'unavailable');
+    assert.match(popup.contents[0].value,/Type information is unavailable/u);
+    assert.equal(h.calls(),0);
+  } finally { h.api.dispose(); }
+});
 test('registered SQL type completion edits the scoped INSERT SELECT projection in a multi-statement document', async () => {
   const source = 'SELECT 7;\nINSERT INTO people (id) SELECT p.i FROM people p;';
   const h = host(source, undefined, { desktop: true, catalogSnapshot: () => ({ ...catalog, semanticContextObserved: true }) });
