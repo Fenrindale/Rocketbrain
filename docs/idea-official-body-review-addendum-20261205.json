@@ -1,0 +1,650 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "selection": "22 high-priority topics whose census triage was unreviewed-official-index; first run, project import, tool windows, navigation, and Java editor",
+  "method": "Read official 2026.3 HTML topic bodies. Summaries below paraphrase documented behavior; an empty array means the topic did not document that field.",
+  "observationScope": "This addendum only; it does not replace earlier source, fixture, or installed-observation records and does not recalculate the source census.",
+  "originalInstalledUiObservation": "unobserved",
+  "rocketbrainInstalledUiObservation": "unobserved",
+  "parityVerified": false,
+  "counts": {
+    "bodyReviewed": 22,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0
+  },
+  "entries": [
+    {
+      "slug": "run-for-the-first-time.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/run-for-the-first-time.html",
+      "officialTitle": "Run IntelliJ IDEA for the first time",
+      "relatedRequirementIds": [
+        "BOTH-WF-FIRST-RUN-001",
+        "IDEA-112",
+        "IDEA-113"
+      ],
+      "documented": {
+        "entry": [
+          "On first launch, the Import Settings dialog lists detected IDE settings."
+        ],
+        "flow": [
+          "Choose a source IDE and the settings to import, then select Import Settings.",
+          "Other Options exposes IDE profiles older than six months."
+        ],
+        "settings": [
+          "The Home screen offers theme and keymap choices; Ctrl+Alt+S configures defaults for new projects."
+        ],
+        "cancelOrBack": [
+          "Skipping import leaves manual ZIP import or fresh configuration available later."
+        ],
+        "result": [
+          "A successful import shows confirmation, followed by the Home screen with New Project, Open, and version-control entry points."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "import-project-or-module-wizard.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-or-module-wizard.html",
+      "officialTitle": "Import projects",
+      "relatedRequirementIds": [
+        "IDEA-WF-LOCAL-OPEN-001",
+        "IDEA-WF-MODEL-IMPORT-001",
+        "IDEA-WF-SOURCE-IMPORT-001",
+        "IDEA-OFFICIAL-GAP-024",
+        "IDEA-OFFICIAL-GAP-025"
+      ],
+      "documented": {
+        "entry": [
+          "Home > Open or File > Open opens a directory directly.",
+          "Home action search for Project from Existing Sources, or File > New > Project from Existing Sources, starts the configured import wizard."
+        ],
+        "flow": [
+          "Direct open selects a directory, resolves competing project models, then chooses current or new window.",
+          "Configured import chooses external Maven, Gradle, or Eclipse model, or creates a project from source roots, libraries, modules, SDK, and detected frameworks."
+        ],
+        "settings": [
+          "Existing-source flow sets project name, location, format, source roots, libraries, modules, SDK, and framework support."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "The selected model configures the project; Gradle selection runs its build scripts and loads dependencies.",
+          "Creating over the same directory warns before replacing .idea and .iml files while retaining source files."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "import-project-from-eclipse-page-1.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/import-project-from-eclipse-page-1.html",
+      "officialTitle": "Import a project from Eclipse",
+      "relatedRequirementIds": [
+        "IDEA-WF-MODEL-IMPORT-001",
+        "IDEA-OFFICIAL-GAP-026",
+        "IDEA-071"
+      ],
+      "documented": {
+        "entry": [
+          "Home > Open or File > Open provides simple import.",
+          "File > New > Project from Existing Sources or Module from Existing Sources opens the configured Eclipse model flow."
+        ],
+        "flow": [
+          "Choose the Eclipse workspace and projects, review project-to-module conversion, select code style and SDK, then Create."
+        ],
+        "settings": [
+          "Choose module file location, linkage back to Eclipse files, test-source detection, project format, and optional user libraries."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "Selected Eclipse projects appear as IntelliJ modules in the Project tool window; module/configuration files are written to the selected location."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "open-close-and-move-projects.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/open-close-and-move-projects.html",
+      "officialTitle": "Open, move, and close projects",
+      "relatedRequirementIds": [
+        "IDEA-WF-LOCAL-OPEN-001",
+        "IDEA-OFFICIAL-GAP-119",
+        "IDEA-001"
+      ],
+      "documented": {
+        "entry": [
+          "Home > Open, File > Open, and File > Recent Projects open projects; File > Close Project or Close All Projects closes them."
+        ],
+        "flow": [
+          "For another project, use a new window or replace the current window; recent-project groups and search are available on Home.",
+          "Project tree > Refactor > Move directory (F6) changes a project's location."
+        ],
+        "settings": [
+          "Appearance & Behavior > System Settings selects New window, Current window, or Ask; it also controls reopen on startup and default project directory."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "Close All Projects closes every open project; Close Other Projects retains the current one."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "new-project-wizard.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/new-project-wizard.html",
+      "officialTitle": "Create a new project",
+      "relatedRequirementIds": [
+        "IDEA-WF-NEW-PROJECT-001",
+        "IDEA-OFFICIAL-GAP-033",
+        "IDEA-042"
+      ],
+      "documented": {
+        "entry": [
+          "Home > New > Project, File > New Project, or the Project header widget opens the wizard."
+        ],
+        "flow": [
+          "Select a language or Empty Project, name and location, build system, JDK, then Create."
+        ],
+        "settings": [
+          "Optional Git repository and sample code; Gradle DSL choice; JDK from disk or download; framework templates can add their own fields."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "The Empty Project path creates a project and .gitignore even when Git repository creation is not selected."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "spring-initializr-project-wizard.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/spring-initializr-project-wizard.html",
+      "officialTitle": "Spring Boot project wizard",
+      "relatedRequirementIds": [
+        "IDEA-051",
+        "IDEA-WF-NEW-PROJECT-001"
+      ],
+      "documented": {
+        "entry": [
+          "File > New > Project > Spring Boot opens the dedicated wizard."
+        ],
+        "flow": [
+          "Step one configures the project; step two selects Spring Boot version, starters, and dependencies."
+        ],
+        "settings": [
+          "Server URL, name, path, language, Maven or Gradle variant, group, artifact, package, JDK, Java version, and JAR/WAR packaging."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "The wizard generates a Spring Boot project; dependencies requiring plugins cause a post-creation install or enable suggestion."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "getting-started-with-gradle.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/getting-started-with-gradle.html",
+      "officialTitle": "Getting Started with Gradle",
+      "relatedRequirementIds": [
+        "IDEA-070",
+        "IDEA-072",
+        "IDEA-WF-NEW-PROJECT-001"
+      ],
+      "documented": {
+        "entry": [
+          "New Project > Java > Gradle creates a Gradle project; View > Tool Windows > Gradle opens its task tree."
+        ],
+        "flow": [
+          "Choose JDK, Gradle DSL and version; Create; use Project and Gradle windows to add code, run tests, sync changes, and execute tasks."
+        ],
+        "settings": [
+          "Gradle JVM, linked project and build delegation live in Gradle settings; build-script changes can sync manually or automatically."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "The project includes Gradle build files and main/test source roots; task results appear in Run and build output."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "importing-process.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/importing-process.html",
+      "officialTitle": "Build tools importing process",
+      "relatedRequirementIds": [
+        "IDEA-WF-MODEL-IMPORT-001",
+        "IDEA-071",
+        "IDEA-118"
+      ],
+      "documented": {
+        "entry": [
+          "Import starts after trusted VCS, external-model, local, or WSL open; adding a linked project and build-script reload also trigger it."
+        ],
+        "flow": [
+          "Check project trust, execute build scripts in a separate Java process, then resolve project roots, modules, dependencies, and language level."
+        ],
+        "settings": [
+          "The selected Maven or Gradle JVM runs the build scripts."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "Imported model configures source, resource, test, and output structure; Gradle adds a module for each source set.",
+          "Untrusted sources open in limited preview mode."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "project-tool-window.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-tool-window.html",
+      "officialTitle": "Project tool window",
+      "relatedRequirementIds": [
+        "IDEA-002",
+        "IDEA-001",
+        "IDEA-019"
+      ],
+      "documented": {
+        "entry": [
+          "Alt+1 or View > Tool Windows > Project opens the project tree."
+        ],
+        "flow": [
+          "Switch Project, Packages, and scope views through the header; selected-node New creates context-specific items; Space previews a file."
+        ],
+        "settings": [
+          "Header options control Group Tabs, preview tab, single-click open, opened-file selection, visible tree items, sort and flatten modes, and view placement."
+        ],
+        "cancelOrBack": [
+          "Shift+Escape hides the window; Remove from Sidebar can be reversed through View > Tool Windows > Project or Alt+1."
+        ],
+        "result": [
+          "Files open in the editor, selected members can be exposed in the tree, and view-specific filtering changes the visible hierarchy."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "project-settings-and-structure.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/project-settings-and-structure.html",
+      "officialTitle": "Project structure settings",
+      "relatedRequirementIds": [
+        "IDEA-042",
+        "IDEA-071"
+      ],
+      "documented": {
+        "entry": [
+          "Toolbar project settings, File > Project Structure, or Ctrl+Alt+Shift+S opens the dialog."
+        ],
+        "flow": [
+          "Configure project SDK, language level, compiler output path, and project libraries; modules may override language level and output."
+        ],
+        "settings": [
+          "JDK path, preview language level, bytecode target, and production/test output directories."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "Project structure settings are stored with project configuration in .idea; unsupported preview levels warn about possible coding-assistance errors."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "tool-windows.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-windows.html",
+      "officialTitle": "Tool windows",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-002"
+      ],
+      "documented": {
+        "entry": [
+          "View > Tool Windows, the assigned shortcut, or a tool-window bar button opens or hides a tool window."
+        ],
+        "flow": [
+          "Shift+Escape hides the active window, Ctrl+Shift+F12 hides or restores all, Escape returns to editor, F12 returns to the last tool window, and F4 opens a selected code item."
+        ],
+        "settings": [
+          "View > Appearance toggles tool-window bars; header options control tab grouping, position, and view mode; advanced settings can keep header icons visible."
+        ],
+        "cancelOrBack": [
+          "The same View entry, shortcut, or bar button restores a hidden window."
+        ],
+        "result": [
+          "Tool windows can be moved or detached; some only appear after their related plugin, project model, or action is available."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "manipulating-the-tool-windows.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/manipulating-the-tool-windows.html",
+      "officialTitle": "Arrange tool windows",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "documented": {
+        "entry": [
+          "Drag a tool-window icon or header, or choose Move to from its icon/header context menu or options menu."
+        ],
+        "flow": [
+          "Move to an edge, resize by border drag or directional shortcuts, and save the arrangement as a layout."
+        ],
+        "settings": [
+          "Appearance > Tool Windows controls remembered individual sizes and widescreen or side-by-side layout behavior."
+        ],
+        "cancelOrBack": [
+          "Window > Layouts > Default or Shift+F12 restores the factory layout."
+        ],
+        "result": [
+          "The tool window changes dock location or size; detached windows can be placed in another frame."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "tool-window-layouts.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/tool-window-layouts.html",
+      "officialTitle": "Layouts",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "documented": {
+        "entry": [
+          "Window > Layouts > Save Current Layout as New creates a named layout."
+        ],
+        "flow": [
+          "Name and Save; later Save Changes in Current Layout, Apply another named layout, or Rename/Delete it."
+        ],
+        "settings": [
+          "A layout persists tool-window positions, sizes, and view modes."
+        ],
+        "cancelOrBack": [
+          "Default or Shift+F12 restores factory arrangement; Default cannot be edited or deleted, and the active layout cannot be deleted."
+        ],
+        "result": [
+          "Applying a named layout switches the workspace arrangement and marks it as selected."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "viewing-modes.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/viewing-modes.html",
+      "officialTitle": "Tool window view modes",
+      "relatedRequirementIds": [
+        "IDEA-001"
+      ],
+      "documented": {
+        "entry": [
+          "Window > Active Tool Window > View Mode or the window header Options > View Mode opens the selector."
+        ],
+        "flow": [
+          "Choose Dock Pinned, Dock Unpinned, Undock, Float, or Window for the active tool window."
+        ],
+        "settings": [
+          "The selected view mode can be saved in a named layout."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "The choice changes whether the window is docked, overlaying, floating above the main frame, or independent."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "speed-search-in-the-tool-windows.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/speed-search-in-the-tool-windows.html",
+      "officialTitle": "Speed Search in tool windows",
+      "relatedRequirementIds": [
+        "IDEA-OFFICIAL-GAP-082",
+        "IDEA-002",
+        "IDEA-003"
+      ],
+      "documented": {
+        "entry": [
+          "Select a tree, list, popup, or tool window and start typing, or press Ctrl+F."
+        ],
+        "flow": [
+          "The search overlay moves selection to a matching expanded item; Up/Down visits matches and Enter opens one."
+        ],
+        "settings": [
+          "The Database tool window has a separate Speed Search Filter toggle."
+        ],
+        "cancelOrBack": [
+          "Escape hides the search field."
+        ],
+        "result": [
+          "Matching text is highlighted; collapsed nodes are not searched until expanded."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "file-navigation.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/file-navigation.html",
+      "officialTitle": "File navigation",
+      "relatedRequirementIds": [
+        "IDEA-002",
+        "IDEA-019",
+        "IDEA-004"
+      ],
+      "documented": {
+        "entry": [
+          "Alt+F1 from an open file opens Select In; Alt+Home focuses the navigation bar."
+        ],
+        "flow": [
+          "Choose Project View and Enter to reveal the file, or traverse the navigation bar with arrows and open a file with Enter or double-click."
+        ],
+        "settings": [],
+        "cancelOrBack": [],
+        "result": [
+          "Select In highlights the file in Project; a Java class or interface in the navigation bar exposes a method list for editor navigation."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "navigating-through-the-source-code.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/navigating-through-the-source-code.html",
+      "officialTitle": "Source code navigation",
+      "relatedRequirementIds": [
+        "IDEA-015",
+        "IDEA-004",
+        "IDEA-019"
+      ],
+      "documented": {
+        "entry": [
+          "Place the caret on a symbol and press Ctrl+B for declaration, Ctrl+Shift+B for type, Ctrl+U for super, or Ctrl+Alt+B for implementation."
+        ],
+        "flow": [
+          "Navigate Back/Forward follows caret history; gutter inheritance icons and Inheritors hints open ancestor or descendant choices."
+        ],
+        "settings": [
+          "Editor > General controls caret movement; Inlay Hints controls Inheritors visibility and position; the problem marker controls F2 issue priority."
+        ],
+        "cancelOrBack": [
+          "Ctrl+Alt+Left/Right returns through navigation history."
+        ],
+        "result": [
+          "The editor jumps to the chosen declaration, implementation, type, issue, or method sibling."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "using-code-editor.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/using-code-editor.html",
+      "officialTitle": "Editor basics",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-004",
+        "IDEA-012"
+      ],
+      "documented": {
+        "entry": [
+          "Open a file in the central editor; Window > Editor Tabs or a tab context menu controls open tabs."
+        ],
+        "flow": [
+          "Ctrl+Tab switches among files and tool windows, Escape returns focus to editor, F12 returns to the last tool window, and Ctrl+Shift+F12 maximizes the editor."
+        ],
+        "settings": [
+          "Editor > General > Editor Tabs sets tab appearance and closing policy; scrollbar and code-lens settings control issue previews."
+        ],
+        "cancelOrBack": [
+          "Ctrl+F4 closes the active tab; Reopen Closed Tab restores it from the tab context menu."
+        ],
+        "result": [
+          "The editor shows tabs, breadcrumbs, gutter, and issue markers; selected tab and focus change through the documented actions."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "editor-gutter.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editor-gutter.html",
+      "officialTitle": "Editor gutter",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-076",
+        "IDEA-077"
+      ],
+      "documented": {
+        "entry": [
+          "Right-click the gutter for Appearance; click a run or breakpoint marker for its context action."
+        ],
+        "flow": [
+          "Run/Debug the class from its gutter action, set line or method breakpoints by clicking their respective gutter positions, and toggle bookmarks with F11 or Ctrl+F11."
+        ],
+        "settings": [
+          "Editor > General > Appearance configures line-number modes; Gutter Icons configures which framework or navigation icons appear."
+        ],
+        "cancelOrBack": [
+          "Click an existing non-exception breakpoint to remove it; gutter Appearance can turn line numbers off again."
+        ],
+        "result": [
+          "The gutter reflects line numbers, folding, run/debug, bookmarks, and breakpoint state according to context."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "customize-editor.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/customize-editor.html",
+      "officialTitle": "Tutorial: Customize Editor",
+      "relatedRequirementIds": [
+        "IDEA-001",
+        "IDEA-113"
+      ],
+      "documented": {
+        "entry": [
+          "Ctrl+Alt+S > Editor > General > Editor Tabs and Editor > Color Scheme open the described settings."
+        ],
+        "flow": [
+          "Choose one-row or multiple-row tabs, a tab limit and closing policy, or a color scheme, then Apply."
+        ],
+        "settings": [
+          "Tab overflow may scroll or squeeze; closing policy selects unchanged or unused tabs; colors can be configured per code element."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "Editor tabs or highlighting change after Apply; a color scheme that conflicts with the UI theme can prompt for a theme choice."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "work-with-code-in-editor.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/work-with-code-in-editor.html",
+      "officialTitle": "Tutorial: Work with code in the editor",
+      "relatedRequirementIds": [
+        "IDEA-005"
+      ],
+      "documented": {
+        "entry": [
+          "Java editor shortcuts act at the caret or selection; Edit > Column Selection Mode changes selection behavior."
+        ],
+        "flow": [
+          "Without selection, Ctrl+C/X copies or cuts a line, Ctrl+D duplicates it, and Ctrl+Y deletes it; semantic statement movement uses Ctrl+Shift+Up/Down, while raw line movement uses Alt+Shift+Up/Down."
+        ],
+        "settings": [
+          "Column Selection Mode is toggled by Alt+Shift+Insert; multiple carets can be added with Alt+Shift+Click."
+        ],
+        "cancelOrBack": [
+          "Escape removes extra carets, and toggling Column Selection Mode again returns to regular selection."
+        ],
+        "result": [
+          "The editor applies edits to the selected lines or all active carets; invalid semantic statement moves are disabled."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    },
+    {
+      "slug": "creating-and-optimizing-imports.html",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/creating-and-optimizing-imports.html",
+      "officialTitle": "Auto import",
+      "relatedRequirementIds": [
+        "IDEA-011",
+        "IDEA-037"
+      ],
+      "documented": {
+        "entry": [
+          "Alt+Enter on an unresolved Java reference opens import suggestions; Code > Optimize Imports or Ctrl+Alt+O starts cleanup."
+        ],
+        "flow": [
+          "Choose an import when ambiguous, or enable automatic unambiguous import; optimize a file or selected directory and confirm its scope."
+        ],
+        "settings": [
+          "Editor > General > Auto Import controls on-the-fly import, paste behavior, suggestions and exclusions; Java Code Style controls wildcard thresholds; Actions on Save can optimize imports."
+        ],
+        "cancelOrBack": [],
+        "result": [
+          "Missing imports are inserted or proposed; optimization removes unused imports and organizes the remaining statements."
+        ]
+      },
+      "reviewClass": "official-body-reviewed-installed-unobserved",
+      "originalInstalledUiObserved": false,
+      "rocketbrainInstalledUiObserved": false
+    }
+  ]
+}
