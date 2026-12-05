@@ -10644,7 +10644,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 12845
+            "line": 12847
           },
           {
             "file": "src/java/run-anything.js",
@@ -10697,7 +10697,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9466
+            "line": 9468
           }
         ]
       },
@@ -10902,7 +10902,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 12845
+            "line": 12847
           },
           {
             "file": "src/java/run-anything.js",
@@ -10955,7 +10955,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9466
+            "line": 9468
           }
         ]
       },
@@ -11160,7 +11160,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9350
+            "line": 9352
           }
         ]
       },
@@ -14994,7 +14994,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 3719
+            "line": 3721
           }
         ]
       },
@@ -15479,7 +15479,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 3719
+            "line": 3721
           }
         ]
       },
@@ -16478,7 +16478,7 @@
         "literalTextCandidates": [
           {
             "file": "desktop/workbench/rocketbrainTitlebar.ts",
-            "line": 9466
+            "line": 9468
           },
           {
             "file": "src/java/shared-run-vscode.js",

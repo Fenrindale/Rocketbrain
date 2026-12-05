@@ -24,8 +24,8 @@
     "ideaOnlyCandidateGroups": 92,
     "sharedCandidateGroups": 11,
     "candidateGroupsWithAcceptedIdeaScreenContract": 0,
-    "candidateGroupsWithOwnedSourceMarker": 8,
-    "candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated": 13,
+    "candidateGroupsWithOwnedSourceMarker": 9,
+    "candidateGroupsWithNoDedicatedOwnedSourceMarkerLocated": 12,
     "candidateGroupsWithoutSourceRouteReview": 82,
     "settingsPages": 4,
     "settingsRows": 226,
@@ -296,9 +296,13 @@
         "acceptedIdeaScreenContractIds": [],
         "proposedCrossProductScreenIds": [],
         "ownedSourceRoute": {
-          "assessment": "no-dedicated-owned-source-marker-located",
-          "searchedPattern": "file nesting|project file nesting",
-          "matchedPaths": []
+          "assessment": "owned-source-marker-found",
+          "searchedPattern": "projectFileNestingDialog|rocketbrain.project.fileNestingState",
+          "matchedPaths": [
+            "src/project-window-vscode.js",
+            "desktop/workbench/rocketbrainTitlebar.ts",
+            "package.json"
+          ]
         }
       },
       "verification": {
