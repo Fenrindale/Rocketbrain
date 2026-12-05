@@ -11,15 +11,18 @@ const { collectProjects } = require('../src/java/workbench-model');
 const { StdioLsp, positionOf, until } = require('./helpers/stdio-lsp');
 
 const configPath = process.env.RB_EXISTING_SOURCES_JDT_CONFIG;
+const directJavaHome = process.env.RB_MAVEN_JDT_JAVA_HOME;
+const directServerPath = process.env.RB_MAVEN_JDT_SERVER_PATH;
 const same = (a, b) => process.platform === 'win32'
   ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
   : path.resolve(a) === path.resolve(b);
 
 test('real JDT imports 31 Maven modules and resolves the last module call to the first',
-  { skip: !configPath && 'Provide an owned independent JDK/JDT runtime config.', timeout: 480000 }, async t => {
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    const javaHome = config.javaHome || config['rocketbrain.java.javaHome'];
-    const serverPath = config.serverPath || config['rocketbrain.java.serverPath'];
+  { skip: !(configPath || directJavaHome && directServerPath) &&
+      'Provide an owned independent JDK/JDT runtime config.', timeout: 480000 }, async t => {
+    const config = configPath ? JSON.parse(fs.readFileSync(configPath, 'utf8')) : {};
+    const javaHome = directJavaHome || config.javaHome || config['rocketbrain.java.javaHome'];
+    const serverPath = directServerPath || config.serverPath || config['rocketbrain.java.serverPath'];
     assert.ok(javaHome && serverPath);
     const parent = fs.realpathSync.native(process.env.RB_JDT31_TEMP_PARENT || os.tmpdir());
     const scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(parent, 'rb-jdt31-maven-')));

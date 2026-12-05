@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 const { resolveMavenImportSettings } = require('../src/java/maven-import-settings');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, positionOf, until } = require('./helpers/stdio-lsp');
@@ -15,6 +15,9 @@ const { StdioLsp, positionOf, until } = require('./helpers/stdio-lsp');
 const configPath = process.env.RB_EXISTING_SOURCES_JDT_CONFIG;
 const directJavaHome = process.env.RB_MAVEN_JDT_JAVA_HOME;
 const directServerPath = process.env.RB_MAVEN_JDT_SERVER_PATH;
+const same = (left, right) => process.platform === 'win32'
+  ? path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase()
+  : path.resolve(left) === path.resolve(right);
 
 test('real JDT resolves a Java dependency available only in the selected Maven local repository',
   { skip: !(configPath || directJavaHome && directServerPath) &&
@@ -63,19 +66,19 @@ test('real JDT resolves a Java dependency available only in the selected Maven l
     const settings = serverSettings([{ name: 'JavaSE-25', path: javaHome, default: true }],
       { mavenUserSettings: userSettings });
     settings.java.import.gradle.enabled = false;
-    settings.java.import.maven.offline = { enabled: true };
     settings.java.autobuild.enabled = false;
     const launch = resolveLaunch({ javaHome, serverPath, storagePath: path.join(scratch, 'jdt') });
     launch.options.env.USERPROFILE = scratch;
     launch.options.env.HOME = scratch;
     const lsp = new StdioLsp(launch);
     const rootUri = pathToFileURL(project).href;
-    let stage = 'initialize', projectCount = 0, definitionSchemes = [];
+    let stage = 'initialize', projectCount = 0, classpathCount = 0, definitionSchemes = [];
     try {
       await lsp.request('initialize', { processId: process.pid, rootUri,
         workspaceFolders: [{ uri: rootUri, name: 'local-repository-probe' }],
         capabilities: { workspace: { workspaceFolders: true, configuration: true }, textDocument: {} },
-        initializationOptions: { bundles: [], workspaceFolders: [rootUri], settings } }, 90000);
+        initializationOptions: { bundles: [], workspaceFolders: [rootUri], settings,
+          extendedClientCapabilities: { classFileContentsSupport: true } } }, 90000);
       lsp.notify('initialized', {});
       lsp.notify('textDocument/didOpen', { textDocument: {
         uri: pathToFileURL(appSource).href, languageId: 'java', version: 1, text: useText
@@ -85,7 +88,18 @@ test('real JDT resolves a Java dependency available only in the selected Maven l
         const projects = await lsp.request('workspace/executeCommand',
           { command: 'java.project.getAll', arguments: [] }, 30000);
         projectCount = projects?.length || 0;
-        return projects?.some(uri => uri === rootUri || uri === rootUri + '/');
+        return projects?.some(uri => {
+          try { return same(fileURLToPath(uri), project); } catch { return false; }
+        });
+      }, 45000);
+      stage = 'Maven classpath';
+      await until(async () => {
+        const resolved = await lsp.request('workspace/executeCommand',
+          { command: 'java.project.getClasspaths',
+            arguments: [pathToFileURL(appSource).href, JSON.stringify({ scope: 'runtime' })] }, 30000);
+        const entries = [...(resolved?.classpaths || []), ...(resolved?.modulepaths || [])];
+        classpathCount = entries.length;
+        return entries.some(entry => String(entry).includes(`${artifact}-1.0.0.jar`));
       }, 45000);
       stage = 'dependency definition';
       const target = await until(async () => {
@@ -106,7 +120,7 @@ test('real JDT resolves a Java dependency available only in the selected Maven l
       const diagnostics = lsp.notifications.filter(item => item.method === 'textDocument/publishDiagnostics')
         .flatMap(item => item.params?.diagnostics || []).map(item => String(item.code || item.severity || 'unknown'));
       throw Error(`JDT local repository check stopped at ${stage}: ` +
-        `projects=${projectCount}, definitionSchemes=${definitionSchemes.join(',') || 'none'}, ` +
+        `projects=${projectCount}, classpathEntries=${classpathCount}, definitionSchemes=${definitionSchemes.join(',') || 'none'}, ` +
         `diagnosticCodes=${[...new Set(diagnostics)].slice(0, 8).join(',') || 'none'}; ${error.message}`);
     } finally { await lsp.close(); }
   });
