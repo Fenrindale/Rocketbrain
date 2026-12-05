@@ -207,6 +207,7 @@ test('header run configuration selection persists and expires after edit or remo
 function runAnythingPicker(vscode) {
  const shown = new vscode.EventEmitter(), context = new Map(), routes = [], terminals = [];
  vscode.QuickPickItemKind = { Separator: -1 };
+ vscode.ThemeIcon = class { constructor(id) { this.id = id; } };
  vscode.commands.executeCommand = async (command, key, value) => {
   if (command === 'setContext') context.set(key, value);
   else if (command === 'workbench.action.showCommands' || command === 'workbench.action.openRecent') routes.push(command);
@@ -219,15 +220,17 @@ function runAnythingPicker(vscode) {
   return terminal;
  };
  vscode.window.createQuickPick = () => {
-  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter(), changed = new vscode.EventEmitter();
+  const accepted = new vscode.EventEmitter(), hidden = new vscode.EventEmitter(), changed = new vscode.EventEmitter(), button = new vscode.EventEmitter();
   return {
    activeItems: [], selectedItems: [],
    onDidAccept: accepted.event, onDidHide: hidden.event, onDidChangeValue: changed.event,
+   onDidTriggerButton: button.event,
    show() { shown.fire(this); }, hide() { hidden.fire(); },
    type(value) { this.value = value; changed.fire(value); },
+   pressContextButton() { button.fire(this.buttons[0]); },
    focus(label) { this.activeItems = this.items.filter(item => item.label === label); },
    choose(label) { this.focus(label); this.selectedItems = this.activeItems; accepted.fire(); },
-   dispose() { accepted.dispose(); hidden.dispose(); changed.dispose(); }
+   dispose() { accepted.dispose(); hidden.dispose(); changed.dispose(); button.dispose(); }
   };
  };
  const next = () => new Promise(resolve => {
@@ -340,6 +343,52 @@ test('Run Anything routes explicit ?, open, and terminal input while Escape runs
  await result;
  assert.equal(picker.terminals.length, 1, 'a command must not run after trust is removed');
  assert.ok(s.messages.some(message => message.includes('Trust the workspace')));
+});
+
+test('Run Anything chooses a working directory inside the popup and Alt runs from the active file directory', async t => {
+ const f = F.fixture(t), s = F.fakeVscode(f), picker = runAnythingPicker(s.vscode);
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner: s.runner });
+ t.after(() => workbench.dispose());
+ await workbench.refresh();
+ const second = path.join(f.parent, 'second-workspace');
+ fs.mkdirSync(second);
+ s.vscode.workspace.workspaceFolders.push({ name: 'Second Workspace', uri: { fsPath: second } });
+ const show = s.commands.get('rocketbrain.java.workbench.runAnything');
+ const alt = s.commands.get('rocketbrain.java.workbench.runAnythingCurrentFile');
+
+ let ready = picker.next(), result = show(), popup = await ready;
+ popup.type('echo chosen-directory');
+ assert.match(popup.buttons[0].tooltip, /Working directory:/);
+ popup.pressContextButton();
+ assert.equal(popup.items.some(item => item.label === 'Second Workspace'), true);
+ popup.choose('Second Workspace');
+ assert.equal(popup.value, 'echo chosen-directory');
+ popup.choose('echo chosen-directory');
+ await result;
+ assert.equal(picker.terminals[0].options.cwd, second);
+
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.source, 'Main.java') } } };
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo current-file-directory');
+ popup.focus('echo current-file-directory');
+ await alt();
+ await result;
+ assert.equal(picker.terminals[1].options.cwd, f.source);
+ assert.equal(picker.terminals[1].text, 'echo current-file-directory');
+
+ s.vscode.window.activeTextEditor = { document: { uri: { fsPath: path.join(f.parent, 'outside.java') } } };
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.type('echo outside-file');
+ popup.focus('echo outside-file');
+ await alt();
+ await result;
+ assert.equal(picker.terminals[2].options.cwd, f.root, 'Alt must not move a trusted command outside the workspace');
+
+ ready = picker.next(); result = show(); popup = await ready;
+ popup.pressContextButton();
+ popup.hide();
+ await result;
+ assert.equal(picker.terminals.length, 3, 'Escape from the context selector must not run a command');
 });
 
 test('a canonical late-build descriptor remains inside an aliased workspace root',t=>{

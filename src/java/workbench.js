@@ -660,6 +660,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if (ticket === generation) return runAnything.show();
  };
  handlers.runAnythingDebug = runAnything.debug;
+ handlers.runAnythingCurrentFile = runAnything.alt;
  for(const [name,handler]of Object.entries(handlers))subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.workbench.'+name,arg=>track(async()=>{try{trusted();return await handler(arg);}catch(error){output.appendLine('Java Projects: '+error.message);await vscode.window.showErrorMessage('Rocketbrain Java Projects: '+error.message);return null;}})));
  let lastFocusedImport;
  const importer=registerProjectImport(vscode,{java,workspaceRoots:roots,resyncProject,chooseProject,getSnapshot,refresh,

@@ -476,6 +476,7 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('alt+shift+f7', 'rocketbrain.oracle.forceStepInto', /debugState == stopped.*datagrip.*isWorkspaceTrusted.*debugType == rocketbrain-oracle-probe/);
   expectRule('ctrl ctrl', 'rocketbrain.java.workbench.runAnything', /intellij.*isWorkspaceTrusted.*workspaceFolderCount > 0.*!inQuickInput.*!inDebugMode/);
   expectRule('shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
+  expectRule('alt+enter', 'rocketbrain.java.workbench.runAnythingCurrentFile', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
 });
 
 test('Java hierarchy keys require a focused Java editor and leave DataGrip replace alone', () => {

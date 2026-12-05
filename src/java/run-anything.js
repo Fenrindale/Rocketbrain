@@ -1,11 +1,54 @@
 'use strict';
 
+const path = require('node:path');
 const { PHASES } = require('./workbench-tasks');
 
 const visibleContext = 'rocketbrain.java.runAnythingVisible';
 
 function createRunAnything(vscode, { configurations, projects, listTasks, discoverTasks, runTask, start, configure }) {
   let active, disposed = false;
+
+  function directories() {
+    const result = [], seen = new Set();
+    for (const project of projects()) {
+      if (!project.root || !path.isAbsolute(project.root)) continue;
+      const key = path.resolve(project.root).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({ label: project.name, description: 'Project', detail: project.root, contextRoot: project.root });
+    }
+    for (const folder of vscode.workspace.workspaceFolders || []) {
+      const root = folder.uri?.fsPath;
+      if (!root || !path.isAbsolute(root)) continue;
+      const key = path.resolve(root).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({ label: folder.name || path.basename(root), description: 'Workspace', detail: root, contextRoot: root });
+    }
+    return result;
+  }
+
+  function defaultDirectory() {
+    const file = vscode.window.activeTextEditor?.document?.uri;
+    const root = (file && vscode.workspace.getWorkspaceFolder?.(file) ||
+      vscode.workspace.workspaceFolders?.[0])?.uri?.fsPath;
+    if (!root) return undefined;
+    const nested = directories().filter(item => {
+      if (item.contextRoot.length <= root.length) return false;
+      const relative = path.relative(item.contextRoot, file?.fsPath || root);
+      return relative === '' || relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+    }).sort((a, b) => b.contextRoot.length - a.contextRoot.length);
+    return nested[0]?.contextRoot || root;
+  }
+
+  function fileDirectory() {
+    const file = vscode.window.activeTextEditor?.document?.uri;
+    const root = file && vscode.workspace.getWorkspaceFolder?.(file)?.uri?.fsPath;
+    if (!root || !file.fsPath || !path.isAbsolute(file.fsPath)) return undefined;
+    const relative = path.relative(root, file.fsPath);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return undefined;
+    return path.dirname(file.fsPath);
+  }
 
   function items() {
     const result = configurations().map(configuration => ({
@@ -51,8 +94,20 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     picker.matchOnDescription = true;
     picker.matchOnDetail = true;
     picker.items = choices;
+    let selectedDirectory = defaultDirectory(), contextChosen = false, contextMode = false, contextInput = '';
+    const contextButton = vscode.ThemeIcon && { icon: new vscode.ThemeIcon('folder'),
+      tooltip: 'Choose working directory' };
+    if (contextButton) picker.buttons = [contextButton];
+    const updateContextButton = () => {
+      if (contextButton) {
+        contextButton.tooltip = 'Working directory: ' + (selectedDirectory || 'current project') + '. Choose another directory';
+        picker.buttons = [contextButton];
+      }
+    };
+    updateContextButton();
 
     const updateSuggestions = value => {
+      if (contextMode) return;
       const input = String(value || '').trim();
       if (!input) { presented = choices; picker.items = presented; return; }
       const extra = input === '?' ? [{ label: '? List Commands', description: 'Open available IDE commands', route: 'commands' }]
@@ -62,20 +117,47 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
       picker.items = presented;
     };
 
+    const chooseContext = () => {
+      if (contextMode) {
+        contextMode = false;
+        picker.placeholder = 'Search configurations and tasks, type ? for commands, or open for recent projects';
+        picker.value = contextInput;
+        updateSuggestions(contextInput);
+        return;
+      }
+      contextInput = picker.value || '';
+      contextMode = true;
+      presented = directories();
+      picker.placeholder = 'Choose the project or workspace working directory';
+      picker.value = '';
+      picker.items = presented;
+    };
     let selection, finish, dismissed = false;
     const closed = new Promise(resolve => { finish = resolve; });
-    const accept = debug => {
+    const accept = (debug, currentFileDirectory = false) => {
       if (dismissed || selection) return;
       const item = (debug ? picker.activeItems : picker.selectedItems)[0] || picker.activeItems[0];
+      if (contextMode) {
+        if (item?.contextRoot && presented.includes(item)) {
+          selectedDirectory = item.contextRoot;
+          contextChosen = true;
+          updateContextButton();
+          chooseContext();
+        }
+        return;
+      }
       if (!presented.includes(item) || (debug && !item.configurationId)) return;
-      selection = { item, debug };
+      selection = { item, debug, currentFileDirectory, selectedDirectory: contextChosen ? selectedDirectory : undefined };
       picker.hide();
     };
     const subscriptions = [picker.onDidAccept(() => accept(false)), picker.onDidHide(finish)];
     if (typeof picker.onDidChangeValue === 'function') {
       subscriptions.push(picker.onDidChangeValue(updateSuggestions));
     }
-    active = { accept, close() { dismissed = true; finish(); } };
+    if (contextButton && typeof picker.onDidTriggerButton === 'function') {
+      subscriptions.push(picker.onDidTriggerButton(button => { if (button === contextButton) chooseContext(); }));
+    }
+    active = { accept, alt: () => accept(false, true), close() { dismissed = true; finish(); } };
     try {
       await vscode.commands.executeCommand('setContext', visibleContext, true);
       if (!dismissed) picker.show();
@@ -88,16 +170,14 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     }
 
     if (!selection || dismissed) return;
-    const { item, debug } = selection;
+    const { item, debug, currentFileDirectory } = selection;
     if (item.configurationId) return start({ configurationId: item.configurationId, debug });
     if (item.configure) return configure();
     if (item.route === 'commands') return vscode.commands.executeCommand('workbench.action.showCommands');
     if (item.route === 'recent') return vscode.commands.executeCommand('workbench.action.openRecent');
     if (item.route === 'terminal') {
       if (!vscode.workspace?.isTrusted) throw Error('Trust the workspace before running a command.');
-      const file = vscode.window.activeTextEditor?.document?.uri;
-      const cwd = (file && vscode.workspace.getWorkspaceFolder?.(file) ||
-        vscode.workspace.workspaceFolders?.[0])?.uri?.fsPath;
+      const cwd = currentFileDirectory && fileDirectory() || selection.selectedDirectory || defaultDirectory();
       const terminal = vscode.window.createTerminal({ name: 'Run Anything', ...(cwd && { cwd }) });
       terminal.show();
       terminal.sendText(item.commandLine);
@@ -112,7 +192,7 @@ function createRunAnything(vscode, { configurations, projects, listTasks, discov
     return runTask({ ...context, taskId });
   }
 
-  return { show, debug: () => active?.accept(true), close: () => active?.close(),
+  return { show, debug: () => active?.accept(true), alt: () => active?.alt(), close: () => active?.close(),
     dispose() { disposed = true; active?.close(); } };
 }
 

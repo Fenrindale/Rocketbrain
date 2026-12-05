@@ -1603,6 +1603,7 @@
         "icon": "$(play)"
       },
       { "command": "rocketbrain.java.workbench.runAnything", "title": "Run Anything", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0 && !inDebugMode" },
+      { "command": "rocketbrain.java.workbench.runAnythingCurrentFile", "title": "Run Anything in Current File Directory", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted && rocketbrain.java.runAnythingVisible" },
       {
         "command": "rocketbrain.java.workbench.debug",
         "title": "Debug Java Configuration",
