@@ -14188,8 +14188,7 @@ class RocketbrainWorkbench {
 			child.setAttribute('aria-label', title.textContent);
 			child.append(title);
 			const field = (labelText: string, value: string) => {
-				const row = this.element('label', page.id === 'git' ?
-					'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
+				const row = this.element('label', 'rb-settings-field');
 				const caption = this.element('span', 'rb-settings-field-name'); caption.textContent = labelText;
 				const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = value;
 				input.setAttribute('aria-label', labelText);
@@ -15917,7 +15916,8 @@ class RocketbrainWorkbench {
 					: inspected?.workspaceValue ?? inspected?.userValue ?? inspected?.defaultValue;
 				const draftKey = `${fieldTarget}:${field.key}`;
 				const current = drafts.get(draftKey)?.value ?? value;
-				const row = this.element('label', 'rb-settings-field');
+				const row = this.element('label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
+					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
 				const label = this.element('span', 'rb-settings-field-name'); label.textContent = field.label;
 				let control: HTMLInputElement | HTMLSelectElement;
 				if (field.kind === 'select') {

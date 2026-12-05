@@ -7528,6 +7528,9 @@ test('Git Settings Browse and Test use the selected executable while Apply persi
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'git' });
   assert.equal(field('Path to Git executable').value, '');
+  assert.ok(descendants(dialog()).some(element =>
+    element.className === 'rb-settings-field rb-settings-git-executable-field'),
+    'Git executable field uses the Browse button layout');
   button('Browse…').click(); await flush();
   assert.equal(field('Path to Git executable').value, String.raw`C:\Tools\Git\bin\git.exe`);
   button('Test').click(); await flush();
