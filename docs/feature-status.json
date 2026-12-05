@@ -1,8 +1,60 @@
 {
-  "version": "0.262.0",
+  "version": "0.263.0",
   "asOf": "2026-12-05",
   "total": 216,
   "fullProductParityVerified": false,
+  "desktop01120SourceRound": {
+    "date": "2026-12-05",
+    "status": "integrated-source-and-owned-backend-verified-installed-input-unverified",
+    "desktopVersion": "0.112.0",
+    "extensionVersion": "0.263.0",
+    "datagripSearchKind": {
+      "scope": "Database tab plural kind commands query bounded object names in the current live MySQL/MariaDB schema",
+      "examples": ["/tables", "/tables film"],
+      "ownedServerChecks": ["MySQL 8.4.13", "MariaDB 11.4.8"],
+      "installedPopupVerified": false
+    },
+    "datagripExecuteRoutine": {
+      "scope": "Explorer Run Function opens a reviewed Execute Routine dialog; supported scalar functions use a read-only invocation session with definition checks",
+      "ownedServerChecks": ["MySQL 8.4.13", "MariaDB 11.4.8"],
+      "runFromDestinationSelectorImplemented": false,
+      "installedDialogVerified": false
+    },
+    "enterpriseJdtSourceShadow": {
+      "ownedExistingCheckoutRealJdtRuns": 1,
+      "reviewedSourceRoots": 16,
+      "jdtReportedSourceRoots": 16,
+      "sameRootDefinitionRequestsBeforeSuccess": 1,
+      "fullGradleModelImported": false,
+      "installedCtrlClickVerified": false
+    },
+    "javaJdtCompletion": {
+      "scope": "Marked ordinary JDT candidates use Enter insertion and Tab right-hand replacement; expanded and other providers retain their paths",
+      "focusedSourceTestsPassed": 46,
+      "conditionalRuntimeTestsSkipped": 2,
+      "installedPopupVerified": false
+    },
+    "officialCandidateReconciliationUnchanged": { "sourceCandidateIds": 175, "existingContractSameFlow": 69, "sameBehaviorCandidate": 1, "specificContractDeltasProposed": 105, "promotedBaselineRows": 0, "installedAccepted": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "integratedDesktopSyntheticTests": { "total": 307, "passed": 307, "failed": 0 },
+    "focusedSourceTests": { "total": 77, "passed": 75, "skipped": 2, "failed": 0 },
+    "isolatedPackageProduced": false,
+    "extensionBuildPassed": true,
+    "craftCleanRoomSession": { "targets": 0, "evidenceRecords": 0, "reason": "Windows unlock completion notice pending" },
+    "sameInputPairedScreenGates": 0,
+    "existingSelectedP0ScreenGatesTotal": 322,
+    "separateProposedPopupScreenGates": { "screens": 2, "gates": 14, "accepted": 0 },
+    "sameInputPairedProviderConnectionGates": 0,
+    "sameInputPairedSelectedKeymapPairs": 0,
+    "evidence": [
+      "docs/desktop-01120-source-status-20261205.md",
+      "docs/datagrip-kind-query-source-111.md",
+      "docs/datagrip-kind-query-live-112.md",
+      "docs/execute-routine-source-candidate-112.md",
+      "docs/enterprise-jdt-current-source-112.md",
+      "docs/java-jdt-completion-popup-source-proof-0112.md"
+    ]
+  },
   "desktop01110SourceRound": {
     "date": "2026-12-05",
     "status": "integrated-source-live-db-and-isolated-package-hash-verified-installed-input-unverified",
@@ -1415,9 +1467,12 @@
     ]
   },
   "currentDesktopSourceCandidate": {
-    "desktopVersion": "0.111.0",
-    "extensionVersion": "0.262.0",
-    "scope": "source-and-live-db-tested-isolated-package-hash-verified-awaiting-installed-input-comparison",
+    "desktopVersion": "0.112.0",
+    "extensionVersion": "0.263.0",
+    "scope": "source-and-owned-backend-tested-no-isolated-package-awaiting-installed-input-comparison",
+    "currentRoundIsolatedPackageProduced": false,
+    "currentRoundInstalledInputVerified": false,
+    "historicalCarryForwardFieldsNotRecheckedIn112": true,
     "historicalCarryForwardFieldsNotRecheckedIn111": true,
     "historicalCarryForwardFieldsNotRecheckedIn110": true,
     "historicalCarryForwardFieldsNotRecheckedIn103": true,
