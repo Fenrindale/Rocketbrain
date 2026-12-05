@@ -10,6 +10,7 @@ const {oracleJdbcEndpoint}=require('./oracle-jdbc-endpoint');
 const {h2Profile,h2JdbcUrl}=require('./h2-jdbc-route');
 const {hsqldbJdbcUrl}=require('./hsqldb-jdbc-route');
 const {cockroachJdbcUrl}=require('./cockroach-jdbc-route');
+const {firebirdJdbcUrl}=require('./firebird-jdbc-route');
 const {createDataSourceAdapterRegistry}=require('./data-source-adapter-registry');
 const {safeJdbcError}=require('./jdbc-safe-error');
 
@@ -26,6 +27,7 @@ const h2Editable=new Set(['name','host','port','database','file','user','jar','c
 const hsqldbEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
 const derbyEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
 const cockroachEditable=new Set(['name','host','port','database','schema','user','jar','connectionType','authMode','tlsMode','ca']);
+const firebirdEditable=new Set(['name','host','port','database','user','jar','connectionType']);
 const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
 const clone=value=>structuredClone(value);
@@ -53,11 +55,13 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
  :provider.dialogAdapter==='cockroach'?{id,name:'New CockroachDB Data Source',host:'127.0.0.1',port:26257,
    user:'root',database:'defaultdb',schema:'public',jar:'',connectionType:'default',
    authMode:'no-auth',tlsMode:'loopback'}
+ :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'127.0.0.1',port:3050,
+   user:'SYSDBA',database:'',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
    provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null};
 const legacyProvider=saved=>{
  if(saved.profile?.provider)return saved.profile.provider;
- if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','custom-jdbc'].includes(saved.engine))return saved.engine;
+ if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird','custom-jdbc'].includes(saved.engine))return saved.engine;
  const version=typeof saved.observed?.serverVersion==='string'?saved.observed.serverVersion:'';
  return /mariadb/i.test(version)?'mariadb':/mysql/i.test(version)?'mysql':'mysql-family';
 };
@@ -123,7 +127,7 @@ function editMysqlProfile(row,patch){
 }
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,
- jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,
+ jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,
  templateAdapter,schemaCatalog,database}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
@@ -133,7 +137,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  const schemaDrafts=new Map(),schemaIssues=new Map();
  const registry=createDataSourceAdapterRegistry(manager,{postgresql:jdbcAdapter,sqlite:sqliteAdapter,
   duckdb:duckDbAdapter,sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,
-  hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,'custom-jdbc':customJdbcAdapter});
+  hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,'custom-jdbc':customJdbcAdapter});
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
   appliedChanges=0,lastApply=null;
@@ -267,6 +271,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    try{profile.jdbcUrl=cockroachJdbcUrl(profile);}catch{profile.jdbcUrl='';}
    return profile;
   }
+  if(row.engine==='firebird'){
+   try{profile.jdbcUrl=firebirdJdbcUrl(profile);}catch{profile.jdbcUrl='';}
+   return profile;
+  }
   if(row.engine==='postgresql'){
    profile.connectionType=profile.connectionType==='url-only'?'url-only':'default';
    if(profile.connectionType==='default'){
@@ -301,6 +309,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      provider.name==='Microsoft SQL Server'&&!sqlServerAdapter||
      provider.name==='Oracle'&&!oracleAdapter||provider.name==='H2'&&!h2Adapter||
      provider.name==='HSQLDB'&&!hsqldbAdapter||provider.name==='CockroachDB'&&!cockroachAdapter
+     ||provider.name==='Firebird'&&!firebirdAdapter
     ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:provider),
    customDrivers:customDriverRows().map(row=>({id:row.profile.id,name:row.profile.name,
     created:row.created,dirty:row.dirty,pendingRemoval:false})),
@@ -406,7 +415,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     provider.dialogAdapter==='oracle'&&!oracleAdapter||
     provider.dialogAdapter==='h2'&&!h2Adapter||
     provider.dialogAdapter==='hsqldb'&&!hsqldbAdapter||
-    provider.dialogAdapter==='cockroach'&&!cockroachAdapter)
+    provider.dialogAdapter==='cockroach'&&!cockroachAdapter||
+    provider.dialogAdapter==='firebird'&&!firebirdAdapter)
     throw dialogFail('The database driver for this template is unavailable.');
    const id=randomUUID(),engine=template.engine;
    const baseline=engine==='custom-jdbc'?{id,name:template.name,driverId:template.profile.driverId,
@@ -590,6 +600,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       current()?.engine==='hsqldb'?hsqldbEditable:
        current()?.engine==='derby'?derbyEditable:
        current()?.engine==='cockroach'?cockroachEditable:
+       current()?.engine==='firebird'?firebirdEditable:
       current()?.engine==='custom-jdbc'?customJdbcEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
    const row=editableEntry(),values=clone(request.values);
@@ -658,11 +669,15 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
    if(row.engine==='cockroach'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
     throw dialogFail('CockroachDB URL only is unavailable. Use Host, Port and Database.');
+   if(row.engine==='firebird'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
+    throw dialogFail('This Firebird route supports a default TCP connection only.');
+   if(row.engine==='firebird'&&Object.hasOwn(values,'jdbcUrl'))
+    throw dialogFail('The Firebird JDBC URL is computed from the connection fields.');
     row.profile=registry.dedicated(row.engine)?
     {...row.profile,...values}:editMysqlProfile(row,values);
    if(clearComment)delete row.profile.comment;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
-    if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
+    if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
    if(row.engine==='custom-jdbc'){
     delete row.driverStatus;
@@ -686,6 +701,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(row.engine==='hsqldb'&&request.value!=='never')throw dialogFail('HSQLDB passwords are not stored by this dialog.');
     if(row.engine==='derby'&&request.value!=='never')throw dialogFail('Derby passwords are not stored by this dialog.');
    if(row.engine==='cockroach'&&request.value!=='never')throw dialogFail('CockroachDB passwords are not stored by this dialog.');
+   if(row.engine==='firebird'&&request.value!=='never')throw dialogFail('Firebird passwords are not stored by this dialog.');
    if(row.engine==='custom-jdbc'&&request.value!=='never')
     throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
@@ -775,6 +791,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
        throw dialogFail('Derby passwords are not stored by this dialog. Choose Never.');
       if(row.engine==='cockroach'&&row.passwordPolicy!=='never')
        throw dialogFail('CockroachDB passwords are not stored by this dialog. Choose Never.');
+      if(row.engine==='firebird'&&row.passwordPolicy!=='never')
+       throw dialogFail('Firebird passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.passwordPolicy!=='never')
       throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&

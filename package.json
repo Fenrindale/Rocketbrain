@@ -1738,6 +1738,10 @@
       { "command": "rocketbrain.cockroach.newQuery", "title": "New CockroachDB Read-Only Query Console", "category": "Database", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.cockroach.openObject", "title": "Open CockroachDB Table Data (Read-Only)", "category": "Database", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.cockroach.disconnect", "title": "Disconnect CockroachDB Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.firebird.openSaved", "title": "Connect Firebird Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.firebird.newQuery", "title": "New Firebird Read-Only Query Console", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.firebird.openObject", "title": "Open Firebird Table or View Data (Read-Only)", "category": "Database", "enablement": "isWorkspaceTrusted" },
+      { "command": "rocketbrain.firebird.disconnect", "title": "Disconnect Firebird Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.connections.editSelectedSource", "title": "Edit Selected Data Source", "category": "Database", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.connections.openDedicatedConsole", "title": "Open Dedicated Profile SQL Console", "category": "Rocketbrain", "enablement": "isWorkspaceTrusted", "icon": "$(terminal)" },
       {
@@ -2789,7 +2793,7 @@
         { "command": "rocketbrain.bookmarks.assignResource", "when": "rocketbrain.bookmarks.available && resourceScheme == file", "group": "bookmarks@2" }
       ],
       "view/item/context": [
-        { "submenu": "rocketbrain.db.explorer.diagnosticsMenu", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem =~ /^rocketbrain\\.(?:jdbc|connection|oracle|h2|hsqldb|derby|cockroach|sqlServer|sqlite|duckdb)Profile(?:Active)?$/ && isWorkspaceTrusted", "group": "diagnostics@1" },
+        { "submenu": "rocketbrain.db.explorer.diagnosticsMenu", "when": "(view == rocketbrain.databases || view == rocketbrain.connections) && viewItem =~ /^rocketbrain\\.(?:jdbc|connection|oracle|h2|hsqldb|derby|cockroach|firebird|sqlServer|sqlite|duckdb)Profile(?:Active)?$/ && isWorkspaceTrusted", "group": "diagnostics@1" },
         { "command": "rocketbrain.java.refactorPreview.close", "when": "view == rocketbrain.java.refactorPreview && (viewItem == rocketbrain.refactor.pending || viewItem == rocketbrain.refactor.applied)", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.diff", "when": "view == rocketbrain.java.refactorPreview && (viewItem == rocketbrain.refactor.file || viewItem == rocketbrain.refactor.edit)", "group": "navigation@1" },
         { "command": "rocketbrain.java.refactorPreview.toggle", "when": "view == rocketbrain.java.refactorPreview && viewItem == rocketbrain.refactor.optional", "group": "navigation@1" },
@@ -2978,6 +2982,12 @@
         { "command": "rocketbrain.cockroach.newQuery", "when": "view == rocketbrain.databases && viewItem == rocketbrain.cockroachProfileActive && isWorkspaceTrusted", "group": "inline@2" },
         { "command": "rocketbrain.cockroach.disconnect", "when": "view == rocketbrain.databases && viewItem == rocketbrain.cockroachProfileActive && isWorkspaceTrusted", "group": "connection@1" },
         { "command": "rocketbrain.cockroach.openObject", "when": "view == rocketbrain.databases && viewItem == rocketbrain.cockroachObject && isWorkspaceTrusted", "group": "inline@1" },
+        { "command": "rocketbrain.firebird.openSaved", "when": "view == rocketbrain.databases && viewItem == rocketbrain.firebirdProfile && isWorkspaceTrusted", "group": "inline@1" },
+        { "command": "rocketbrain.firebird.newQuery", "when": "view == rocketbrain.databases && viewItem == rocketbrain.firebirdProfileActive && isWorkspaceTrusted", "group": "inline@2" },
+        { "command": "rocketbrain.firebird.disconnect", "when": "view == rocketbrain.databases && viewItem == rocketbrain.firebirdProfileActive && isWorkspaceTrusted", "group": "connection@1" },
+        { "command": "rocketbrain.firebird.openObject", "when": "view == rocketbrain.databases && viewItem == rocketbrain.firebirdObject && isWorkspaceTrusted", "group": "inline@1" },
+        { "command": "rocketbrain.connections.editSelectedSource", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.firebirdProfile || viewItem == rocketbrain.firebirdProfileActive) && isWorkspaceTrusted", "group": "navigation@1" },
+        { "command": "rocketbrain.connections.duplicateSelectedSource", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.firebirdProfile || viewItem == rocketbrain.firebirdProfileActive) && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.connections.editSelectedSource", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.cockroachProfile || viewItem == rocketbrain.cockroachProfileActive) && isWorkspaceTrusted", "group": "navigation@1" },
         { "command": "rocketbrain.connections.duplicateSelectedSource", "when": "view == rocketbrain.databases && (viewItem == rocketbrain.cockroachProfile || viewItem == rocketbrain.cockroachProfileActive) && isWorkspaceTrusted", "group": "navigation@2" },
         { "command": "rocketbrain.db.explorer.connectSource", "when": "view == rocketbrain.databases && viewItem == rocketbrain.connectionProfile && isWorkspaceTrusted", "group": "inline@1" },
