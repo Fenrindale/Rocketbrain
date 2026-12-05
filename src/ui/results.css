@@ -51,7 +51,6 @@
 .database-plan-flame-segment { position:absolute; height:24px; min-width:1px; padding:3px 5px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; border:1px solid var(--vscode-focusBorder); background:var(--vscode-editor-inactiveSelectionBackground); font:11px var(--vscode-editor-font-family,monospace); }
 .database-plan-flame-note, .database-plan-flame-empty { color:var(--vscode-descriptionForeground); font-size:11px; margin:4px 0 10px; }
 @media(max-width:700px){#database-plan-controls{min-width:96px}#database-plan-details{flex-basis:35%;min-width:110px}}
-#result-query-tools { padding: 5px 14px; }
 #running-result-tools { padding: 0 14px 6px; }
 #table-load-error-actions { padding: 0 14px 8px; }
 #result-sql {
@@ -62,6 +61,26 @@
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 #result-sql pre { margin: 0; font-family: var(--vscode-editor-font-family, monospace); white-space: pre-wrap; }
+#result-query-sql-popup {
+  position: fixed;
+  z-index: 15;
+  box-sizing: border-box;
+  width: min(620px, calc(100vw - 16px));
+  max-height: min(460px, calc(100vh - 16px));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border));
+  border-radius: 4px;
+  box-shadow: 0 6px 22px var(--vscode-widget-shadow);
+}
+.result-query-sql-heading, .result-query-sql-actions { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+.result-query-sql-heading { justify-content: space-between; border-bottom: 1px solid var(--vscode-panel-border); }
+.result-query-sql-actions { flex-wrap: wrap; border-top: 1px solid var(--vscode-panel-border); }
+#result-query-sql-text { box-sizing: border-box; max-height: 300px; overflow: auto; margin: 0; padding: 10px; font-family: var(--vscode-editor-font-family, monospace); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#result-query-sql-note { margin: 0; padding: 0 10px 8px; color: var(--vscode-descriptionForeground); }
 #result-cell-tools { display: flex; flex-wrap: wrap; gap: 5px; }
 td.result-cell-selected { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 #result-cell-menu {
@@ -404,7 +423,6 @@ body[data-result-output-only="true"] #status,
 body[data-result-surface="table"] #database-output,
 body[data-result-surface="table"] #database-query-plan,
 body[data-result-surface="table"] #tabs,
-body[data-result-surface="table"] #result-query-tools,
 body[data-result-surface="table"] #pin-result,
 body[data-result-surface="table"] #rename-result,
 body[data-result-surface="table"] #close-result,

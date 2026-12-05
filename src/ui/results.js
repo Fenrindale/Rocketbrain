@@ -17,6 +17,7 @@
   let gridRangeAnchor;
   let menuCell;
   let sqlPreviewResultId;
+  let querySqlPopupResultId;
   let columnPicker, rowPicker, resultFind, headerColumn;
   const cellPositions = new WeakMap(), selectedCells = new Map(), selectedRows = new Map();
   const drafts = new Map(), browseForms = new Map(),bulkForms=new Map(), layouts = new Map();
@@ -65,6 +66,8 @@
   $('browse-tools').before(browseQueryBar);
   if (centralTable) {
     const header = $('result-toolbar');
+    $('show-result-sql').setAttribute('aria-controls', 'result-sql');
+    $('show-result-sql').removeAttribute('aria-haspopup');
     const sourceControls = document.createElement('section');
     sourceControls.id = 'table-source-controls';
     while (header.firstChild) sourceControls.append(header.firstChild);
@@ -216,6 +219,7 @@
     document.body.dataset.resultPane = tab;
     if (showingPane && columnPicker) closeColumnPicker();
     if (showingPane && rowPicker) closeRowPicker();
+    if (showingPane && querySqlPopupResultId !== undefined) closeQuerySqlPopup();
     const opening = tab === 'output' && $('database-output').hidden;
     for (const id of ['result-toolbar', 'tabs', 'result-content', 'status']) $(id).hidden = showingPane;
     $('database-output').hidden = tab !== 'output';
@@ -3405,17 +3409,41 @@
     if (record?.hasQueryEditor) vscode.postMessage({ type: 'focusQueryEditor', id: record.id });
   }
 
+  function closeQuerySqlPopup(restoreFocus = false) {
+    const popup = $('result-query-sql-popup');
+    querySqlPopupResultId = undefined;
+    if (popup.open) popup.close();
+    $('show-result-sql').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !$('show-result-sql').hidden) $('show-result-sql').focus();
+  }
+
   function renderResultSql(active) {
     const available = Boolean(active?.sql?.trim() && (centralTable || active.state === 'done'));
     if (!available || sqlPreviewResultId !== active.id) sqlPreviewResultId = undefined;
-    const expanded = available && sqlPreviewResultId === active.id;
     const button = $('show-result-sql');
-    $('result-query-tools').hidden = !available;
+    if (centralTable) {
+      const expanded = available && sqlPreviewResultId === active.id;
+      button.hidden = !available;
+      button.disabled = !available;
+      button.textContent = expanded ? 'Hide Result SQL' : 'Show Result SQL';
+      button.setAttribute('aria-expanded', String(expanded));
+      $('result-sql').hidden = !expanded;
+      $('result-sql-text').textContent = expanded ? active.sql : '';
+      return;
+    }
+    if (!available || querySqlPopupResultId !== active.id) closeQuerySqlPopup();
+    button.hidden = !available;
     button.disabled = !available;
-    button.textContent = expanded ? 'Hide Result SQL' : 'Show Result SQL';
-    button.setAttribute('aria-expanded', String(expanded));
-    $('result-sql').hidden = !expanded;
-    $('result-sql-text').textContent = expanded ? active.sql : '';
+    button.textContent = 'SQL';
+    button.setAttribute('aria-expanded', String(available && querySqlPopupResultId === active.id));
+    $('result-query-sql-text').textContent = active && querySqlPopupResultId === active.id ? active.sql : '';
+    $('result-query-sql-note').hidden = !active?.sqlTruncated;
+    const canReturn = Boolean(active?.hasQueryEditor);
+    $('result-query-sql-locate').disabled = !canReturn;
+    $('result-query-sql-run').disabled = !canReturn || !workspaceTrusted || Boolean(active.sqlTruncated);
+    $('result-query-sql-copy').disabled = Boolean(active?.sqlTruncated);
+    $('result-sql').hidden = true;
+    $('result-sql-text').textContent = '';
   }
 
   function render(requestedFocus) {
@@ -4206,8 +4234,53 @@
   $('focus-query-editor').onclick = returnToQuery;
   $('show-result-sql').onclick = () => {
     const active = current();
-    sqlPreviewResultId = sqlPreviewResultId === active?.id ? undefined : active?.id;
+    if (centralTable) {
+      sqlPreviewResultId = sqlPreviewResultId === active?.id ? undefined : active?.id;
+      renderResultSql(active);
+      return;
+    }
+    if (!active?.sql?.trim() || active.state !== 'done') return;
+    if (querySqlPopupResultId === active.id) { closeQuerySqlPopup(true); return; }
+    querySqlPopupResultId = active.id;
     renderResultSql(active);
+    const popup = $('result-query-sql-popup'), anchor = $('show-result-sql').getBoundingClientRect();
+    popup.style.left = Math.max(8, Math.min(anchor.left, window.innerWidth - 628)) + 'px';
+    popup.style.top = Math.max(8, Math.min(anchor.bottom + 4, window.innerHeight - 468)) + 'px';
+    popup.show();
+    $('result-query-sql-text').focus();
+  };
+  $('result-query-sql-close').onclick = () => closeQuerySqlPopup(true);
+  $('result-query-sql-popup').addEventListener('cancel', event => {
+    event.preventDefault();
+    closeQuerySqlPopup(true);
+  });
+  $('result-query-sql-popup').addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault(); event.stopPropagation();
+      closeQuerySqlPopup(true);
+    }
+  });
+  document.addEventListener('pointerdown', event => {
+    if (querySqlPopupResultId !== undefined && !$('result-query-sql-popup').contains(event.target) &&
+        event.target !== $('show-result-sql')) closeQuerySqlPopup();
+  });
+  $('result-query-sql-run').onclick = () => {
+    const id = querySqlPopupResultId;
+    if (id === undefined || $('result-query-sql-run').disabled) return;
+    closeQuerySqlPopup();
+    vscode.postMessage({ type: 'rerunResultSql', id });
+  };
+  $('result-query-sql-copy').onclick = () => {
+    const id = querySqlPopupResultId;
+    if (id === undefined) return;
+    closeQuerySqlPopup();
+    vscode.postMessage({ type: 'copyResultSql', id });
+  };
+  $('result-query-sql-locate').onclick = () => {
+    const id = querySqlPopupResultId;
+    if (id === undefined || $('result-query-sql-locate').disabled) return;
+    closeQuerySqlPopup();
+    vscode.postMessage({ type: 'focusQueryEditor', id });
   };
   $('tabs').addEventListener('keydown', event => {
     if (!plainKey(event) || event.isComposing || event.defaultPrevented) return;

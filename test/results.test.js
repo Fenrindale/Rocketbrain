@@ -834,7 +834,7 @@ test('actual result Webview renders database values as text and routes history/c
   await lastPost;
   assert.equal(await page.locator('#copy').isDisabled(), true);
   assert.equal(await page.locator('#export').isDisabled(), true);
-  assert.equal(await page.getByRole('button', { name: 'Show Result SQL' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).count(), 0);
 
   const attack = '<img src="https://attacker.invalid/steal" onerror="window.__xss=true">';
   const heading = '<svg onload="window.__xss=true">column</svg>';
@@ -954,20 +954,26 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('#grid').isVisible(), true);
   });
 
-  await t.test('the result toolbar shows captured SQL as literal text without rerunning it', async () => {
-    const query = page.getByRole('region', { name: 'Captured query SQL' });
-    const show = page.getByRole('button', { name: 'Show Result SQL', exact: true });
-    const sent = await page.evaluate(() => window.__sent.length);
+  await t.test('the result SQL popup shows literal text and copies the selected capture', async () => {
+    const query = page.getByRole('dialog', { name: 'Query that produced this result' });
+    const show = page.getByRole('button', { name: 'SQL', exact: true });
     assert.equal(await query.isVisible(), false);
     await show.click();
+    assert.equal(await query.isVisible(), true);
     assert.equal(await query.locator('pre').textContent(), "SELECT '<payload>' AS test");
     assert.equal(await query.locator('payload').count(), 0);
-    assert.equal(await show.count(), 0);
-    const hide = page.getByRole('button', { name: 'Hide Result SQL', exact: true });
-    assert.equal(await hide.getAttribute('aria-expanded'), 'true');
-    await hide.click();
+    assert.equal(await query.getByRole('button', { name: 'Run Query Again' }).isDisabled(), true);
+    assert.equal(await query.getByRole('button', { name: 'Locate in Source' }).isDisabled(), true);
+    assert.equal(await show.getAttribute('aria-expanded'), 'true');
+    await query.getByRole('button', { name: 'Copy Query' }).click();
+    await page.waitForFunction(() => window.__completed.some(message => message.type === 'copyResultSql'));
+    assert.equal(clipboard, "SELECT '<payload>' AS test");
     assert.equal(await query.isVisible(), false);
-    assert.equal(await page.evaluate(() => window.__sent.length), sent);
+    assert.equal(await show.getAttribute('aria-expanded'), 'false');
+    await show.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await query.isVisible(), false);
+    assert.equal(await show.evaluate(element => element === document.activeElement), true);
   });
 
   await t.test('copy/export buttons invoke the actual host handlers with the selected result and preserve CSV quoting', async () => {
@@ -1148,7 +1154,7 @@ test('actual result Webview renders database values as text and routes history/c
   await lastPost;
   await t.test('errors are text, clear the grid and disable result actions; history restores an earlier result', async () => {
     assert.equal(await page.locator('#message').textContent(), errorText);
-    assert.equal(await page.getByRole('button', { name: 'Show Result SQL' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).count(), 0);
     assert.equal(await page.locator('#message').getAttribute('class'), 'error');
     assert.equal(await page.locator('#message img').count(), 0);
     assert.equal(await page.evaluate(() => window.__errorXss), undefined);
@@ -1175,10 +1181,11 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await page.locator('thead th').nth(1).textContent(), 'empty');
     assert.equal(await page.locator('tbody tr').count(), 0);
     assert.equal(await page.locator('#copy').isDisabled(), false);
-    await page.getByRole('button', { name: 'Show Result SQL', exact: true }).click();
-    assert.equal(await page.locator('#result-sql-text').textContent(), 'SELECT 1 WHERE false');
+    await page.getByRole('button', { name: 'SQL', exact: true }).click();
+    assert.equal(await page.locator('#result-query-sql-text').textContent(), 'SELECT 1 WHERE false');
     await page.getByRole('tab', { name: `Result ${firstId}`, exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'Show Result SQL', exact: true }).getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.getByRole('dialog', { name: 'Query that produced this result' }).isVisible(), false);
+    assert.equal(await page.getByRole('button', { name: 'SQL', exact: true }).getAttribute('aria-expanded'), 'false');
     await page.getByRole('tab', { name: `Result ${thirdId}`, exact: true }).click();
   });
 
@@ -2165,6 +2172,20 @@ test('query result tabs support manual keyboard activation and route focus to th
   assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true');
   await page.keyboard.press('Tab');
   assert.equal(await page.locator(':focus').getAttribute('role'), 'tabpanel');
+  const reruns = [];
+  host.rerunResultSql = async id => reruns.push(id);
+  const sqlButton = page.getByRole('button', { name: 'SQL', exact: true });
+  const sqlPopup = page.getByRole('dialog', { name: 'Query that produced this result' });
+  await sqlButton.click();
+  assert.equal(await sqlPopup.locator('pre').textContent(), 'SELECT 2');
+  await sqlPopup.getByRole('button', { name: 'Run Query Again' }).click();
+  await page.waitForFunction(() => window.__focusReturns === 1);
+  assert.deepEqual(reruns, [last]);
+  assert.equal(await sqlPopup.isVisible(), false);
+  await sqlButton.click();
+  await sqlPopup.getByRole('button', { name: 'Locate in Source' }).click();
+  await page.waitForFunction(() => window.__focusReturns === 2);
+  assert.deepEqual(sources.at(-1), { uri: 'file:/last.sql', viewColumn: 2 });
   const running = host.begin('SELECT SLEEP(4)', 'Second session', { cancelQuery: () => cancelled.push('Second session') });
   const cancel = page.getByRole('button', { name: 'Cancel Query' });
   await cancel.waitFor();
@@ -2196,4 +2217,44 @@ test('the selected result can return to its query while the result view reloads'
   await view.activateResult(secondId);
   await view.returnToQuery();
   assert.deepEqual(sources, [second, first, second]);
+});
+
+test('SQL popup rerun selects the captured statement in its original session and refuses ambiguous or stale sources', async () => {
+  const uri = 'file:/console.sql';
+  let source = 'SELECT 1;\nSELECT 2;\nSELECT 2;';
+  let session = 'console-a';
+  const commands = [];
+  const document = { uri: { toString: () => uri }, languageId: 'sql', version: 1, isClosed: false,
+    getText(selection) { return selection ? source.slice(selection.start.offset, selection.end.offset) : source; },
+    positionAt(offset) { return { offset, line: source.slice(0, offset).split('\n').length - 1 }; } };
+  const editor = { document };
+  const vscode = { workspace: { isTrusted: true }, window: { activeTextEditor: editor },
+    Selection: class { constructor(start, end) { this.start = start; this.end = end; } },
+    commands: { async executeCommand(command, target) {
+      commands.push({ command, target, sql: document.getText(editor.selection) });
+    } } };
+  const host = new ResultsView(vscode, { workspaceState: { get() {} } }, {
+    focusQueryEditor: async owner => assert.equal(owner.uri, uri),
+    querySessionForEditor: () => session
+  });
+  const id = host.begin('SELECT 2;', 'MySQL', { sessionId: 'console-a',
+    queryEditor: { uri, afterLineNumber: 3 } });
+  host.finish(id, { columns: ['n'], rows: [[2]], rowCount: 1 });
+  await host.rerunResultSql(id);
+  assert.deepEqual(commands, [{ command: 'rocketbrain.runQuery', target: document.uri, sql: 'SELECT 2;' }]);
+  assert.equal(editor.selection.start.line, 2, 'the original line chooses one of the duplicate statements');
+  session = 'console-b';
+  await assert.rejects(host.rerunResultSql(id), /database session changed/);
+  assert.equal(commands.length, 1);
+  session = 'console-a';
+  source = 'SELECT 1;\nSELECT 3;';
+  document.version++;
+  await assert.rejects(host.rerunResultSql(id), /missing or ambiguous/);
+  assert.equal(commands.length, 1);
+  const longId = host.begin('SELECT ' + 'x'.repeat(4000), 'MySQL', { sessionId: 'console-a',
+    queryEditor: { uri } });
+  host.finish(longId, { columns: ['n'], rows: [[1]], rowCount: 1 });
+  assert.equal(host.history.find(item => item.id === longId).sqlTruncated, true);
+  await assert.rejects(host.rerunResultSql(longId), /cannot be rerun/);
+  assert.equal(commands.length, 1);
 });

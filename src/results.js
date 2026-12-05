@@ -371,9 +371,9 @@ class ResultsView {
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden><div id="database-plan-heading"><span id="database-plan-title"></span></div><div id="database-plan-workspace"><nav id="database-plan-controls" aria-label="Query Plan toolbar"><button id="database-plan-copy" type="button" disabled>Copy Original Query Plan</button><button id="database-plan-raw-toggle" type="button" aria-pressed="false" disabled>Raw</button><button id="database-plan-diagram" type="button" aria-keyshortcuts="Control+Alt+Shift+U" disabled>Show Diagram…</button><button id="database-plan-flame-toggle" type="button" aria-haspopup="menu" aria-expanded="false" disabled>Flame Graph</button><div id="database-plan-flame-menu" role="menu" aria-label="Flame Graph options" hidden><button type="button" role="menuitem" data-plan-flame="total">Total Cost</button><button type="button" role="menuitem" data-plan-flame="startup">Startup Cost</button></div></nav><div id="database-plan-main"><p id="database-plan-empty">Run Explain Plan or Explain Analyse to view a query plan.</p><div id="database-plan-operations" hidden><ol id="database-plan-tree" aria-label="Query plan operators"></ol><aside id="database-plan-details" aria-label="Operator details"></aside></div><pre id="database-plan-raw" aria-label="Raw query plan" hidden></pre><div id="database-plan-flame" role="img" aria-label="Query plan flame graph" hidden></div></div></div><nav id="database-plan-inner-tabs" role="tablist" aria-label="Query Plan views" hidden></nav></section>
-<header id="result-toolbar"><div class="brand">${surface === 'table' ? 'TABLE DATA' : 'QUERY RESULTS'}</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="open-result-editor" type="button" hidden disabled>Open in Editor Tab</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
+<header id="result-toolbar"><div class="brand">${surface === 'table' ? 'TABLE DATA' : 'QUERY RESULTS'}</div><div id="source">Offline demo · SQLite</div><span class="spacer"></span><label for="result-view">View</label><select id="result-view" disabled><option value="grid">Grid</option><option value="record">Record</option><option value="tree">Tree</option><option value="text">Text</option><option value="transpose">Transpose</option><option value="chart">Chart</option><option value="compare">Compare</option><option value="map" disabled>Map</option></select><button id="copy" disabled>Copy TSV</button><label for="export-format">Format</label><select id="export-format" disabled><option value="csv">CSV</option><option value="json">JSON</option><option value="xlsx">Excel XLSX</option><option value="insert">SQL INSERT</option><option value="extractor">Custom Extractor</option></select><button id="export" disabled>Export CSV</button><button id="show-result-sql" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="result-query-sql-popup" hidden disabled>SQL</button><button id="open-result-editor" type="button" hidden disabled>Open in Editor Tab</button><button id="pin-result" aria-pressed="false" disabled>Pin Result</button><button id="rename-result" disabled>Rename Result</button><button id="close-result">Close Result</button><button id="focus-query-editor" hidden>Focus Query Editor</button></header>
 <nav id="tabs" role="tablist" aria-label="Query result history" tabindex="-1"></nav><section id="result-content" role="tabpanel" tabindex="0">
-<div id="result-query-tools" hidden><button id="show-result-sql" type="button" aria-expanded="false" aria-controls="result-sql" disabled>Show Result SQL</button></div>
+<dialog id="result-query-sql-popup" aria-label="Query that produced this result"><div class="result-query-sql-heading"><strong>SQL</strong><button id="result-query-sql-close" type="button" aria-label="Close query SQL">×</button></div><pre id="result-query-sql-text" tabindex="0"></pre><p id="result-query-sql-note" hidden>The captured query exceeds 4,000 characters. Open the source editor for the complete SQL.</p><div class="result-query-sql-actions"><button id="result-query-sql-run" type="button">Run Query Again</button><button id="result-query-sql-copy" type="button">Copy Query</button><button id="result-query-sql-locate" type="button">Locate in Source</button></div></dialog>
 <section id="result-sql" aria-label="Captured query SQL" hidden tabindex="0"><pre id="result-sql-text"></pre></section>
 <button id="return-source-row" type="button" hidden>Back to Source Row</button>
 <section id="script-result-sets" aria-label="Captured results" hidden><label><span id="script-result-label">Statement result</span> <select id="script-result-selection"></select></label><button id="open-script-statement" type="button">Open Captured Statement</button></section>
@@ -502,6 +502,18 @@ class ResultsView {
       }
       if (msg.type === 'focusQueryEditor') {
         if (!isTable && this.view === view && Number.isSafeInteger(msg.id)) await this.returnToQuery(msg.id);
+        return;
+      }
+      if (msg.type === 'copyResultSql' || msg.type === 'rerunResultSql') {
+        const record = activeRecord();
+        if (!isTable && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id &&
+            record.state === 'done' && typeof record.sql === 'string' && record.sql.trim()) {
+          if (msg.type === 'copyResultSql') {
+            if (record.sqlTruncated) throw Error('The captured SQL was shortened. Open the source editor to copy the complete query.');
+            await v.env.clipboard.writeText(record.sql);
+          }
+          else await this.rerunResultSql(record.id);
+        }
         return;
       }
       if (msg.type === 'selectResult') {
@@ -1310,6 +1322,41 @@ class ResultsView {
     const editor = record && this.queryEditors.get(record);
     if (editor) return this.focusQueryEditor?.(editor);
   }
+  async rerunResultSql(id) {
+    const record = this.history.find(item => item.id === id && !item.closing);
+    const owner = record && this.queryEditors.get(record);
+    if (!record || record.surface === 'table' || record.state !== 'done' || !owner?.uri ||
+        !record.sql?.trim() || record.sqlTruncated || !this.vscode.workspace?.isTrusted ||
+        typeof this.focusQueryEditor !== 'function') {
+      throw Error('The captured SQL cannot be rerun from this result. Open its source console and run it there.');
+    }
+    await this.focusQueryEditor(owner);
+    const editor = this.vscode.window?.activeTextEditor;
+    const document = editor?.document;
+    if (document?.uri?.toString?.() !== owner.uri || document.isClosed || document.languageId !== 'sql' ||
+        record.sessionId !== undefined && this.querySessionForEditor?.(editor) !== record.sessionId) {
+      throw Error('The source SQL console or database session changed. Open the original console before rerunning.');
+    }
+    const source = document.getText();
+    const matches = [];
+    for (let at = source.indexOf(record.sql); at !== -1; at = source.indexOf(record.sql, at + record.sql.length)) {
+      matches.push(at);
+      if (matches.length > 100) break;
+    }
+    let match = matches.length === 1 ? matches[0] : undefined;
+    if (matches.length > 1 && Number.isSafeInteger(owner.afterLineNumber)) {
+      const anchored = matches.filter(at => document.positionAt(at + record.sql.length).line + 1 === owner.afterLineNumber);
+      if (anchored.length === 1) match = anchored[0];
+    }
+    if (match === undefined) throw Error('The captured SQL is missing or ambiguous in its source. Select the intended statement in the editor.');
+    const version = document.version;
+    editor.selection = new this.vscode.Selection(document.positionAt(match), document.positionAt(match + record.sql.length));
+    if (document.isClosed || document.version !== version ||
+        this.vscode.window?.activeTextEditor !== editor) {
+      throw Error('The SQL editor changed while preparing the query. Select the statement and run it again.');
+    }
+    return this.vscode.commands.executeCommand('rocketbrain.runQuery', document.uri);
+  }
   openResultsInNewTab() {
     const setting = this.vscode.workspace?.getConfiguration?.('rocketbrain.database');
     // Host-only unit fixtures without a configuration API retain their explicit
@@ -1363,7 +1410,8 @@ class ResultsView {
     }
     const sourceLabel = String(source || 'Data source').split(' · ')[0].slice(0, 100);
     const clientLabel = outputClientLabel(queryEditor, table, source);
-    const record = { id: ++this.sequence, sql: sql.slice(0, 4000), source, state: 'running', readOnly, sessionId,
+    const record = { id: ++this.sequence, sql: sql.slice(0, 4000), sqlTruncated: sql.length > 4000,
+      source, state: 'running', readOnly, sessionId,
       clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table,
         ...(externalTable && { externalTable: true }) }) };
     if (scriptCapture) record.scriptCapture = scriptCapture;
