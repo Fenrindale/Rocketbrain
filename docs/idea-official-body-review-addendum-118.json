@@ -1,0 +1,1109 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-05",
+  "product": "IntelliJ IDEA",
+  "referenceVersion": "2026.3",
+  "sourceCensus": "docs/idea-official-topic-census-20261205.json",
+  "priorReviews": [
+    "docs/idea-ui-reference-body-review-20261202.json",
+    "docs/idea-import-official-body-review-104.json",
+    "docs/idea-official-body-review-addendum-20261205.json",
+    "docs/idea-official-body-review-addendum-105.json",
+    "docs/idea-official-body-review-addendum-106.json",
+    "docs/idea-official-body-review-addendum-107.json",
+    "docs/idea-official-body-review-addendum-108.json",
+    "docs/idea-official-body-review-addendum-109.json",
+    "docs/idea-official-body-review-addendum-110.json",
+    "docs/idea-official-body-review-addendum-111.json",
+    "docs/idea-official-body-review-addendum-112.json",
+    "docs/idea-official-body-review-addendum-113.json",
+    "docs/idea-official-body-review-addendum-114.json",
+    "docs/idea-official-body-review-addendum-115.json",
+    "docs/idea-official-body-review-addendum-116.json",
+    "docs/idea-official-body-review-addendum-117.json"
+  ],
+  "method": "Read the official 2026.3 Markdown body for user-visible entry, procedure, result and conditions. Exact UTF-8 body byte counts and SHA-256 digests are recorded; summaries paraphrase the source.",
+  "evidenceBoundary": {
+    "officialDocumentationBodyReviewed": true,
+    "originalInstalledUiObservedThisPass": false,
+    "rocketbrainSourceInspectedThisPass": false,
+    "rocketbrainInstalledUiObservedThisPass": false,
+    "sameInputParityVerified": false
+  },
+  "counts": {
+    "previousUniqueBodyReviewed": 745,
+    "newUniqueBodyReviewed": 40,
+    "currentUniqueBodyReviewed": 785,
+    "officialTopics": 1275,
+    "topicsWithoutRecordedBodyReview": 490,
+    "originalInstalledUiObserved": 0,
+    "rocketbrainInstalledUiObserved": 0,
+    "newRequirementCandidates": 11
+  },
+  "newRequirementCandidates": [
+    {
+      "id": "IDEA-CAND-118-001",
+      "title": "Headless inspection launcher and offline Problems import",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html",
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-040"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-002",
+      "title": "External command-line diff and merge entry points",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/command-line-differences-viewer.html",
+      "relatedRequirementIds": [
+        "IDEA-093"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-003",
+      "title": "Headless code formatter with profile and file-mask options",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/command-line-formatter.html",
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-004",
+      "title": "Per-SDK external documentation URL and local archive configuration",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/configure-sdk-documentation.html",
+      "relatedRequirementIds": [
+        "IDEA-008",
+        "IDEA-042"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-005",
+      "title": "GraalVM native-image debugging and attach configuration",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/debug-graalvm-native.html",
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-006",
+      "title": "Kubernetes ephemeral debug container and Telepresence controls",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html",
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-075"
+      ]
+    },
+    {
+      "id": "DG-CAND-118-007",
+      "title": "Oracle PL/SQL routine and trigger debugger with stepping modes",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/debugging-oracle-pl-sql-code.html",
+      "relatedRequirementIds": [
+        "DG-024",
+        "DG-081"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-008",
+      "title": "Jakarta Data repository and JDQL editor assistance",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html",
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-060",
+        "IDEA-062"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-009",
+      "title": "Optional JPA Buddy repository and query generation dialogs",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-spring-data.html",
+      "relatedRequirementIds": [
+        "IDEA-059",
+        "IDEA-061"
+      ]
+    },
+    {
+      "id": "IDEA-CAND-118-010",
+      "title": "Compiler resource-file pattern and output copy rules",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/resource-files.html",
+      "relatedRequirementIds": [
+        "IDEA-014",
+        "IDEA-071"
+      ]
+    },
+    {
+      "id": "DG-CAND-118-011",
+      "title": "MongoDB SQL-to-JavaScript translation and preview",
+      "sourceTopic": "https://www.jetbrains.com/help/idea/2026.3/sql-for-mongodb.html",
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-031",
+        "DG-044"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "slug": "accessing-files-on-remote-hosts.html",
+      "officialTitle": "Access files on servers",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/accessing-files-on-remote-hosts.html",
+      "markdownBodySha256": "e33b279dc80c4b9b3ba31129de780a82f75282d6044f9807288f2cfa2f9eb283",
+      "markdownBodyBytes": 4336,
+      "relatedRequirementIds": [
+        "IDEA-111"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-files",
+      "documented": {
+        "entry": "Enable FTP/SFTP/WebDAV Connectivity in Settings > Plugins; open Tools > Deployment > Browse Remote Host or View > Tool Windows > Remote Host.",
+        "interaction": "Select a configured server in the Remote Host tree; create, rename, move or delete items from context menus, or choose Edit Local File and Compare with Local Version.",
+        "result": "The tree reflects server files and the local editor or diff opens for the chosen file."
+      },
+      "nextSameInputCheck": "Compare plugin gate, two menu paths, server selector, context actions and local-copy/diff panes.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "command-line-code-inspector.html",
+      "officialTitle": "Run code inspections from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/command-line-code-inspector.html",
+      "markdownBodySha256": "77f15029f627c1ec342a3417f0cf5c1ece08a958f17ff222a8493f8e2e061e06",
+      "markdownBodyBytes": 5572,
+      "relatedRequirementIds": [
+        "IDEA-038",
+        "IDEA-040"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-001",
+        "title": "Headless inspection launcher and offline Problems import"
+      },
+      "workGroup": "cli-tools",
+      "documented": {
+        "entry": "From a Windows shell invoke idea64.exe inspect <project> <inspection-profile> <output> [options].",
+        "interaction": "Choose an inspection profile, output format and scope/verbosity; then open Code > Analyze Code > View Offline Inspection Results and select the output directory.",
+        "result": "A headless run writes XML, JSON or plain results and the Problems offline view loads supported reports."
+      },
+      "nextSameInputCheck": "Compare CLI options, running-instance constraint, SDK/trust prerequisites and offline import dialog/result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "command-line-differences-viewer.html",
+      "officialTitle": "Compare files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/command-line-differences-viewer.html",
+      "markdownBodySha256": "72baf7572df98cc8f0f00085affb7cd52bb3cc6d2aa854b972c9d304f0ed8bc0",
+      "markdownBodyBytes": 2460,
+      "relatedRequirementIds": [
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-002",
+        "title": "External command-line diff and merge entry points"
+      },
+      "workGroup": "cli-tools",
+      "documented": {
+        "entry": "From a Windows shell invoke idea64.exe diff with two or three paths, or no paths.",
+        "interaction": "Pass versions to compare, or invoke without paths for an empty viewer.",
+        "result": "A two- or three-file diff viewer opens for supplied paths."
+      },
+      "nextSameInputCheck": "Compare CLI argument handling, blank viewer and diff layout.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "command-line-formatter.html",
+      "officialTitle": "Format files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/command-line-formatter.html",
+      "markdownBodySha256": "9356955b8d7e90907e0c481f46876f19ae1e1f0be8be1126dc60c16d36f91ece",
+      "markdownBodyBytes": 6773,
+      "relatedRequirementIds": [
+        "IDEA-010"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-003",
+        "title": "Headless code formatter with profile and file-mask options"
+      },
+      "workGroup": "cli-tools",
+      "documented": {
+        "entry": "From a Windows shell invoke idea64.exe format on files or directories.",
+        "interaction": "Choose recursive mode, code-style settings file, file mask or allow-defaults option.",
+        "result": "Matching files are formatted according to the chosen style."
+      },
+      "nextSameInputCheck": "Compare command options, directory/file mask handling, style import and changed-file results.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "command-line-merge-tool.html",
+      "officialTitle": "Merge files from the command line",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/command-line-merge-tool.html",
+      "markdownBodySha256": "ff9c475b26d43a4e2c12ac6aca0528fbbf45bfe689ed3dcb79c34b3b5c4b834f",
+      "markdownBodyBytes": 3407,
+      "relatedRequirementIds": [
+        "IDEA-093"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "cli-tools",
+      "documented": {
+        "entry": "From a Windows shell invoke idea64.exe merge <path1> <path2> [<base>] <output>.",
+        "interaction": "Supply two edited versions, optional common base and output file; resolve differences in the Merge dialog.",
+        "result": "The resolved content is saved to the specified output path."
+      },
+      "nextSameInputCheck": "Compare two/three-way argument branches, Merge dialog controls and saved output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configure-sdk-documentation.html",
+      "officialTitle": "Configure SDK documentation",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configure-sdk-documentation.html",
+      "markdownBodySha256": "c11c405e064239e6f286cf4120f16d4aafc79e6b14d4c28ed705aafd834fd3c5",
+      "markdownBodyBytes": 3007,
+      "relatedRequirementIds": [
+        "IDEA-008",
+        "IDEA-042"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-004",
+        "title": "Per-SDK external documentation URL and local archive configuration"
+      },
+      "workGroup": "sdk-settings",
+      "documented": {
+        "entry": "Open File > Project Structure > SDKs and select an SDK's Documentation Path tab.",
+        "interaction": "Add an external documentation URL or a downloaded local documentation directory/archive, then apply.",
+        "result": "Quick or external documentation resolves against the selected SDK reference."
+      },
+      "nextSameInputCheck": "Compare Project Structure tabs, add URL/path actions, precedence and documentation popup/browser outcome.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connect-to-devcontainer.html",
+      "officialTitle": "Dev Container overview",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connect-to-devcontainer.html",
+      "markdownBodySha256": "4c9945c479618a2610f74d2f0d91043709d344e936cd70da45035a14874593e3",
+      "markdownBodyBytes": 3167,
+      "relatedRequirementIds": [
+        "IDEA-098"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-project",
+      "documented": {
+        "entry": "Choose Start Dev Container from the Welcome screen or from an open project.",
+        "interaction": "Select a project/container definition and follow the linked start flow.",
+        "result": "The project runs in an isolated Dev Container environment."
+      },
+      "nextSameInputCheck": "Compare Welcome/open-project entry choices, definition selection, progress and opened project context.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connect-to-oracle-cloud-by-using-wallets.html",
+      "officialTitle": "Create an Oracle data source using Wallet and OCI",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connect-to-oracle-cloud-by-using-wallets.html",
+      "markdownBodySha256": "b8f9cef5f666db711157c77d7c705b06794de1ecdd6fc0b8742310847d7e43b2",
+      "markdownBodyBytes": 8751,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-004",
+        "DG-005",
+        "DG-009",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Open Database > Data Sources and Drivers, duplicate the Oracle driver under Drivers for Cloud OCI setup.",
+        "interaction": "Add native library path and Oracle JARs, configure wallet/TNS or Thin versus OCI connection settings and Test Connection.",
+        "result": "An Oracle Cloud data source uses the selected wallet and driver mode to connect."
+      },
+      "nextSameInputCheck": "Compare driver duplicate, native/JAR selectors, wallet file fields, Thin/OCI branch and test result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "connecting-to-sql-server-express-localdb.html",
+      "officialTitle": "Microsoft SQL Server LocalDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/connecting-to-sql-server-express-localdb.html",
+      "markdownBodySha256": "1a14901b1b3692294e2b3b6e8d16233cffe1dac50fe7a26a30f5014ce58d0d81",
+      "markdownBodyBytes": 11177,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-006",
+        "DG-011"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-local-auth",
+      "documented": {
+        "entry": "Choose File > New > Data Source > Microsoft SQL Server LocalDB or Database toolbar New > Data Source > Microsoft SQL Server LocalDB.",
+        "interaction": "Choose default or URL-only connection, instance and authentication mode; download driver if needed, then Test Connection.",
+        "result": "The LocalDB instance appears as a data source or an auth/driver diagnostic is shown."
+      },
+      "nextSameInputCheck": "Compare both entry paths, instance selector, Windows/domain/Kerberos/no-auth branches, URL mode and test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-a-cockroachdb-data-source-for-a-cockroachdb-basic-cluster.html",
+      "officialTitle": "Create a CockroachDB data source for a CockroachDB Basic cluster",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-a-cockroachdb-data-source-for-a-cockroachdb-basic-cluster.html",
+      "markdownBodySha256": "0cae5efc2dc4dc12dbd2211f082fe4a7a70601ff12c8044d2b16d571430ef8c4",
+      "markdownBodyBytes": 7657,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012",
+        "DG-017"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > CockroachDB.",
+        "interaction": "Enter cluster host/credentials or URL, set the Advanced options cluster parameter, Test Connection and select Schemas.",
+        "result": "The cloud cluster and selected schemas appear in Database."
+      },
+      "nextSameInputCheck": "Compare URL/default modes, Advanced options table, test feedback and Schemas selector.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-amazon-redshift-data-source-with-okta.html",
+      "officialTitle": "Create a data source with Okta",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-amazon-redshift-data-source-with-okta.html",
+      "markdownBodySha256": "b3cb2dd210d7fd916389e375841064362329eb623fd297234175a51906362751",
+      "markdownBodyBytes": 6743,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > Amazon Redshift.",
+        "interaction": "Configure IAM JDBC URL with Okta browser SAML credentials provider and login URL, Test Connection and complete browser sign-in.",
+        "result": "The data source saves after browser authentication succeeds."
+      },
+      "nextSameInputCheck": "Compare JDBC fields, external-browser prompt, return-to-IDE state, test and save.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-amazon-redshift-data-source-with-saml-authentication.html",
+      "officialTitle": "Create a data source with SAML authentication",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-amazon-redshift-data-source-with-saml-authentication.html",
+      "markdownBodySha256": "6e3ba68f7098e4e188e8c07e2b551a5677ff17bf7aa2359dbf4d58477ba57fe7",
+      "markdownBodyBytes": 6513,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > Amazon Redshift.",
+        "interaction": "Configure SAML credentials provider and JumpCloud login URL in JDBC settings, Test Connection and complete browser sign-in.",
+        "result": "The Redshift data source connects after identity-provider confirmation."
+      },
+      "nextSameInputCheck": "Compare SAML URL/provider fields, browser handoff, test result and saved source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-redis-data-source-for-azure-cache-for-redis.html",
+      "officialTitle": "Create Redis data source for Azure Cache for Redis",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-redis-data-source-for-azure-cache-for-redis.html",
+      "markdownBodySha256": "d1d0723893d2a02f4c97462aed5bfbc5675816a9a8a1f1976d095ba3bb423852",
+      "markdownBodyBytes": 4657,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-008",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > Redis.",
+        "interaction": "Enter Azure Redis host/port/database credentials, enable Use SSL on SSH/SSL tab if needed and Test Connection.",
+        "result": "Azure Cache for Redis appears as a connected source."
+      },
+      "nextSameInputCheck": "Compare Redis URL, authentication, SSL checkbox, Test Connection and tree.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-snowflake-data-source-with-google-sso-and-mfa.html",
+      "officialTitle": "Create a Snowflake data source with Google Workspace SSO and Google Authenticator MFA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-snowflake-data-source-with-google-sso-and-mfa.html",
+      "markdownBodySha256": "fdd55be8077c19db5416f37a034a22864af484de2e94bac95b29b439d43b35d4",
+      "markdownBodyBytes": 8857,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > Snowflake.",
+        "interaction": "Choose Authenticator mode, enter warehouse/database/schema/user, Test Connection and complete Google SSO and authenticator MFA in browser.",
+        "result": "The Snowflake source saves after browser authentication."
+      },
+      "nextSameInputCheck": "Compare Authenticator fields, SSO/MFA browser sequence, test and save.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-snowflake-data-source-with-key-pair-authentication.html",
+      "officialTitle": "Create a Snowflake data source with key pair authentication",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-snowflake-data-source-with-key-pair-authentication.html",
+      "markdownBodySha256": "2e92cbe312d0dc955306cd7c337ed2eb3da43e8f38a83992c68c721defab97fb",
+      "markdownBodyBytes": 5652,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-009",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > Snowflake.",
+        "interaction": "Choose Authenticator mode, leave password empty, select SSL client key file and configure the key-pair properties, then Test Connection.",
+        "result": "The source authenticates with the configured key pair."
+      },
+      "nextSameInputCheck": "Compare auth dropdown, SSL key file picker, password-empty branch and test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "create-snowflake-data-sources-with-okta-and-duo.html",
+      "officialTitle": "Create Snowflake data sources with Okta SSO and Duo MFA",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/create-snowflake-data-sources-with-okta-and-duo.html",
+      "markdownBodySha256": "40b1091c329075b89809eb89c1378925154b5fb5d2e4782fb22b1b88a7dca20c",
+      "markdownBodyBytes": 15199,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-012"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-cloud-auth",
+      "documented": {
+        "entry": "Database toolbar New > Data Source > Snowflake.",
+        "interaction": "Configure external-browser Authenticator and Okta user; Test Connection and finish Okta security method or Duo MFA.",
+        "result": "The Snowflake source saves after the identity challenge is completed."
+      },
+      "nextSameInputCheck": "Compare Okta versus Duo MFA branch, browser handoff, return-to-IDE state and test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debug-graalvm-native.html",
+      "officialTitle": "Debug GraalVM native images",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debug-graalvm-native.html",
+      "markdownBodySha256": "03383f1899537bbb7a13add080def2a33a189a93dab1c412530de1ca84b07197",
+      "markdownBodyBytes": 7980,
+      "relatedRequirementIds": [
+        "IDEA-075",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-005",
+        "title": "GraalVM native-image debugging and attach configuration"
+      },
+      "workGroup": "debug-native",
+      "documented": {
+        "entry": "Install GraalVM Native Debugger; choose a GraalVM Native Image run configuration or Run widget > Edit Configurations > GraalVM Native Attach.",
+        "interaction": "Provide symbol-rich native executable, matching source and optional gdbserver; press Debug and use debugger controls.",
+        "result": "The native process stops at breakpoints with source and variables available under supported conditions."
+      },
+      "nextSameInputCheck": "Compare plugin prerequisite, Native Image/Attach dialogs, Debug button, source mapping and stop behavior.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debugging-in-kubernetes.html",
+      "officialTitle": "Debugging in Kubernetes",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debugging-in-kubernetes.html",
+      "markdownBodySha256": "6b3e12dac79a41ae7bcd124c9c2d4b297c203ef8de4bca58bde47b8303528a36",
+      "markdownBodyBytes": 16851,
+      "relatedRequirementIds": [
+        "IDEA-100",
+        "IDEA-075"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-006",
+        "title": "Kubernetes ephemeral debug container and Telepresence controls"
+      },
+      "workGroup": "kubernetes-debug",
+      "documented": {
+        "entry": "Enable Kubernetes plugin; open View > Tool Windows > Services, right-click a running pod and choose Ephemeral Debug Containers > Attach Busybox or Attach Custom.",
+        "interaction": "In custom dialog choose pod, target, image, executable and options; use recent command settings under Build, Execution, Deployment > Kubernetes > Cluster Interaction.",
+        "result": "An ephemeral container attaches to the pod and recent kubectl debug configurations can be reused."
+      },
+      "nextSameInputCheck": "Compare Services context/toolbar, custom dialog, recent commands settings, attach output and Telepresence branch.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "debugging-oracle-pl-sql-code.html",
+      "officialTitle": "Debug Oracle PL/SQL code",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/debugging-oracle-pl-sql-code.html",
+      "markdownBodySha256": "8041901ef7477c2a36ea624e4c815067092262b3d3fd9633b40311f8fc72ae46",
+      "markdownBodyBytes": 11381,
+      "relatedRequirementIds": [
+        "DG-024",
+        "DG-081"
+      ],
+      "newRequirementCandidate": {
+        "id": "DG-CAND-118-007",
+        "title": "Oracle PL/SQL routine and trigger debugger with stepping modes"
+      },
+      "workGroup": "db-debug",
+      "documented": {
+        "entry": "Open Oracle Query Console, create a routine or trigger; choose SQL Scripts > Recompile with DEBUG on the object.",
+        "interaction": "Open the object, use Run Procedure or a triggering anonymous block, set breakpoints, choose session/parameters and Debug; select Graceful or Native stepping in Settings > Debugger > Stepping.",
+        "result": "Execution pauses in PL/SQL source or trigger with stepping controls."
+      },
+      "nextSameInputCheck": "Compare recompile dialog, Execute Routine/session picker, breakpoint markers, Debug entry and stepping mode.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "deploying-a-web-app-into-an-app-server-container.html",
+      "officialTitle": "Deploy a Java web application inside an application server container",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/deploying-a-web-app-into-an-app-server-container.html",
+      "markdownBodySha256": "ec28e195c09d1fb611509908c69218db6f5e0f896054b19e3febdbf523f2585b",
+      "markdownBodyBytes": 4474,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-deployment",
+      "documented": {
+        "entry": "Create a Jakarta EE Web application via Welcome New Project or File > New Project; use Build > Build Artifacts.",
+        "interaction": "Build WAR, pull Tomcat/WildFly image in Services, choose Create Container, map port and artifact deployment path, then Run.",
+        "result": "The Java web application becomes accessible through the container's local URL."
+      },
+      "nextSameInputCheck": "Compare project wizard, artifact build dialog, Services image menu, Create Docker Configuration and browser result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "deploying-applications.html",
+      "officialTitle": "Deploy files to a server",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/deploying-applications.html",
+      "markdownBodySha256": "e9fdf6c54b4082594a0612d000afaf2a9a74bc002f502340aadb71e1f3c5f470",
+      "markdownBodyBytes": 4287,
+      "relatedRequirementIds": [
+        "IDEA-111",
+        "IDEA-068"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-deployment",
+      "documented": {
+        "entry": "Enable FTP/SFTP/WebDAV Connectivity and configure server access under deployment settings.",
+        "interaction": "Choose in-place, local or remote server mapping; upload local project files or download server files through the configured root.",
+        "result": "Project files are transferred or mapped to a server URL as configured."
+      },
+      "nextSameInputCheck": "Compare plugin gate, configuration types, root/path mapping and upload/download actions.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-image-run-configuration.html",
+      "officialTitle": "Docker Image run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-image-run-configuration.html",
+      "markdownBodySha256": "8a2cdc2d3ed27b0f0457d4fe83ac91e085932fbdae2492cb079653f38c7d8cbf",
+      "markdownBodyBytes": 10474,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-run",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add New Configuration > Docker Image.",
+        "interaction": "Select Docker server and image; set command, ports, bind mounts, environment, Before launch, tool-window activation and command preview.",
+        "result": "A container starts from the selected image with the chosen runtime options."
+      },
+      "nextSameInputCheck": "Compare configuration fields, Modify options menu, command preview and Services/Run output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-run-configurations.html",
+      "officialTitle": "Docker run configurations",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-run-configurations.html",
+      "markdownBodySha256": "5d53a1a525a07884dc0f7330a0723bdcf8f67b07a74ec242495b18e643180fbf",
+      "markdownBodyBytes": 3719,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-run",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add New Configuration > Docker group.",
+        "interaction": "Choose Image, Dockerfile or Compose type, or add a Docker configuration as Before launch for another run configuration.",
+        "result": "The chosen container workflow runs before or alongside the target process."
+      },
+      "nextSameInputCheck": "Compare type selector, automatically generated configurations, Before launch picker and execution order.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-run-targets.html",
+      "officialTitle": "Docker run targets",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-run-targets.html",
+      "markdownBodySha256": "d87b3a83437b2d43eda8425ed0e3a58b9e9ed684bd414c6f40fd785f02b9a54b",
+      "markdownBodyBytes": 2089,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-run",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Run Targets and add Docker.",
+        "interaction": "Configure Docker target and choose it in an application run/debug configuration.",
+        "result": "The application runs or debugs inside the target container environment."
+      },
+      "nextSameInputCheck": "Compare target settings, run-configuration target selector and runtime/debug output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "docker-tutorial-tomcat-debug.html",
+      "officialTitle": "Deploy and debug a Java web application inside a container running Tomcat",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/docker-tutorial-tomcat-debug.html",
+      "markdownBodySha256": "603b3bfd62b50af8ee03a1799ee12252275212d2f0bced152bc1cf85664b7004",
+      "markdownBodyBytes": 5352,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-075",
+        "IDEA-099"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-container-debug",
+      "documented": {
+        "entry": "Clone a Java web project via File > New > Project from Version Control, build WAR exploded via Build > Build Artifacts and run Compose from the services gutter icon.",
+        "interaction": "Start Remote JVM Debug configuration, set a breakpoint in the Java resource and request the Tomcat endpoint.",
+        "result": "The request pauses at the source breakpoint in the remote container process."
+      },
+      "nextSameInputCheck": "Compare clone/window prompt, artifact build, Compose gutter run, remote attach, breakpoint and pause.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dockerfile-run-configuration.html",
+      "officialTitle": "Dockerfile run configuration",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dockerfile-run-configuration.html",
+      "markdownBodySha256": "73daaab1e36b2b627b7aaf0c0619b2b257f5b47d3f11683c0cb49b30fcb289eb",
+      "markdownBodyBytes": 11938,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-run",
+      "documented": {
+        "entry": "Open Run > Edit Configurations > Add New Configuration > Dockerfile.",
+        "interaction": "Choose Docker server, Dockerfile/context and image tag; set runtime ports, mounts, environment, Before launch and command preview.",
+        "result": "An image is built from Dockerfile and a container starts from it."
+      },
+      "nextSameInputCheck": "Compare configuration fields, Modify options, build output, image/container nodes and command preview.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "dockerize-java-app.html",
+      "officialTitle": "Dockerize a Java application",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/dockerize-java-app.html",
+      "markdownBodySha256": "25beb7dd8349d1c37b3caaf96c13a214a8afc760f2c3ecad842973f0f4075a24",
+      "markdownBodyBytes": 6567,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "IDEA-073"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-container-run",
+      "documented": {
+        "entry": "Create a Java project, add Dockerfile from Project tree New > File and use its gutter Run on Docker action.",
+        "interaction": "Build/run the generated Dockerfile configuration; locate image in Services and optionally choose Push Image.",
+        "result": "Java output appears from the container and the built image may be pushed to a selected registry."
+      },
+      "nextSameInputCheck": "Compare Java wizard, New File popup, Dockerfile gutter action, Services image menu and Push dialog.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "editing-data-in-mongodb.html",
+      "officialTitle": "Editing data in MongoDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/editing-data-in-mongodb.html",
+      "markdownBodySha256": "9d5e4117493cf641aa648b8392091595edda4ee9024fc45f79bd26badd6b2071",
+      "markdownBodyBytes": 4107,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-062",
+        "DG-064",
+        "DG-065"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "mongodb-grid",
+      "documented": {
+        "entry": "Double-click a MongoDB collection in Database to open its data editor.",
+        "interaction": "Edit cell, preview pending DML, Add/Delete Row or Add/Delete Column through context/toolbar, edit long values/types and Submit.",
+        "result": "MongoDB documents and fields change after submission; the grid refreshes."
+      },
+      "nextSameInputCheck": "Compare collection grid context/toolbar, unset fields, type editor, pending preview and Submit result.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "interactive-debugger-console.html",
+      "officialTitle": "Interactive debugger console",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/interactive-debugger-console.html",
+      "markdownBodySha256": "0145b083a84ba42c0f386340064b06eabeaef2d4a944497ba07ac09682174d77",
+      "markdownBodyBytes": 4732,
+      "relatedRequirementIds": [
+        "IDEA-106",
+        "IDEA-080"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "javascript-debug",
+      "documented": {
+        "entry": "Debug a JavaScript application or test in a supported Chromium browser and open the Console pane.",
+        "interaction": "Type at the REPL prompt and press Enter; follow source links, filter severities and expand grouped console messages.",
+        "result": "Expressions evaluate and console logs/stack traces link to source while debugging."
+      },
+      "nextSameInputCheck": "Compare debug-only pane visibility, completion, object preview, source links and filter/group controls.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "introspection.html",
+      "officialTitle": "Metadata and introspection",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/introspection.html",
+      "markdownBodySha256": "cd50328725917025b3f9eb287730ef8744d7b3561f1cbaa8c1ca96721e250c94",
+      "markdownBodyBytes": 9258,
+      "relatedRequirementIds": [
+        "DG-017",
+        "DG-019",
+        "DG-020",
+        "DG-021",
+        "DG-027"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-metadata",
+      "documented": {
+        "entry": "In Database click the N-of-M schema selector, or open Data Sources and Drivers > Schemas (properties shortcut).",
+        "interaction": "Select schemas/databases, set Load sources for on Options and choose introspection type/level; refresh selected objects when needed.",
+        "result": "Selected metadata populates the tree and resolves SQL references; hidden Object filter entries do not change scope."
+      },
+      "nextSameInputCheck": "Compare N-of-M popup, Schemas/Options tabs, introspection level controls, refresh scope and SQL resolution.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jakarta-data.html",
+      "officialTitle": "Jakarta Data",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jakarta-data.html",
+      "markdownBodySha256": "d8d7fadc7997b9cc86f1063e0c189a7afce78f8bb97ab86a5f177dd3584e127c",
+      "markdownBodyBytes": 16608,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-060",
+        "IDEA-062"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-008",
+        "title": "Jakarta Data repository and JDQL editor assistance"
+      },
+      "workGroup": "jakarta-repository",
+      "documented": {
+        "entry": "Enable Jakarta EE: Data plugin; choose Jakarta EE > Data in New Project wizard or add dependencies to an existing build.",
+        "interaction": "Create a repository interface from Project > New > Java Class, annotate it and edit derived methods or JDQL; import build changes with Ctrl+Shift+O.",
+        "result": "Repository methods receive completion/validation and may run in JPA Console."
+      },
+      "nextSameInputCheck": "Compare plugin gate, wizard dependency choices, New Class popup, JDQL diagnostics and JPA Console.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "jpa-buddy-spring-data.html",
+      "officialTitle": "Spring Data",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/jpa-buddy-spring-data.html",
+      "markdownBodySha256": "bee6091d91982b53a6269b1f29dc9124b9f4f16397c599d41dc51fc12cab6dda",
+      "markdownBodyBytes": 19762,
+      "relatedRequirementIds": [
+        "IDEA-059",
+        "IDEA-061"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-009",
+        "title": "Optional JPA Buddy repository and query generation dialogs"
+      },
+      "workGroup": "optional-jpa-buddy",
+      "documented": {
+        "entry": "With the separate JPA Buddy plugin and dependencies installed, invoke New JPA Repository or its JPA Palette/editor toolbar.",
+        "interaction": "Choose entity, repository parent/package/source root and query conditions; use Alt+Enter on an entity attribute to open Create Spring Data repository method.",
+        "result": "The optional plugin generates repository interfaces, derived methods or annotated queries."
+      },
+      "nextSameInputCheck": "Compare optional plugin availability, repository wizard, palette/toolbar, intention popup, query condition grid and generated source.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "package-analysis.html",
+      "officialTitle": "Find vulnerable and malicious dependencies",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/package-analysis.html",
+      "markdownBodySha256": "7055017ed4126afa83cad96cd74d964800ef2d591c100d089395b19191005a9f",
+      "markdownBodyBytes": 10399,
+      "relatedRequirementIds": [
+        "IDEA-040",
+        "IDEA-038"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "dependency-security",
+      "documented": {
+        "entry": "Enable Package Checker; open pom.xml or build.gradle, or choose Code > Analyze Code > Vulnerable Dependencies.",
+        "interaction": "Inspect highlighted versions, run scoped inspection, use Alt+Enter fixes or ignore with reason; view Security tab in Problems.",
+        "result": "Vulnerable dependencies/APIs appear with severity and fix or ignore controls."
+      },
+      "nextSameInputCheck": "Compare plugin gate, editor markers, Analyze Code scope dialog, Problems Security tab, ignore reason and inspection settings.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "configure-web-app-deployment.html",
+      "officialTitle": "Configure Web application deployment",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/configure-web-app-deployment.html",
+      "markdownBodySha256": "5ed7c79d99652ced96a322eebb3c3eab098f9e2880a5043968904d56e167abb1",
+      "markdownBodyBytes": 4037,
+      "relatedRequirementIds": [
+        "IDEA-068",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "java-artifacts",
+      "documented": {
+        "entry": "Open File > Project Structure > Artifacts for a Web module.",
+        "interaction": "Select pre-defined WAR exploded artifact or add Web Application: Exploded/Archive; set output directory and add static resources under Output Layout.",
+        "result": "The artifact layout is ready for deployment as a directory or WAR."
+      },
+      "nextSameInputCheck": "Compare Project Structure Artifacts page, artifact type menu, Output Layout directory/copy dialogs and build output.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "resource-files.html",
+      "officialTitle": "Resource files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/resource-files.html",
+      "markdownBodySha256": "9df40f0fd2527060ae54b5a6242119af30b3108feeafff0e6b3627ac78f241e0",
+      "markdownBodyBytes": 1612,
+      "relatedRequirementIds": [
+        "IDEA-014",
+        "IDEA-071"
+      ],
+      "newRequirementCandidate": {
+        "id": "IDEA-CAND-118-010",
+        "title": "Compiler resource-file pattern and output copy rules"
+      },
+      "workGroup": "java-resources",
+      "documented": {
+        "entry": "Open Settings > Build, Execution, Deployment > Compiler and inspect resource-file patterns.",
+        "interaction": "Change the regular expression recognizing resources such as properties, images, XML and DTD, then build the project.",
+        "result": "Matching non-code files are copied into the compiled output for classpath access."
+      },
+      "nextSameInputCheck": "Compare Compiler resource pattern field, defaults, build copy behavior and classpath resource loading.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "sql-for-mongodb.html",
+      "officialTitle": "SQL for MongoDB",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/sql-for-mongodb.html",
+      "markdownBodySha256": "a35ae29b8c5b84ad71a481b61a8ea5ba275a225b6e552b26abf452dec7952411",
+      "markdownBodyBytes": 10378,
+      "relatedRequirementIds": [
+        "DG-003",
+        "DG-031",
+        "DG-044"
+      ],
+      "newRequirementCandidate": {
+        "id": "DG-CAND-118-011",
+        "title": "MongoDB SQL-to-JavaScript translation and preview"
+      },
+      "workGroup": "mongodb-sql",
+      "documented": {
+        "entry": "Write a SELECT query for a MongoDB or Amazon DocumentDB collection, then right-click it and choose Show Translated Script.",
+        "interaction": "Inspect JS Script Preview, copy translated script or modify/run it; test supported JOIN/WHERE/GROUP BY/HAVING/ORDER BY/LIMIT/OFFSET and documented limits.",
+        "result": "SQL is translated into a Mongo shell aggregation script or an unsupported construct reports an error."
+      },
+      "nextSameInputCheck": "Compare query context popup, translated preview/copy/run controls, supported clauses and rejection messages.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-a-dbms-image.html",
+      "officialTitle": "Run a database in a Docker container",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-a-dbms-image.html",
+      "markdownBodySha256": "09e007e1860720828ba4a2b8e87c188bc8c63b804aac49bfa9d5526e9ce3169b",
+      "markdownBodyBytes": 6874,
+      "relatedRequirementIds": [
+        "IDEA-099",
+        "DG-003"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "docker-database",
+      "documented": {
+        "entry": "Open Services > Docker connection > Images and pull a DBMS image.",
+        "interaction": "Choose Create Container, set port publishing and environment, Run; inspect host port and add a matching Data Source in Database.",
+        "result": "The DBMS container starts and a tested local data source appears in the Database tree."
+      },
+      "nextSameInputCheck": "Compare Services pull/container dialogs, port/environment controls, Inspect output and database connection test.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "running-ssh-terminal.html",
+      "officialTitle": "Run SSH terminal",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/running-ssh-terminal.html",
+      "markdownBodySha256": "3622498f269f303840ca4650696a6f2ecd10d4cafc13735c3f1daf4f4017d3bb",
+      "markdownBodyBytes": 5569,
+      "relatedRequirementIds": [
+        "IDEA-101",
+        "IDEA-096"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "remote-terminal",
+      "documented": {
+        "entry": "Enable FTP/SFTP/WebDAV Connectivity; set Tools > SSH Configurations and Settings > Tools > SSH Terminal; choose Tools > Start SSH Session.",
+        "interaction": "Choose current Vagrant, fixed SSH configuration or select-on-every-run; configure encoding and choose a host if prompted.",
+        "result": "A terminal session opens on the selected remote environment or SSH Session setup appears."
+      },
+      "nextSameInputCheck": "Compare plugin gate, SSH Terminal settings, session picker, missing-config dialog and terminal tab.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "virtual-columns.html",
+      "officialTitle": "Virtual columns",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/virtual-columns.html",
+      "markdownBodySha256": "579a548eeaa0451535d4db6e9d196e8c30dce0b80ea1685a912556b98f0bd76e",
+      "markdownBodyBytes": 4082,
+      "relatedRequirementIds": [
+        "DG-026"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "db-virtual-schema",
+      "documented": {
+        "entry": "In Database tree right-click a table and choose New > Virtual Column.",
+        "interaction": "Enter Name and Expression in Modify dialog; if prompted, choose where to save external-data XML.",
+        "result": "A computed virtual column appears in the data grid and Database tree without altering server schema."
+      },
+      "nextSameInputCheck": "Compare New menu, expression dialog, external data save prompt, virtual icon and grid value.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    },
+    {
+      "slug": "working-with-user-files.html",
+      "officialTitle": "User files",
+      "officialUrl": "https://www.jetbrains.com/help/idea/2026.3/working-with-user-files.html",
+      "markdownBodySha256": "8800f496acd717986bc547d091543dfcafec2247058808939c2c79d913e3d8f6",
+      "markdownBodyBytes": 3347,
+      "relatedRequirementIds": [
+        "DG-032",
+        "DG-045",
+        "DG-031"
+      ],
+      "newRequirementCandidate": null,
+      "workGroup": "sql-files",
+      "documented": {
+        "entry": "In Project tree right-click a directory and choose New > File with an .sql extension.",
+        "interaction": "Configure file dialect via upper-right editor selector or Settings > Languages & Frameworks > SQL Dialects, then run file against chosen source/schema.",
+        "result": "The SQL file uses its assigned dialect and execution configuration."
+      },
+      "nextSameInputCheck": "Compare New File popup, editor dialect selector, settings mapping and SQL-file run configuration.",
+      "originalInstalledUiObserved": false,
+      "rocketbrainSourceInspected": false,
+      "rocketbrainInstalledUiObserved": false,
+      "sameInputParityVerified": false
+    }
+  ]
+}
