@@ -547,7 +547,11 @@ test('A removed profile retains its console file offline and stale selections ca
 test('F4 default console route reopens one persistent file while New creates another', async () => {
   const ui = await host();
   try {
-    await ui.api.openDefaultConsole({ profileId });
+    await assert.rejects(ui.api.openDefaultConsole({ profileId, profileRevision: 0 }),
+      /data source changed/);
+    assert.equal(ui.calls.executed.filter(call =>
+      call.id === 'rocketbrain.connections.openDedicatedConsole').length, 0);
+    await ui.api.openDefaultConsole({ profileId, profileRevision: 1 });
     const directory = ui.api.managed.profileDirectory(profileId);
     assert.deepEqual(await fs.readdir(directory), ['console.sql']);
     await ui.api.openDefaultConsole({ profileId });

@@ -218,6 +218,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     if (chosen?.profileId) {
       const row = profileRow(chosen.profileId);
       if (!row) throw Error('The selected data source was removed. Its console files remain available offline.');
+      if (chosen.profileRevision !== undefined && row.revision !== chosen.profileRevision)
+        throw Error('The selected data source changed. Refresh Database Explorer and select it again.');
       return { row, directory: chosen.kind === 'consoleDirectory' ? chosen.resourceUri.fsPath : managed.profileDirectory(row.id) };
     }
     const choices = (dbConnections?.list() || []).map(row => ({ label: row.profile.name,

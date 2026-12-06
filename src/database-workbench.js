@@ -17,6 +17,7 @@ const { tableLayoutConnectionKey } = require('./db/result-layouts');
 const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-cache');
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
+const { providerDefaultConsoleType } = require('./db/provider-default-console');
 const { qualifiedSqlName } = require('./db/object-reference');
 const { SELECT_IN, selectInProject, COPY_REFERENCE, COPY_PATH, copyProjectReference } = require('./project-tree');
 const demoHistoryKey = require('node:crypto').createHash('sha256').update('rocketbrain:sqlite-demo').digest('hex');
@@ -1318,6 +1319,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function sqlActionContext(document) {
     if (document?.languageId !== 'sql' || document.isClosed) return null;
+    if (providerDefaultConsoleType(context,vscode,document.uri)) return null;
     const route = fileProfiles.get(document.uri);
     const dedicated = isProfileConsole(document);
     const binding = existingBinding(document);
@@ -1398,6 +1400,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (clickhouse?.handled) return clickhouse.result;
     const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
     if (dynamoDbLocal?.handled) return dynamoDbLocal.result;
+    if (providerDefaultConsoleType(context,vscode,editor?.document?.uri))
+      throw Error('Open this default console from Database Explorer to bind its current data source.');
     if (sqlDrafts.isRecovered(editor?.document)) {
       void vscode.window.showInformationMessage('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
       return;

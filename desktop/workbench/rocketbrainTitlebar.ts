@@ -474,6 +474,7 @@ function cloneFailureText(result: CloneCommandResult, fallback: string): string 
 	if (result.message && cloneSafeValidationMessages.has(result.message)) return result.message;
 	const simpleFailures: Record<string, string> = {
 		'authentication-required': 'Connect the account before browsing or cloning its repositories.',
+		'account-identity-mismatch': 'This token belongs to another account. Enter a token for the selected account or choose Add account.',
 		'token-required': 'Enter an access token for this account server.',
 		'browser-auth-unavailable': 'Browser sign-in is unavailable. Use a personal access token.',
 		'destination-exists': 'The destination already exists. Choose another folder.',
@@ -493,7 +494,9 @@ interface DataSourceDialogState {
 	restricted: boolean; busy: boolean; appliedChanges: number;
 	customJdbcRouteAvailable?: boolean;
 	clipboardImport?: boolean;
-	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean } | null;
+	lastApply: { attempted: number; applied: number; partial: boolean; failed: boolean;
+		connected?: boolean; connectionFailed?: boolean } | null;
+	pendingConnection?: { id: string; revision: string | number; engine: string; draftId: string } | null;
 	dataSources: { id: string; name: string; engine: string; dirty: boolean; created: boolean;
 		hasSavedPassword: boolean; driverStatus?: 'ready' | 'missing' | 'changed' }[];
 	pendingRemovals?: string[];
@@ -3287,7 +3290,7 @@ class RocketbrainWorkbench {
 			const credentialsById: Record<string, { password: string }> = {};
 			if (action === 'apply' || action === 'ok') {
 				for (const [id, password] of passwords) {
-					if (!['sqlserver', 'oracle', 'custom-jdbc'].includes(state?.dataSources.find(row => row.id === id)?.engine || ''))
+					if (state?.dataSources.find(row => row.id === id)?.engine !== 'custom-jdbc')
 						credentialsById[id] = { password };
 				}
 			}
@@ -3297,7 +3300,13 @@ class RocketbrainWorkbench {
 					(action === 'apply' || action === 'ok') ? { credentialsById, sessionModeApplyById } : details);
 				if (action === 'driverTest') driverTestPassword = '';
 				if (action === 'apply' || action === 'ok') {
-					for (const id of [...passwords.keys()]) if (!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
+					const pending = state?.pendingConnection;
+					if (pending && pending.draftId !== pending.id && passwords.has(pending.draftId)) {
+						passwords.set(pending.id, passwords.get(pending.draftId)!);
+						passwords.delete(pending.draftId);
+					}
+					for (const id of [...passwords.keys()]) if (id !== pending?.id &&
+						!state?.dataSources.some(row => row.id === id && row.dirty)) passwords.delete(id);
 				}
 			} finally {
 				busy = false;
@@ -4662,6 +4671,7 @@ class RocketbrainWorkbench {
 			sidebar.append(problemPane);
 			status.textContent = localError || state.problem?.message || state.selected?.problems[0]?.message ||
 				state.selectedDriver?.test?.problem?.message ||
+				(state.lastApply?.connected ? 'Connected and loaded database objects.' : '') ||
 				(state.selectedDriver?.test?.ok ? 'Verified JDBC connection' : '') ||
 				(state.selected?.test?.ok ? `Verified ${state.selected.test.database || ''} · ${state.selected.test.serverVersion || ''}` :
 					state.restricted ? 'Trust this project before managing data sources.' : '');
@@ -6307,7 +6317,7 @@ class RocketbrainWorkbench {
 			provider: 'url' as CloneProvider,
 			enterpriseGitMode: false, enterpriseGitRemote: '',
 			stage: 'form' as 'form' | 'cloning' | 'confirmOpen' | 'trust' | 'windowChoice' | 'opening',
-			url: '', destination: '', parent: '', destinationEdited: false,
+			url: '', destination: '', parent: '', destinationEdited: false, parentPicked: false,
 			urlByProvider: {} as Partial<Record<CloneProvider, string>>,
 			shallow: false, depth: 1, recurseSubmodules: true, server: '', token: '', rememberToken: true,
 			serverByProvider: {} as Partial<Record<CloneProvider, string>>,
@@ -6716,6 +6726,9 @@ class RocketbrainWorkbench {
 			const token = useCli ? '' : state.token;
 			state.token = '';
 			const server = accountServer(provider);
+			const selectedIdentity = provider === 'githubEnterprise' ?
+				state.knownAccounts.find(account => account.provider === provider && account.server === server &&
+					account.accountId === state.selectedAccountIds[provider]) : undefined;
 			const generation = ++accountRequestGeneration;
 			state.busy = true;
 			state.authenticating = true;
@@ -6724,6 +6737,7 @@ class RocketbrainWorkbench {
 			render();
 			const result = await command('rocketbrain.cloneAuthenticate', {
 				provider, server: server || undefined,
+				...(selectedIdentity?.accountId && { accountId: selectedIdentity.accountId }),
 				token: token || undefined, rememberToken: !useCli && state.rememberToken,
 				...(useCli ? { authSource: 'cli' } : {})
 			});
@@ -7009,8 +7023,9 @@ class RocketbrainWorkbench {
 						cloneButton.disabled = !validClone();
 					});
 					const browse = makeButton('Browse', () => { void (async () => {
-						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
-						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
+						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination',
+							{ productMode: cloneMode === 'database' ? 'datagrip' : 'intellij', currentParent: state.parent });
+						if (!closed && parent) { state.parent = parent; state.parentPicked = true; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
 					})().catch(() => setError('Could not choose a destination folder.')); });
 					browse.classList.add('rb-clone-browse');
 					setBrowseIcon(browse);
@@ -7170,6 +7185,19 @@ class RocketbrainWorkbench {
 					addAccount.classList.add('rb-clone-add-account');
 					content.append(addAccount);
 					if (state.provider === 'githubEnterprise') {
+						const selectedId = state.selectedAccountIds.githubEnterprise;
+						if (selectedId && state.knownAccounts.some(account => account.provider === 'githubEnterprise' &&
+							account.server === accountServer('githubEnterprise') && account.accountId === selectedId)) {
+							const replaceToken = makeButton('Replace token…', () => {
+								invalidateAccountRequest();
+								state.connectedAccountIds.githubEnterprise = undefined;
+								state.token = '';
+								state.error = '';
+								state.info = 'Enter a new token for the selected account.';
+								render();
+							});
+							replaceToken.classList.add('rb-clone-link'); content.append(replaceToken);
+						}
 						const byGit = makeButton('Use existing Git credentials or SSH…', () => switchEnterpriseGitMode(true));
 						byGit.classList.add('rb-clone-link'); content.append(byGit);
 						const byUrl = makeButton('Use Repository URL…', () => switchProvider('url'));
@@ -7254,8 +7282,9 @@ class RocketbrainWorkbench {
 					const destinationInput = makeInput(state.destination, 'Clone into', value => { state.destination = value; state.destinationEdited = true; cloneButton.disabled = !validClone(); });
 					const destinationRow = this.element('div', 'rb-clone-destination');
 					const browse = makeButton('Browse', () => { void (async () => {
-						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination');
-						if (!closed && parent) { state.parent = parent; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
+						const parent = await this.commands.executeCommand<string | undefined>('rocketbrain.pickCloneDestination',
+							{ productMode: cloneMode === 'database' ? 'datagrip' : 'intellij', currentParent: state.parent });
+						if (!closed && parent) { state.parent = parent; state.parentPicked = true; state.destinationEdited = false; updateDestination(); destinationInput.value = state.destination; cloneButton.disabled = !validClone(); }
 					})().catch(() => setError('Could not choose a destination folder.')); });
 					browse.classList.add('rb-clone-browse');
 					setBrowseIcon(browse);
@@ -7335,8 +7364,9 @@ class RocketbrainWorkbench {
 				void reloadRepositories(state.provider);
 			}
 		});
-		void this.commands.executeCommand<string | undefined>('rocketbrain.cloneDefaultParent').then(parent => {
-			if (closed || !parent) return;
+		void this.commands.executeCommand<string | undefined>('rocketbrain.cloneDefaultParent',
+			{ productMode: cloneMode === 'database' ? 'datagrip' : 'intellij' }).then(parent => {
+			if (closed || !parent || state.destinationEdited || state.parentPicked) return;
 			state.parent = parent;
 			updateDestination();
 			if (state.stage === 'form') {

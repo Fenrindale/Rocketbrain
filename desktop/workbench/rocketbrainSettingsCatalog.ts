@@ -127,7 +127,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 				{ value: 'thisWindow', label: 'Current window' }] },
 		{ key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
 			section: 'Project', source: 'application',
-			description: 'Initial directory for File > Open and new Java projects. Leave blank to use IdeaProjects or your home directory.' },
+			description: 'Initial directory for File > Open, Java Clone, and new Java projects. Leave blank to use IdeaProjects or your home directory.' },
 	], note: 'Startup restore is shared by Java and DataGrip. The default project directory applies to Java projects.' },
 	{ id: 'updates', path: ['Appearance & Behavior', 'System Settings', 'Updates'], desktopOnly: true, fields: [
 		{ key: 'rocketbrain.desktop.autoCheckUpdates', label: 'Check IDE updates automatically', kind: 'checkbox',

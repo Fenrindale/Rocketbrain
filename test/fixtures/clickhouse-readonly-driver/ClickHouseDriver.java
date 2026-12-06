@@ -81,6 +81,30 @@ public final class ClickHouseDriver implements Driver {
         });
     }
 
+    private static ResultSet projectionResult(boolean definition) {
+        String[] labels = definition ? new String[] { "database", "table", "name", "query" } :
+            new String[] { "database", "table", "name", "type" };
+        String[] values = definition ? new String[] { "fixture", "events", "by_day", "SELECT id ORDER BY day" } :
+            new String[] { "fixture", "events", "by_day", "Normal" };
+        final int[] position = { 0 };
+        ResultSetMetaData columns = proxy(ResultSetMetaData.class, (self, method, args) -> switch (method.getName()) {
+            case "getColumnCount" -> labels.length;
+            case "getColumnLabel" -> labels[(int) args[0] - 1];
+            case "getColumnType" -> Types.VARCHAR;
+            case "getColumnTypeName" -> "String";
+            case "isNullable" -> ResultSetMetaData.columnNoNulls;
+            case "getPrecision", "getScale" -> 0;
+            default -> primitive(method.getReturnType());
+        });
+        return proxy(ResultSet.class, (self, method, args) -> switch (method.getName()) {
+            case "getMetaData" -> columns;
+            case "next" -> ++position[0] == 1;
+            case "getString" -> values[(int) args[0] - 1];
+            case "getCharacterStream" -> new StringReader(values[(int) args[0] - 1]);
+            default -> primitive(method.getReturnType());
+        });
+    }
+
     @Override public Connection connect(String url, Properties properties) throws SQLException {
         if (!acceptsURL(url)) return null;
         boolean named = "reader".equals(properties.getProperty("user")) &&
@@ -113,6 +137,16 @@ public final class ClickHouseDriver implements Driver {
                            sql.equals("SELECT * FROM \"fixture\".\"events\"")) {
                     column = "id";
                     value = "7";
+                } else if (sql.equals("SELECT database, table, name, type FROM system.projections " +
+                        "WHERE database = 'fixture' AND table = 'events' ORDER BY name LIMIT 65")) {
+                    yield proxy(PreparedStatement.class, (self2, method2, args2) ->
+                        method2.getName().equals("executeQuery") ? projectionResult(false) :
+                            primitive(method2.getReturnType()));
+                } else if (sql.equals("SELECT database, table, name, query FROM system.projections " +
+                        "WHERE database = 'fixture' AND table = 'events' ORDER BY name LIMIT 65")) {
+                    yield proxy(PreparedStatement.class, (self2, method2, args2) ->
+                        method2.getName().equals("executeQuery") ? projectionResult(true) :
+                            primitive(method2.getReturnType()));
                 } else throw new SQLException("Fixture query outside observed table", "42000");
                 yield proxy(PreparedStatement.class, (self2, method2, args2) ->
                     method2.getName().equals("executeQuery") ? result(column, value) :

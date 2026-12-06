@@ -7,6 +7,8 @@ const { usesOpenBao, normalizeOpenBao, reviewedEndpoint, inspectOpenBaoCa } = re
 const { usesAzureMysqlEntra } = require('./azure-mysql-entra');
 const { transportLabel } = require('./local-transport');
 const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = require('./profile-session-view');
+const { isConsoleSource, openSelectedExplorerDefaultConsole } = require('./explorer-default-console');
+const { openProviderDefaultConsole } = require('./provider-default-console');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { parseDataSourceSnippet } = require('./datagrip-project-files');
 const { createDataSourceTemplates } = require('./data-source-templates');
@@ -288,6 +290,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
  const editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
  const firebirdConsoles=new Map(),clickhouseConsoles=new Map(),dynamoDbLocalConsoles=new Map();
+ const clickhouseProjectionDocuments=new Map(),clickhouseProjectionScheme='rocketbrain-clickhouse-projection';
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
  const events=new vscode.EventEmitter();
@@ -462,6 +465,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   cockroachConsoles.delete(document.uri.toString());
   firebirdConsoles.delete(document.uri.toString());
   clickhouseConsoles.delete(document.uri.toString());
+  if(document.uri.scheme===clickhouseProjectionScheme)
+   clickhouseProjectionDocuments.delete(document.uri.path.split('/')[1]);
   dynamoDbLocalConsoles.delete(document.uri.toString());
  })||{dispose(){}});
  database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter}));
@@ -471,6 +476,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter}));
  database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter}));
  database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter}));
+ subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(clickhouseProjectionScheme,{
+  provideTextDocumentContent(uri){
+   if(closed||!vscode.workspace.isTrusted)return '-- ClickHouse projection definition unavailable.';
+   return clickhouseProjectionDocuments.get(uri.path.split('/')[1])||
+    '-- ClickHouse projection definition expired. Reopen it from Database Explorer.';
+  }
+ })||{dispose(){}});
  database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter}));
  let showCatalog;
  async function chooseSession(value) {
@@ -488,6 +500,40 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const pass=async record=>promptProfileCredentials(vscode,{...record,
   hasAvailablePassword:await manager.availablePassword(record.id)});
  function trusted(){if(closed||!vscode.workspace.isTrusted)throw Error('Trust this open workspace before managing connections.');}
+ async function openScopedDefaultQuery(provider,target,adapter,session,content,consoles){
+  trusted();
+  const row=adapter.list().find(item=>item.id===target?.profileId&&item.revision===target?.revision);
+  const opened=session();
+  if(!row||!opened||opened.connectionId===undefined||
+   (opened.profileId||opened.id)!==row.id||opened.revision!==row.revision)
+   throw Error('The selected data source changed. Select it again in Database Explorer.');
+  const connectionId=opened.connectionId;
+  const assertCurrent=()=>{
+   trusted();
+   const current=session();
+   if(!adapter.list().some(item=>item.id===row.id&&item.revision===row.revision)||
+    !current||current.connectionId!==connectionId||
+    (current.profileId||current.id)!==row.id||current.revision!==row.revision)
+    throw Error('The selected data source changed. Select it again in Database Explorer.');
+  };
+  return openProviderDefaultConsole(context,vscode,{provider,profileId:row.id,language:'sql',
+   content:typeof content==='function'?content(opened):content,
+   assertCurrent,bind:document=>consoles.set(document.uri.toString(),connectionId)});
+ }
+ function oracleQueryContent(opened){
+  const table=(opened.catalog?.objects||[]).find(object=>{
+   try {validateOracleSelect(`SELECT * FROM ${object.schema}.${object.name}`,opened.catalog.objects);return true;}
+   catch{return false;}
+  });
+  return table?`SELECT * FROM ${table.schema}.${table.name};\n`:
+   '-- Choose an observed ordinary Oracle table and enter one simple SELECT.\n';
+ }
+ function clickhouseQueryContent(opened){
+  const quote=name=>'"'+String(name).replaceAll('"','""')+'"';
+  const candidate=(opened.objects||[]).map(object=>
+   `SELECT * FROM ${quote(object.catalog||object.schema||opened.connection.catalog)}.${quote(object.name)};`)[0];
+  return candidate?candidate+'\n':'-- Enter one simple ClickHouse SELECT. Use a least-privilege database account.\n';
+ }
  async function reviewConnectionTrust(){
   if(closed)return false;
   if(vscode.workspace.isTrusted)return true;
@@ -605,7 +651,26 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
     sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
-   schemaCatalog,database
+   schemaCatalog,database,
+   async connectSaved({id,revision,engine,credential}){
+    trusted();
+    const adapter={postgresql:jdbc?.dialogAdapter,sqlserver:sqlServerAdapter,
+     oracle:oracleAdapter,clickhouse:clickhouseAdapter}[engine];
+    if(!adapter?.list().some(row=>row.id===id&&row.revision===revision))
+     throw Error('The saved data source changed before connecting. Reopen it.');
+    const connected=await adapter.openSaved({id,revision,password:credential?.password});
+    trusted();
+    if(!adapter.list().some(row=>row.id===id&&row.revision===revision))
+     throw Error('The saved data source changed while connecting. Reopen it.');
+    if(engine==='postgresql'){
+     await vscode.commands.executeCommand('setContext','rocketbrain.jdbcConnected',Boolean(jdbc?.active?.()));
+     await vscode.commands.executeCommand('setContext','rocketbrain.postgreSqlPlans',Boolean(jdbc?.supportsPostgreSqlPlans?.()));
+     await vscode.commands.executeCommand('setContext','rocketbrain.postgreSqlMeasurements',Boolean(jdbc?.supportsPostgreSqlMeasurements?.()));
+     await vscode.commands.executeCommand('setContext','rocketbrain.postgreSqlGrid',Boolean(jdbc?.supportsPostgreSqlGrid?.()));
+    }
+    database.refreshDatabaseExplorer?.();
+    return connected;
+   }
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
   return {sessionId,...session.snapshot()};
@@ -753,6 +818,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   await vscode.window.showTextDocument(document);
   return document.uri.toString();
  });
+ command('rocketbrain.sqlServer.openDefaultQuery',target=>openScopedDefaultQuery(
+  'sqlserver',target,sqlServerAdapter,()=>sqlServerAdapter.session(),'SELECT 1;\n',sqlServerConsoles));
  async function runSqlServerConsole(editor){
   const connectionId=editor&&sqlServerConsoles.get(editor.document.uri.toString());
   if(!connectionId)return {handled:false};
@@ -796,12 +863,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   trusted();
   const opened=oracleAdapter.active();
   if(!opened)throw Error('Open the Oracle data source first.');
-  const table=(opened.catalog?.objects||[]).find(object=>{
-   try { validateOracleSelect(`SELECT * FROM ${object.schema}.${object.name}`,opened.catalog.objects);return true; }
-   catch { return false; }
-  });
-  const content=table?`SELECT * FROM ${table.schema}.${table.name};\n`:
-   '-- Choose an observed ordinary Oracle table and enter one simple SELECT.\n';
+  const content=oracleQueryContent(opened);
   const document=await vscode.workspace.openTextDocument({language:'sql',content});
   oracleConsoles.set(document.uri.toString(),opened.connectionId);
   await vscode.window.showTextDocument(document);
@@ -809,6 +871,9 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Oracle limited read-only console: one simple SELECT from an observed ordinary table; up to 500 rows.');
   return document.uri.toString();
  });
+ command('rocketbrain.oracle.openDefaultQuery',target=>openScopedDefaultQuery(
+  'oracle',target,oracleAdapter,()=>oracleAdapter.active(),
+  oracleQueryContent,oracleConsoles));
  async function runOracleConsole(editor){
   const connectionId=editor&&oracleConsoles.get(editor.document.uri.toString());
   if(!connectionId)return {handled:false};
@@ -1148,15 +1213,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   trusted();
   const opened=clickhouseAdapter.session();
   if(!opened)throw Error('Open the ClickHouse data source first.');
-  const quote=name=>'"'+String(name).replaceAll('"','""')+'"';
-  const candidate=(opened.objects||[]).map(object=>
-   `SELECT * FROM ${quote(object.catalog||object.schema||opened.connection.catalog)}.${quote(object.name)};`)[0];
-  const content=candidate?candidate+'\n':'-- Enter one simple ClickHouse SELECT. Use a least-privilege database account.\n';
+  const content=clickhouseQueryContent(opened);
   const document=await vscode.workspace.openTextDocument({language:'sql',content});
   clickhouseConsoles.set(document.uri.toString(),opened.connectionId);
   await vscode.window.showTextDocument(document);
   return document.uri.toString();
  });
+ command('rocketbrain.clickhouse.openDefaultQuery',target=>openScopedDefaultQuery(
+  'clickhouse',target,clickhouseAdapter,()=>clickhouseAdapter.session(),
+  clickhouseQueryContent,clickhouseConsoles));
  async function runClickHouseConsole(editor){
   const connectionId=editor&&clickhouseConsoles.get(editor.document.uri.toString());
   if(!connectionId)return {handled:false};
@@ -1389,6 +1454,21 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return result==='Close Profile Session';
   });
  });
+ command('rocketbrain.clickhouse.openProjection',async target=>{
+  trusted();
+  const definition=await clickhouseAdapter.projectionDefinition(target?.projectionTarget||target);
+  const id=randomUUID();
+  const fileName=String(target?.projectionName||'projection').replace(/[^A-Za-z0-9._-]/gu,'_').slice(0,60)||'projection';
+  while(clickhouseProjectionDocuments.size>=32)
+   clickhouseProjectionDocuments.delete(clickhouseProjectionDocuments.keys().next().value);
+  clickhouseProjectionDocuments.set(id,definition);
+  const uri=vscode.Uri.parse(clickhouseProjectionScheme+':/'+id+'/'+fileName+'.sql');
+  try{
+   const document=await vscode.workspace.openTextDocument(uri);
+   await vscode.window.showTextDocument(document,{preview:false});
+   return uri.toString();
+  }catch(error){clickhouseProjectionDocuments.delete(id);throw error;}
+ });
  command('rocketbrain.connections.test',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;const result=await manager.test({profile:r.profile,...credentials});await vscode.window.showInformationMessage('Verified '+result.database+' · '+result.serverVersion+(result.tls?' · TLS':'')+(result.transport?' · '+transportLabel(result.transport):''));return result;});
  command('rocketbrain.connections.reviewTlsTrust',async value=>{
   trusted();const row=await choose(value);if(!row)return;
@@ -1519,6 +1599,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   function publishSelection() {
    void vscode.commands.executeCommand('setContext', 'rocketbrain.connections.sourceSelected', Boolean(selectedDialogSource()));
+   void vscode.commands.executeCommand('setContext', 'rocketbrain.db.explorer.consoleSourceSelected',
+    isConsoleSource(database.selectedDatabaseExplorerItem?.()));
    publishConsoleAvailability();
   }
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), view.onDidChangeVisibility(publishSelection));
@@ -1575,6 +1657,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole', profileId);
    }
   });
+  command('rocketbrain.db.explorer.openSelectedDefaultConsole', () =>
+   openSelectedExplorerDefaultConsole({
+    selected:()=>database.selectedDatabaseExplorerItem?.(), mode:getMode,
+    trusted:()=>vscode.workspace.isTrusted, manager, jdbc,
+    sqlServer:sqlServerAdapter, oracle:oracleAdapter, clickhouse:clickhouseAdapter,
+    execute:(id,...args)=>vscode.commands.executeCommand(id,...args)
+   }));
   command('rocketbrain.connections.openFocusedDatabaseObject', () => {
    const focused = database.selectedDatabaseExplorerItem?.();
    if(focused?.kind==='oracle-object'&&focused.objectTarget)return vscode.commands.executeCommand(
@@ -1706,6 +1795,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();
    editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();
    sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();clickhouseAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
+   clickhouseProjectionDocuments.clear();
    for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};

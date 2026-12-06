@@ -144,7 +144,7 @@ function editMysqlProfile(row,patch){
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,clipboardProfile,
  jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,
- templateAdapter,schemaCatalog,database}={}) {
+ templateAdapter,schemaCatalog,database,connectSaved}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
@@ -157,7 +157,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   'dynamodb-local':dynamoDbLocalAdapter,'custom-jdbc':customJdbcAdapter});
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
-  appliedChanges=0,lastApply=null;
+  appliedChanges=0,lastApply=null,pendingConnection=null;
 
  function savedRows(){return registry.savedRows(isTrusted);}
  function savedDrivers(){return driverAdapter&&isTrusted()?driverAdapter.list():[];}
@@ -352,6 +352,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    restricted:!isTrusted(),busy,appliedChanges,
    customJdbcRouteAvailable:Boolean(driverAdapter&&customJdbcAdapter),
    lastApply:lastApply?clone(lastApply):null,
+   pendingConnection:pendingConnection?clone(pendingConnection):null,
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
     scope:row.scope||'project',
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
@@ -400,7 +401,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     saveTemplate:section==='Data Sources'&&!!chosen&&chosen.engine!=='mysql-family'&&chosen.engine!=='localdb'&&
      !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
     ![...drafts.values()].some(row=>row.engine==='localdb')&&
-    (removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
+    (Boolean(pendingConnection)||removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
      [...schemaDrafts.values()].some(schemaDirty)||
      [...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
     ok:!busy&&isTrusted()&&chosen?.engine!=='localdb',cancel:!busy}
@@ -409,7 +410,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  function problem(error,kind){
   const message=/^ROCKETBRAIN_JDBC(?:_|$)/u.test(error?.code||'')?safeJdbcError(error):
    (['ROCKETBRAIN_PROFILE','ROCKETBRAIN_DIALOG','ROCKETBRAIN_POSTGRESQL','ROCKETBRAIN_MYSQL_JDBC','ROCKETBRAIN_LOCAL_TRANSPORT','ROCKETBRAIN_DYNAMODB_LOCAL'].includes(error?.code)||
-   /^ROCKETBRAIN_(?:SQLITE|DUCKDB|ORACLE|H2|HSQLDB|COCKROACH|LOCALDB)_[A-Z_]+$/.test(error?.code||'')
+   /^ROCKETBRAIN_(?:SQLITE|DUCKDB|SQLSERVER|ORACLE|CLICKHOUSE|H2|HSQLDB|COCKROACH|LOCALDB)_[A-Z_]+$/.test(error?.code||'')
     ?String(error.message).slice(0,500):
     'The data source operation failed. Review the connection settings and try again.');
   return {kind,message};
@@ -422,7 +423,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
    drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();
-   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();closed=true;
+   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();
+   pendingConnection=null;closed=true;
    return {closed:true,applied:appliedChanges>0};
   }
   if(busy)throw Error('Wait for the current data source operation.');
@@ -839,6 +841,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='remove'){
    const row=current();if(!row)throw Error('Select a data source to remove.');
    const id=row.profile.id;
+   if(pendingConnection?.id===id)pendingConnection=null;
    schemaDrafts.delete(id);schemaIssues.delete(id);
    if(row.created){drafts.delete(id);engineLabels.delete(id);}
    else{removed.set(id,{revision:row.revision,engine:row.engine});drafts.delete(id);}
@@ -846,7 +849,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   }
   if(!['test','apply','ok'].includes(action))throw Error('Choose a data source dialog action.');
   busy=true;
-  let batchApplied=0;
+  let batchApplied=0,connectionFailed=false;
   try{
    if(action==='test'){
     const row=current();if(!row)throw Error('Select a data source to test.');
@@ -994,6 +997,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
       passwordPolicy:row.passwordPolicy,
       rememberPassword:row.passwordPolicy==='forever',verify:row.passwordPolicy==='forever'});
      drafts.delete(id);selected=result.id;appliedChanges++;batchApplied++;
+     if(connectSaved&&['postgresql','sqlserver','oracle','clickhouse'].includes(row.engine))
+      pendingConnection={id:result.id,revision:result.revision,engine:row.engine,draftId:id};
     }
     for(const [id,revision] of driverRemovals){
      await driverAdapter.remove({id,expectedRevision:revision});
@@ -1014,7 +1019,22 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      appliedChanges++;batchApplied++;
     }
     lastApply={...lastApply,applied:batchApplied};
-    if(action==='ok'){closed=true;drafts.clear();removed.clear();engineLabels.clear();
+    if(pendingConnection){
+     const pending=pendingConnection;
+     if(!registry.get(pending.engine)?.list().some(row=>
+       row.id===pending.id&&row.revision===pending.revision))
+      throw dialogFail('The saved data source changed before connecting. Reopen it.');
+     try{
+      await connectSaved({...pending,credential:credentials[pending.id]||credentials[pending.draftId]||{}});
+      pendingConnection=null;
+      lastApply.connected=true;
+     }catch(error){
+      dialogProblem=problem(error,'connection');
+      lastApply.connectionFailed=true;
+      connectionFailed=true;
+     }
+    }
+    if(action==='ok'&&!connectionFailed){closed=true;drafts.clear();removed.clear();engineLabels.clear();
      driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
      schemaDrafts.clear();schemaIssues.clear();
      return {closed:true,applied:true};}

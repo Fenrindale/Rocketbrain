@@ -8369,6 +8369,85 @@ test('File > New and Git or VCS route Clone through the same central dialog', as
     event[1] === 'rocketbrain.desktop.cloneRepositoryDialog').length, 3);
 });
 
+test('Java Home and File New Clone reuse the project parent across cancel, collision, and retry', async () => {
+  const requestedModes = [], cloneDestinations = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneDefaultParent': input => { requestedModes.push(input.productMode); return 'C:\\ConfiguredProjects'; },
+    'rocketbrain.cloneRepository': input => {
+      cloneDestinations.push(input.destination); return { status: 'failed', code: 'destination-exists' };
+    }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  const homeClone = descendants(workbench.homeSidebar)
+    .find(element => element.attributes.get('aria-label') === 'Clone Repository');
+  homeClone.click(); await flush(); await flush();
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  assert.equal(field('Clone into').value, 'C:\\ConfiguredProjects\\ledger');
+  action('Clone').click(); await flush(); await flush();
+  assert.deepEqual(cloneDestinations, ['C:\\ConfiguredProjects\\ledger']);
+  assert.equal(field('Clone into').value, cloneDestinations[0]);
+  assert.match(descendants(dialog()).find(element => element.className === 'rb-clone-status').textContent,
+    /destination already exists/i);
+  field('Clone into').value = 'D:\\Manual\\ledger'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.deepEqual(cloneDestinations, ['C:\\ConfiguredProjects\\ledger', 'D:\\Manual\\ledger']);
+  assert.equal(field('Clone into').value, 'D:\\Manual\\ledger');
+  action('Cancel').click();
+  assert.equal(dialog(), undefined);
+  const fileNew = workbench.menus.find(row => row.id?.id === 'RocketbrainFileNewMenu' &&
+    row.item.command?.title === 'Project from Version Control…');
+  assert.equal(fileNew?.item.command?.id, 'rocketbrain.desktop.cloneRepositoryDialog');
+  await workbench.commands.executeCommand(fileNew.item.command.id); await flush(); await flush();
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  assert.equal(field('Clone into').value, 'C:\\ConfiguredProjects\\ledger');
+  assert.deepEqual(requestedModes, ['intellij', 'intellij']);
+  action('Cancel').click();
+});
+
+test('a late Clone default cannot replace a typed or browsed destination, and DataGrip requests its own mode', async () => {
+  const pending = [], requests = [], pickerRequests = [];
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneDefaultParent': input => {
+      requests.push(input.productMode); return new Promise(resolve => { pending.push(resolve); });
+    },
+    'rocketbrain.pickCloneDestination': input => { pickerRequests.push(input); return 'D:\\PickedProjects'; }
+  } });
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = () => descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
+  const action = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  field('Clone into').value = 'D:\\Typed\\ledger'; field('Clone into').listeners.get('input')();
+  pending[0]('C:\\ConfiguredProjects'); await flush();
+  assert.equal(field('Clone into').value, 'D:\\Typed\\ledger');
+  action('Cancel').click();
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  field('URL').value = 'https://example.invalid/team/ledger.git'; field('URL').listeners.get('input')();
+  field('Choose parent folder').click(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(pickerRequests)), [{ productMode: 'intellij', currentParent: '' }]);
+  assert.equal(field('Clone into').value, 'D:\\PickedProjects\\ledger');
+  pending[1]('C:\\ConfiguredProjects'); await flush();
+  assert.equal(field('Clone into').value, 'D:\\PickedProjects\\ledger');
+  action('Cancel').click();
+  assert.deepEqual(requests, ['intellij', 'intellij']);
+
+  let dataGripMode;
+  const database = createWorkbench('datagrip', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneDefaultParent': input => { dataGripMode = input.productMode; return 'C:\\LegacyProjects'; }
+  } });
+  await database.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog'); await flush();
+  assert.equal(dataGripMode, 'datagrip');
+  const dataGripDialog = descendants(database.root).find(element => element.className === 'rb-clone-dialog');
+  const dataGripField = label => descendants(dataGripDialog).find(element => element.attributes.get('aria-label') === label);
+  dataGripField('URL').value = 'https://example.invalid/team/ledger.git';
+  dataGripField('URL').listeners.get('input')();
+  assert.equal(dataGripField('Clone into').value, 'C:\\LegacyProjects\\ledger');
+});
+
 test('Clone dialog shows publish retries instead of a stale checkout status', async () => {
   let finishClone;
   const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
@@ -10175,6 +10254,60 @@ test('Enterprise Clone shows safe account, list, search, and Git failure stages 
   action('Clone').click(); await flush(); await flush();
   assert.equal(status().textContent, 'The repository could not be cloned.');
   assert.doesNotMatch(status().textContent, /secret-token|private\.example/);
+});
+
+test('Enterprise Clone replaces only the selected account token and retains the repository and destination', async () => {
+  const server = 'https://ghe.example.invalid', selectedId = 'a'.repeat(64);
+  const repository = { name: 'team/project', url: `${server}/team/project.git` };
+  const logins = [], clones = [];
+  let attempted = false;
+  const workbench = createWorkbench('intellij', false, 0, [], { externalCommands: {
+    'rocketbrain.cloneKnownAccounts': () => ({ status: 'listed', accounts: [
+      { provider: 'githubEnterprise', server, accountLabel: 'Team', accountId: selectedId }
+    ] }),
+    'rocketbrain.cloneListRepositories': () => ({ status: 'listed', repositories: [repository] }),
+    'rocketbrain.cloneAuthenticate': request => { logins.push(request);
+      return logins.length === 1 ? { status: 'failed', code: 'account-identity-mismatch' } :
+        { status: 'connected', accountLabel: 'Team', accountId: selectedId }; },
+    'rocketbrain.cloneRepository': request => { clones.push(request);
+      if (!attempted) { attempted = true; return { status: 'failed', code: 'authentication-failed',
+        diagnostic: { phase: 'git-clone', category: 'authentication' } }; }
+      return { status: 'cancelled' }; },
+    'rocketbrain.cloneStatus': () => ({ phase: 'starting' })
+  } });
+  await workbench.commands.executeCommand('rocketbrain.desktop.cloneRepositoryDialog');
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+  const dialog = descendants(workbench.root).find(element => element.className === 'rb-clone-dialog');
+  const action = label => descendants(dialog).find(element => element.tag === 'button' && element.textContent === label);
+  const field = label => descendants(dialog).find(element => element.attributes.get('aria-label') === label);
+  const enterprise = descendants(dialog).find(element => element.className === 'rb-clone-tab' &&
+    descendants(element).some(child => child.textContent === 'GitHub Enterprise'));
+  enterprise.click(); await flush(); await flush();
+  action('team/project').click();
+  field('Clone into').value = 'C:\\Projects\\project'; field('Clone into').listeners.get('input')();
+  action('Clone').click(); await flush(); await flush();
+  assert.ok(action('Replace token…'));
+  action('Replace token…').click();
+  assert.equal(field('Server').value, server);
+  field('Token').value = 'wrong-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush();
+  assert.equal(logins[0].accountId, selectedId);
+  const status = descendants(dialog).find(element => element.className === 'rb-clone-status');
+  assert.match(status.textContent, /This token belongs to another account/);
+  assert.equal(field('Token').value, '');
+  field('Token').value = 'replacement-fixture-token'; field('Token').listeners.get('input')();
+  action('Log In').click(); await flush(); await flush(); await flush();
+  assert.equal(logins[1].accountId, selectedId);
+  assert.equal(logins[1].server, server);
+  assert.equal(field('Clone into').value, 'C:\\Projects\\project');
+  assert.equal(action('team/project').classList.contains('rb-clone-repository-selected'), true);
+  action('Clone').click(); await flush(); await flush();
+  assert.equal(clones.length, 2);
+  assert.equal(clones[1].url, repository.url);
+  assert.equal(clones[1].destination, 'C:\\Projects\\project');
+  assert.equal(clones[1].accountId, selectedId);
+  assert.doesNotMatch(JSON.stringify(clones), /replacement-fixture-token|wrong-fixture-token/);
 });
 
 test('Enterprise Clone explains an SSO restricted repository list without showing its server header', async () => {
@@ -12926,7 +13059,10 @@ test('SQL Server Default dialog places host, authentication, database and local 
       return { sessionId: 'sqlserver-central-session', ...session.snapshot() };
     },
     'rocketbrain.connections.dialogAction'(request) {
-      if (request.action === 'apply' || request.action === 'ok') assert.equal(Object.keys(request.credentialsById).length, 0);
+      if (request.action === 'apply' || request.action === 'ok') {
+        assert.equal(Object.keys(request.credentialsById).length, 1);
+        assert.equal(request.credentialsById[session.snapshot().selectedId].password, 'one-time');
+      }
       return session.dispatch(request);
     },
     'rocketbrain.connections.sqlServerPickDriverJar'() { return 'C:\\drivers\\mssql-jdbc.jar'; }

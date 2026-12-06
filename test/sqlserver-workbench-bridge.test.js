@@ -83,3 +83,29 @@ test('Ctrl+Enter query command delegates an attached SQL Server console before M
     await fs.rm(folder, { recursive: true, force: true });
   }
 });
+
+test('an unbound provider default SQL file cannot fall through to the active MySQL runner', async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-provider-file-'));
+  const file = path.join(folder, 'global-storage', 'provider-query-consoles', 'sqlserver',
+    '4cd0c83a-629e-4870-852b-98a12f8ca589', 'console.sql');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, 'SELECT 1;\n');
+  const shell = workstation(folder, new Map());
+  shell.vscode.window.createStatusBarItem = () => ({ show() {}, hide() {}, dispose() {} });
+  class ProjectTree { refresh() {} dispose() {} }
+  class BoundSchemaTree extends SchemaTree { constructor(state) { super(state, shell.vscode); } }
+  const api = await registerDatabaseWorkbench(shell.context, shell.vscode, ProjectTree, BoundSchemaTree,
+    () => false, () => false, { sampleData: false, datasetWorkflows: false });
+  try {
+    const document = await shell.vscode.workspace.openTextDocument(shell.vscode.Uri.file(file));
+    await shell.vscode.window.showTextDocument(document);
+    assert.equal(await shell.run('rocketbrain.runQuery'), undefined);
+    assert.match(shell.errors.at(-1), /from Database Explorer to bind its current data source/u);
+    api.attachSqlServerQueryRunner(async () => ({ handled: true, result: 'bound-provider-result' }));
+    assert.equal(await shell.run('rocketbrain.runQuery'), 'bound-provider-result');
+    assert.equal(shell.errors.length, 1);
+  } finally {
+    await api.dispose();
+    await fs.rm(folder, { recursive: true, force: true });
+  }
+});

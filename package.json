@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.299.0",
+  "version": "0.300.0",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -1915,6 +1915,7 @@
       { "command": "rocketbrain.db.explorer.disconnectSource", "title": "Deactivate Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.removeSource", "title": "Remove Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.newConsole", "title": "New Query Console", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(terminal)" },
+      { "command": "rocketbrain.db.explorer.openSelectedDefaultConsole", "title": "Open Default Query Console", "category": "Database Explorer", "enablement": "isWorkspaceTrusted" },
       { "command": "rocketbrain.db.explorer.refresh", "title": "Refresh Selected Database Object", "category": "Database Explorer", "enablement": "isWorkspaceTrusted", "icon": "$(refresh)" },
       { "command": "rocketbrain.db.explorer.forceRefresh", "title": "Force Refresh Selected Data Source", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
       { "command": "rocketbrain.db.explorer.copyDdl", "title": "Copy DDL to Clipboard", "category": "Database Explorer", "enablement": "isWorkspaceTrusted && rocketbrain.mysqlConnected" },
@@ -3154,6 +3155,7 @@
       { "command": "rocketbrain.sql.documentationFromExplorer", "key": "ctrl+q", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.db.explorer.drop", "key": "delete", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && rocketbrain.databaseDroppableSelected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.db.explorer.removeSource", "key": "delete", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.db.explorer.profileSelected && isWorkspaceTrusted && !inputFocus && !inQuickOpen" },
+      { "command": "rocketbrain.db.explorer.openSelectedDefaultConsole", "key": "f4", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.db.explorer.consoleSourceSelected && isWorkspaceTrusted && !inputFocus && !inQuickOpen" },
       { "command": "rocketbrain.db.explorer.diagram", "key": "ctrl+alt+shift+u", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.db.explorer.diagramPopup", "key": "ctrl+alt+u", "when": "rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.databases && listFocus && rocketbrain.mysqlConnected && !rocketbrain.offlineMetadataActive && isWorkspaceTrusted && !inputFocus" },
       { "command": "rocketbrain.project.previousView", "key": "alt+left", "when": "rocketbrain.workspaceMode == intellij && focusedView == rocketbrain.project && listFocus && !inputFocus && rocketbrain.project.groupTabs == false" },
@@ -4618,7 +4620,7 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "Initial directory for File > Open and new Java projects. Leave blank to use IdeaProjects or the home directory for new projects."
+          "description": "Initial directory for File > Open, Java Clone, and new Java projects. Leave blank to use IdeaProjects or the home directory for new projects."
         },
         "rocketbrain.java.newProject.defaultBuildSystem": {
           "type": "string",

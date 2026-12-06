@@ -57,7 +57,17 @@
 
 이 항목은 연결 설정 탭 바깥이지만, **ClickHouse를 DataGrip과 동등한 공급자로 판정하기 위한 필수 관문**이다. [DataGrip 2026.3 ClickHouse의 DBMS-specific features](https://www.jetbrains.com/help/datagrip/2026.3/clickhouse.html)는 projection을 테이블 아래 `projections` 그룹으로 표시하고, 더블클릭하면 읽기 전용 DDL을 연다고 명시한다. SQL의 projection 이름에서 `Ctrl+B`는 정의로 이동, `Alt+F7`은 사용처 찾기, `Shift` 두 번은 이름 검색으로 이어진다.
 
-현재 Rocketbrain ClickHouse 트리는 프로필 바로 아래에 테이블·뷰를 놓고 객체 아래에는 컬럼만 만든다([트리 소스](../src/db/clickhouse-profile-tree.js#L28)). ClickHouse 어댑터도 관찰 객체의 테이블 종류와 컬럼만 다루며 projection 메타데이터·DDL·참조 색인을 수집하지 않는다([어댑터](../src/db/clickhouse-dialog-adapter.js#L169)). 따라서 **projection 그룹, 읽기 전용 DDL, Ctrl+B, Alt+F7, Shift 두 번 연계는 모두 미구현**으로 남긴다. SQL 파서의 `projection` 변수는 SELECT 목록을 뜻하며 ClickHouse projection 기능의 구현 근거가 아니다([SQL 검증](../src/db/clickhouse-dialog-adapter.js#L18)). 원본·설치본 키 입력 결과는 아직 관찰하지 않았다.
+현재 Rocketbrain은 관찰된 테이블의 `system.projections` 행을 최대 64개까지 조회하고, 반환된 행만 테이블 아래 `projections` 그룹에 넣는다([카탈로그 조회](../src/db/clickhouse-projection-catalog.js), [트리](../src/db/clickhouse-profile-tree.js)). projection을 열면 서버의 `query` 열을 확인하고 읽기 전용 문서에 정의 조각을 표시한다([어댑터](../src/db/clickhouse-dialog-adapter.js), [문서 공급자](../src/db/connection-profiles-vscode.js)). `query`가 없거나 권한이 거부되면 DDL을 추정하지 않는다. 단순 ASCII 데이터베이스·테이블 이름만 이 조회에 허용하므로 그 밖의 식별자는 `Projections unavailable`로 표시한다. 이는 **소스·헤드리스 가짜 JDBC worker 검증**이며 실제 ClickHouse 서버, 원본 DataGrip 화면, Rocketbrain 설치본은 아직 확인하지 않았다.
+
+| Projection 동작 | 현재 판정 | 남은 요구사항 |
+| --- | --- | --- |
+| 테이블 하위 `projections` 그룹 | 소스·헤드리스 시험 구현 | 실제 서버/설치본에서 하위 노드·권한 오류·복수 projection 확인 |
+| 더블클릭 → 읽기 전용 DDL | projection 노드의 열기 명령과 읽기 전용 문서는 소스·헤드리스 시험 구현. `system.projections.query`로 정의 조각만 표시하며 전체 `CREATE TABLE`과 추가 설정을 복원하지 않음 | 설치본에서 더블클릭 입력 자체와 원본의 문서 형식·표시 위치 대조, 실서버 정의 확인 |
+| SQL 이름 `Ctrl+B` → 정의 | **미구현** | SQL 편집기의 projection 식별자 인식과 탐색기 정의 연계 |
+| `Alt+F7` → 사용처 | **미구현** | projection 참조 색인 및 결과 팝업 |
+| `Shift` 두 번 → 이름 검색 | **미구현** | projection 이름을 통합 검색 색인에 포함 |
+
+SQL 파서의 `projection` 변수는 SELECT 목록을 뜻하며 ClickHouse projection 기능의 구현 근거가 아니다([SQL 검증](../src/db/clickhouse-dialog-adapter.js#L18)).
 
 ## 6. 다음 구현 우선순위
 

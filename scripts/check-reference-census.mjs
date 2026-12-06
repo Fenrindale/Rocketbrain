@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { checkDatagrip75FlowMap } from './build-datagrip-75-flow-map-158.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = name => JSON.parse(readFileSync(path.join(root, 'docs', name), 'utf8'));
@@ -111,6 +112,7 @@ const currentBodyCoverage = new Set([
 sameIds(currentTopics.topics.map(row => row.url), currentBodyCoverage,
   'IntelliJ 2026.3 current topic body-record coverage');
 assert.equal(datagripTopics.rows.length, 557);
+checkDatagrip75FlowMap();
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
 assert.equal(datagripTopics.counts.officialBodyChecked + datagripTopics.counts.officialLeadOnlyChecked + datagripTopics.counts.titleOnly, datagripTopics.rows.length);

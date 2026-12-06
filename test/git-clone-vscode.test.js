@@ -35,13 +35,18 @@ function harness(options = {}) {
       registerCommand: (name, fn) => { commands.set(name, fn); return { dispose() { commands.delete(name); } }; },
       executeCommand: async (...args) => { calls.push(args); return options.commandResult?.(...args); }
     },
-    window: { showOpenDialog: async () => [{ fsPath: path.join(os.tmpdir(), 'projects') }] },
+    window: { showOpenDialog: async dialogOptions => {
+      options.onShowOpenDialog?.(dialogOptions);
+      return [{ fsPath: path.join(os.tmpdir(), 'projects') }];
+    } },
     workspace: { workspaceFolders: options.workspaceFolders === undefined ? [{ uri: 'fixture-project' }] :
       options.workspaceFolders,
       getConfiguration: section => section === 'rocketbrain.github' ? {
         get: key => key === 'cloneUsingSsh' ? options.cloneUsingSsh === true : undefined
       } : section === 'rocketbrain.git' ? {
         get: key => key === 'executablePath' ? options.gitExecutablePath : undefined
+      } : section === 'rocketbrain.java.newProject' ? {
+        get: key => key === 'defaultParent' ? options.javaDefaultProjectParent : undefined
       } : undefined },
     authentication: { getSession: options.getSession || (async () => undefined) }
   };
@@ -55,6 +60,41 @@ function deferred() {
   const promise = new Promise(done => { resolve = done; });
   return { promise, resolve };
 }
+
+test('Java Clone uses the configured project parent while DataGrip and legacy calls keep their default', async () => {
+  const parent = path.join(os.tmpdir(), 'rocketbrain-custom-projects');
+  const host = harness({ javaDefaultProjectParent: parent });
+  try {
+    assert.equal(await host.execute('rocketbrain.cloneDefaultParent', { productMode: 'intellij' }), parent);
+    assert.equal(await host.execute('rocketbrain.cloneDefaultParent', { productMode: 'datagrip' }),
+      path.join(os.homedir(), 'IdeaProjects'));
+    assert.equal(await host.execute('rocketbrain.cloneDefaultParent'),
+      path.join(os.homedir(), 'IdeaProjects'));
+  } finally { host.registration.dispose(); }
+  const invalid = harness({ javaDefaultProjectParent: 'relative/projects' });
+  try {
+    assert.equal(await invalid.execute('rocketbrain.cloneDefaultParent', { productMode: 'intellij' }),
+      path.join(os.homedir(), 'IdeaProjects'));
+  } finally { invalid.registration.dispose(); }
+});
+
+test('Java Clone Browse opens in its existing parent without changing the DataGrip folder picker', async () => {
+  const dialogs = [];
+  const host = harness({ javaDefaultProjectParent: os.tmpdir(),
+    onShowOpenDialog: options => dialogs.push(options) });
+  try {
+    await host.execute('rocketbrain.pickCloneDestination', { productMode: 'intellij',
+      currentParent: os.tmpdir() });
+    assert.equal(dialogs.at(-1).defaultUri.fsPath, path.resolve(os.tmpdir()));
+    await host.execute('rocketbrain.pickCloneDestination', { productMode: 'intellij',
+      currentParent: path.join(os.tmpdir(), 'not-created-rocketbrain-clone-parent') });
+    assert.equal(dialogs.at(-1).defaultUri.fsPath, path.resolve(os.tmpdir()),
+      'a missing current parent falls back to the saved Java setting');
+    await host.execute('rocketbrain.pickCloneDestination', { productMode: 'datagrip',
+      currentParent: os.tmpdir() });
+    assert.equal('defaultUri' in dialogs.at(-1), false);
+  } finally { host.registration.dispose(); }
+});
 
 test('account authentication and repository listing use token only in headers and SecretStorage', async () => {
   const requests = [];
@@ -878,6 +918,49 @@ test('selected Enterprise identity supplies the clone token and a direct clone n
       /^GIT_CONFIG_VALUE_\d+$/.test(key) && value.startsWith('AUTHORIZATION: Basic '))[1];
     assert.ok(Buffer.from(selectedHeader.slice('AUTHORIZATION: Basic '.length), 'base64')
       .toString('utf8').endsWith(':second-fixture-token'));
+  } finally { app.registration.dispose(); }
+});
+
+test('replacing an Enterprise token requires the same selected identity and preserves other account secrets', async () => {
+  const provider = 'githubEnterprise', server = 'https://ghe.example.invalid';
+  const firstId = accountId(provider, server, 'first-user');
+  const secondId = accountId(provider, server, 'second-user');
+  const firstScope = accountScope(provider, server, firstId);
+  const secondScope = accountScope(provider, server, secondId);
+  const secrets = new Map([[firstScope, 'old-fixture-token'], [secondScope, 'other-fixture-token']]);
+  const globalValues = new Map([['rocketbrain.clone.accounts.v2', [
+    { id: firstId, provider, server, accountLabel: 'first-user' },
+    { id: secondId, provider, server, accountLabel: 'second-user' }
+  ]]]);
+  const clones = [];
+  const app = harness({ secrets, globalValues,
+    fetch: async (_url, init) => ({ ok: true, status: 200, json: async () => ({
+      login: init.headers.Authorization === 'Bearer replacement-fixture-token' ? 'first-user' : 'second-user'
+    }) }),
+    runClone: async (request, options) => { clones.push({ request, options });
+      return { status: 'cloned', destination: request.destination, opened: false }; }
+  });
+  try {
+    const mismatch = await app.execute('rocketbrain.cloneAuthenticate', { provider, server,
+      accountId: firstId, token: 'other-fixture-token', rememberToken: true });
+    assert.equal(mismatch.code, 'account-identity-mismatch');
+    assert.equal(secrets.get(firstScope), 'old-fixture-token');
+    assert.equal(secrets.get(secondScope), 'other-fixture-token');
+    const replaced = await app.execute('rocketbrain.cloneAuthenticate', { provider, server,
+      accountId: firstId, token: 'replacement-fixture-token', rememberToken: true });
+    assert.deepEqual(replaced, { status: 'connected', accountLabel: 'first-user', accountId: firstId });
+    assert.equal(secrets.get(firstScope), 'replacement-fixture-token');
+    assert.equal(secrets.get(secondScope), 'other-fixture-token');
+    const result = await app.execute('rocketbrain.cloneRepository', { provider, server,
+      accountId: firstId, credentialMode: 'account', url: `${server}/team/project.git`,
+      destination: path.join(os.tmpdir(), 'rocketbrain-replaced-token-fixture') });
+    assert.equal(result.status, 'cloned');
+    const header = Object.entries(clones[0].options.env).find(([key, value]) =>
+      /^GIT_CONFIG_VALUE_\d+$/.test(key) && value.startsWith('AUTHORIZATION: Basic '))[1];
+    assert.ok(Buffer.from(header.slice('AUTHORIZATION: Basic '.length), 'base64')
+      .toString('utf8').endsWith(':replacement-fixture-token'));
+    assert.doesNotMatch(JSON.stringify(await app.execute('rocketbrain.cloneStatus')),
+      /replacement-fixture-token|other-fixture-token/);
   } finally { app.registration.dispose(); }
 });
 
