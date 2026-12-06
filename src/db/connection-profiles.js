@@ -427,7 +427,8 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
     let transferred = false;
     try {
      guard(ticket);
-     const opened = await openProfileConsole(prepared.config, { fileUri: input.fileUri });
+     const opened = await openProfileConsole(prepared.config,
+      { fileUri: input.fileUri, right: input.right === true, preview: input.preview === true });
      transferred = true;
      guard(ticket);
       if (record.passwordPolicy === 'forSession') sessionPasswords.set(record.profile.id, pass);

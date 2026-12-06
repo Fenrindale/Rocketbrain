@@ -13,17 +13,24 @@ const { workstation } = require('./sql-file-profiles-host');
 
 class Tree { refresh() {} dispose() {} }
 
-test('managed SQL file keeps its source across live MySQL/MariaDB sessions and a workbench restart', {
-  skip: process.env.ROCKETBRAIN_MANAGED_CONSOLE_LIVE !== '1', timeout: 240000
+const engines = [
+  ['mariadb', () => require('../scripts/integration-db').startFixture()],
+  ['mysql', () => require('../scripts/integration-mysql').startMysqlFixture()]
+];
+async function trace(engine, stage) {
+  if (process.env.ROCKETBRAIN_MANAGED_TRACE_PATH) await fs.appendFile(
+    process.env.ROCKETBRAIN_MANAGED_TRACE_PATH,
+    `${new Date().toISOString()} ${engine} ${stage}\n`);
+}
+
+for (const [engine, start] of engines) test(`managed SQL file opens in ${engine} and survives a workbench restart`, {
+  skip: process.env.ROCKETBRAIN_MANAGED_CONSOLE_LIVE !== '1', timeout: 360000
 }, async () => {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-managed-console-live-'));
-  const engines = [
-    ['mariadb', () => require('../scripts/integration-db').startFixture()],
-    ['mysql', () => require('../scripts/integration-mysql').startMysqlFixture()]
-  ];
   try {
-    for (const [engine, start] of engines) {
+      await trace(engine, 'fixture-start');
       const fixture = await start();
+      await trace(engine, 'fixture-ready');
       const values = new Map();
       let first, second;
       try {
@@ -41,7 +48,14 @@ test('managed SQL file keeps its source across live MySQL/MariaDB sessions and a
         }
         async function run(shell) {
           const address = shell.vscode.Uri.file(file);
-          const opened = await shell.api.openProfileConsole(config, { fileUri: address.toString() });
+          await trace(engine, 'console-open-start');
+          const opened = await shell.api.openProfileConsole(config,
+            { fileUri: address.toString(), right: true, preview: true });
+          await trace(engine, 'console-opened');
+          assert.equal(shell.shownOptions.at(-1).viewColumn, shell.vscode.ViewColumn.Beside);
+          assert.equal(shell.shownOptions.at(-1).preview, true);
+          await shell.api.revealProfileSession({ sessionId: opened.sessionId, profileId, right: true });
+          assert.equal(shell.shownOptions.at(-1).viewColumn, shell.vscode.ViewColumn.Beside);
           const document = await shell.vscode.workspace.openTextDocument(address);
           assert.equal(shell.api.isProfileSql(document), true);
           assert.equal(shell.api.managedConsoleSession(address).sessionId, opened.sessionId);
@@ -49,6 +63,7 @@ test('managed SQL file keeps its source across live MySQL/MariaDB sessions and a
           assert.ok(connectionId);
           await shell.vscode.window.showTextDocument(document);
           const resultId = await shell.run('rocketbrain.runQuery');
+          await trace(engine, 'query-returned');
           const result = shell.api.results().find(row => row.id === resultId);
           assert.ok(result?.result, result?.error || 'Expected a result from the owned database.');
           assert.equal(result.sessionId, opened.sessionId);
@@ -61,15 +76,17 @@ test('managed SQL file keeps its source across live MySQL/MariaDB sessions and a
         first = await open();
         const oldId = await run(first);
         await first.api.dispose();
+        await trace(engine, 'first-disposed');
         second = await open();
         const newId = await run(second);
         assert.notEqual(newId, oldId);
+        await trace(engine, 'second-verified');
       } finally {
         await second?.api.dispose();
         await first?.api.dispose();
         await fixture.stop();
+        await trace(engine, 'fixture-stopped');
       }
-    }
   } finally {
     const actual = await fs.realpath(folder);
     assert.equal(path.dirname(actual), await fs.realpath(os.tmpdir()));

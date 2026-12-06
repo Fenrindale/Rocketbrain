@@ -145,7 +145,10 @@ function credentials(value) {
       typeof value.password !== 'string' || Buffer.byteLength(value.password) > 16384 || value.password.includes('\0')) {
     throw fail('CONNECTION', 'Enter a bounded JDBC URL, user name and password.');
   }
-  return { url: value.url, user: value.user, password: value.password };
+  const noAuth = value.authMode === 'no-auth';
+  if (noAuth && (value.user !== '' || value.password !== ''))
+    throw fail('CONNECTION', 'No auth cannot send a JDBC user name or password.');
+  return { url: value.url, user: value.user, password: value.password, noAuth };
 }
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
@@ -335,13 +338,15 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
     const result = await execute(java, operation, paths.folder, [profile.sha256, driver, auth.url, auth.user, auth.password, operation,
       payload, ...names,
       maxRows, approved.length - 1, ...approved.slice(1).map(item => item.sha256),
-      profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel], signal, onDriverLog);
+       profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel,
+       auth.noAuth ? '1' : '0'], signal, onDriverLog);
     return request ? normalizePostgreSqlPlan({ ...result, database: profile.postgresql.database, request, measured }) : result;
   });
 }
 
-// A session owns exactly one JVM and JDBC connection. Requests are serialized,
-// read-only, bounded, and rolled back by the worker before the next request.
+// A session owns exactly one JVM and JDBC connection. Requests are serialized
+// and bounded. Transactional drivers are rolled back before the next request;
+// ClickHouse is auto-commit only and requires a least-privilege database account.
 async function openJdbcSession({ javaHome, profile, credential, signal }) {
   if (signal?.aborted) throw fail('CANCELLED', 'JDBC connection cancelled.');
   if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');
@@ -433,6 +438,7 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
       child.stdin.write(lines.join('\n') + '\n');
     });
     const opening = [ 'RBJDBCSESSION1', profile.sha256, driver, auth.url, auth.user, auth.password,
+      auth.noAuth ? '1' : '0',
       approved.length - 1, ...approved.slice(1).map(item => item.sha256) ];
     const catalog = await frame('catalog', [opening[0], ...opening.slice(1).map(wire)], signal);
     let closing = false, closingPromise;

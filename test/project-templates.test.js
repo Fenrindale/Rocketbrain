@@ -149,6 +149,31 @@ test('desktop commands gate save on trusted selected local folder and reuse a te
     '<project><artifactId>original</artifactId></project>');
 });
 
+test('new Java project location picker starts at the chosen parent or saved project default', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-new-project-picker-'));
+  t.after(() => fs.rm(root, {recursive: true, force: true}));
+  const chosen = path.join(root, 'chosen');
+  await fs.mkdir(chosen);
+  const dialogs = [], handlers = new Map();
+  const vscode = {
+    Uri: {file: fsPath => ({fsPath})},
+    workspace: {getConfiguration: section => {
+      assert.equal(section, 'rocketbrain.java.newProject');
+      return {get: key => key === 'defaultParent' ? root : undefined};
+    }},
+    window: {async showOpenDialog(options) {dialogs.push(options); return undefined;}},
+    commands: {registerCommand(id, handler) {handlers.set(id, handler); return {dispose() {handlers.delete(id);}};}}
+  };
+  const registration = registerNewProject(vscode);
+  t.after(() => registration.dispose());
+  await handlers.get(COMMANDS.pickParent)(chosen);
+  assert.equal(dialogs.at(-1).defaultUri.fsPath, chosen);
+  await handlers.get(COMMANDS.pickParent)();
+  assert.equal(dialogs.at(-1).defaultUri.fsPath, root);
+  await handlers.get(COMMANDS.pickParent)(path.join(root, 'missing'));
+  assert.equal(dialogs.at(-1).defaultUri.fsPath, root, 'stale wizard location falls back to the saved default');
+});
+
 test('template capture refuses links that could escape the selected project', async t => {
   const {root, storage, source} = await fixture(t);
   const outside = path.join(root, 'outside');

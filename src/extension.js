@@ -140,6 +140,7 @@ async function activate(context) {
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis });
+  if (desktop) database.setProjectSpecialFilesProvider(dataGripFiles.projectProvider);
   const dataGripFileScopes = require('./db/scopes-vscode').registerDataGripFileScopes(context, vscode,
     { getMode: () => workspaceMode });
   require('./db/todo-vscode').registerDataGripTodo(context, vscode,
@@ -165,7 +166,8 @@ async function activate(context) {
   database.setResultObjectDefinition(objectSources.definition);
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
-  const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode, { database, objectSources, desktop });
+  const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode,
+    { database, objectSources, sqlite, duckdb, dbConnections, desktop });
   dbConnections.attachSchemaCatalog(schemaCatalog);
   database.setCatalogReveal(schemaCatalog.reveal);
   database.attachSchemaCatalog(schemaCatalog);
@@ -198,7 +200,8 @@ async function activate(context) {
     getMode: () => workspaceMode, desktop
   });
   if (desktop) require('./desktop-editor-shortcuts').registerDesktopEditorShortcuts(vscode, context,
-    { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options) });
+    { getSqlOptions: () => sqlAnalysis?.snapshot(), inspectJavaSurround: async options => activeJavaSourceAnalysis?.inspectSurround(options),
+      onScratchCreated: () => dataGripFiles.refresh() });
   context.subscriptions.push(navigation);
   if (desktop) context.subscriptions.push(require('./desktop-recent-working-tree').registerRecentWorkingTreeChanges(vscode));
   if (desktop) context.subscriptions.push(require('./bookmarks-vscode').registerBookmarks(vscode, context));
@@ -269,6 +272,7 @@ async function activate(context) {
   const javaUtilities = require('./java/utilities-vscode').registerJavaUtilities(context, vscode, { java });
   activeJavaUtilities = javaUtilities;
   context.subscriptions.push(javaUtilities);
+  if (desktop) database.setProjectJavaScratchSource(javaUtilities);
   const springRegistration = require('./spring/registration-trace-vscode').registerSpringRegistrationTrace(context, vscode);
   const springProjects=require('./spring/project-vscode').registerSpringProjectTools(context,vscode,{java});activeSpringProjects=springProjects;
   const javaTesting=require('./java/testing-vscode').registerJavaTesting(context,vscode,{java,backgroundTasks});

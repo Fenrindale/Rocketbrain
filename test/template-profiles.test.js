@@ -19,6 +19,11 @@ const run=promisify(execFile),config=process.env.ROCKETBRAIN_JAVA_TEST_CONFIG;
 const marker='한글 "quoted" \\u000a ${name}';
 const year=()=>new Date().getUTCFullYear();
 const uri=file=>({scheme:'file',fsPath:file,toString:()=>pathToFileURL(file).href});
+class EventEmitter {
+  event=()=>({dispose(){}});
+  fire() {}
+  dispose() {}
+}
 
 async function temporary(t) {
   const parent=await fs.realpath(os.tmpdir()),root=await fs.mkdtemp(path.join(parent,'rb-template-'));
@@ -58,7 +63,7 @@ test('normal file-template prompts use scoped defaults, allow no header and refu
   const commands=new Map(),messages=[];
   let mode='create',shown;
   const documentSettings={get:(name,fallback)=>configured[name]??fallback};
-  const vscode={Uri:{file:uri},workspace:{isTrusted:true,workspaceFolders:[{name:'fixture',uri:uri(root)}],
+  const vscode={EventEmitter,Uri:{file:uri},workspace:{isTrusted:true,workspaceFolders:[{name:'fixture',uri:uri(root)}],
     getConfiguration:()=>documentSettings,findFiles:async()=>[uri(pom)],textDocuments:[],
     openTextDocument:async target=>({uri:target,getText:()=>fs.readFile(target.fsPath,'utf8')})},
   window:{createOutputChannel:()=>({dispose(){}}),async showTextDocument(doc){shown=doc;},

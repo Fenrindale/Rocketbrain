@@ -12,7 +12,7 @@ const VIEW_MODES = Object.freeze(['project', 'packages', 'projectFiles', 'openFi
 const DEFAULT_OPTIONS = Object.freeze({
   modules: false, excludedFiles: false, compactMiddlePackages: true,
   members: false, flattenPackages: false, abbreviateQualifiedNames: false, libraryContents: false,
-  fileDetails: false, foldersOnTop: true,
+  fileDetails: false, foldersOnTop: true, scratchesAndConsoles: true,
   sortBy: 'name', previewTab: false, openSingleClick: false,
   alwaysSelectOpenedFile: false
 });
@@ -85,7 +85,13 @@ class ProjectTree {
     this.fileNesting = normalizeFileNesting();
     this.sourceRoots = sourceRoots;
     this.importedProjects = importedProjects;
+    this.specialFilesProvider = undefined;
+    this.specialFilesChanges = undefined;
+    this.javaScratchSource = undefined;
+    this.javaScratchChanges = undefined;
+    this.javaScratchMigrationWarned = false;
     this.activateCommand = 'vscode.open';
+    this.specialActivateCommand = 'rocketbrain.project.activateSpecial';
     this.libraryOpenCommand = 'rocketbrain.project.openLibraryEntry';
     this.libraryIndex = new Map();
     this.memberState = new Map();
@@ -111,6 +117,89 @@ class ProjectTree {
 
   getTreeItem(item) { return item; }
   getParent(item) { return item.parent; }
+
+  setSpecialFilesProvider(provider) {
+    this.specialFilesChanges?.dispose();
+    this.specialFilesProvider = provider;
+    this.specialFilesChanges = provider?.onDidChangeTreeData?.(() => {
+      if (!this.disposed) this.events.fire();
+    });
+    this.refresh();
+  }
+
+  setJavaScratchSource(source) {
+    this.javaScratchChanges?.dispose();
+    this.javaScratchSource = source;
+    this.javaScratchMigrationWarned = false;
+    this.javaScratchChanges = source?.onDidChangeScratch?.(() => {
+      if (!this.disposed) this.events.fire();
+    });
+    this.refresh();
+  }
+
+  specialFilesNode(parent) {
+    const row = new this.vscode.TreeItem('Scratches and Consoles',
+      this.vscode.TreeItemCollapsibleState.Collapsed);
+    row.id = 'rocketbrain.project.specialFiles';
+    row.kind = 'special';
+    row.nodeKind = 'specialFiles';
+    row.viewMode = 'project';
+    row.specialFilesProvider = this.specialFilesProvider;
+    row.contextValue = 'rocketbrain.dbFiles.special';
+    row.parent = parent;
+    return row;
+  }
+
+  specialFilesChild(row, parent) {
+    const item = Object.assign(new this.vscode.TreeItem(row.label, row.collapsibleState), row);
+    item.nodeKind = 'specialFiles';
+    item.viewMode = 'project';
+    item.specialFilesProvider = parent.specialFilesProvider;
+    item.parent = parent;
+    if (['file', 'console'].includes(item.kind) && item.resourceUri) item.command = {
+      command: this.specialActivateCommand, title: 'Open Scratch or Console', arguments: [item]
+    };
+    return item;
+  }
+
+  async specialFilesChildren(parent) {
+    const active = () => !this.disposed && this.viewMode === 'project' &&
+      this.options.scratchesAndConsoles && this.specialFilesProvider &&
+      parent?.specialFilesProvider === this.specialFilesProvider;
+    if (!active()) return [];
+    const rows = (await this.specialFilesProvider.getChildren(parent) || [])
+      .map(row => this.specialFilesChild(row, parent));
+    if (!active()) return [];
+    if (parent.kind !== 'scratches' || !this.javaScratchSource) return rows;
+    if (this.vscode.workspace.isTrusted && this.javaScratchSource.migrateScratches) {
+      try { await this.javaScratchSource.migrateScratches(); }
+      catch (error) {
+        if (!this.javaScratchMigrationWarned) {
+          this.javaScratchMigrationWarned = true;
+          void Promise.resolve(this.vscode.window.showWarningMessage?.(
+            'Java scratch files could not be copied to shared storage: ' + error.message)).catch(() => {});
+        }
+      }
+    }
+    if (!active()) return [];
+    const scratchUris = await this.javaScratchSource.listScratchFiles();
+    if (!active()) return [];
+    const javaRows = scratchUris.map(uri => {
+      const row = new this.vscode.TreeItem(path.basename(uri.fsPath),
+        this.vscode.TreeItemCollapsibleState.None);
+      row.id = uri.toString();
+      row.kind = 'file';
+      row.nodeKind = 'specialFiles';
+      row.viewMode = 'project';
+      row.specialFilesProvider = parent.specialFilesProvider;
+      row.contextValue = 'rocketbrain.project.javaScratch';
+      row.resourceUri = uri;
+      row.parent = parent;
+      row.command = { command: this.specialActivateCommand, title: 'Open Java Scratch', arguments: [row] };
+      return row;
+    });
+    return [...rows, ...javaRows].sort((left, right) => String(left.label).localeCompare(String(right.label)));
+  }
 
   getState() { return { viewMode: this.viewMode, options: { ...this.options },
     fileNesting: normalizeFileNesting(this.fileNesting),
@@ -553,9 +642,12 @@ class ProjectTree {
         libraries.contextValue = 'rocketbrain.project.externalLibraries';
         roots.push(libraries);
       }
+      if (this.viewMode === 'project' && roots.length && this.options.scratchesAndConsoles &&
+          this.specialFilesProvider) roots.push(this.specialFilesNode());
       return roots;
     }
     try {
+      if (parent.nodeKind === 'specialFiles') return this.specialFilesChildren(parent);
       if (parent.nodeKind === 'nestedParent') return [
         ...(parent.nestedChildren || []),
         ...(parent.nestedMemberFile ? this.memberRows(parent,
@@ -664,6 +756,8 @@ class ProjectTree {
     clearTimeout(this.memberReadyTimer); this.memberReadyTimer = undefined;
     for (const timer of this.memberRefreshTimers.values()) clearTimeout(timer);
     this.memberRefreshTimers.clear(); this.memberChanges?.dispose();
+    this.specialFilesChanges?.dispose();
+    this.javaScratchChanges?.dispose();
     this.events.dispose();
   }
 }

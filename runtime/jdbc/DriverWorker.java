@@ -211,8 +211,21 @@ class DriverWorker {
         return "postgresql".equals(metadata.getDatabaseProductName().toLowerCase(Locale.ROOT));
     }
 
+    static boolean isClickHouse(DatabaseMetaData metadata) throws SQLException {
+        return "clickhouse".equals(metadata.getDatabaseProductName().toLowerCase(Locale.ROOT));
+    }
+
+    static void rollbackReadOnly(Connection connection, DatabaseMetaData metadata) throws SQLException {
+        // ClickHouse JDBC v2 is auto-commit only and rejects rollback().
+        if (!isClickHouse(metadata)) connection.rollback();
+    }
+
     static void readOnly(Connection connection, DatabaseMetaData metadata) throws Exception {
         String product = metadata.getDatabaseProductName().toLowerCase(Locale.ROOT);
+        // ClickHouse JDBC v2 treats setReadOnly as a hint and rejects
+        // setAutoCommit(false). The ClickHouse dialog restricts its console
+        // syntax; use a least-privilege database account as well.
+        if (product.equals("clickhouse")) return;
         // SQLServerConnection.setReadOnly is unsupported by the Microsoft driver.
         // The host accepts one bounded SELECT and rolls this transaction back.
         if (product.equals("microsoft sql server")) {
@@ -262,6 +275,8 @@ class DriverWorker {
         int rows = 0;
         boolean postgres = isPostgres(metadata);
         String[] types = postgres ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "PARTITIONED TABLE"}
+            : isClickHouse(metadata) ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "MEMORY TABLE", "LOG TABLE",
+                "REMOTE TABLE", "DICTIONARY", "SYSTEM TABLE", "TEMPORARY TABLE"}
             : new String[]{"TABLE", "BASE TABLE", "VIEW"};
         try (ResultSet tables = metadata.getTables(catalog, schema, "%", types)) {
             while (tables.next()) {
@@ -360,7 +375,7 @@ class DriverWorker {
                 }
                 emit("D", Boolean.toString(rows > maxRows));
             } finally { ACTIVE.set(null); }
-        } finally { connection.rollback(); }
+        } finally { rollbackReadOnly(connection, metadata); }
     }
 
     private static SQLException planScope() {
@@ -738,6 +753,8 @@ class DriverWorker {
             List<String> hashes = new ArrayList<>();
             for (int i = 0; i < count; i++) hashes.add(input(in));
             String expectedDatabase = input(in), expectedSchema = input(in), logLevel = input(in);
+            String noAuth = input(in);
+            if (!"0".equals(noAuth) && !"1".equals(noAuth)) throw new Exception("Authentication mode invalid");
             observeCancel(in);
             Path jar = Path.of("driver.jar").toAbsolutePath();
             verifyJar(jar, sha);
@@ -756,8 +773,10 @@ class DriverWorker {
                 if (type.getClassLoader() != loader) throw new SQLException("Driver class ownership", "RB004");
                 Driver driver = type.getConstructor().newInstance();
                 var properties = new Properties();
-                properties.setProperty("user", user);
-                properties.setProperty("password", password);
+                if ("0".equals(noAuth)) {
+                    properties.setProperty("user", user);
+                    properties.setProperty("password", password);
+                }
                 if (!logLevel.isEmpty() && className.equals("com.mysql.cj.jdbc.Driver")) {
                     properties.setProperty("logger", "com.mysql.cj.log.Jdk14Logger");
                     properties.setProperty("profileSQL", "true");

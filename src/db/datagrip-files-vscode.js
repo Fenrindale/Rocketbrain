@@ -181,6 +181,20 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     }
   };
 
+  // IntelliJ Project shows consoles belonging to data sources in this project.
+  // DataGrip Files keeps orphaned sources available for explicit recovery.
+  const projectProvider = {
+    onDidChangeTreeData: provider.onDidChangeTreeData,
+    getTreeItem: provider.getTreeItem,
+    getParent: provider.getParent,
+    async getChildren(parent) {
+      if (parent?.profileId && !profileRow(parent.profileId)) return [];
+      const rows = await provider.getChildren(parent);
+      return parent?.kind === 'consoles' ? rows.filter(row => row.kind === 'consoleSource' &&
+        Boolean(profileRow(row.profileId))) : rows;
+    }
+  };
+
   async function newScratch() {
     trusted();
     const choice = await vscode.window.showQuickPick(scratchLanguages, { title: 'New Scratch File',
@@ -231,23 +245,51 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     await openConsole({ resourceUri: uri, profileId: choice.row.id, kind: 'console' });
     return uri;
   }
-  async function openConsole(target) {
+  async function openConsole(target, options = {}) {
     trusted();
     if (target?.sessionId && target?.profileId) {
-      return vscode.commands.executeCommand('rocketbrain.connections.revealSession', target);
+      return vscode.commands.executeCommand('rocketbrain.connections.revealSession',
+        { ...target, ...(options.right ? { right: true } : {}),
+          ...(options.preview ? { preview: true } : {}) });
     }
     const item = selected(target), uri = item?.resourceUri || item;
     const inspected = await managed.assertFile(uri, item?.profileId);
     const document = await vscode.workspace.openTextDocument(uri);
     trusted();
-    await vscode.window.showTextDocument(document, { preview: false });
+    const showFile = () => vscode.window.showTextDocument(document, {
+      preview: options.preview === true,
+      ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
+    });
     const session = database?.managedConsoleSession?.(uri);
-    if (session) return vscode.commands.executeCommand('rocketbrain.connections.revealSession', session);
+    if (session) {
+      let revealed;
+      try {
+        revealed = await vscode.commands.executeCommand('rocketbrain.connections.revealSession',
+          { ...session, ...(options.right ? { right: true } : {}),
+            ...(options.preview ? { preview: true } : {}) });
+      } catch (error) {
+        try { await showFile(); } catch { /* Preserve the session error. */ }
+        throw error;
+      }
+      if (!revealed) await showFile();
+      return revealed;
+    }
     const row = profileRow(inspected.profileId);
-    if (!row) return { uri: uri.toString(), state: 'offline-source-removed' };
+    if (!row) {
+      await showFile();
+      return { uri: uri.toString(), state: 'offline-source-removed' };
+    }
     assertProfile(row);
-    const opened = await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
-      { profileId: row.id, fileUri: uri.toString() });
+    let opened;
+    try {
+      opened = await vscode.commands.executeCommand('rocketbrain.connections.openDedicatedConsole',
+        { profileId: row.id, fileUri: uri.toString(), ...(options.right ? { right: true } : {}),
+          ...(options.preview ? { preview: true } : {}) });
+    } catch (error) {
+      try { await showFile(); } catch { /* Preserve the connection error. */ }
+      throw error;
+    }
+    if (!opened) await showFile();
     refresh();
     return opened || { uri: uri.toString(), state: 'offline' };
   }
@@ -532,7 +574,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   if (dbConnections?.onDidChange) subscriptions.push(dbConnections.onDidChange(refresh));
   if (database?.onDidChangeProfileSessions) subscriptions.push(database.onDidChangeProfileSessions(refresh));
   publishSelection(); publishActiveEditor();
-  return { provider, managed, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
+  return { provider, projectProvider, managed, refresh, newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
     renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,
     dispose() { disposed = true; for (const subscription of subscriptions) subscription.dispose(); } };

@@ -23,7 +23,7 @@ const documented = [
 ];
 
 const executable = new Map([['Amazon DynamoDB','dynamodb-local'],['MySQL','mysql'],['MariaDB','mariadb'],['PostgreSQL','postgresql'],
- ['SQLite','sqlite'],['DuckDB','duckdb'],['Microsoft SQL Server','sqlserver'],
+ ['SQLite','sqlite'],['DuckDB','duckdb'],['ClickHouse','clickhouse'],['Microsoft SQL Server','sqlserver'],
  ['Microsoft SQL Server LocalDB','localdb'],['Oracle','oracle'],['H2','h2'],['HSQLDB','hsqldb'],['Apache Derby','derby'],['CockroachDB','cockroach'],['Firebird','firebird']]);
 const delegated = new Map([
  ['PostgreSQL','rocketbrain.jdbc.addDriver'],['SQLite','rocketbrain.sqlite.open'],
@@ -39,6 +39,7 @@ const providers = Object.freeze(documented.map(([name,referenceTier],index)=>Obj
   name==='DuckDB'?'duckdb-file-central':
   name==='Microsoft SQL Server'?'sqlserver-default-central':
   name==='Microsoft SQL Server LocalDB'?'localdb-setup-only':
+  name==='ClickHouse'?'clickhouse-jdbc-central':
   name==='Oracle'?'oracle-jdbc-central':name==='H2'?'h2-jdbc-central':
   name==='HSQLDB'?'hsqldb-jdbc-central':
   name==='Apache Derby'?'derby-embedded-central':

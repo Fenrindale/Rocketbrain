@@ -2,6 +2,7 @@
 
 const { identifier } = require('./schema-rename');
 const { qualifiedSqlName } = require('./object-reference');
+const { createSavedProviderViewOptions } = require('./saved-provider-view-options');
 
 const prefix = 'rocketbrain.schemaCatalog.';
 const allNamespacesKey = prefix + 'allNamespaces.v1';
@@ -13,13 +14,17 @@ const maxExcluded = 500;
 const maxVisiblePages = 5;
 const identityOf = object => JSON.stringify([object.schema, object.kind, object.name]);
 
-function registerSchemaCatalog(context, vscode, { database, objectSources, desktop = false }) {
+function registerSchemaCatalog(context, vscode, { database, objectSources, sqlite, duckdb,
+  dbConnections, desktop = false }) {
   const events = new vscode.EventEmitter();
   const cursors = new Map();
   let generation = 0;
   let disposed = false;
   let pending = Promise.resolve();
   let namespacePageCount = 1;
+  const savedViewOptions = createSavedProviderViewOptions({ context, vscode, database, sqlite, duckdb,
+    sqliteAdapter: dbConnections?.sqliteDialogAdapter,
+    duckDbAdapter: dbConnections?.duckDbDialogAdapter, changed: invalidate });
   const allNamespacesEnabled = () => context.workspaceState.get(allNamespacesKey) === true;
 
   function treeViewOptions(offer = frame()) {
@@ -104,6 +109,11 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }
 
   async function viewOptionsSnapshot() {
+    if (savedViewOptions.selectionIsSavedProvider()) {
+      return await savedViewOptions.snapshot() || { offer: null, kinds: [],
+        options: treeViewOptions(null), active: false,
+        inactiveReason: 'Open the selected saved data source to configure View Options.' };
+    }
     const offer = frame();
     if (!offer) return { offer: null, kinds: [], options: treeViewOptions(null), active: false };
     const kinds = await queued(offer, async () => {
@@ -114,6 +124,9 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   }
 
   async function setViewOption(request) {
+    if (request?.offer?.engine === 'sqlite' || request?.offer?.engine === 'duckdb') {
+      return savedViewOptions.set(request);
+    }
     const { offer, id, value, kind } = request || {};
     if (id !== 'filterKinds' && typeof value !== 'boolean') {
       throw Error('Choose whether to show this Database Explorer option.');
@@ -334,14 +347,18 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
       if (request?.operation === 'set') return setViewOption(request);
       const snapshot = await viewOptionsSnapshot();
       if (!snapshot.active) {
-        return vscode.window.showInformationMessage('Connect a MySQL/MariaDB data source to configure Database Explorer View Options.');
+        return vscode.window.showInformationMessage(snapshot.inactiveReason ||
+          'Connect a MySQL/MariaDB data source to configure Database Explorer View Options.');
       }
-      const category = await vscode.window.showQuickPick([
+      const categories = [
         { label: 'Filter', id: 'filter' },
         { label: 'View in Groups', id: 'groups' },
         { label: 'Show Elements', id: 'elements' },
         { label: 'Node Details', id: 'details' }
-      ], { title: 'View Options' });
+      ];
+      const category = await vscode.window.showQuickPick(snapshot.capabilities ?
+        categories.filter(item => item.id === 'filter' && snapshot.capabilities.includes('filterKinds')) :
+        categories, { title: 'View Options' });
       if (!category) return;
       const check = (label, id, value, kind) => ({ label: `${value ? '$(check) ' : ''}${label}`,
         id, kind, value, description: value ? 'On' : 'Off' });
@@ -401,6 +418,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
   return { select, list, open, setExcluded, reveal, onDidChange: events.event,
     allNamespacesEnabled, setAllNamespaces, loadMoreNamespaces, introspectSchema,
     treeViewOptions, viewOptionsSnapshot, setViewOption,
+    savedProviderHiddenKindsFor: savedViewOptions.hiddenKindsFor,
     currentOffer: frame,
     captureFocusedSchema() {
       const item = view?.visible && view.activeItem;
@@ -422,6 +440,7 @@ function registerSchemaCatalog(context, vscode, { database, objectSources, deskt
     dispose() {
       if (disposed) return;
       disposed = true;
+      savedViewOptions.dispose();
       cursors.clear();
       for (const subscription of subscriptions) subscription.dispose();
     } };

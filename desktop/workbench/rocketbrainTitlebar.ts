@@ -15,6 +15,8 @@ import type { IContextKey } from '../../platform/contextkey/common/contextkey.js
 import { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IListService } from '../../platform/list/browser/listService.js';
 import { INotificationService } from '../../platform/notification/common/notification.js';
+import { INativeHostService } from '../../platform/native/common/native.js';
+import type { IOpenedMainWindow } from '../../platform/window/common/window.js';
 import { Extensions as QuickAccessExtensions, IQuickAccessRegistry } from '../../platform/quickinput/common/quickAccess.js';
 import { IQuickInputService, IQuickPickItem } from '../../platform/quickinput/common/quickInput.js';
 import { Registry } from '../../platform/registry/common/platform.js';
@@ -134,6 +136,70 @@ const projectToolWindowViewModes: readonly { id: ProjectToolWindowViewMode; labe
 ];
 const projectToolWindowViewModeStorageKey = 'rocketbrain.workbench.projectToolWindowViewMode.v1';
 const projectGroupTabsStorageKey = 'rocketbrain.workbench.projectGroupTabs.v1';
+const homeRecentGroupsStorageKey = 'rocketbrain.workbench.homeRecentGroups.v1';
+const homeRecentIconsStorageKey = 'rocketbrain.workbench.homeRecentIcons.v1';
+const homeProjectIconMaxFileBytes = 256 * 1024;
+const homeProjectIconMaxDataUrlLength = 24 * 1024;
+const homeProjectIconMaxSaved = 100;
+const homeProjectIconPngPattern = /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/;
+const homeProjectIconSvgElements = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
+	'polyline', 'polygon', 'text', 'tspan', 'defs', 'linearGradient', 'radialGradient', 'stop', 'title', 'desc']);
+const homeProjectIconSvgAttributes = new Set(['xmlns', 'width', 'height', 'viewBox', 'x', 'y', 'x1', 'y1',
+	'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'fill-rule', 'fill-opacity',
+	'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-opacity',
+	'opacity', 'transform', 'offset', 'stop-color', 'stop-opacity', 'font-size', 'font-family',
+	'font-weight', 'text-anchor', 'id', 'gradientUnits', 'gradientTransform', 'fx', 'fy']);
+interface HomeRecentProject {
+	label: string;
+	path: string;
+	uri: URI;
+	remoteAuthority?: string;
+	workspaceFile: boolean;
+}
+interface HomeRecentGroup {
+	name: string;
+	projectKeys: string[];
+	expanded: boolean;
+}
+function homeRecentKey(recent: HomeRecentProject): string {
+	return `${recent.remoteAuthority || ''}|${recent.uri.toString()}`;
+}
+function readHomeRecentIcons(raw: string | null | undefined): Map<string, string> {
+	const icons = new Map<string, string>();
+	if (!raw || raw.length > 3_000_000) return icons;
+	try {
+		const saved: unknown = JSON.parse(raw);
+		if (!Array.isArray(saved)) return icons;
+		for (const entry of saved.slice(0, homeProjectIconMaxSaved)) {
+			if (!Array.isArray(entry) || typeof entry[0] !== 'string' || entry[0].length > 1024 ||
+				typeof entry[1] !== 'string' || entry[1].length > homeProjectIconMaxDataUrlLength ||
+				!homeProjectIconPngPattern.test(entry[1])) continue;
+			icons.set(entry[0], entry[1]);
+		}
+	} catch { /* Ignore damaged saved icon data. */ }
+	return icons;
+}
+function readHomeRecentGroups(raw: string | null | undefined): HomeRecentGroup[] {
+	if (!raw) return [];
+	try {
+		const saved: unknown = JSON.parse(raw);
+		if (!Array.isArray(saved)) return [];
+		const names = new Set<string>();
+		const assigned = new Set<string>();
+		return saved.slice(0, 500).flatMap((item): HomeRecentGroup[] => {
+			if (!item || typeof item !== 'object') return [];
+			const group = item as Partial<HomeRecentGroup>;
+			const name = typeof group.name === 'string' ? group.name.trim() : '';
+			const normalized = name.toLocaleLowerCase();
+			if (!name || name.length > 80 || names.has(normalized) || !Array.isArray(group.projectKeys)) return [];
+			names.add(normalized);
+			const keys = [...new Set(group.projectKeys.filter((key): key is string =>
+				typeof key === 'string' && key.length > 1 && key.length <= 2048 && !assigned.has(key)))].slice(0, 500);
+			for (const key of keys) assigned.add(key);
+			return [{ name, projectKeys: keys, expanded: group.expanded !== false }];
+		});
+	} catch { return []; }
+}
 const projectRemovedFromSidebarStorageKey = 'rocketbrain.workbench.projectRemovedFromSidebar.v1';
 const projectViews = [
 	{ id: 'project', label: 'Project' },
@@ -702,6 +768,7 @@ const stateKeys = new Set([
 	'rocketbrain.databaseQuickStart',
 ]);
 const modeStateKeys = new Set([modeKey]);
+const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 const viewingModeStateKeys = new Set(['isFullscreen', 'inZenMode']);
 
 // Desktop exposes project, editor and database tools. Keep Code OSS engines available
@@ -779,7 +846,7 @@ const defaultDesktopMenuItems = (menu: Parameters<typeof nativeMenuItems>[0]) =>
 		: nativeMenuItems(menu))
 	.filter(item => menu !== MenuId.MenubarFileMenu ||
 		('submenu' in item || !['workbench.action.files.newUntitledFile',
-			'workbench.action.files.openFolder'].includes(item.command.id)))
+			'workbench.action.files.openFolder', 'workbench.action.closeFolder'].includes(item.command.id)))
 	.filter(item => menu !== MenuId.MenubarViewMenu ||
 		(!nativeViewToolGroups.has(item.group ?? '') &&
 			('submenu' in item || item.command.id !== 'workbench.action.openView')))
@@ -807,6 +874,7 @@ const menuItemTitle = (item: DesktopMenuItem): string => {
 let cachedMainMenuSections: { key: MainMenuSection; label: string; menu: MenuId }[] | undefined;
 let cachedMainMenuCatalog: Map<string, DesktopMenuItem> | undefined;
 let cachedMainMenuTitles: Map<string, Set<string>> | undefined;
+let requestOpenProjectWindowMenuRefresh: (() => void) | undefined;
 MenuRegistry.onDidChangeMenu(() => {
 	cachedMainMenuSections = undefined; cachedMainMenuCatalog = undefined; cachedMainMenuTitles = undefined;
 });
@@ -896,7 +964,10 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 		return [{ ...customized, group: `rocketbrain_custom_${String(group).padStart(3, '0')}`, order }];
 	});
 };
-MenuRegistry.getMenuItems = menu => customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+MenuRegistry.getMenuItems = menu => {
+	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
+	return customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
+};
 const notifyMainMenuChanged = (keys: readonly MainMenuSection[]): void => {
 	// MenuService rebuilds a menu after its registry emits a change. Both
 	// registration and disposal fire before a user can open the refreshed menu.
@@ -1012,6 +1083,17 @@ MenuRegistry.appendMenuItems([
 		command: { id: 'rocketbrain.desktop.cloneRepositoryDialog', title: 'Project from Version Control…' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '1_new', order: 1,
 		command: { id: 'rocketbrain.desktop.newProjectDialog', title: 'New Project…' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 0,
+		when: ContextKeyExpr.greater('workspaceFolderCount', 0),
+		command: { id: 'rocketbrain.desktop.closeProject', title: 'Close Project' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 1,
+		when: ContextKeyExpr.and(ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+			ContextKeyExpr.greater('workspaceFolderCount', 0)),
+		command: { id: 'rocketbrain.desktop.closeAllProjects', title: 'Close All Projects' } } },
+	{ id: MenuId.MenubarFileMenu, item: { group: '6_close', order: 2,
+		when: ContextKeyExpr.and(ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+			ContextKeyExpr.greater('workspaceFolderCount', 0)),
+		command: { id: 'rocketbrain.desktop.closeOtherProjects', title: 'Close Other Projects' } } },
 	{ id: MenuId.MenubarFileMenu, item: { group: '4_properties', order: 0,
 		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
 		submenu: filePropertiesMenu, title: 'File Properties' } },
@@ -1141,6 +1223,12 @@ MenuRegistry.appendMenuItems([
 	{ id: windowMenu, item: { group: '1_tool_windows', order: 0, submenu: activeToolWindowMenu, title: 'Active Tool Window' } },
 	{ id: windowMenu, item: { group: '2_editor_tabs', order: 0, submenu: editorTabsMenu, title: 'Editor Tabs' } },
 	{ id: windowMenu, item: { group: '3_layouts', order: 0, submenu: layoutsMenu, title: 'Layouts' } },
+	{ id: windowMenu, item: { group: '4_project_windows', order: 0,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.nextProjectWindow', title: 'Next Project Window' } } },
+	{ id: windowMenu, item: { group: '4_project_windows', order: 1,
+		when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+		command: { id: 'rocketbrain.desktop.previousProjectWindow', title: 'Previous Project Window' } } },
 	{ id: editorTabsMenu, item: { group: 'settings', order: 0,
 		command: { id: 'rocketbrain.desktop.configureEditorTabs', title: 'Configure Editor Tabs…' } } },
 	{ id: MenuId.EditorTitleContext, item: { group: '9_configuration', order: 0,
@@ -1233,6 +1321,12 @@ class RocketbrainWorkbench {
 	private resultsWindowHost: ResultsWindowHost | undefined;
 	private additionalUnpinnedFocusCheck: number | undefined;
 	private readonly toolWindowMenuItems: { dispose(): void }[] = [];
+	private readonly projectWindowMenuItems: { dispose(): void }[] = [];
+	private readonly projectWindowMenuCommands: { dispose(): void }[] = [];
+	private projectWindowMenuFingerprint = '';
+	private projectWindowMenuRefreshRunning = false;
+	private projectWindowMenuRefreshQueued = false;
+	private projectWindowMenuRefreshAt = 0;
 	private readonly jetBrainsMenuItems: { dispose(): void }[] = [];
 	private projectImportMenuItem: { dispose(): void } | undefined;
 	private projectFromExistingSourcesMenuItem: { dispose(): void } | undefined;
@@ -1249,7 +1343,11 @@ class RocketbrainWorkbench {
 	private databaseQuickStart: HTMLElement | undefined;
 	private homeRecentList: HTMLElement | undefined;
 	private homeSearch: HTMLInputElement | undefined;
-	private homeRecents: { label: string; path: string; uri: URI; remoteAuthority?: string; workspaceFile: boolean }[] = [];
+	private homeRecents: HomeRecentProject[] = [];
+	private homeRecentGroups: HomeRecentGroup[] = [];
+	private homeRecentIcons = new Map<string, string>();
+	private closeHomeRecentMenu: (() => void) | undefined;
+	private closeHomeRecentGroupDialog: (() => void) | undefined;
 	private homeRefresh = 0;
 	private homeSidebarRestoreWidth: number | undefined;
 	private homeSidebarAdjustedWidth: number | undefined;
@@ -1330,6 +1428,9 @@ class RocketbrainWorkbench {
 	private closeToolWindowMenu: (() => void) | undefined;
 	private readonly databaseViewOptionHeaders = new WeakSet<HTMLElement>();
 	private databaseViewOptionsRequest = 0;
+	private projectModeChannel: BroadcastChannel | undefined;
+	private readonly projectModeQueries = new Map<string, (mode?: WorkspaceMode) => void>();
+	private projectModeQuerySequence = 0;
 	private closeToolbarMenu: (() => void) | undefined;
 	private closeMainGearMenu: (() => void) | undefined;
 	private closeJavaGutterMenu: (() => void) | undefined;
@@ -1373,6 +1474,7 @@ class RocketbrainWorkbench {
 		@IStatusbarService private readonly statusbar: IStatusbarService,
 		@ITextFileService private readonly textFiles: ITextFileService,
 		@IFileService private readonly fileService: IFileService,
+		@INativeHostService private readonly nativeHost: INativeHostService,
 	) {
 		this.root = layout.mainContainer;
 		const collectWidgets = () => this.statusBarWidgetMenuItems();
@@ -1393,6 +1495,20 @@ class RocketbrainWorkbench {
 		} });
 		this.zenModeActive = this.context.getContextKeyValue('inZenMode') === true;
 		const window = this.root.ownerDocument.defaultView!;
+		try {
+			if (window.BroadcastChannel) {
+				this.projectModeChannel = new window.BroadcastChannel('rocketbrain.project-window-mode.v1');
+				this.projectModeChannel.onmessage = event => this.onProjectModeMessage(event.data);
+				this.announceProjectWindowChanged();
+				this.disposables.add({ dispose: () => {
+					this.disposed = true;
+					this.announceProjectWindowChanged();
+					for (const resolve of this.projectModeQueries.values()) resolve();
+					this.projectModeChannel?.close();
+					this.projectModeChannel = undefined;
+				} });
+			}
+		} catch { /* Multi-window close requires live mode verification. */ }
 		let layoutStorage: Storage | undefined;
 		try {
 			layoutStorage = window.localStorage;
@@ -1519,7 +1635,12 @@ class RocketbrainWorkbench {
 			}
 		} catch { /* The window can still use its restored layout when storage is unavailable. */ }
 		this.layoutStorage = layoutStorage;
+		try { this.homeRecentGroups = readHomeRecentGroups(layoutStorage?.getItem(homeRecentGroupsStorageKey)); }
+		catch { this.homeRecentGroups = []; }
+		try { this.homeRecentIcons = readHomeRecentIcons(layoutStorage?.getItem(homeRecentIconsStorageKey)); }
+		catch { this.homeRecentIcons = new Map(); }
 		this.mainMenuPlacementContext = this.context.createKey('rocketbrain.mainMenuPlacement', this.mainMenuPlacement);
+		this.context.createKey('rocketbrain.currentWindowId', this.nativeHost.windowId);
 		this.navigationBarPlacementContext = this.context.createKey('rocketbrain.navigationBarPlacement', this.navigationBarPlacement);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
@@ -1804,6 +1925,11 @@ class RocketbrainWorkbench {
 		if (navigationBarActiveEditor) this.disposables.add(navigationBarActiveEditor);
 		const navigationBarWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => this.renderNavigationBar());
 		if (navigationBarWorkspace) this.disposables.add(navigationBarWorkspace);
+		const projectWindowWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => {
+			this.announceProjectWindowChanged();
+			this.requestProjectWindowMenuRefresh(true);
+		});
+		if (projectWindowWorkspace) this.disposables.add(projectWindowWorkspace);
 		const fileColorWorkspace = this.workspace.onDidChangeWorkspaceFolders?.(() => void this.refreshFileColoredTab());
 		if (fileColorWorkspace) this.disposables.add(fileColorWorkspace);
 		activityBar?.append(rail);
@@ -1847,6 +1973,8 @@ class RocketbrainWorkbench {
 			this.disposed = true;
 			this.closeToolbarMenu?.();
 			this.closeMainGearMenu?.();
+			this.closeHomeRecentMenu?.();
+			this.closeHomeRecentGroupDialog?.();
 			this.root.classList.remove('rb-workbench');
 			this.root.classList.remove('rb-main-menu-hamburger');
 			this.root.classList.remove('rb-main-menu-merge');
@@ -1875,6 +2003,17 @@ class RocketbrainWorkbench {
 		}
 		this.updateToolWindowMenu(this.currentMode());
 		this.disposables.add({ dispose: () => this.clearToolWindowMenu() });
+		const refreshProjectWindowMenu = () => this.requestProjectWindowMenuRefresh();
+		requestOpenProjectWindowMenuRefresh = refreshProjectWindowMenu;
+		this.disposables.add({ dispose: () => {
+			if (requestOpenProjectWindowMenuRefresh === refreshProjectWindowMenu) requestOpenProjectWindowMenuRefresh = undefined;
+			this.clearProjectWindowMenu();
+		} });
+		const openedWindow = this.nativeHost.onDidOpenMainWindow?.(() => this.requestProjectWindowMenuRefresh(true));
+		if (openedWindow) this.disposables.add(openedWindow);
+		const focusedWindow = this.nativeHost.onDidFocusMainWindow?.(() => this.requestProjectWindowMenuRefresh(true));
+		if (focusedWindow) this.disposables.add(focusedWindow);
+		this.requestProjectWindowMenuRefresh(true);
 		this.updateModeMenus(this.currentMode());
 		this.updateVersionControlMenu();
 		this.disposables.add({ dispose: () => {
@@ -1892,6 +2031,18 @@ class RocketbrainWorkbench {
 		this.updateViewingModeMenu();
 		this.disposables.add({ dispose: () => this.clearViewingModeMenu() });
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.toggleToolWindows', () => this.toggleToolWindows()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.nextProjectWindow',
+			() => this.switchAdjacentProjectWindow(1)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.previousProjectWindow',
+			() => this.switchAdjacentProjectWindow(-1)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.switchProjectWindow',
+			() => this.pickProjectWindow()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeProject',
+			() => this.closeCurrentProject()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeAllProjects',
+			() => this.closeProjectWindows(true)));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.closeOtherProjects',
+			() => this.closeProjectWindows(false)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.placeQueryResults',
 			(_, location: unknown) => this.placeQueryResults(location)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resultsWindow.mode', () =>
@@ -2073,6 +2224,8 @@ class RocketbrainWorkbench {
 			(_, request: { path: string; name: string; sourceRoots: { relative: string; role: string }[] }) =>
 				this.existingSourcesConfigurationDialog(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.cloneRepositoryDialog', () => this.openCloneRepository()));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeProjectIconDialog',
+			(accessor, key: string) => this.openHomeProjectIconDialog(key, accessor.get(IFileDialogService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newProjectDialog', () => this.openNewProject()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.saveProjectTemplateDialog', () =>
 			this.openSaveProjectTemplateDialog()));
@@ -2235,6 +2388,10 @@ class RocketbrainWorkbench {
 					this.updateModeMenus(this.currentMode());
 					this.updateNamedLayoutMenu(this.currentMode());
 					void this.refreshFileColoredTab();
+				}
+				if (event.affectsSome(projectWindowStateKeys)) {
+					this.announceProjectWindowChanged();
+					this.requestProjectWindowMenuRefresh(true);
 				}
 				this.scheduleLayout();
 			}
@@ -3540,6 +3697,7 @@ class RocketbrainWorkbench {
 				const derby = state.selected.engine === 'derby';
 				const cockroach = state.selected.engine === 'cockroach';
 				const firebird = state.selected.engine === 'firebird';
+				const clickhouse = state.selected.engine === 'clickhouse';
 				const dynamoDbLocal = state.selected.engine === 'dynamodb-local';
 				const customJdbc = state.selected.engine === 'custom-jdbc';
 				const profileField = (name: string, key: string, type: 'text' | 'password' | 'number' = 'text') =>
@@ -3554,7 +3712,7 @@ class RocketbrainWorkbench {
 				const color = makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 					['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value })));
 				color.classList.add('rb-datasources-top-color');
-				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
+				if (postgreSql || sqlite || duckdb || sqlServer || localDb || oracle || h2 || hsqldb || derby || cockroach || firebird || clickhouse || dynamoDbLocal || customJdbc) {
 					const select = color.children[1] as HTMLSelectElement | undefined;
 					if (select) { select.disabled = true; select.setAttribute('title', 'Color is unavailable for this data source'); }
 				}
@@ -4021,15 +4179,16 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'DynamoDB Local on this computer. Test and Apply use the local endpoint. AWS Profile and cloud endpoints are not available. The console supports read-only PartiQL SELECT of observed tables.';
 						general.append(note); fields.append(general);
-					} else if (firebird) {
+					} else if (firebird || clickhouse) {
 						const general = this.element('div', 'rb-datasources-general');
 						const row = (first: HTMLElement, second?: HTMLElement) => {
 							const line = this.element('div', 'rb-datasources-general-row');
 							line.append(first); if (second) { line.append(second); line.classList.add('rb-datasources-general-pair'); }
 							general.append(line); return line;
 						};
-						const driver = makeField('Driver', 'Firebird (Basic)', () => {}, 'text',
-							[{ value: 'Firebird (Basic)', label: 'Firebird (Basic)' }]);
+						const driverName = clickhouse ? 'ClickHouse' : 'Firebird (Basic)';
+						const driver = makeField('Driver', driverName, () => {}, 'text',
+							[{ value: driverName, label: driverName }]);
 						const driverSelect = driver.children[1] as HTMLSelectElement | undefined;
 						if (driverSelect) driverSelect.disabled = true;
 						row(driver);
@@ -4040,27 +4199,43 @@ class RocketbrainWorkbench {
 						const defaultMode = makeButton('default', () => {});
 						defaultMode.setAttribute('aria-pressed', 'true'); defaultMode.classList.add('rb-datasources-selected');
 						const urlMode = makeButton('URL only', () => {}, false, true);
-						urlMode.title = 'URL only and native or embedded Firebird connections are unavailable in this route.';
+						urlMode.title = clickhouse ? 'URL only is unavailable in this connection route.' :
+							'URL only and native or embedded Firebird connections are unavailable in this route.';
 						choices.append(defaultMode, urlMode); connectionRow.append(connectionLabel, choices);
 						general.append(connectionRow);
 						row(profileField('Host', 'host'), profileField('Port', 'port', 'number'));
 						row(profileField('Database', 'database'));
-						const authentication = makeField('Authentication', 'user-password', () => {}, 'text',
-							[{ value: 'user-password', label: 'User & Password' }]);
+						const authMode = clickhouse ? String(preserveDrafts && Object.hasOwn(pendingPatch, 'authMode') ?
+							pendingPatch.authMode : profile.authMode || 'user-password') : 'user-password';
+						const authentication = makeField('Authentication', authMode, value => {
+							if (!clickhouse) return;
+							pendingPatch.authMode = value;
+							if (value === 'no-auth') { pendingPatch.user = ''; passwords.delete(state!.selectedId || ''); }
+							void flush();
+						}, 'text', clickhouse ? [
+							{ value: 'user-password', label: 'User & Password' },
+							{ value: 'no-auth', label: 'No auth' }
+						] : [{ value: 'user-password', label: 'User & Password' }]);
 						const authSelect = authentication.children[1] as HTMLSelectElement | undefined;
-						if (authSelect) authSelect.disabled = true;
+						if (authSelect && !clickhouse) authSelect.disabled = true;
 						row(authentication);
-						row(profileField('User', 'user'));
+						const userField = profileField('User', 'user');
+						if (clickhouse && authMode === 'no-auth') (userField.children[1] as HTMLInputElement).disabled = true;
+						row(userField);
 						const save = makeField('Save', 'never', () => {}, 'text', [{ value: 'never', label: 'Never' }]);
 						const saveSelect = save.children[1] as HTMLSelectElement | undefined;
 						if (saveSelect) saveSelect.disabled = true;
-						row(profileField('Password', 'password', 'password'), save);
+						const passwordField = profileField('Password', 'password', 'password');
+						if (clickhouse && authMode === 'no-auth') (passwordField.children[1] as HTMLInputElement).disabled = true;
+						row(passwordField, save);
 						const url = makeField('URL', String(profile.jdbcUrl || ''), () => {});
 						const urlInput = url.children[1] as HTMLInputElement | undefined;
 						if (urlInput) urlInput.readOnly = true;
 						row(url);
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
+						note.textContent = clickhouse ?
+							'The HTTP JDBC connection uses a local JAR you approve. The console accepts simple SELECT of observed tables and views. Use a least-privilege database account.' :
+							'Jaybird TCP connection. Database accepts a Firebird alias or absolute .fdb server path. The console accepts simple SELECT of observed tables and views. SELECT can invoke server-side code with effects; use a least-privilege database account.';
 						general.append(note); fields.append(general);
 					} else if (cockroach) {
 						const general = this.element('div', 'rb-datasources-general');
@@ -4267,7 +4442,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
 						fields.append(note);
-					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || dynamoDbLocal || customJdbc) {
+					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || clickhouse || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = dynamoDbLocal ? 'This local endpoint has no additional connection options.' :
 						localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
@@ -4303,7 +4478,7 @@ class RocketbrainWorkbench {
 						note.textContent = duckdb ? 'This local DuckDB file does not use a network tunnel or TLS.' :
 							'This local SQLite file does not use a network tunnel or TLS.';
 						fields.append(note);
-					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || dynamoDbLocal || customJdbc) {
+					} else if (sqlServer || localDb || oracle || h2 || hsqldb || derby || firebird || clickhouse || dynamoDbLocal || customJdbc) {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = dynamoDbLocal ? 'DynamoDB Local is restricted to this computer. SSH and TLS are unavailable in this route.' :
 						localDb ? 'LocalDB uses a Windows local named pipe. SSH and remote TLS do not apply to this setup preview.' :
@@ -4313,6 +4488,7 @@ class RocketbrainWorkbench {
 								'Apache Derby SSH and TLS settings are unavailable in this connection route.' : sqlServer ?
 							'Microsoft JDBC encryption and server certificate verification are required. Custom trust stores and SSH tunnels are unavailable here.' :
 								firebird ? 'Firebird SSH and TLS settings are unavailable in this connection route.' :
+								clickhouse ? 'ClickHouse SSH and TLS settings are unavailable in this connection route.' :
 								'Oracle SSH and SSL connection settings are unavailable.';
 						fields.append(note);
 						} else if (cockroach) {
@@ -4346,7 +4522,7 @@ class RocketbrainWorkbench {
 					}
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
-					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
+					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !clickhouse && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
 						if (postgreSql || cockroach) field('Schema', 'schema');
 					if (mysqlSchema) {
 						const schema = state.schemaSelection;
@@ -4385,6 +4561,7 @@ class RocketbrainWorkbench {
 								derby ? 'The Derby Explorer shows observed objects and columns; schema selection is unavailable.' :
 								cockroach ? 'This CockroachDB route observes one selected schema; multi-schema selection is unavailable.' :
 								firebird ? 'This Firebird Basic route shows JDBC metadata objects; schema selection is unavailable.' :
+								clickhouse ? 'The ClickHouse Explorer shows the selected database; additional database selection is unavailable.' :
 								dynamoDbLocal ? 'DynamoDB Local tables are shown in Database Explorer. Schema selection is unavailable.' :
 						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
@@ -4424,7 +4601,7 @@ class RocketbrainWorkbench {
 						const note = this.element('p', 'rb-datasources-note');
 						note.textContent = 'Driver files and class are managed in the Drivers section. Additional source properties are unavailable.';
 						fields.append(note);
-						} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach || firebird) {
+					} else if (postgreSql || sqlServer || h2 || hsqldb || derby || cockroach || firebird || clickhouse) {
 						const created = state.dataSources.find(row => row.id === state?.selectedId)?.created === true;
 						if (created) field('Driver JAR', 'jar');
 						else {
@@ -4434,7 +4611,8 @@ class RocketbrainWorkbench {
 						}
 						const browse = makeButton('Choose local JAR...', () => { void (async () => {
 							if (!await flush()) return;
-							const picked = await this.commands.executeCommand<string>(firebird ?
+							const picked = await this.commands.executeCommand<string>(clickhouse ?
+								'rocketbrain.connections.clickhousePickDriverJar' : firebird ?
 								'rocketbrain.connections.firebirdPickDriverJar' : h2 ?
 								'rocketbrain.connections.h2PickDriverJar' : hsqldb ?
 								'rocketbrain.connections.hsqldbPickDriverJar' : derby ?
@@ -4448,7 +4626,8 @@ class RocketbrainWorkbench {
 							note.textContent = h2 ?
 								'Test and Apply review the exact local H2 JDBC JAR and require approval. Driver downloads are unavailable.' : hsqldb ?
 								'Test and Apply review the exact local HSQLDB JDBC JAR and require approval. Driver downloads are unavailable.' : derby ?
-								'Test and Apply review derbytools.jar and the required adjacent Derby JARs by exact hash.' : firebird ?
+								'Test and Apply review derbytools.jar and the required adjacent Derby JARs by exact hash.' : clickhouse ?
+								'Test and Apply review the exact local ClickHouse JDBC JAR. No driver is downloaded automatically.' : firebird ?
 								'Test and Apply review the exact local Jaybird JAR. No driver is downloaded automatically.' : cockroach ?
 								'Test and Apply review the exact local PostgreSQL JDBC JAR for CockroachDB. Driver downloads are unavailable.' : sqlServer ?
 								'Test and Apply review the exact local Microsoft JDBC driver JAR and require approval. Existing profiles keep their approved JAR.' :
@@ -6007,7 +6186,7 @@ class RocketbrainWorkbench {
 				location.classList.add('rb-new-project-location');
 				const locationControl = this.element('div', 'rb-new-project-path');
 				const pickLocation = makeButton('Browse', () => { void this.commands.executeCommand<string | undefined>(
-					'rocketbrain.java.newProject.pickParent').then(parent => {
+					'rocketbrain.java.newProject.pickParent', state.parent).then(parent => {
 						if (!closed && parent) { state.parent = parent; state.locationEdited = false; editedDefaults.add('parent'); updateLocation(); location.value = state.location; updateCreateButton(); }
 					}).catch(error => { state.error = String(error); setStatus(); }); });
 				pickLocation.setAttribute('aria-label', 'Choose project location');
@@ -7897,7 +8076,7 @@ class RocketbrainWorkbench {
 		try {
 			const opened = await this.workspaces.getRecentlyOpened();
 			if (this.disposed || refresh !== this.homeRefresh) return;
-			this.homeRecents = opened.workspaces.slice(0, 50).map(recent => {
+			this.homeRecents = opened.workspaces.slice(0, 500).map(recent => {
 				const uri = 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath;
 				const path = uri.fsPath || uri.path;
 				const name = path.split(/[\\/]/).filter(Boolean).at(-1) || uri.toString();
@@ -7913,16 +8092,198 @@ class RocketbrainWorkbench {
 		}
 	}
 
-	private openRemoteRecentProject(recent: { uri: URI; remoteAuthority?: string; workspaceFile: boolean }): Promise<void> {
-		return this.hostService.openWindow([
-			recent.workspaceFile ? { workspaceUri: recent.uri } : { folderUri: recent.uri }
-		], { remoteAuthority: recent.remoteAuthority || null });
+	private async openProjectWindows(): Promise<IOpenedMainWindow[]> {
+		return (await this.nativeHost.getWindows({ includeAuxiliaryWindows: false }))
+			.filter(window => !!window.workspace);
 	}
 
-	private async openHomeRecent(recent: { label: string; path: string; uri: URI;
-		remoteAuthority?: string; workspaceFile: boolean }): Promise<void> {
+	private async openJavaProjectWindows(): Promise<IOpenedMainWindow[]> {
+		const windows = await this.openProjectWindows();
+		const modes = await Promise.all(windows.map(window => window.id === this.nativeHost.windowId
+			? Promise.resolve(this.currentMode()) : this.queryProjectWindowMode(window.id)));
+		return windows.filter((_, index) => modes[index] === 'java');
+	}
+
+	private clearProjectWindowMenu(): void {
+		for (const item of this.projectWindowMenuItems.splice(0)) item.dispose();
+		for (const command of this.projectWindowMenuCommands.splice(0)) command.dispose();
+		this.projectWindowMenuFingerprint = '';
+	}
+
+	private applyProjectWindowMenu(windows: IOpenedMainWindow[]): void {
+		const fingerprint = JSON.stringify(windows.map(window => [window.id, window.title, window.filename]));
+		if (this.projectWindowMenuFingerprint === fingerprint) return;
+		this.clearProjectWindowMenu();
+		this.projectWindowMenuFingerprint = fingerprint;
+		for (const [order, window] of windows.entries()) {
+			const id = `rocketbrain.desktop.projectWindow.${window.id}`;
+			this.projectWindowMenuCommands.push(CommandsRegistry.registerCommand(id,
+				() => window.id === this.nativeHost.windowId ? false : this.focusJavaProjectWindow(window.id)));
+			this.projectWindowMenuItems.push(MenuRegistry.appendMenuItem(windowMenu, {
+				group: '5_open_projects', order,
+				when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
+				command: { id, title: window.title || window.filename || 'Project Window',
+					toggled: ContextKeyExpr.equals('rocketbrain.currentWindowId', window.id) },
+			}));
+		}
+	}
+
+	private requestProjectWindowMenuRefresh(force = false): void {
+		if (this.disposed) return;
+		if (this.currentMode() !== 'java') this.applyProjectWindowMenu([]);
+		if (this.projectWindowMenuRefreshRunning) {
+			if (force) this.projectWindowMenuRefreshQueued = true;
+			return;
+		}
+		if (!force && Date.now() - this.projectWindowMenuRefreshAt < 250) return;
+		this.projectWindowMenuRefreshRunning = true;
+		this.projectWindowMenuRefreshAt = Date.now();
+		// Keep the last verified Java list visible while checking again. Each
+		// action validates its target before focus, including a closed window.
+		void (async () => {
+			let windows: IOpenedMainWindow[] = [];
+			try {
+				if (this.currentMode() === 'java') {
+					windows = await this.openJavaProjectWindows();
+					const live = new Set((await this.openProjectWindows()).map(window => window.id));
+					windows = windows.filter(window => live.has(window.id));
+				}
+			} catch { /* If the native window list fails, keep the menu empty. */ }
+			if (!this.disposed && this.currentMode() === 'java') this.applyProjectWindowMenu(windows);
+		})().finally(() => {
+			this.projectWindowMenuRefreshRunning = false;
+			if (this.projectWindowMenuRefreshQueued) {
+				this.projectWindowMenuRefreshQueued = false;
+				this.requestProjectWindowMenuRefresh(true);
+			}
+		});
+	}
+
+	private announceProjectWindowChanged(): void {
+		try { this.projectModeChannel?.postMessage({ kind: 'changed', windowId: this.nativeHost.windowId }); }
+		catch { /* Other windows refresh when their Window menu opens. */ }
+	}
+
+	private onProjectModeMessage(message: unknown): void {
+		if (!message || typeof message !== 'object') return;
+		const candidate = message as { kind?: string; nonce?: string; targetWindowId?: number;
+			windowId?: number; mode?: WorkspaceMode };
+		if (candidate.kind === 'changed' && typeof candidate.windowId === 'number') {
+			if (candidate.windowId !== this.nativeHost.windowId) this.requestProjectWindowMenuRefresh(true);
+			return;
+		}
+		if (typeof candidate.nonce !== 'string') return;
+		if (candidate.kind === 'request' && candidate.targetWindowId === this.nativeHost.windowId && !this.disposed) {
+			this.projectModeChannel?.postMessage({ kind: 'response', nonce: candidate.nonce,
+				windowId: this.nativeHost.windowId, mode: this.currentMode() });
+		} else if (candidate.kind === 'response' && typeof candidate.windowId === 'number' &&
+			(candidate.mode === 'java' || candidate.mode === 'database')) {
+			this.projectModeQueries.get(`${candidate.nonce}:${candidate.windowId}`)?.(candidate.mode);
+		}
+	}
+
+	private queryProjectWindowMode(windowId: number): Promise<WorkspaceMode | undefined> {
+		if (!this.projectModeChannel) return Promise.resolve(undefined);
+		const nonce = `${this.nativeHost.windowId}:${++this.projectModeQuerySequence}`;
+		const key = `${nonce}:${windowId}`;
+		return new Promise(resolve => {
+			const ownerWindow = this.root.ownerDocument.defaultView!;
+			const timeout = ownerWindow.setTimeout(() => finish(undefined), 300);
+			const finish = (mode?: WorkspaceMode): void => {
+				ownerWindow.clearTimeout(timeout);
+				this.projectModeQueries.delete(key);
+				resolve(mode);
+			};
+			this.projectModeQueries.set(key, finish);
+			try {
+				this.projectModeChannel?.postMessage({ kind: 'request', nonce, targetWindowId: windowId });
+			} catch { finish(undefined); }
+		});
+	}
+
+	private async closeCurrentProject(): Promise<boolean> {
+		if (Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return false;
+		await this.commands.executeCommand('workbench.action.closeFolder');
+		return true;
+	}
+
+	private async closeProjectWindows(includeCurrent: boolean): Promise<boolean> {
+		if (this.currentMode() !== 'java' ||
+			Number(this.context.getContextKeyValue('workspaceFolderCount')) < 1) return false;
+		const currentId = this.nativeHost.windowId;
+		const others = (await this.openProjectWindows()).filter(window => window.id !== currentId);
+		if (!includeCurrent && !others.length) return false;
+		let closedAny = false;
+		let unverified = false;
+		for (const window of others) {
+			const mode = await this.queryProjectWindowMode(window.id);
+			if (!mode) { unverified = true; continue; }
+			if (mode !== 'java' || !(await this.openProjectWindows()).some(candidate => candidate.id === window.id)) continue;
+			await this.nativeHost.closeWindow({ targetWindowId: window.id });
+			// closeWindow initiates the close; an unsaved-file prompt can veto it.
+			// Do not proceed to another project (or the current one) after a veto.
+			let stillOpen = true;
+			for (const delay of [0, 50, 150, 300]) {
+				if (delay) await new Promise(resolve => this.root.ownerDocument.defaultView!.setTimeout(resolve, delay));
+				stillOpen = (await this.openProjectWindows()).some(candidate => candidate.id === window.id);
+				if (!stillOpen) break;
+			}
+			if (stillOpen) return false;
+			closedAny = true;
+		}
+		if (unverified) {
+			this.notifications.warn('Some project windows could not be verified and were left open.');
+			if (includeCurrent) return false;
+		}
+		if (includeCurrent) {
+			await this.closeCurrentProject();
+			return !unverified;
+		}
+		return closedAny && !unverified;
+	}
+
+	private async switchAdjacentProjectWindow(direction: 1 | -1): Promise<boolean> {
+		if (this.currentMode() !== 'java') return false;
+		const windows = await this.openJavaProjectWindows();
+		if (!windows.length) return false;
+		const current = windows.findIndex(window => window.id === this.nativeHost.windowId);
+		if (current >= 0 && windows.length === 1) return false;
+		const next = current < 0 ? (direction === 1 ? 0 : windows.length - 1) :
+			(current + direction + windows.length) % windows.length;
+		return this.focusJavaProjectWindow(windows[next].id);
+	}
+
+	private async pickProjectWindow(): Promise<boolean> {
+		if (this.currentMode() !== 'java') return false;
+		const windows = await this.openJavaProjectWindows();
+		if (!windows.length) return false;
+		const selected = await this.quickInput.pick(windows.map(window => ({
+			label: window.title || window.filename || 'Project Window',
+			description: window.id === this.nativeHost.windowId ? 'Current Window' : window.filename,
+			windowId: window.id,
+		})), { placeHolder: 'Switch to project window' });
+		if (!selected || selected.windowId === this.nativeHost.windowId) return false;
+		return this.focusJavaProjectWindow(selected.windowId);
+	}
+
+	private async focusJavaProjectWindow(windowId: number): Promise<boolean> {
+		if (this.currentMode() !== 'java' ||
+			!(await this.openProjectWindows()).some(window => window.id === windowId) ||
+			(await this.queryProjectWindowMode(windowId)) !== 'java' || this.currentMode() !== 'java') return false;
+		await this.nativeHost.focusWindow({ targetWindowId: windowId });
+		return true;
+	}
+
+	private openRemoteRecentProject(recent: { uri: URI; remoteAuthority?: string; workspaceFile: boolean },
+		newWindow = false): Promise<void> {
+		return this.hostService.openWindow([
+			recent.workspaceFile ? { workspaceUri: recent.uri } : { folderUri: recent.uri }
+		], { remoteAuthority: recent.remoteAuthority || null, ...(newWindow && { forceNewWindow: true }) });
+	}
+
+	private async openHomeRecent(recent: HomeRecentProject, newWindow = false): Promise<void> {
 		if (recent.remoteAuthority) {
-			await this.openRemoteRecentProject(recent);
+			await this.openRemoteRecentProject(recent, newWindow);
 			return;
 		}
 		if (recent.uri.scheme !== 'file') {
@@ -7930,14 +8291,14 @@ class RocketbrainWorkbench {
 			return;
 		}
 		if (recent.workspaceFile) {
-			await this.commands.executeCommand('vscode.openFolder', recent.uri);
+			await this.commands.executeCommand('vscode.openFolder', recent.uri, ...(newWindow ? [true] : []));
 			return;
 		}
 		const first = await this.commands.executeCommand<{ status?: string; root?: string }>(
-			'rocketbrain.java.openProject', { uri: recent.uri, origin: 'recent' });
+			'rocketbrain.java.openProject', { uri: recent.uri, origin: 'recent', ...(newWindow && { openInNewWindow: true }) });
 		if (first?.status !== 'missing') return;
 		const replacement = await this.commands.executeCommand<{ status?: string; root?: string }>(
-			'rocketbrain.java.openProject', { repairMissingRecent: true });
+			'rocketbrain.java.openProject', { repairMissingRecent: true, ...(newWindow && { openInNewWindow: true }) });
 		if (!replacement || !['opened', 'imported'].includes(replacement.status || '') ||
 			typeof replacement.root !== 'string') return;
 		const newUri = URI.file(replacement.root);
@@ -7945,8 +8306,325 @@ class RocketbrainWorkbench {
 		const unchanged = isWindows
 			? newUri.toString().toLowerCase() === recent.uri.toString().toLowerCase()
 			: newUri.toString() === recent.uri.toString();
-		if (!unchanged) await this.workspaces.removeRecentlyOpened([recent.uri]);
+		if (!unchanged) {
+			await this.workspaces.removeRecentlyOpened([recent.uri]);
+			const oldKey = homeRecentKey(recent);
+			const oldIcon = this.homeRecentIcons.get(oldKey);
+			if (oldIcon) {
+				this.homeRecentIcons.delete(oldKey);
+				this.homeRecentIcons.set(`|${newUri.toString()}`, oldIcon);
+				this.saveHomeRecentIcons();
+			}
+			for (const group of this.homeRecentGroups) {
+				group.projectKeys = group.projectKeys.map(key => key === oldKey ? `|${newUri.toString()}` : key);
+			}
+			this.saveHomeRecentGroups();
+		}
 		await this.refreshHomeRecents();
+	}
+
+	private saveHomeRecentGroups(): void {
+		try { this.layoutStorage?.setItem(homeRecentGroupsStorageKey, JSON.stringify(this.homeRecentGroups)); }
+		catch { /* Groups remain usable in this window when storage is unavailable. */ }
+		this.renderHomeRecents();
+	}
+
+	private saveHomeRecentIcons(): void {
+		while (this.homeRecentIcons.size > homeProjectIconMaxSaved) {
+			this.homeRecentIcons.delete(this.homeRecentIcons.keys().next().value!);
+		}
+		try { this.layoutStorage?.setItem(homeRecentIconsStorageKey, JSON.stringify([...this.homeRecentIcons])); }
+		catch { this.notifications.warn('The project icon could not be saved for the next session.'); }
+		this.renderHomeRecents();
+	}
+
+	private moveHomeRecentToGroup(recent: HomeRecentProject, target?: HomeRecentGroup): void {
+		const key = homeRecentKey(recent);
+		for (const group of this.homeRecentGroups) {
+			group.projectKeys = group.projectKeys.filter(item => item !== key);
+		}
+		if (target) target.projectKeys.push(key);
+		this.saveHomeRecentGroups();
+	}
+
+	private showHomeRecentMenu(point: { x: number; y: number },
+		items: { label: string; run: () => void | Promise<void> }[], returnFocus?: HTMLElement): void {
+		this.closeHomeRecentMenu?.();
+		const document = this.root.ownerDocument;
+		const window = document.defaultView!;
+		const menu = this.element('div', 'rb-tool-window-context-menu rb-home-recent-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', 'Recent project actions');
+		const close = () => {
+			menu.remove();
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', keydown, true);
+			if (this.closeHomeRecentMenu === close) this.closeHomeRecentMenu = undefined;
+			if (returnFocus && (this.root.contains(returnFocus) || this.homeSidebar?.contains(returnFocus))) returnFocus.focus();
+		};
+		const outside = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) close(); };
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button')];
+				const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+				buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+			}
+		};
+		for (const item of items) {
+			const button = this.element('button', 'rb-tool-window-context-item');
+			button.type = 'button'; button.setAttribute('role', 'menuitem');
+			button.textContent = item.label;
+			button.addEventListener('click', () => {
+				close();
+				void Promise.resolve().then(item.run).catch(error => this.notifications.error(error));
+			});
+			menu.append(button);
+		}
+		menu.style.left = `${Math.max(8, Math.min(point.x, window.innerWidth - 226))}px`;
+		menu.style.top = `${Math.max(8, Math.min(point.y, window.innerHeight - items.length * 30 - 12))}px`;
+		this.root.append(menu);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', keydown, true);
+		this.closeHomeRecentMenu = close;
+		(menu.firstElementChild as HTMLElement | null)?.focus();
+	}
+
+	private createHomeRecentGroup(recent: HomeRecentProject): void {
+		if (this.closeDialog || this.disposed) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-home-group-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-home-group-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Create New Project Group');
+		const title = this.element('h2', ''); title.textContent = 'Create New Project Group';
+		const input = this.element('input', 'rb-home-group-name');
+		input.type = 'text'; input.maxLength = 80; input.placeholder = 'Group name';
+		input.setAttribute('aria-label', 'Group name');
+		const error = this.element('p', 'rb-home-group-error'); error.setAttribute('role', 'status');
+		const footer = this.element('div', 'rb-home-group-footer');
+		const ok = this.element('button', ''); ok.type = 'button'; ok.textContent = 'OK';
+		const cancel = this.element('button', ''); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		const close = () => {
+			backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined;
+			if (this.closeHomeRecentGroupDialog === close) this.closeHomeRecentGroupDialog = undefined;
+			if (previous && this.root.contains(previous)) previous.focus();
+			else this.homeSearch?.focus();
+		};
+		const create = () => {
+			const name = input.value.trim();
+			if (!name) { error.textContent = 'Enter a group name.'; return; }
+			if (this.homeRecentGroups.some(group => group.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+				error.textContent = 'A project group with this name already exists.'; return;
+			}
+			const group: HomeRecentGroup = { name, projectKeys: [], expanded: true };
+			this.homeRecentGroups.push(group);
+			this.moveHomeRecentToGroup(recent, group);
+			close();
+		};
+		ok.addEventListener('click', create);
+		cancel.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'Enter' && event.target === input) { event.preventDefault(); create(); }
+			else if (event.key === 'Tab') {
+				const fields = [input, ok, cancel];
+				const index = fields.findIndex(field => field === document.activeElement);
+				if (index >= 0 && (event.shiftKey ? index === 0 : index === fields.length - 1)) {
+					event.preventDefault(); fields[event.shiftKey ? fields.length - 1 : 0].focus();
+				}
+			}
+		});
+		backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) close(); });
+		footer.append(ok, cancel); dialog.append(title, input, error, footer); backdrop.append(dialog);
+		this.root.append(backdrop); this.closeDialog = close; this.closeHomeRecentGroupDialog = close; input.focus();
+	}
+
+	private async readHomeProjectIcon(uri: URI): Promise<string> {
+		if (uri.scheme !== 'file' || !uri.path.toLocaleLowerCase().endsWith('.svg')) throw new Error('Choose a local SVG file.');
+		const file = await this.fileService.readFile(uri, { limits: { size: homeProjectIconMaxFileBytes } });
+		if (file.value.byteLength > homeProjectIconMaxFileBytes) throw new Error('The SVG icon exceeds 256 KB.');
+		const svg = file.value.toString();
+		if (!svg || /<!|<\?(?!xml\b)/i.test(svg)) throw new Error('The SVG icon contains unsupported XML.');
+		const window = this.root.ownerDocument.defaultView!;
+		const parsed = new window.DOMParser().parseFromString(svg, 'image/svg+xml');
+		const root = parsed.documentElement;
+		if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+			parsed.getElementsByTagName('parsererror').length) throw new Error('Choose a valid SVG icon.');
+		const nodes: Element[] = [root];
+		for (let index = 0; index < nodes.length; index++) {
+			const node = nodes[index];
+			if (nodes.length > 512 || node.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+				!homeProjectIconSvgElements.has(node.localName)) throw new Error('The SVG icon contains unsupported elements.');
+			for (const attribute of node.attributes) {
+				if (!homeProjectIconSvgAttributes.has(attribute.name) || attribute.prefix ||
+					(attribute.name === 'xmlns' && attribute.value !== 'http://www.w3.org/2000/svg') ||
+					(attribute.name !== 'xmlns' && /[\u0000-\u001f]|url\s*\(|(?:https?|javascript|data|file):|@import/i.test(attribute.value))) {
+					throw new Error('The SVG icon contains unsupported attributes.');
+				}
+			}
+			for (const child of node.children) nodes.push(child);
+		}
+		for (const name of ['width', 'height']) {
+			const value = root.getAttribute(name);
+			if (value && (!/^\d+(?:\.\d+)?(?:px)?$/.test(value) ||
+				Number.parseFloat(value) < 1 || Number.parseFloat(value) > 4096)) {
+				throw new Error('The SVG icon has unsupported dimensions.');
+			}
+		}
+		const source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(root.outerHTML)}`;
+		const image = new window.Image();
+		await new Promise<void>((resolve, reject) => {
+			const timeout = window.setTimeout(() => reject(new Error('The SVG icon could not be decoded.')), 3000);
+			image.onload = () => { window.clearTimeout(timeout); resolve(); };
+			image.onerror = () => { window.clearTimeout(timeout); reject(new Error('The SVG icon could not be decoded.')); };
+			image.src = source;
+		});
+		if (image.naturalWidth < 1 || image.naturalHeight < 1 ||
+			image.naturalWidth > 4096 || image.naturalHeight > 4096) throw new Error('The SVG icon has unsupported dimensions.');
+		const canvas = this.root.ownerDocument.createElement('canvas');
+		canvas.width = 64; canvas.height = 64;
+		const context = canvas.getContext('2d');
+		if (!context) throw new Error('The project icon preview is unavailable.');
+		const scale = Math.min(64 / image.naturalWidth, 64 / image.naturalHeight);
+		const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+		context.drawImage(image, (64 - width) / 2, (64 - height) / 2, width, height);
+		const png = canvas.toDataURL('image/png');
+		if (png.length > homeProjectIconMaxDataUrlLength || !homeProjectIconPngPattern.test(png)) {
+			throw new Error('The SVG icon is too complex.');
+		}
+		return png;
+	}
+
+	private openHomeProjectIconDialog(key: string, fileDialog: IFileDialogService): void {
+		if (this.closeDialog || this.disposed || !this.homeRecents.some(recent => homeRecentKey(recent) === key)) return;
+		const document = this.root.ownerDocument;
+		const previous = document.activeElement as HTMLElement | null;
+		const backdrop = this.element('div', 'rb-clone-backdrop rb-home-icon-backdrop');
+		const dialog = this.element('div', 'rb-clone-dialog rb-home-icon-dialog');
+		dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+		dialog.setAttribute('aria-label', 'Set Custom Project Icon');
+		const title = this.element('h2', ''); title.textContent = 'Set Custom Project Icon';
+		const preview = this.element('div', 'rb-home-icon-preview');
+		const error = this.element('p', 'rb-home-icon-error'); error.setAttribute('role', 'status');
+		const footer = this.element('div', 'rb-home-icon-footer');
+		const choose = this.element('button', ''); choose.type = 'button'; choose.textContent = 'Choose SVG…';
+		const remove = this.element('button', ''); remove.type = 'button'; remove.textContent = 'Delete';
+		const ok = this.element('button', ''); ok.type = 'button'; ok.textContent = 'OK';
+		const cancel = this.element('button', ''); cancel.type = 'button'; cancel.textContent = 'Cancel';
+		let staged = this.homeRecentIcons.get(key);
+		let closed = false;
+		const render = () => {
+			const child = staged ? this.element('img', 'rb-home-icon-image') : this.element('span', 'rb-home-icon-placeholder');
+			if (staged) { (child as HTMLImageElement).src = staged; (child as HTMLImageElement).alt = ''; }
+			else child.textContent = 'No custom icon';
+			preview.replaceChildren(child);
+			remove.disabled = !staged;
+		};
+		const close = () => {
+			closed = true; backdrop.remove();
+			if (this.closeDialog === close) this.closeDialog = undefined;
+			if (previous && this.root.contains(previous)) previous.focus(); else this.homeSearch?.focus();
+		};
+		choose.addEventListener('click', async () => {
+			if (closed || choose.disabled) return;
+			choose.disabled = true; error.textContent = '';
+			try {
+				const picked = await fileDialog.showOpenDialog({ title: 'Choose SVG Project Icon',
+					canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+					filters: [{ name: 'SVG Images', extensions: ['svg'] }], availableFileSystems: ['file'] });
+				if (!picked?.[0] || closed) return;
+				staged = await this.readHomeProjectIcon(picked[0]);
+				if (!closed) render();
+			} catch {
+				if (!closed) error.textContent = 'Choose a static SVG icon smaller than 256 KB.';
+			} finally { if (!closed) choose.disabled = false; }
+		});
+		remove.addEventListener('click', () => { staged = undefined; error.textContent = ''; render(); });
+		ok.addEventListener('click', () => {
+			if (staged) { this.homeRecentIcons.delete(key); this.homeRecentIcons.set(key, staged); }
+			else this.homeRecentIcons.delete(key);
+			this.saveHomeRecentIcons(); close();
+		});
+		cancel.addEventListener('click', close);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') { event.preventDefault(); close(); }
+			else if (event.key === 'Enter' && event.target === dialog) { event.preventDefault(); ok.click(); }
+		});
+		backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) close(); });
+		footer.append(choose, remove, ok, cancel); dialog.append(title, preview, error, footer);
+		backdrop.append(dialog); this.root.append(backdrop); this.closeDialog = close; render(); choose.focus();
+	}
+
+	private showHomeProjectMenu(recent: HomeRecentProject, point: { x: number; y: number },
+		returnFocus?: HTMLElement): void {
+		const key = homeRecentKey(recent);
+		const current = this.homeRecentGroups.find(group => group.projectKeys.includes(key));
+		const items: { label: string; run: () => void | Promise<void> }[] = [
+			{ label: 'New Project Group', run: () => this.createHomeRecentGroup(recent) },
+			{ label: 'Set Custom Project Icon', run: () => this.commands.executeCommand(
+				'rocketbrain.desktop.homeProjectIconDialog', key) },
+		];
+		if (this.homeRecentGroups.some(group => group !== current)) {
+			items.push({ label: 'Move to Group', run: () => {
+				this.showHomeRecentMenu(point, [
+					{ label: 'Back', run: () => this.showHomeProjectMenu(recent, point, returnFocus) },
+					...this.homeRecentGroups.filter(group => group !== current).map(group => ({
+						label: group.name, run: () => this.moveHomeRecentToGroup(recent, group)
+					})),
+				], returnFocus);
+			} });
+		}
+		if (current) items.push({ label: 'Ungroup', run: () => this.moveHomeRecentToGroup(recent) });
+		items.push({ label: 'Remove from Recent Projects', run: async () => {
+			await this.workspaces.removeRecentlyOpened([recent.uri]);
+			this.moveHomeRecentToGroup(recent);
+			await this.refreshHomeRecents();
+		} });
+		this.showHomeRecentMenu(point, items, returnFocus);
+	}
+
+	private showHomeGroupMenu(group: HomeRecentGroup, point: { x: number; y: number },
+		returnFocus?: HTMLElement): void {
+		const items: { label: string; run: () => void | Promise<void> }[] = [
+			{ label: 'All Projects in Group', run: async () => {
+				const projects = group.projectKeys.map(key => this.homeRecents.find(recent => homeRecentKey(recent) === key))
+					.filter((recent): recent is HomeRecentProject => !!recent);
+				for (const project of projects) await this.openHomeRecent(project, true);
+			} },
+		];
+		const otherGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+		if (otherGroups.length) items.push({ label: 'Move Projects to Group', run: () => {
+			this.showHomeRecentMenu(point, [
+				{ label: 'Back', run: () => this.showHomeGroupMenu(group, point, returnFocus) },
+				...otherGroups.map(target => ({ label: target.name, run: () => {
+					for (const key of group.projectKeys) {
+						if (!target.projectKeys.includes(key)) target.projectKeys.push(key);
+					}
+					this.homeRecentGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+					this.saveHomeRecentGroups();
+				} })),
+			], returnFocus);
+		} });
+		items.push({ label: 'Ungroup Projects', run: () => {
+			this.homeRecentGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+			this.saveHomeRecentGroups();
+		} });
+		items.push({ label: 'Remove from Recent Projects', run: async () => {
+			const opened = await this.workspaces.getRecentlyOpened();
+			const selected = opened.workspaces.filter(recent => {
+				const uri = 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath;
+				return group.projectKeys.includes(`${recent.remoteAuthority || ''}|${uri.toString()}`);
+			}).map(recent => 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath);
+			if (selected.length) await this.workspaces.removeRecentlyOpened(selected);
+			this.homeRecentGroups = this.homeRecentGroups.filter(candidate => candidate !== group);
+			this.saveHomeRecentGroups();
+			await this.refreshHomeRecents();
+		} });
+		this.showHomeRecentMenu(point, items, returnFocus);
 	}
 
 	private renderHomeRecents(): void {
@@ -7954,26 +8632,64 @@ class RocketbrainWorkbench {
 		if (!list) return;
 		while (list.firstElementChild) list.firstElementChild.remove();
 		const query = this.homeSearch?.value.trim().toLocaleLowerCase() || '';
-		const matches = this.homeRecents.filter(recent =>
-			`${recent.label} ${recent.path}`.toLocaleLowerCase().includes(query));
-		for (const recent of matches) {
+		const matches = (recent: HomeRecentProject) =>
+			`${recent.label} ${recent.path}`.toLocaleLowerCase().includes(query);
+		const appendProject = (recent: HomeRecentProject, parent: HTMLElement) => {
 			const button = this.element('button', 'rb-home-recent');
 			button.type = 'button';
 			button.title = recent.remoteAuthority ? `${recent.path} · Open from Recent Projects` : recent.path;
+			const iconData = this.homeRecentIcons.get(homeRecentKey(recent));
+			const icon = iconData ? this.element('img', 'rb-home-recent-icon') :
+				this.element('span', 'codicon codicon-folder rb-home-recent-icon');
+			if (iconData) { (icon as HTMLImageElement).src = iconData; (icon as HTMLImageElement).alt = ''; }
+			else icon.setAttribute('aria-hidden', 'true');
 			const label = this.element('span', 'rb-home-recent-name');
 			label.textContent = recent.label;
 			const path = this.element('span', 'rb-home-recent-path');
 			path.textContent = recent.path;
-			button.append(label, path);
+			button.append(icon, label, path);
 			button.addEventListener('click', () => {
 				button.disabled = true;
 				void this.openHomeRecent(recent)
 					.catch(error => this.notifications.error(error))
 					.finally(() => { button.disabled = false; });
 			});
-			list.append(button);
+			button.addEventListener('contextmenu', event => {
+				event.preventDefault(); event.stopPropagation();
+				this.showHomeProjectMenu(recent, { x: event.clientX, y: event.clientY }, button);
+			});
+			parent.append(button);
+		};
+		const grouped = new Set<string>();
+		for (const group of this.homeRecentGroups) {
+			const members = group.projectKeys.map(key => this.homeRecents.find(recent => homeRecentKey(recent) === key))
+				.filter((recent): recent is HomeRecentProject => !!recent);
+			for (const recent of members) grouped.add(homeRecentKey(recent));
+			const visible = query && !group.name.toLocaleLowerCase().includes(query)
+				? members.filter(matches) : members;
+			if (query && !visible.length) continue;
+			const section = this.element('section', 'rb-home-group');
+			section.setAttribute('aria-label', group.name);
+			const header = this.element('div', 'rb-home-group-header');
+			const toggle = this.element('button', 'rb-home-group-toggle'); toggle.type = 'button';
+			toggle.textContent = `${query || group.expanded ? '▾' : '▸'} ${group.name} (${members.length})`;
+			toggle.setAttribute('aria-expanded', String(!!query || group.expanded));
+			const children = this.element('div', 'rb-home-group-members');
+			children.hidden = !query && !group.expanded;
+			toggle.addEventListener('click', () => {
+				group.expanded = !group.expanded; this.saveHomeRecentGroups();
+			});
+			const more = this.element('button', 'rb-home-group-more'); more.type = 'button';
+			more.textContent = '⋯'; more.setAttribute('aria-label', `${group.name} group options`);
+			more.addEventListener('click', event => this.showHomeGroupMenu(group,
+				{ x: event.clientX, y: event.clientY }, more));
+			header.append(toggle, more);
+			for (const recent of visible) appendProject(recent, children);
+			section.append(header, children); list.append(section);
 		}
-		if (!matches.length) {
+		const ungrouped = this.homeRecents.filter(recent => !grouped.has(homeRecentKey(recent)) && matches(recent));
+		for (const recent of ungrouped) appendProject(recent, list);
+		if (!list.children.length) {
 			const empty = this.element('p', 'rb-home-empty');
 			empty.textContent = query ? 'No matching projects' : 'No recent projects';
 			list.append(empty);
@@ -16434,6 +17150,17 @@ class RocketbrainWorkbench {
 						control.value = picked[0].fsPath; saveDraft();
 					})().catch(() => { message = 'Could not select the Git executable.'; updateFooter(); }); });
 					row.append(label, control, browse, description);
+				} else if (page.id === 'system-settings-java' && field.key === 'rocketbrain.java.newProject.defaultParent') {
+					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
+					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse default project directory');
+					browse.disabled = control.disabled;
+					browse.addEventListener('click', () => { void (async () => {
+						const picked = await fileDialog.showOpenDialog({ title: 'Default project directory',
+							canSelectFiles: false, canSelectFolders: true, canSelectMany: false });
+						if (!picked?.[0] || closed) return;
+						control.value = picked[0].fsPath; saveDraft();
+					})().catch(() => { message = 'Could not select the default project directory.'; updateFooter(); }); });
+					row.append(label, control, browse, description);
 				} else row.append(label, control, description);
 				content.append(row);
 			}
@@ -17350,6 +18077,7 @@ class RocketbrainWorkbench {
 		this.closeToolWindowMenu?.();
 		await this.extensions.activateByEvent('onCommand:rocketbrain.schemaCatalog.viewOptions');
 		type ViewSnapshot = { active: boolean; offer: unknown; kinds: { kind: string; label: string }[];
+			capabilities?: string[]; inactiveReason?: string;
 			options: { hiddenKinds: string[]; groupSchemaObjects: boolean; allNamespaces: boolean;
 				showEmptyGroups: boolean; commentsInsteadOfDetails: boolean; schemaRefreshTime: boolean } };
 		const command = 'rocketbrain.schemaCatalog.viewOptions';
@@ -17443,22 +18171,24 @@ class RocketbrainWorkbench {
 				row.append(parent, child); menu.append(row);
 			};
 			if (snapshot.active) {
-				add('Filter', 'filter', snapshot.kinds.map(kind => ({ label: kind.label,
+				const supports = (name: string) => !snapshot.capabilities || snapshot.capabilities.includes(name);
+				if (supports('filterKinds')) add('Filter', 'filter', snapshot.kinds.map(kind => ({ label: kind.label,
 					key: 'filterKind', kind: kind.kind,
 					value: !draftHiddenKinds.has(kind.kind) })));
-				add('View in Groups', 'groups', [{ label: 'Schema Objects', key: 'groupSchemaObjects',
+				if (supports('groupSchemaObjects')) add('View in Groups', 'groups', [{ label: 'Schema Objects', key: 'groupSchemaObjects',
 					value: snapshot.options.groupSchemaObjects }]);
-				add('Show Elements', 'elements', [
+				if (supports('showElements')) add('Show Elements', 'elements', [
 					{ label: 'All Namespaces', key: 'allNamespaces', value: snapshot.options.allNamespaces },
 					{ label: 'Empty Groups', key: 'showEmptyGroups', value: snapshot.options.showEmptyGroups }]);
-				add('Node Details', 'details', [
+				if (supports('nodeDetails')) add('Node Details', 'details', [
 					{ label: 'Comments Instead of Details', key: 'commentsInsteadOfDetails',
 						value: snapshot.options.commentsInsteadOfDetails },
 					{ label: 'Schema Refresh Time', key: 'schemaRefreshTime',
 						value: snapshot.options.schemaRefreshTime }]);
 			} else {
 				const info = this.element('div', 'rb-database-view-options-info');
-				info.textContent = 'Connect a MySQL/MariaDB data source to configure this explorer.';
+				info.textContent = snapshot.inactiveReason ||
+					'Connect a MySQL/MariaDB data source to configure this explorer.';
 				menu.append(info);
 			}
 		};

@@ -15,11 +15,67 @@
 
 사용자가 Windows 잠금 해제를 알린 뒤 시작한다. 제품을 설정·캐시가 분리된 시험 프로필과 공개 시험 프로젝트로 시작한다. 공개 fixture 외의 탭·프로젝트와 알림을 닫고, 비밀값이 있는 화면은 캡처하지 않는다. 제품 버전, fixture ID, 화면 크기, 언어, 확대율, 선택된 파일·기호·DB 노드와 실행 전 상태를 맞춘다. 한 번에 대상 제품 하나만 켠다. 창 목록을 읽은 시각은 실행 시점에서 10분 이내여야 한다. 프로세스가 더 오래 실행 중이어도 PID·실행 파일 경로·정확한 시작 시각·창 식별값이 유지되면 기록할 수 있다.
 
-캡처를 실행할 작업트리에서 `research/captures/paired` 폴더를 만든다. 하네스는 이 폴더 밖이나 심볼릭 링크·정션 아래에 화면·UIA 기록을 저장하지 않는다. 요청의 `fixturePath`도 이 폴더 안의 실재하는 공개 시험 프로젝트 복사본이어야 하고 `publicFixtureConfirmed`를 명시적으로 `true`로 둔다. 이 확인은 자동 비밀 탐지가 아니므로 화면에 개인/기업 정보가 없는지 사람이 먼저 봐야 한다. 현재 준비된 공개 Maven 표본은 `D:\Workspace\Rocketbrain-source-081\research\captures\paired\java-navigation-sample-001\idea-project` 및 `rocketbrain-project`이며, 두 `App.java`의 SHA-256은 `CD4EFA6EBCBF87D0307D8ABD36ECFB877549068A89E1073F7F73DAFF3843794B`다. 스크립트가 있는 작업트리에서 실행할 때는 그 작업트리의 비공개 폴더에 같은 표본을 둔다.
+캡처를 실행할 작업트리에서 `research/captures/paired` 폴더를 만든다. 하네스는 이 폴더 밖이나 심볼릭 링크·정션 아래에 화면·UIA 기록을 저장하지 않는다. 요청의 `fixturePath`도 이 폴더 안의 실재하는 공개 시험 프로젝트 복사본이어야 하고 `publicFixtureConfirmed`를 명시적으로 `true`로 둔다. 이 확인은 자동 비밀 탐지가 아니므로 화면에 개인/기업 정보가 없는지 사람이 먼저 봐야 한다. 현재 작업트리의 공개 Maven 표본은 `D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\java-navigation-sample-152\idea-project` 및 `rocketbrain-project`다. 두 복사본은 상대 경로 6개와 각 파일 SHA-256이 모두 같고, `App.java`의 SHA-256은 `CD4EFA6EBCBF87D0307D8ABD36ECFB877549068A89E1073F7F73DAFF3843794B`다.
 
 ```powershell
 New-Item -ItemType Directory -Force -Path .\research\captures\paired | Out-Null
 ```
+
+원본 IntelliJ/DataGrip도 잠금 해제 완료 통지 후 각각 새 설정·캐시·플러그인·로그 경로로 시작한다. JetBrains의 [IDE 경로 설정 안내](https://support.jetbrains.com/hc/en-us/articles/40138822446610-How-to-change-IDE-default-directories-used-for-config-plugins-and-caches-storage)에 따라 제품별 `IDEA_PROPERTIES`/`DATAGRIP_PROPERTIES` 환경 변수가 가리키는 `idea.properties`에 네 경로를 지정한다. 기존 제품 프로세스가 있으면 새 창이 그 프로세스로 전달될 수 있으므로 시작하지 않고 먼저 확인한다. 공개 fixture 외 프로젝트는 인자로 전달하지 않는다.
+
+```powershell
+$obsRoot = 'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired'
+$targets = @{
+  idea = @{ exe = 'C:\Program Files\JetBrains\IntelliJ IDEA 2026.3\bin\idea64.exe'; env = 'IDEA_PROPERTIES' }
+  datagrip = @{ exe = 'C:\Program Files\JetBrains\DataGrip 2026.3\bin\datagrip64.exe'; env = 'DATAGRIP_PROPERTIES' }
+}
+function Start-IsolatedJetBrains([ValidateSet('idea','datagrip')][string]$product, [string]$fixture) {
+  $target = $targets[$product]
+  if (-not (Test-Path -LiteralPath $target.exe -PathType Leaf) -or
+      -not (Test-Path -LiteralPath $fixture -PathType Container)) { throw 'Executable or public fixture missing.' }
+  $exeName = [IO.Path]::GetFileName($target.exe)
+  if (@(Get-CimInstance Win32_Process -Filter "Name = '$exeName'").Count) {
+    throw 'An existing product process could receive the project; inspect before launch.'
+  }
+  $base = Join-Path $obsRoot ('profiles\' + $product + '-20263-' + (Get-Date -Format yyyyMMdd-HHmmssfff))
+  if (Test-Path -LiteralPath $base) { throw 'Profile already exists.' }
+  New-Item -ItemType Directory -Path $base -Force | Out-Null
+  $props = foreach ($kind in @('config','system','plugins','log')) {
+    $dir = Join-Path $base $kind
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    'idea.' + $kind + '.path=' + $dir.Replace('\','/')
+  }
+  $propsFile = Join-Path $base 'idea.properties'
+  [IO.File]::WriteAllLines($propsFile, [string[]]$props, [Text.UTF8Encoding]::new($false))
+  $psi = [Diagnostics.ProcessStartInfo]::new($target.exe)
+  $psi.UseShellExecute = $false
+  $psi.WorkingDirectory = Split-Path -Parent $target.exe
+  [void]$psi.Environment.Remove('IDEA_PROPERTIES')
+  [void]$psi.Environment.Remove('DATAGRIP_PROPERTIES')
+  $psi.Environment[$target.env] = $propsFile
+  [void]$psi.ArgumentList.Add($fixture)
+  $proc = [Diagnostics.Process]::Start($psi)
+  [pscustomobject]@{ Product=$product; LauncherPid=$proc.Id; Profile=$base;
+    LogPath=(Join-Path $base 'log'); Executable=$target.exe }
+}
+$ideaFixture = Join-Path $obsRoot 'java-navigation-sample-152\idea-project'
+Start-IsolatedJetBrains idea $ideaFixture
+```
+
+DataGrip은 비밀 없는 빈 시험 프로젝트 폴더를 만들어 같은 함수에 `datagrip`과 그 폴더를 지정한다. 첫 실행 Import Settings 화면에서 기존 개인 설정을 가져오지 않고, 실제 프로세스 경로·PID·새 로그 폴더와 화면에 비밀이 없는지 확인한 뒤 캡처한다.
+
+격리 Rocketbrain 0.148.0을 시험할 때는 잠금 해제 완료 통지 후 새 사용자 데이터와 확장 저장소를 명시한다. 아래 경로는 공개 표본 전용이며 기존 등록 설치본의 프로필을 재사용하지 않는다.
+
+```powershell
+$qaExe = 'D:\Rocketbrain-CodeOSS\qa-install-01480-source149\Rocketbrain.exe'
+$qaUser = 'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\profiles\qa-01480-user'
+$qaExt = 'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\profiles\qa-01480-extensions'
+$fixture = 'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\java-navigation-sample-152\rocketbrain-project'
+Start-Process -FilePath $qaExe -ArgumentList @('--user-data-dir', $qaUser, '--extensions-dir', $qaExt,
+  '--new-window', $fixture) -WorkingDirectory (Split-Path -Parent $qaExe) -WindowStyle Normal -PassThru
+```
+
+실행 뒤 실제 PID의 `ExecutablePath`가 `$qaExe`와 같고 `CommandLine`에 `$qaUser`·`$qaExt`가 있는지 읽기 전용으로 확인한다. `list-exact-app-windows.ps1 -Product rocketbrain -ExpectedProcessPath $qaExe`의 PID/HWND도 같은 프로세스여야 한다. 설치본들은 같은 앱 mutex 이름을 사용하므로 명령줄 인수만으로 프로필 분리 성공을 추정하지 않는다.
 
 대상 창을 전면에 둔 뒤 정확한 경로로 창 목록을 읽는다. 하네스는 창을 활성화하지 않는다.
 
@@ -42,8 +98,8 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   "channel": "referenceInstalled",
   "version": "IntelliJ IDEA 2026.3",
   "mode": "java",
-  "fixtureId": "java-navigation-sample-001",
-  "fixturePath": "D:\\Workspace\\Rocketbrain-source-081\\research\\captures\\paired\\java-navigation-sample-001\\idea-project",
+  "fixtureId": "java-navigation-sample-152",
+  "fixturePath": "D:\\Workspace\\Rocketbrain-source-149-integrate\\research\\captures\\paired\\java-navigation-sample-152\\idea-project",
   "publicFixtureConfirmed": true,
   "requirementId": "P0-SCREEN-046",
   "gate": "successOutcome",
@@ -56,14 +112,15 @@ pwsh -NoProfile -File scripts/list-exact-app-windows.ps1 `
   "expectedWindowRect": {"x": 100, "y": 100, "width": 1400, "height": 900},
   "notBeforeUtc": "2026-12-05T00:00:00.0000000Z",
   "expectedProcessStartUtc": "2026-12-05T00:00:00.0000000Z",
-  "outputDirectory": "D:\\Workspace\\Rocketbrain-source-081\\research\\captures\\paired\\idea-nav-001",
+  "outputDirectory": "D:\\Workspace\\Rocketbrain-source-149-integrate\\research\\captures\\paired\\idea-nav-001",
   "action": {
     "kind": "click",
     "intent": "Go to declaration from Java method call",
     "screenX": 410,
     "screenY": 315,
     "modifiers": ["Control"],
-    "requireHover": true
+    "requireHover": true,
+    "priorHoverObservationPath": "D:\\Workspace\\Rocketbrain-source-149-integrate\\research\\captures\\paired\\idea-hover-001\\observation.json"
   }
 }
 ```
@@ -81,7 +138,7 @@ pwsh -NoProfile -File scripts/capture-exact-observation-state.ps1 `
   -RequestPath .\idea-nav-request.json -Phase After
 ```
 
-`Before`와 `After`는 주 창 PNG와 SHA-256, Craft `runtime-ui-read` JSON을 저장한다. 별도 모달 HWND가 예상되면 요청에 `"expectedDialog":{"title":"정확한 제목","class":"정확한 클래스"}`를 넣는다. `After`는 같은 PID의 그 창이 정확히 하나일 때만 `dialog.png`를 저장한다. Craft의 Windows UIA가 Swing 내부를 노출하지 않을 수 있으므로 PNG도 직접 검토해야 한다.
+`Before`와 `After`는 주 창 PNG와 SHA-256, Craft `runtime-ui-read` JSON을 저장한다. 입력 전에는 요청의 정확한 제목·사각형을 요구한다. 입력 뒤에는 같은 실행 파일·시작 시각·PID·HWND·창 클래스·전경 소유권을 유지한 창에서 새 제목·사각형을 `afterWindow`에 기록하고 PNG/Craft 캡처 전후 상태도 다시 확인한다. 별도 모달 HWND가 예상되면 요청에 `"expectedDialog":{"title":"정확한 제목","class":"정확한 클래스"}`를 넣는다. `After`는 같은 PID의 그 창이 정확히 하나일 때만 `dialog.png`를 저장한다. Craft의 Windows UIA가 Swing 내부를 노출하지 않을 수 있으므로 PNG도 직접 검토해야 한다.
 
 Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `action`을 아래처럼 둔다. `Before → invoke-exact-window-input.ps1 -AllowInput → After`는 같은 요청 파일을 사용한다. 입력 명령은 별도 watchdog이 준비된 뒤 Control down과 포인터 이동을 보내고 700ms 후 **보이는 대상 창 영역**을 `hover.png`로 촬영한다. Control을 유지한 상태에서 Craft `runtime-ui-read`도 실행한다. `finally`에서 Control key-up을 보내고 외부 watchdog은 최대 8초 뒤 키가 남아 있으면 해제를 시도한다. 대상 창이나 전면이 바뀌고, Craft가 3.5초를 넘기고, watchdog이 동작하거나 키 해제가 불완전하면 `input.json`을 `unknown`으로 기록하고 호버 PNG·UI 기록을 버린다. 이 동작은 제품에서 아직 시험하지 않았으므로 실제 링크 UI의 성공 판정은 남아 있다.
 
@@ -96,7 +153,7 @@ Ctrl을 누른 채 링크 밑줄·미리보기를 볼 때는 한 동작의 `acti
 }
 ```
 
-Ctrl+클릭은 호버 관찰 뒤 **새 출력 폴더의 별도 요청**에서 `kind: "click"`, `modifiers: ["Control"]`, `requireHover: true`를 사용한다. 이 명령은 현재 커서가 지정 좌표에 있을 때만 클릭한다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
+Ctrl+클릭은 호버 관찰이 `After`까지 봉인된 뒤 **새 출력 폴더의 별도 요청**에서 `kind: "click"`, `modifiers: ["Control"]`, `requireHover: true`, `priorHoverObservationPath`를 사용한다. 마지막 필드에는 **같은 제품**의 직전 호버 폴더에 있는 `observation.json`의 절대 경로를 넣는다. 입력 명령은 같은 실행 파일·PID·HWND·창 제목·크기·프로젝트·좌표, 완료 후 2분 이내, Control 해제와 watchdog, Before·입력·PNG·Craft 파일의 해시를 확인하고 현재 커서가 지정 좌표에 있을 때만 클릭한다. 쌍 결합기도 참조한 호버 기록의 누락·변조·만료를 거부한다. Import·Settings는 메뉴 진입, 팝업, 선택, 취소, 성공·오류 결과를 각각 독립 동작으로 기록한다. 스크립트는 다음 버튼을 자동으로 누르지 않는다.
 
 ## 쌍 비교와 원장
 
@@ -104,9 +161,9 @@ Ctrl+클릭은 호버 관찰 뒤 **새 출력 폴더의 별도 요청**에서 `k
 
 ```powershell
 node scripts/pair-installed-observations.mjs `
-  'D:\Workspace\Rocketbrain-source-081\research\captures\paired\idea-nav-001\observation.json' `
-  'D:\Workspace\Rocketbrain-source-081\research\captures\paired\rocketbrain-nav-001\observation.json' `
-  'D:\Workspace\Rocketbrain-source-081\research\captures\paired\nav-001-pair.json' `
+  'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\idea-nav-001\observation.json' `
+  'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\rocketbrain-nav-001\observation.json' `
+  'D:\Workspace\Rocketbrain-source-149-integrate\research\captures\paired\nav-001-pair.json' `
   docs/java-navigation-paired-review.md
 ```
 

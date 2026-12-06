@@ -1,8 +1,111 @@
 {
-  "version": "0.297.0",
+  "version": "0.299.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
+  "observationHarness154": {
+    "date": "2026-12-06",
+    "status": "headless-verified-original-and-installed-input-pending",
+    "exactAfterWindowIdentity": true,
+    "ctrlClickRequiresRecentSealedControlHover": true,
+    "focusedSyntheticTestsPassed": 23,
+    "originalInstalledInputAccepted": 0,
+    "rocketbrainInstalledInputAccepted": 0,
+    "evidence": ["docs/clean-room-cli-paired-observation.md",
+      "docs/java-ctrl-click-installed-settings-audit-154.md"]
+  },
+  "censusAudit151": {
+    "date": "2026-12-06",
+    "status": "requirements-census-and-installed-pairing-incomplete",
+    "baselineRowsAreBroadGroups": true,
+    "implementedRowsWithOriginalParityVerified": 0,
+    "ideaOfficialTopicsWithBodyReviewRecord": 1275,
+    "ideaOfficialTopicsOriginalInstalledAccepted": 0,
+    "datagripNewIndependentFlowCandidates": 75,
+    "officialSpecificContractProposalsNotAccepted": 105,
+    "canonicalP0Screens": 46,
+    "canonicalP0PairedGateContracts": 322,
+    "canonicalP0PairedAccepted": 0,
+    "selectedWindowsSummaryKeyPairs": 400,
+    "fullInstalledDefaultKeymapDenominator": null,
+    "evidence": "docs/census-closure-status-151.md"
+  },
+  "source157Cohort": {
+    "date": "2026-12-06",
+    "status": "packaged-source-tested-original-and-installed-input-pending",
+    "branch": "codex/source-149-integrate",
+    "candidateDesktopVersion": "0.149.0",
+    "candidateExtensionVersion": "0.299.0",
+    "sourceChanges": [
+      "IntelliJ Home recent project groups with persistence, search, open all and move/remove actions",
+      "IntelliJ Home local SVG project icon choice, review, apply, delete and bounded PNG persistence",
+      "IntelliJ Project New Java Class direct action and fully qualified name creation",
+      "DataGrip Explorer Delete distinguishes source removal from table or view drop",
+      "ClickHouse central Test, Apply, Explorer, read-only SELECT, transaction-free JDBC worker, JDBC V2 table types and No auth",
+      "IntelliJ Window next, previous and direct open project entries limited to live verified Java project windows",
+      "IntelliJ File Close Project, Close All Projects and Close Other Projects with live mode checks",
+      "Shared Java and DataGrip startup project restore setting connected to Code OSS window restore policy",
+      "IntelliJ default project directory drives File Open, Home Open and New Project folder pickers"
+    ],
+    "clickhouseActualJdkWorkerTestPassed": 1,
+    "clickhouseNoAuthUserPasswordFocusedTestsPassed": 7,
+    "workbenchTestsPassedBeforeFinalDirectoryAddition": 385,
+    "defaultProjectDirectoryFocusedTestsPassed": 3,
+    "midIntegrationOfflineTests": { "passed": 4006, "skipped": 328, "failed": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "canonicalP0PairedAccepted": 0,
+    "providerPairedAccepted": 0,
+    "installedGuiInputAccepted": 0,
+    "installedPackageProduced": true,
+    "isolatedQaInstallVerified": false,
+    "publishedRelease": false,
+    "isolatedPackage": {
+      "vsixFilesVerified": 41,
+      "vsixSha256": "7783ecdcbc26becfdac6e8fae21aa642a3548cfbb8b7b69a62d256ca30250bef",
+      "installerSha256": "df3aa84699afa790bf526f87e54be533d119d0a048b55d8afd3d4b6c3d213223",
+      "workbenchSha256": "3ab9cf736164a784a026a757e5dfa63e2a8c4196db60688726f228d52dbecea3"
+    },
+    "realClickhouseServerVerified": false,
+    "clickhouseProjectionNavigationImplemented": false,
+    "evidence": ["docs/p0-source-audit-delta-156.md",
+      "docs/idea-home-recent-groups-source-156.md",
+      "docs/idea-home-project-icons-source-157.md",
+      "docs/idea-project-close-source-157.md",
+      "docs/idea-window-switch-source-157.md",
+      "docs/idea-startup-restore-source-157.md",
+      "docs/idea-default-project-directory-source-157.md",
+      "docs/datagrip-clickhouse-central-source-156.md",
+      "docs/datagrip-clickhouse-settings-ledger-156.md",
+      "docs/core-flow-feature-status-audit-20261206.md",
+      "docs/desktop-01490-package-candidate-20261206.md"]
+  },
+  "source149Cohort": {
+    "date": "2026-12-06",
+    "status": "isolated-package-ready-original-and-installed-input-pending",
+    "branch": "codex/source-149-integrate",
+    "baseDesktopVersion": "0.147.0",
+    "baseExtensionVersion": "0.297.0",
+    "candidateDesktopVersion": "0.148.0",
+    "candidateExtensionVersion": "0.298.0",
+    "sourceChanges": [
+      "Saved SQLite and DuckDB View Options filter observed Tables and Views with stale-menu protection",
+      "IntelliJ Project Scratches and Consoles connects tree, menus, click policy, preview popup and keyboard actions",
+      "Java JShell scratches use global storage across projects and migrate legacy workspace files without deleting originals"
+    ],
+    "focusedSourceTestsPassed": 83,
+    "focusedSourceTestsSkipped": 1,
+    "managedConsoleLive": { "mariadbPassed": 1, "mysqlPassed": 1, "scope": "managed SQL file, query, split/preview and workbench restart" },
+    "enterpriseHeadlessLive": { "cloneAndJavaContinuationPassed": 1, "managedJdtIndexPassed": 1, "trackedJavaFiles": 670, "reviewedGradleMembers": 3, "installedGuiAccepted": 0 },
+    "baseline216RowStatusesChanged": 0,
+    "pairedOriginalAndInstalledAccepted": 0,
+    "installedPackageProduced": true,
+    "isolatedQaInstallVerified": true,
+    "fullOfflineTests": { "passed": 3988, "skipped": 327, "failed": 0 },
+    "evidence": ["docs/datagrip-view-options-saved-providers-source-149.md",
+      "docs/project-scratches-and-consoles-source-149.md", "docs/java-global-scratch-source-150.md",
+      "docs/source-149-managed-console-live-20261206.md", "docs/source-149-enterprise-headless-20261206.md",
+      "docs/census-closure-status-151.md", "docs/desktop-01480-package-candidate-20261206.md"]
+  },
   "desktop01480SourceCandidate": {
     "date": "2026-12-06",
     "status": "draft-source-only-no-installer",
@@ -3779,7 +3882,7 @@
     "unverified": 0,
     "platform-limited": 0
   },
-  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 14행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
+  "summaryScope": "현재 Desktop에서 명시적으로 제외되거나 부분 제공되는 17행을 상태에 반영했다. 나머지 구현 표시는 공개 소스와 과거 실행 근거이며 현행 설치본 또는 원본 제품 동등성 수치가 아니다.",
   "referenceProgress": {
     "percent": null,
     "formula": null,
@@ -3800,6 +3903,7 @@
   "rows": [
     {
       "id": "IDEA-001",
+      "source149ProjectSpecialFiles": { "evidence": "docs/project-scratches-and-consoles-source-149.md", "globalJavaScratchEvidence": "docs/java-global-scratch-source-150.md", "sourceWired": true, "pairedInstalledScreenGates": 0 },
       "product": "IntelliJ IDEA",
       "category": "작업 공간·편집기",
       "feature": "IDE 전체 배치·도킹·네이티브 화면",
@@ -3812,7 +3916,7 @@
         "Project 다섯 View Mode의 제한된 설치본 입력과 Window 재시작 뒤 별도 창·트리 복원은 확인했다. Float의 메인 창 최소화·앱 간 앞뒤 관계와 소유권, 재시작 뒤 원본과 같은 편집기 활성 상태, 다른 도구창의 보기 방식·헤더·드래그 조작은 동일 조건 대조가 남았다. docs/requirements-0420-screen-candidates.md 참고.",
         "Java·Spring 전 작업의 화면 위치와 실행 결과를 원본과 1:1로 검증하지 않았다.",
         "IntelliJ Home의 Open·New·Clone에서 프로젝트 선택·신뢰·JDK·첫 동기화·완료 화면까지의 가져오기 흐름을 별도 대조·구현해야 한다. docs/idea-project-import-audit-20261201.md 참고.",
-        "0.28.1 설치본의 Clone은 상단 Code OSS Quick Pick이다. 원본의 독립 Clone Repository 대화창과 GitHub Enterprise 분기·대상 폴더·얕은 복제 입력이 같은 위치에 없다. docs/desktop-ui-parity-baseline-20261202.md 참고."
+        "과거 0.28.1 설치본의 Clone은 상단 Code OSS Quick Pick이었다. 현행 소스에는 중앙 Clone 대화창이 있으나 원본의 GitHub Enterprise 분기·대상 폴더·얕은 복제 입력과 같은 위치·결과인지 설치본에서 다시 검증하지 않았다. docs/desktop-ui-parity-baseline-20261202.md 참고."
       ],
       "verification": {
         "state": "desktop-0.26.0-partial",
@@ -7715,7 +7819,7 @@
           "currentAggregate": "docs/verification.json",
           "historicalCountsAreNotRebound": true
         },
-        "testedScope": "MySQL 8.4.13과 9.7.4에서 실제 정상·오류 연결, utf8mb4, +05:30 TIMESTAMP의 6자리 소수초, DECIMAL·unsigned BIGINT를 검증했다. MySQL 9의 VECTOR 통신과 텍스트·바인딩 조회에서 SQL NULL 보존도 확인했다.",
+        "testedScope": "MySQL 8.4.13과 9.7.4에서 실제 정상·오류 연결, utf8mb4, +05:30 TIMESTAMP의 6자리 소수초, DECIMAL·unsigned BIGINT를 검증했다. MySQL 9의 VECTOR 통신과 텍스트·바인딩 조회에서 SQL NULL 보존도 확인했다. 이 백엔드 시험은 현행 연결 메뉴의 설치본 클릭 수락과 별개다.",
         "publicEvidence": [
           "src/db/vector-result.js",
           "test/mysql-native-vector-host.js"
@@ -7778,6 +7882,7 @@
     },
     {
       "id": "DG-003",
+      "savedProviderViewOptionsSource149": { "evidence": "docs/datagrip-view-options-saved-providers-source-149.md", "providers": ["sqlite", "duckdb"], "observedCatalogKinds": ["table", "view"], "viewOptionsFilterOnly": true, "pairedInstalledProviderGates": 0 },
       "desktopAssessment": { "status": "partial", "basis": "MySQL and MariaDB have the primary Explorer and editable result flow. PostgreSQL, SQLite, SQL Server, Oracle, DuckDB, H2, HSQLDB, Derby, CockroachDB and Firebird have differing bounded central paths. Amazon DynamoDB now has a bounded local-only, read-only named source route. MongoDB has a separate setup. LocalDB has a setup-only draft with no connection. Basic 21 families have generic user-JDBC entry only; 15 Complete families have no named setup route. None has paired installed parity evidence." },
       "product": "DataGrip",
       "category": "연결·드라이버",
@@ -10802,6 +10907,7 @@
     },
     {
       "id": "DG-095",
+      "savedProviderViewOptionsSource149": { "evidence": "docs/datagrip-view-options-saved-providers-source-149.md", "selectedSavedProviders": ["sqlite", "duckdb"], "filterTablesAndViewsOnly": true, "otherCategoriesForTheseProviders": false, "pairedInstalledScreenGates": 0 },
       "currentSourceCandidate084": {
         "state": "partial-source-placement-installed-input-pending",
         "scope": "The extra Explorer plus button was removed and the new PostgreSQL draft label matches one observed original screen. Data Sources and Drivers now opens in a separate Code OSS auxiliary window with the existing draft session, close cancellation and busy-close veto. This is not a proven native OS modal; the numeric loopback host, URL and password lifetime still differ from the observed original screen.",

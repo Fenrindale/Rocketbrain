@@ -35,6 +35,8 @@ const { createCockroachDialogAdapter } = require('./cockroach-dialog-adapter');
 const { createCockroachProfileTree } = require('./cockroach-profile-tree');
 const { createFirebirdDialogAdapter } = require('./firebird-dialog-adapter');
 const { createFirebirdProfileTree } = require('./firebird-profile-tree');
+const { createClickHouseDialogAdapter } = require('./clickhouse-dialog-adapter');
+const { createClickHouseProfileTree } = require('./clickhouse-profile-tree');
 const { createDynamoDbLocalDialogAdapter } = require('./dynamodb-local-dialog-adapter');
 const { createDynamoDbLocalProfileTree } = require('./dynamodb-local-profile-tree');
 function connectionHtml(nonce){return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>body{font:var(--vscode-font-size) var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:20px;max-width:900px}form{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:flex;flex-direction:column;gap:4px}input,select,button,textarea{font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:7px}fieldset,p,pre,.actions{grid-column:1/-1}fieldset{display:grid;grid-template-columns:1fr 1fr;gap:10px}button{cursor:pointer}[hidden]{display:none!important}pre{white-space:pre-wrap}h1{font-size:20px}.connection-tabs{display:flex;gap:6px;margin:12px 0}.connection-tabs button[aria-selected="true"]{border-bottom:2px solid var(--vscode-focusBorder)}#generalFields,#optionsFields{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-column:1/-1}#optionsFields h2{grid-column:1/-1;font-size:16px}</style></head><body><h1>Data Sources and Drivers · MySQL / MariaDB</h1><p>Profiles are stored in this workspace. A saved password goes into VS Code Secret Storage only after verification. The active catalog drives shared schema tools. Other saved profiles can keep dedicated SQL consoles and have their own read-only catalogs.</p><nav class="connection-tabs" aria-label="Data source settings"><button type="button" id="generalTab" aria-selected="true">General</button><button type="button" id="optionsTab" aria-selected="false">Options</button></nav><form id="form"><div id="generalFields"><label>Name<input id="name" required maxlength="120"></label><label>Group<input id="group" maxlength="80"></label><label>Color<select id="color"><option>none</option><option>red</option><option>orange</option><option>yellow</option><option>green</option><option>blue</option><option>purple</option></select></label><label>Transport<select id="transport"><option value="tcp">TCP/IP</option><option value="unix-socket">Unix socket</option><option value="named-pipe">Windows named pipe</option></select></label><fieldset id="tcpAddress"><legend>Network address</legend><label>Host<input id="host" required></label><label>Port<input id="port" type="number" min="1" max="65535" value="3306"></label></fieldset><label id="localAddress" hidden><span id="localAddressLabel">Socket path</span><input id="transportPath" required disabled maxlength="256" autocomplete="off" spellcheck="false"></label><label>User<input id="user" required></label><label>Schema<input id="database" required maxlength="64"></label><label id="authentication-field">Authentication<select id="authKind"><option value="password">Password</option><option value="password-free">No password</option><option value="openbao-kv2">OpenBao KV v2</option><option id="rds-auth-option" value="aws-rds-iam">AWS RDS IAM</option><option id="azure-auth-option" value="azure-mysql-entra">Azure MySQL · Microsoft Entra</option></select></label><p id="password-free-help" hidden>The server decides whether the selected database user can authenticate without a password.</p><label id="password-field">Password<input id="password" type="password" autocomplete="off"></label><label id="remember-field"><span>Remember password</span><input id="remember" type="checkbox"></label><fieldset id="iamSettings" hidden><legend>AWS RDS IAM</legend><label>Region<input id="awsRegion" maxlength="32"></label><label>Credential source<select id="awsSource"><option value="">Select credentials</option><option value="environment">AWS environment credentials</option><option value="profile">Named AWS CLI profile</option></select></label><label id="aws-profile-field">AWS CLI profile<input id="awsProfile" maxlength="128"></label></fieldset><fieldset id="azureSettings" hidden><legend>Azure CLI account</legend><label>User principal name<input id="azureAccount" required maxlength="254" autocomplete="off" spellcheck="false"></label><label>Tenant ID<input id="azureTenant" required maxlength="36" autocomplete="off" spellcheck="false"></label><label>Subscription ID<input id="azureSubscription" required maxlength="36" autocomplete="off" spellcheck="false"></label><p>Use an existing Azure CLI 2.54+ sign-in. Each new server connection requests a short-lived token for this account.</p></fieldset><fieldset id="openBaoSettings" hidden><legend>OpenBao KV v2 password reference</legend><label>OpenBao origin<input id="openBaoOrigin" type="url" required placeholder="https://bao.example.net"></label><label>Mount<input id="openBaoMount" required value="secret"></label><label>Relative secret path<input id="openBaoPath" required placeholder="database/team"></label><label>Password field<input id="openBaoField" required value="password"></label><label>Local CA PEM path<input id="openBaoCa" placeholder="Optional for trusted HTTPS" spellcheck="false"></label></fieldset><fieldset id="tlsSettings"><legend>Verified TLS</legend><label>Mode<select id="tls"><option value="disabled">Disabled</option><option value="verify">Verify CA and server identity</option></select></label><label>Certificate DNS name<input id="serverName" placeholder="Required for an IP connection"></label><label id="server-trust-field">Server trust source<select id="serverTrust"><option value="pem">PEM CA or system trust</option><option value="jks">JKS CA truststore</option></select></label><label id="ca-path-field">PEM CA certificate path<input id="caPath"></label><label id="trust-store-field" hidden>Local JKS truststore path<input id="trustStorePath" spellcheck="false"></label><label id="trust-passphrase-field" hidden>JKS truststore passphrase (this attempt only)<input id="trustStorePassphrase" type="password" autocomplete="off"></label><label id="client-identity-field">Client identity<select id="clientIdentity"><option value="none">None</option><option value="pem">PEM certificate and key</option><option value="encrypted-pem">PEM certificate and encrypted key</option><option value="pkcs12">PKCS#12 identity (.p12 / .pfx)</option></select></label><label id="client-cert-field">Client certificate path<input id="certPath"></label><label id="client-key-field">Client private-key path<input id="keyPath"></label><label id="client-pfx-field">PKCS#12 client identity path<input id="pfxPath"></label><label id="client-passphrase-field">Client key passphrase (this attempt only)<input id="clientPassphrase" type="password" autocomplete="off"></label></fieldset><fieldset id="sshSettings"><legend>SSH tunnel</legend><label><span>Enable SSH</span><input id="ssh" type="checkbox"></label><label>SSH host<input id="sshHost"></label><label>SSH port<input id="sshPort" type="number" value="22"></label><label>SSH user<input id="sshUser"></label><label id="ssh-known-hosts-field">Verified known_hosts path<input id="knownHostsPath"></label><label id="ssh-auth-field">SSH authentication<select id="sshAuth"><option value="default-agent">Default OpenSSH agent</option><option value="key-file">Private-key file</option><option value="selected-agent">Use one agent identity</option><option value="password">SSH password</option><option value="encrypted-key">Encrypted OpenSSH private key</option></select></label><label id="ssh-pin-field" hidden>Pinned SHA-256 host-key fingerprint<input id="sshHostFingerprint" maxlength="50" placeholder="SHA256:…" autocomplete="off" spellcheck="false"></label><label id="ssh-credential-field" hidden><span id="ssh-credential-label">SSH password (this attempt only)</span><input id="sshCredential" type="password" maxlength="4096" autocomplete="off"></label><label id="ssh-key-file-field" hidden>Private-key path<input id="privateKeyPath"></label><label id="ssh-agent-endpoint-field" hidden>Local agent pipe or socket<input id="sshAgentEndpoint" spellcheck="false" autocomplete="off"></label><label id="ssh-agent-key-field" hidden>OpenSSH Ed25519 public-key file<input id="sshAgentPublicKeyPath" spellcheck="false" autocomplete="off"></label></fieldset></div><div id="optionsFields" hidden><h2>Options</h2><fieldset><legend>Connection settings</legend><label>Session control<select id="sessionControl"><option value="legacy" disabled>Existing distribution</option><option value="single-shared">Single shared session</option><option value="shared-introspection">Two sessions: shared and introspection</option><option value="dedicated">Dedicated sessions</option></select></label></fieldset><fieldset><legend>Session lifecycle</legend><label style="grid-column:1/-1">Initialization SQL<textarea id="initialSql" rows="3" maxlength="2048" placeholder="SET SESSION time_zone = &apos;+00:00&apos;;" spellcheck="false"></textarea></label><label>Keep-alive interval (seconds)<input id="keepAliveSeconds" type="number" min="0" max="3600" value="0"></label><label>Idle disconnect (seconds)<input id="idleSeconds" type="number" min="0" max="86400" value="0"></label></fieldset><fieldset><legend>Write protection</legend><label><span>Lock this connection to read-only mode</span><input id="connectionReadOnly" type="checkbox"></label><label>Protected tables<textarea id="protectedTables" rows="3" maxlength="8400" placeholder="app.orders&#10;app.customers" spellcheck="false"></textarea><span>One schema.table per line</span></label></fieldset></div><p>Verify the SSH host key through a trusted source before setting its fingerprint or known_hosts file. Local transports use paths on the machine running this extension. Credentials and local paths are excluded from profile exports. Unsaved table edits and open transactions must be resolved before switching connections.</p><div class="actions"><button type="button" data-action="test">Test connection</button> <button type="button" data-action="save">Verify and save</button> <button type="button" data-action="connect">Save and connect</button></div><pre id="status" role="status"></pre></form><script nonce="${nonce}">
@@ -285,7 +287,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const manager=globalManager ? createScopedConnectionProfiles({project:projectManager,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
  const editors=new Map(),dialogSessions=new Map(),sqlServerConsoles=new Map(),oracleConsoles=new Map(),h2Consoles=new Map(),hsqldbConsoles=new Map(),derbyConsoles=new Map(),cockroachConsoles=new Map(),subscriptions=[];let closed=false,schemaCatalog;
- const firebirdConsoles=new Map(),dynamoDbLocalConsoles=new Map();
+ const firebirdConsoles=new Map(),clickhouseConsoles=new Map(),dynamoDbLocalConsoles=new Map();
  const templateAdapter=createDataSourceTemplates({state:context.globalState||profileState,
   isTrusted:()=>vscode.workspace.isTrusted});
  const events=new vscode.EventEmitter();
@@ -392,8 +394,20 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust this Firebird database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
    'Trust Firebird Database')==='Trust Firebird Database'});
+ const clickhouseAdapter=createClickHouseDialogAdapter({state:profileState,
+  isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
+  changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
+  approve:async plan=>await vscode.window.showWarningMessage(
+   'Allow this local ClickHouse JDBC driver JAR to execute under your account?',
+   {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
+    'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
+   'Approve Exact JAR')==='Approve Exact JAR',
+  approveSource:async source=>await vscode.window.showWarningMessage(
+   'Trust this ClickHouse database before connecting?',
+   {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
+   'Trust ClickHouse Database')==='Trust ClickHouse Database'});
  const unsupportedConsoleSource=node=>typeof node?.kind==='string'&&
-  /^(?:jdbc|sqlite|duckdb|sqlserver|oracle|h2|hsqldb|derby|cockroach|firebird|dynamodb-local)-/u.test(node.kind);
+  /^(?:jdbc|sqlite|duckdb|sqlserver|oracle|h2|hsqldb|derby|cockroach|firebird|clickhouse|dynamodb-local)-/u.test(node.kind);
  function publishConsoleAvailability(){
   const focused=database.selectedDatabaseExplorerItem?.();
   const sqlServerReady=vscode.workspace.isTrusted&&focused?.kind==='sqlserver-profile'&&
@@ -410,16 +424,18 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    cockroachAdapter.session()?.profileId===focused.profileId;
   const firebirdReady=vscode.workspace.isTrusted&&focused?.kind==='firebird-profile'&&
    firebirdAdapter.session()?.profileId===focused.profileId;
+  const clickhouseReady=vscode.workspace.isTrusted&&focused?.kind==='clickhouse-profile'&&
+   clickhouseAdapter.session()?.profileId===focused.profileId;
   const dynamoDbLocalReady=vscode.workspace.isTrusted&&focused?.kind==='dynamodb-local-profile'&&
    dynamoDbLocalAdapter.session()?.profileId===focused.profileId;
   void vscode.commands.executeCommand?.('setContext','rocketbrain.dedicatedConsoleAvailable',
-   Boolean(sqlServerReady||oracleReady||h2Ready||hsqldbReady||derbyReady||cockroachReady||firebirdReady||dynamoDbLocalReady||manager.list().length>0&&!unsupportedConsoleSource(focused)));
+   Boolean(sqlServerReady||oracleReady||h2Ready||hsqldbReady||derbyReady||cockroachReady||firebirdReady||clickhouseReady||dynamoDbLocalReady||manager.list().length>0&&!unsupportedConsoleSource(focused)));
  }
  function publishProfiles() {
   void vscode.commands.executeCommand?.('setContext', 'rocketbrain.hasDatabaseProfiles',
    manager.list().length > 0 || Boolean(sqliteAdapter?.list().length) || Boolean(duckDbAdapter?.list().length) ||
    sqlServerAdapter.list().length > 0 || oracleAdapter.list().length > 0 || h2Adapter.list().length > 0 ||
-   hsqldbAdapter.list().length > 0 || derbyAdapter.list().length > 0 || cockroachAdapter.list().length > 0 || firebirdAdapter.list().length > 0 || dynamoDbLocalAdapter.list().length > 0);
+    hsqldbAdapter.list().length > 0 || derbyAdapter.list().length > 0 || cockroachAdapter.list().length > 0 || firebirdAdapter.list().length > 0 || clickhouseAdapter.list().length > 0 || dynamoDbLocalAdapter.list().length > 0);
   publishConsoleAvailability();
   events.fire();
  }
@@ -445,6 +461,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   derbyConsoles.delete(document.uri.toString());
   cockroachConsoles.delete(document.uri.toString());
   firebirdConsoles.delete(document.uri.toString());
+  clickhouseConsoles.delete(document.uri.toString());
   dynamoDbLocalConsoles.delete(document.uri.toString());
  })||{dispose(){}});
  database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter}));
@@ -453,10 +470,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  database.attachDerbySource?.(createDerbyProfileTree(vscode,{adapter:derbyAdapter}));
  database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter}));
  database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter}));
+ database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter}));
  database.attachDynamoDbLocalSource?.(createDynamoDbLocalProfileTree(vscode,{adapter:dynamoDbLocalAdapter}));
  let showCatalog;
  async function chooseSession(value) {
-  if (value?.profileId && value?.sessionId) return { profileId: value.profileId, sessionId: value.sessionId };
+  if (value?.profileId && value?.sessionId) return { profileId: value.profileId, sessionId: value.sessionId,
+   ...(value.right === true ? { right: true } : {}), ...(value.preview === true ? { preview: true } : {}) };
   const byId = new Map(manager.list().map(row => [row.id, row.profile]));
   const choices = listSessions().filter(session => byId.has(session.profileId)).map(session => ({
    label: byId.get(session.profileId).name + ' · SQL console ' + session.id.split('-').at(-1),
@@ -544,7 +563,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   return {hasProfiles:manager.list().length>0||jdbcProfiles.length>0||customJdbcSources.length>0||Boolean(sqliteAdapter?.list().length)||
    Boolean(duckDbAdapter?.list().length)||
    sqlServerAdapter.list().length>0||oracleAdapter.list().length>0||h2Adapter.list().length>0||
-   hsqldbAdapter.list().length>0||derbyAdapter.list().length>0||cockroachAdapter.list().length>0||firebirdAdapter.list().length>0||dynamoDbLocalAdapter.list().length>0,
+    hsqldbAdapter.list().length>0||derbyAdapter.list().length>0||cockroachAdapter.list().length>0||firebirdAdapter.list().length>0||clickhouseAdapter.list().length>0||dynamoDbLocalAdapter.list().length>0,
    providers:providers.map(provider=>{
     const {id,name,referenceTier,dialogAdapter,rocketbrainDialogStatus}=provider;
     const userJdbc=userJdbcEntryAvailable(provider,jdbc?.dialogDriverAdapter,jdbc?.dialogSourceAdapter);
@@ -560,6 +579,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
       (dialogAdapter!=='derby'||derbyAdapter)&&
       (dialogAdapter!=='cockroach'||cockroachAdapter)&&
       (dialogAdapter!=='firebird'||firebirdAdapter)&&
+      (dialogAdapter!=='clickhouse'||clickhouseAdapter)&&
       (dialogAdapter!=='dynamodb-local'||dynamoDbLocalAdapter)),
      rocketbrainDialogStatus:userJdbc?'user-jdbc-entry':rocketbrainDialogStatus};
    })};
@@ -584,7 +604,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    clipboardProfile,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
-   sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,dynamoDbLocalAdapter,templateAdapter,
+    sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
    schemaCatalog,database
   });
   const sessionId=randomUUID();dialogSessions.set(sessionId,session);
@@ -696,6 +716,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    filters:{'JDBC driver':['jar']}})||[];
   if(!file)return;
   if(file.scheme!=='file'||file.authority)throw Error('Choose a local Jaybird JAR on this extension host.');
+  return file.fsPath;
+ });
+ command('rocketbrain.connections.clickhousePickDriverJar',async()=>{
+  trusted();
+  const [file]=await vscode.window.showOpenDialog({title:'Select Local ClickHouse JDBC JAR',
+   openLabel:'Choose JAR',canSelectFiles:true,canSelectFolders:false,canSelectMany:false,
+   filters:{'JDBC driver':['jar']}})||[];
+  if(!file)return;
+  if(file.scheme!=='file'||file.authority)throw Error('Choose a local ClickHouse JDBC JAR on this extension host.');
   return file.fsPath;
  });
  command('rocketbrain.sqlServer.openSaved',async target=>{
@@ -1103,6 +1132,58 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const report=await request.load();
   return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
  });
+ command('rocketbrain.clickhouse.openSaved',async target=>{
+  trusted();
+  const row=clickhouseAdapter.list().find(item=>item.id===target?.profileId&&
+   item.revision===(target.revision||target.profileRevision));
+  if(!row)throw Error('The ClickHouse data source changed. Reopen Database Explorer.');
+  const password=row.profile.authMode==='no-auth'?'':await vscode.window.showInputBox({
+    title:'ClickHouse Password · '+row.profile.name,
+    password:true,ignoreFocusOut:true,prompt:'Enter the password for this connection. It is not saved; leave empty for no password.'});
+  if(password===undefined)return;
+  return clickhouseAdapter.openSaved({id:row.id,revision:row.revision,password});
+ });
+ command('rocketbrain.clickhouse.disconnect',()=>{trusted();return clickhouseAdapter.closeSaved();});
+ command('rocketbrain.clickhouse.newQuery',async()=>{
+  trusted();
+  const opened=clickhouseAdapter.session();
+  if(!opened)throw Error('Open the ClickHouse data source first.');
+  const quote=name=>'"'+String(name).replaceAll('"','""')+'"';
+  const candidate=(opened.objects||[]).map(object=>
+   `SELECT * FROM ${quote(object.catalog||object.schema||opened.connection.catalog)}.${quote(object.name)};`)[0];
+  const content=candidate?candidate+'\n':'-- Enter one simple ClickHouse SELECT. Use a least-privilege database account.\n';
+  const document=await vscode.workspace.openTextDocument({language:'sql',content});
+  clickhouseConsoles.set(document.uri.toString(),opened.connectionId);
+  await vscode.window.showTextDocument(document);
+  return document.uri.toString();
+ });
+ async function runClickHouseConsole(editor){
+  const connectionId=editor&&clickhouseConsoles.get(editor.document.uri.toString());
+  if(!connectionId)return {handled:false};
+  trusted();
+  const sql=editor.selection?.isEmpty===false?editor.document.getText(editor.selection):editor.document.getText();
+  const opened=clickhouseAdapter.session();
+  if(opened?.connectionId!==connectionId)throw Error('The ClickHouse connection changed. Open a new query console.');
+  const started=performance.now();
+  const report=await clickhouseAdapter.querySaved({connectionId,sql});
+  const result=await database.publishJdbcResult?.({sql,source:clickhouseAdapter.list().find(row=>
+   row.id===opened.profileId)?.profile.name||'ClickHouse',
+   report:{...report,durationMs:performance.now()-started},editor});
+  return {handled:true,result};
+ }
+ database.attachClickHouseQueryRunner?.(runClickHouseConsole);
+ command('rocketbrain.clickhouse.run',async()=>{
+  const answer=await runClickHouseConsole(vscode.window.activeTextEditor);
+  if(!answer.handled)throw Error('Open a ClickHouse query console from Database Explorer first.');
+  return answer.result;
+ });
+ command('rocketbrain.clickhouse.openObject',async target=>{
+  trusted();
+  const request=clickhouseAdapter.objectRequest(target?.objectTarget||target);
+  if(database.openJdbcTableData)return database.openJdbcTableData(request);
+  const report=await request.load();
+  return database.publishJdbcResult?.({sql:request.sql,source:request.source,report});
+ });
  command('rocketbrain.oracle.run',async()=>{
   const answer=await runOracleConsole(vscode.window.activeTextEditor);
   if(!answer.handled)throw Error('Open an Oracle query console from Database Explorer first.');
@@ -1240,6 +1321,16 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return vscode.commands.executeCommand('rocketbrain.firebird.newQuery');
    return;
   }
+  const clickhouseId=requestedId||focused?.kind==='clickhouse-profile'&&focused.profileId;
+  const clickhouseRow=clickhouseAdapter.list().find(row=>row.id===clickhouseId);
+  if(clickhouseRow){
+   if(clickhouseAdapter.session()?.profileId!==clickhouseRow.id||clickhouseAdapter.session()?.revision!==clickhouseRow.revision)
+    await vscode.commands.executeCommand('rocketbrain.clickhouse.openSaved',
+     {profileId:clickhouseRow.id,revision:clickhouseRow.revision});
+   if(clickhouseAdapter.session()?.profileId===clickhouseRow.id&&clickhouseAdapter.session()?.revision===clickhouseRow.revision)
+    return vscode.commands.executeCommand('rocketbrain.clickhouse.newQuery');
+   return;
+  }
   const dynamoDbLocalId=requestedId||focused?.kind==='dynamodb-local-profile'&&focused.profileId;
   const dynamoDbLocalRow=dynamoDbLocalAdapter.list().find(row=>row.id===dynamoDbLocalId);
   if(dynamoDbLocalRow){
@@ -1252,7 +1343,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return;
   }
   if(requestedId&&!manager.list().some(row=>row.id===requestedId)){
-   const other=[jdbc?.dialogAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,dynamoDbLocalAdapter]
+   const other=[jdbc?.dialogAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter]
     .some(adapter=>adapter?.list().some(row=>row.id===requestedId));
    throw Error(other?'Dedicated SQL consoles are not available for this data source.':
     'This connection profile no longer exists.');
@@ -1268,7 +1359,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const credentials=await pass(selected);
   if(!credentials)return;
   return manager.openDedicatedConsole({id:selected.id,revision:selected.revision,...credentials,
-   ...(value?.fileUri && {fileUri:value.fileUri})});
+   ...(value?.fileUri && {fileUri:value.fileUri}), ...(value?.right === true && {right:true}),
+   ...(value?.preview === true && {preview:true})});
  });
  command('rocketbrain.connections.revealSession',async value=>{
   trusted();
@@ -1392,6 +1484,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     return focused.profileId;
    if(focused?.kind==='firebird-profile'&&firebirdAdapter.list().some(row=>row.id===focused.profileId))
     return focused.profileId;
+   if(focused?.kind==='clickhouse-profile'&&clickhouseAdapter.list().some(row=>row.id===focused.profileId))
+    return focused.profileId;
    if(focused?.kind==='dynamodb-local-profile'&&dynamoDbLocalAdapter.list().some(row=>row.id===focused.profileId))
     return focused.profileId;
    return selectedSource();
@@ -1503,9 +1597,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'rocketbrain.connections.openSelectedConsole');
    if(focused?.kind==='firebird-object')return vscode.commands.executeCommand(
     'rocketbrain.firebird.openObject',focused.objectTarget);
+   if(focused?.kind==='clickhouse-object')return vscode.commands.executeCommand(
+    'rocketbrain.clickhouse.openObject',focused.objectTarget);
    if(focused?.kind==='dynamodb-local-table')return vscode.commands.executeCommand(
     'rocketbrain.dynamodbLocal.openObject',focused.objectTarget);
    if(focused?.kind==='firebird-profile')return vscode.commands.executeCommand(
+    'rocketbrain.connections.openSelectedConsole');
+   if(focused?.kind==='clickhouse-profile')return vscode.commands.executeCommand(
     'rocketbrain.connections.openSelectedConsole');
    if(focused?.kind==='dynamodb-local-profile')return vscode.commands.executeCommand(
     'rocketbrain.connections.openSelectedConsole');
@@ -1545,6 +1643,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    if(focused?.kind==='derby-profile'&&vscode.workspace.isTrusted)return derbyAdapter.closeSaved();
    if(focused?.kind==='cockroach-profile'&&vscode.workspace.isTrusted)return cockroachAdapter.closeSaved();
    if(focused?.kind==='firebird-profile'&&vscode.workspace.isTrusted)return firebirdAdapter.closeSaved();
+   if(focused?.kind==='clickhouse-profile'&&vscode.workspace.isTrusted)return clickhouseAdapter.closeSaved();
    if(focused?.kind==='dynamodb-local-profile'&&vscode.workspace.isTrusted)return dynamoDbLocalAdapter.closeSaved();
    if(focused?.kind==='sqlserver-profile'&&vscode.workspace.isTrusted)return sqlServerAdapter.closeSaved();
    const profileId = value === undefined ? selectedSource() : value?.kind === 'profile' ? value.profileId : undefined;
@@ -1562,19 +1661,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    }).then(result=>{if(result?.state==='disconnected'||result?.state==='already-disconnected')manager.expireSessionPassword(profileId);return result;});
   });
   command('rocketbrain.connections.editSelectedSource', value => {
-   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','dynamodb-local-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
+   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','clickhouse-profile','dynamodb-local-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
    if (profileId) return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',{selectedId:profileId});
   });
   command('rocketbrain.connections.duplicateSelectedSource', value => {
    trusted();
-   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','dynamodb-local-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
+   const profileId = value?.sourceId||(['h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','clickhouse-profile','dynamodb-local-profile'].includes(value?.kind)?value.profileId:selectedDialogSource());
    if (!profileId) throw Error('Select a saved data source in Database Explorer.');
    return vscode.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog',
     {selectedId:profileId,startDuplicate:true});
   });
   command('rocketbrain.connections.createSourceConsole', () => {
    if(database.selectedDatabaseExplorerItem?.()?.sourceId||
-     ['sqlserver-profile','h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','dynamodb-local-profile'].includes(database.selectedDatabaseExplorerItem?.()?.kind))
+     ['sqlserver-profile','h2-profile','hsqldb-profile','derby-profile','cockroach-profile','firebird-profile','clickhouse-profile','dynamodb-local-profile'].includes(database.selectedDatabaseExplorerItem?.()?.kind))
     return vscode.commands.executeCommand('rocketbrain.connections.openSelectedConsole');
    const profileId = selectedSource();
    if (profileId) return vscode.commands.executeCommand(getMode()==='datagrip' ?
@@ -1601,12 +1700,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const api={...manager,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
-  oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
+   oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
   closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,
   async dispose(){if(closed)return;closed=true;for(const {panel}of editors.values())panel.dispose();
    editors.clear();for(const session of dialogSessions.values())session.dispose();dialogSessions.clear();
-   sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
+   sqliteAdapter?.dispose();duckDbAdapter?.dispose();sqlServerAdapter.dispose();oracleAdapter.dispose();h2Adapter.dispose();hsqldbAdapter.dispose();await derbyAdapter.dispose();await cockroachAdapter.dispose();firebirdAdapter.dispose();clickhouseAdapter.dispose();dynamoDbLocalAdapter.dispose();await manager.dispose();
    for(const s of subscriptions)s.dispose();events.dispose();}};context.subscriptions.push(api);return api;
 }
 module.exports={connectionHtml,registerConnectionProfiles,promptProfileCredentials,reviewAzureMysqlProfile};

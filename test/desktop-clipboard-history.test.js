@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const { clipboardHistory, createClipboardHistory, instrumentClipboard } = require('../src/desktop-clipboard-history');
 const { createDesktopExtensionProfile } = require('../src/desktop-extension-profile');
 const { registerDesktopEditorShortcuts } = require('../src/desktop-editor-shortcuts');
+const path = require('node:path');
 
 test('history combines IDE writes with the latest external clipboard value without retaining older external entries', async () => {
   const state = { text: 'Clipboard from another app', readText() { return this.text; },
@@ -98,6 +99,29 @@ test('Paste from History waits for the previous editor cut and preserves invocat
   next.resolve('different owned cut');
   await Promise.all([nextCut,stalePicker]);
   assert.equal(picked.length,1);
+});
+
+test('desktop scratch creation refreshes the shared Project scratch tree before opening the file', async () => {
+  const commands = new Map(), sequence = [];
+  const disposable = () => ({ dispose() {} });
+  const file = fsPath => ({ scheme: 'file', fsPath });
+  const vscode = {
+    ThemeColor: class {}, CodeActionKind: { RefactorRewrite: {} },
+    Uri: { joinPath: (base, ...parts) => file(path.join(base.fsPath, ...parts)) },
+    env: { clipboard: { readText: async () => '', writeText: async () => {} } },
+    workspace: { onDidChangeTextDocument: disposable,
+      fs: { async createDirectory() {}, async writeFile() { sequence.push('wrote'); } },
+      async openTextDocument(uri) { return { uri }; } },
+    languages: { registerCodeActionsProvider: disposable },
+    window: { createTextEditorDecorationType: disposable, onDidChangeActiveTextEditor: disposable,
+      async showQuickPick() { return { label: 'Java', suffix: 'java' }; },
+      async showTextDocument(document) { sequence.push('opened'); assert.ok(document.uri.fsPath.endsWith('.java')); } },
+    commands: { registerCommand(id, handler) { commands.set(id, handler); return disposable(); } }
+  };
+  registerDesktopEditorShortcuts(vscode, { subscriptions: [], globalStorageUri: file('storage') },
+    { onScratchCreated: () => sequence.push('refreshed') });
+  await commands.get('rocketbrain.editor.scratchFile')();
+  assert.deepEqual(sequence, ['wrote', 'refreshed', 'opened']);
 });
 
 test('the installed clipboard proof requires isolation before sending any keys', async () => {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -82,6 +82,34 @@ for (const row of ideaBodyEvidence) {
   bodyByUrl.set(row.officialUrl, row.bodySha256);
 }
 sameIds(ideaTopics.entries.map(row => row.url), bodyByUrl.keys(), 'IntelliJ official body coverage');
+const currentTopics = read('idea-official-topic-census-20261205.json');
+const bodyBackfill = read('idea-official-body-digest-backfill-133.json');
+const addendumFiles = readdirSync(path.join(root, 'docs'))
+  .filter(name => /^idea-official-body-review-addendum-(?:\d+|20261205)\.json$/.test(name));
+const addendumEntries = addendumFiles.flatMap(name => read(name).entries);
+assert.equal(currentTopics.topics.length, 1275);
+assert.equal(addendumEntries.length, 989);
+const backfilledUrls = new Set(bodyBackfill.entries.map(row => row.officialUrl));
+for (const row of addendumEntries) {
+  if (!row.markdownBodySha256) {
+    assert.ok(backfilledUrls.has(row.officialUrl), `missing current body backfill: ${row.officialUrl}`);
+    continue;
+  }
+  assert.match(row.markdownBodySha256, /^[0-9a-f]{64}$/, `missing current body digest: ${row.officialUrl}`);
+  assert.ok(row.markdownBodyBytes > 0, `missing current body length: ${row.officialUrl}`);
+}
+for (const row of bodyBackfill.entries) {
+  assert.match(row.markdownBodySha256, /^[0-9a-f]{64}$/, `missing current body digest: ${row.officialUrl}`);
+  assert.ok(row.markdownBodyBytes > 0, `missing current body length: ${row.officialUrl}`);
+}
+const normalizeTopicUrl = url => url.replace(/\.html\.md$/, '.html');
+const currentBodyCoverage = new Set([
+  ...addendumEntries.map(row => normalizeTopicUrl(row.officialUrl)),
+  ...ideaUiReview.entries.map(row => normalizeTopicUrl(row.officialUrl)),
+  ...bodyBackfill.entries.map(row => normalizeTopicUrl(row.officialUrl))
+]);
+sameIds(currentTopics.topics.map(row => row.url), currentBodyCoverage,
+  'IntelliJ 2026.3 current topic body-record coverage');
 assert.equal(datagripTopics.rows.length, 557);
 unique(datagripTopics.rows.map(row => row.url), 'DataGrip documentation URLs');
 assert.equal(Object.values(datagripTopics.counts.byVerdict).reduce((sum, count) => sum + count, 0), datagripTopics.rows.length);
@@ -173,7 +201,9 @@ assert.equal(idea.summary.originalFullFlowParityVerified, 0);
 assert.equal(datagrip.summary.originalFullFlowParityVerified, 0);
 
 console.log(`Reference census consistent: ${idea.rows.length}+${datagrip.rows.length} baseline rows; ` +
-  `${bodyByUrl.size}/${ideaTopics.entries.length} IntelliJ official bodies captured; ${datagripTopics.rows.length} DataGrip topics; ` +
+  `${bodyByUrl.size}/${ideaTopics.entries.length} earlier IntelliJ official bodies captured; ` +
+  `${currentBodyCoverage.size}/${currentTopics.topics.length} current IntelliJ body records; ` +
+  `${datagripTopics.rows.length} DataGrip topics; ` +
   `${ideaGaps.deduplication.newIndependentCandidateGroupsComparedWithBaselineAndPriorSupplementalRequirements} new IntelliJ workflow groups; ` +
   `${datagripTopics.newIndependentCandidates.length} DataGrip workflow candidates; ` +
   `${vendors.length} DataGrip providers (29 complete, 22 basic); ` +

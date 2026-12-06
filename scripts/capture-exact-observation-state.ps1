@@ -64,6 +64,8 @@ $rect = Field 'expectedWindowRect'
 $rx = [int]$rect.x; $ry = [int]$rect.y; $rw = [int]$rect.width; $rh = [int]$rect.height
 $action = Field 'action'
 $kind = [string]$action.kind
+$requireHover = $kind -eq 'click' -and
+    $null -ne $action.PSObject.Properties['requireHover'] -and $action.requireHover -eq $true
 if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
     [string]::IsNullOrWhiteSpace([string]$action.intent) -or
     $pidExpected -le 0 -or $hwndExpected -le 0 -or
@@ -77,6 +79,7 @@ if ($kind -cnotin @('none','keyChord','move','click','controlHover') -or
     throw 'Expected window identity, action, or fresh start threshold is invalid.'
 }
 . (Join-Path $PSScriptRoot 'private-observation-path.ps1')
+. (Join-Path $PSScriptRoot 'exact-observation-window-matcher.ps1')
 $outputDirectory = Assert-PrivateObservationDirectory -Directory ([string](Field 'outputDirectory'))
 $fixtureConfirmation = Field 'publicFixtureConfirmed'
 if ($fixtureConfirmation -isnot [bool] -or -not $fixtureConfirmation) {
@@ -116,6 +119,7 @@ public static class ExactObservationCapture {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     public static List<Window> WindowsFor(uint pid) {
         var windows=new List<Window>();
@@ -141,27 +145,39 @@ if ($CompileOnly) {
     return
 }
 
-$process = Get-Process -Id $pidExpected -ErrorAction Stop
-if (-not [string]::Equals([IO.Path]::GetFullPath($process.MainModule.FileName), $expectedPath,
-        [StringComparison]::OrdinalIgnoreCase) -or
-    $process.StartTime.ToUniversalTime().Ticks -ne $expectedStart.Ticks) {
-    throw 'Process path or start time changed; no capture.'
+function Assert-ProcessIdentity {
+    $process = Get-Process -Id $pidExpected -ErrorAction Stop
+    if (-not [string]::Equals([IO.Path]::GetFullPath($process.MainModule.FileName), $expectedPath,
+            [StringComparison]::OrdinalIgnoreCase) -or
+        $process.StartTime.ToUniversalTime().Ticks -ne $expectedStart.Ticks) {
+        throw 'Process path or start time changed; no capture.'
+    }
 }
-function Assert-Window([object]$expectedWindow) {
+function Assert-ForegroundOwner {
+    $foreground = [ExactObservationCapture]::GetForegroundWindow()
+    [uint32]$foregroundOwner = 0
+    [void][ExactObservationCapture]::GetWindowThreadProcessId($foreground, [ref]$foregroundOwner)
+    if ($foregroundOwner -ne $pidExpected) {
+        throw 'Foreground window belongs to another process; no capture.'
+    }
+}
+function Find-Window([object]$expectedWindow, [bool]$allowStateChange) {
+    Assert-ProcessIdentity
+    Assert-ForegroundOwner
     $windows = @([ExactObservationCapture]::WindowsFor([uint32]$pidExpected))
     $matches = @($windows | Where-Object {
-        $_.Handle -eq $expectedWindow.Handle -and $_.Title -ceq $expectedWindow.Title -and
-        $_.ClassName -ceq $expectedWindow.ClassName -and $_.X -eq $expectedWindow.X -and
-        $_.Y -eq $expectedWindow.Y -and $_.Width -eq $expectedWindow.Width -and
-        $_.Height -eq $expectedWindow.Height
+        Test-ExactObservationWindow $expectedWindow $_ $allowStateChange
     })
     [uint32]$owner = 0
     [void][ExactObservationCapture]::GetWindowThreadProcessId([IntPtr]$expectedWindow.Handle, [ref]$owner)
     if ($matches.Count -ne 1 -or $owner -ne $pidExpected -or
         -not [ExactObservationCapture]::IsWindow([IntPtr]$expectedWindow.Handle)) {
-        throw 'Exact visible HWND/title/class/rect/owner is absent; no capture.'
+        throw 'Exact visible HWND/class/owner or required window state is absent; no capture.'
     }
     return $matches[0]
+}
+function Assert-Window([object]$expectedWindow) {
+    return Find-Window $expectedWindow $false
 }
 function Take-Image([object]$expectedWindow, [string]$file) {
     $null = Assert-PrivateObservationDirectory -Directory $outputDirectory -MustExist
@@ -207,17 +223,20 @@ function Craft-Ui([string]$file) {
 
 $mainWindow = [pscustomobject]@{ Handle=$hwndExpected; Title=$titleExpected;
     ClassName=$classExpected; X=$rx; Y=$ry; Width=$rw; Height=$rh }
-$null = Assert-Window $mainWindow
 if ($Phase -eq 'Before') {
+    $null = Assert-Window $mainWindow
     if (Test-Path -LiteralPath $outputDirectory) { throw 'Choose a fresh private output directory.' }
     $null = New-Item -ItemType Directory -Path $outputDirectory
     $image = Take-Image $mainWindow (Join-Path $outputDirectory 'before.png')
     $tree = Craft-Ui (Join-Path $outputDirectory 'before-craft-ui.json')
     $initial = [pscustomobject]@{ schemaVersion=1; pid=$pidExpected; hwnd=$hwndExpected;
         processStartUtc=$expectedStart.ToString('o')
+        capturedAtUtc=[DateTime]::UtcNow.ToString('o')
         product=$product; channel=$channel; version=$version; mode=$mode;
         fixtureId=$fixtureId; fixturePath=$fixturePath
         requirementId=$requirementId; gate=$gate; recordPath=$recordPath;
+        beforeWindow=[pscustomobject]@{ hwnd=$hwndExpected; title=$titleExpected;
+            class=$classExpected; rect=[pscustomobject]@{ x=$rx; y=$ry; width=$rw; height=$rh } }
         viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action;
         capture=[pscustomobject]@{ before=$image }; beforeCraftUi=$tree }
     $initial | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $outputDirectory 'before-state.json') -Encoding utf8NoBOM
@@ -273,6 +292,20 @@ if ($kind -ne 'none') {
     }
     $inputSent = [int]$input.inputEventsSent
     $inputExpected = [int]$input.inputEventsExpected
+    if ($requireHover) {
+        if ($null -eq $input.PSObject.Properties['priorHoverEvidence']) {
+            throw 'Click input lacks its prior Control hover evidence link.'
+        }
+        $prior = $input.priorHoverEvidence
+        if ($null -eq $prior -or
+            $prior.path -cne [string]$action.priorHoverObservationPath -or
+            $prior.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+            -not (Test-Path -LiteralPath $prior.path -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $prior.path -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+                $prior.sha256) {
+            throw 'Prior Control hover evidence changed after click dispatch.'
+        }
+    }
     if ($kind -eq 'controlHover') {
         if ($input.watchdogFired -ne $false -or $input.exactTargetMaintained -ne $true -or
             $input.controlReleased -ne $true -or
@@ -297,6 +330,7 @@ if ($kind -ne 'none') {
         $hoverCapture = $input.hoverCapture
     }
 }
+$mainWindow = Find-Window $mainWindow $true
 $image = Take-Image $mainWindow (Join-Path $outputDirectory 'after.png')
 $tree = Craft-Ui (Join-Path $outputDirectory 'after-craft-ui.json')
 $dialogImage = $null
@@ -315,11 +349,22 @@ $sealed = [pscustomobject]@{
     product=$product; channel=$channel; version=$version; mode=$mode
     fixtureId=$fixtureId; fixturePath=$fixturePath; publicFixtureConfirmed=$true
     requirementId=$requirementId; gate=$gate; recordPath=$recordPath
+    recordedAtUtc=[DateTime]::UtcNow.ToString('o')
+    beforeCapturedAtUtc=$before.capturedAtUtc
+    beforeWindow=$before.beforeWindow
     viewport=[pscustomobject]@{ width=$rw; height=$rh }; action=$action
+    afterWindow=[pscustomobject]@{ hwnd=$mainWindow.Handle; title=$mainWindow.Title;
+        class=$mainWindow.ClassName; rect=[pscustomobject]@{ x=$mainWindow.X;
+            y=$mainWindow.Y; width=$mainWindow.Width; height=$mainWindow.Height } }
     inputEventsSent=$inputSent; inputEventsExpected=$inputExpected
     capture=[pscustomobject]@{ before=$before.capture.before; after=$image; dialog=$dialogImage }
     craftUi=[pscustomobject]@{ before=$before.beforeCraftUi; after=$tree }
     hoverCapture=$hoverCapture
+    priorHoverEvidence=$(if ($requireHover) { $input.priorHoverEvidence } else { $null })
+    beforeStateSha256=(Get-FileHash -LiteralPath $beforeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    inputLogSha256=$(if ($kind -ne 'none') {
+        (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    } else { $null })
 }
 $sealed | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $outputDirectory 'observation.json') -Encoding utf8NoBOM
 [pscustomobject]@{ phase='After'; image=$image.sha256; craftUi=$tree.sha256;

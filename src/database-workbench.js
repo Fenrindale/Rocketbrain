@@ -700,7 +700,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw error;
     }
   }
-  async function openManagedProfileEditor(id, uri) {
+  async function openManagedProfileEditor(id, uri, { right = false, preview = false } = {}) {
     const record = profileSessions.get(id);
     if (!record || profileBindings.has(uri.toString())) throw Error('This query console already has a live session.');
     await managedConsoles.assertFile(uri, record.profile.id);
@@ -712,7 +712,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           profileSessions.get(id) !== record || !vscode.workspace.isTrusted) {
         throw Error('The managed query console changed while opening.');
       }
-      const editor = await vscode.window.showTextDocument(document, { preview: false });
+      const editor = await vscode.window.showTextDocument(document, {
+        preview, ...(right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
+      });
       assertBinding(editor.document, binding);
       binding.documentClosed = false;
       return editor;
@@ -721,7 +723,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw error;
     }
   }
-  async function openProfileConsole(config, { fileUri } = {}) {
+  async function openProfileConsole(config, { fileUri, right = false, preview = false } = {}) {
     if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('Trust this open workspace before opening a profile console.');
     if (exclusiveDatabaseWork()) throw connectionError('Finish the current database operation before opening a profile console.');
     const profile = require('./db/connection-security').connectionProfile(config);
@@ -744,7 +746,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const [id, record] = existing;
         if (record.routeKey !== tableLayoutConnectionKey(config, profile) ||
             record.profile.database !== config.database) throw connectionError('The saved source changed. Reconnect its shared session.');
-        const editor = managedUri ? await openManagedProfileEditor(id, managedUri) :
+        const editor = managedUri ? await openManagedProfileEditor(id, managedUri, { right, preview }) :
           await openProfileEditor(id, '-- Shared profile: ' + record.label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
         return { sessionId: id, uri: editor.document.uri.toString(), profile: { ...record.profile } };
       }
@@ -766,7 +768,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       await openOwnedSession(db, sessionId);
       if (!vscode.workspace.isTrusted || state.disposed || state.switching) throw connectionError('The workspace changed while opening the profile console.');
       profileSessions.set(sessionId, record);
-      const editor = managedUri ? await openManagedProfileEditor(sessionId, managedUri) :
+      const editor = managedUri ? await openManagedProfileEditor(sessionId, managedUri, { right, preview }) :
         await openProfileEditor(sessionId, '-- ' + (['dedicated', 'legacy'].includes(sessionControl) ? 'Dedicated' : 'Shared') +
           ' profile: ' + label.replace(/[\r\n]/g, ' ') + '\nSELECT DATABASE() AS current_schema;\n');
       return { sessionId, uri: editor.document.uri.toString(), profile: { ...record.profile } };
@@ -912,7 +914,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       throw Error('The database session changed while opening its editor. Refresh Services and select it again.');
     }
     assertBinding(document, entry);
-    const editor = await vscode.window.showTextDocument(document, { preview: false });
+    const editor = await vscode.window.showTextDocument(document, {
+      preview: selection.preview === true,
+      ...(selection.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
+    });
     assertBinding(editor.document, entry);
     entry.documentClosed = false;
     publishProfileSessions();
@@ -1370,7 +1375,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let workspaceQueryRunner, sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner, cockroachQueryRunner, firebirdQueryRunner, dynamoDbLocalQueryRunner;
+  let workspaceQueryRunner, sqlServerQueryRunner, oracleQueryRunner, h2QueryRunner, hsqldbQueryRunner, derbyQueryRunner, cockroachQueryRunner, firebirdQueryRunner, clickhouseQueryRunner, dynamoDbLocalQueryRunner;
   command('rocketbrain.runQuery', async resource => {
     const editor = sqlEditorForAction(vscode, resource);
     const workspaceResult = await workspaceQueryRunner?.(editor);
@@ -1389,6 +1394,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (cockroach?.handled) return cockroach.result;
     const firebird = await firebirdQueryRunner?.(editor);
     if (firebird?.handled) return firebird.result;
+    const clickhouse = await clickhouseQueryRunner?.(editor);
+    if (clickhouse?.handled) return clickhouse.result;
     const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
     if (dynamoDbLocal?.handled) return dynamoDbLocal.result;
     if (sqlDrafts.isRecovered(editor?.document)) {
@@ -2109,6 +2116,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       pending:state.db.getPendingSessionControl() }:null,
     setProjectSourceRoots(provider) { project.setSourceRoots(provider); },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
+    setProjectSpecialFilesProvider(provider) { project.setSpecialFilesProvider(provider); },
+    setProjectJavaScratchSource(source) { project.setJavaScratchSource(source); },
     refreshProjectTree() { project.refresh(); },
     attachSavedConnectionTree(tree) { schemaTree.attachConnectionTree(tree); },
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
@@ -2130,6 +2139,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachCockroachQueryRunner(runner) { cockroachQueryRunner = runner; },
     attachFirebirdSource(source) { schemaTree.attachFirebirdSource(source); },
     attachFirebirdQueryRunner(runner) { firebirdQueryRunner = runner; },
+    attachClickHouseSource(source) { schemaTree.attachClickHouseSource(source); },
+    attachClickHouseQueryRunner(runner) { clickhouseQueryRunner = runner; },
     attachDynamoDbLocalSource(source) { schemaTree.attachDynamoDbLocalSource(source); },
     attachDynamoDbLocalQueryRunner(runner) { dynamoDbLocalQueryRunner = runner; },
     attachSchemaCatalog(catalog) { schemaTree.attachSchemaCatalog(catalog); },

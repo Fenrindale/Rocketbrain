@@ -62,6 +62,7 @@ const target = privatePath(outputPath, false);
 if (fs.existsSync(target) || !fs.existsSync(path.dirname(target))) {
   throw Error('Choose an unused output file in an existing private evidence folder.');
 }
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function load(file, channel) {
   const absolute = privatePath(file, true);
   const data = JSON.parse(fs.readFileSync(absolute, 'utf8'));
@@ -96,6 +97,23 @@ function load(file, channel) {
     verifyHash(data.capture[key], `capture.${key}`);
     verifyHash(data.craftUi[key], `craftUi.${key}`);
   }
+  let input = null, beforeState = null;
+  if (data.action.kind === 'controlHover' &&
+      data.beforeStateSha256 && data.inputLogSha256 ||
+      data.action.kind === 'click' && data.action.requireHover === true) {
+    verifyHash({ path: 'before-state.json', sha256: data.beforeStateSha256 }, 'beforeState');
+    verifyHash({ path: 'input.json', sha256: data.inputLogSha256 }, 'inputLog');
+    input = JSON.parse(fs.readFileSync(privatePath(
+      path.join(path.dirname(absolute), 'input.json'), true), 'utf8'));
+    beforeState = JSON.parse(fs.readFileSync(privatePath(
+      path.join(path.dirname(absolute), 'before-state.json'), true), 'utf8'));
+    if (input.actionOutcome !== 'unreviewed' ||
+        input.product !== data.product || input.fixtureId !== data.fixtureId ||
+        input.fixturePath !== data.fixturePath ||
+        !same(input.action, data.action)) {
+      throw Error('Recorded input differs from the sealed observation.');
+    }
+  }
   if (data.capture.dialog) verifyHash(data.capture.dialog, 'capture.dialog');
   if (data.action.kind === 'controlHover') {
     if (!data.hoverCapture?.image || !data.hoverCapture?.craftUi) {
@@ -103,13 +121,75 @@ function load(file, channel) {
     }
     verifyHash(data.hoverCapture.image, 'hoverCapture.image');
     verifyHash(data.hoverCapture.craftUi, 'hoverCapture.craftUi');
+    if (input && (input.kind !== 'controlHover' || input.inputEventsSent !== 3 ||
+        input.inputEventsExpected !== 3 || input.watchdogFired !== false ||
+        input.exactTargetMaintained !== true || input.controlReleased !== true ||
+        input.foregroundPidAfter !== input.expectedPid ||
+        beforeState.pid !== input.expectedPid ||
+        beforeState.hwnd !== input.expectedWindowHandle ||
+        !same(beforeState.beforeWindow, data.beforeWindow) ||
+        !same(input.hoverCapture, data.hoverCapture) ||
+        !Number.isFinite(Date.parse(input.completedAtUtc)) ||
+        !Number.isFinite(Date.parse(data.recordedAtUtc)))) {
+      throw Error('Sealed Control hover did not finish with valid evidence.');
+    }
   }
-  return { absolute, data };
+  if (data.action.kind === 'click' && data.action.requireHover === true) {
+    const prior = data.priorHoverEvidence;
+    if (!prior?.path || prior.path !== data.action.priorHoverObservationPath ||
+        !/^[a-f0-9]{64}$/.test(prior.sha256 || '') ||
+        !same(input.priorHoverEvidence, prior) ||
+        !Number.isFinite(Date.parse(data.beforeCapturedAtUtc))) {
+      throw Error('Click lacks its sealed prior Control hover link.');
+    }
+    if (input.kind !== 'click' ||
+        input.inputEventsSent !== data.inputEventsSent ||
+        input.inputEventsExpected !== data.inputEventsExpected ||
+        input.targetMatchedImmediatelyBefore !== true ||
+        input.foregroundPidAfter !== input.expectedPid ||
+        input.recoveryEventsSent !== input.recoveryEventsExpected) {
+      throw Error('Click input was not fully dispatched on its exact target.');
+    }
+    if (beforeState.capturedAtUtc !== data.beforeCapturedAtUtc ||
+        beforeState.pid !== input.expectedPid ||
+        beforeState.hwnd !== input.expectedWindowHandle ||
+        !same(beforeState.beforeWindow, data.beforeWindow)) {
+      throw Error('Click Before state differs from its sealed hover link.');
+    }
+    const priorFile = privatePath(prior.path, true);
+    const actualHash = createHash('sha256').update(fs.readFileSync(priorFile)).digest('hex');
+    if (actualHash !== prior.sha256) throw Error('Prior Control hover record changed after click.');
+    const hover = load(priorFile, channel);
+    if (!hover.input) throw Error('Prior Control hover lacks sealed input evidence.');
+    const earlier = hover.data;
+    const completed = Date.parse(hover.input.completedAtUtc);
+    const recorded = Date.parse(earlier.recordedAtUtc);
+    const clickBefore = Date.parse(data.beforeCapturedAtUtc);
+    if (earlier.action.kind !== 'controlHover' ||
+        earlier.product !== data.product || earlier.version !== data.version ||
+        earlier.mode !== data.mode || earlier.fixtureId !== data.fixtureId ||
+        earlier.fixturePath !== data.fixturePath ||
+        !same(earlier.beforeWindow, data.beforeWindow) ||
+        earlier.action.screenX !== data.action.screenX ||
+        earlier.action.screenY !== data.action.screenY ||
+        hover.input.expectedPid !== input.expectedPid ||
+        hover.input.expectedWindowHandle !== input.expectedWindowHandle ||
+        hover.input.expectedProcessPath?.toLowerCase() !==
+          input.expectedProcessPath?.toLowerCase() ||
+        hover.input.expectedProcessStartUtc !== input.expectedProcessStartUtc ||
+        prior.completedAtUtc !== hover.input.completedAtUtc ||
+        prior.recordedAtUtc !== earlier.recordedAtUtc ||
+        !Number.isFinite(completed) || !Number.isFinite(recorded) ||
+        completed > recorded || recorded > clickBefore ||
+        clickBefore - completed > 120_000) {
+      throw Error('Click and prior Control hover differ or the hover was stale at click time.');
+    }
+  }
+  return { absolute, data, input };
 }
 const reference = load(referencePath, 'referenceInstalled');
 const rocketbrain = load(rocketbrainPath, 'rocketbrainInstalled');
 const left = reference.data, right = rocketbrain.data;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 if (left.requirementId !== right.requirementId || left.gate !== right.gate ||
     left.fixtureId !== right.fixtureId || left.mode !== right.mode ||
     left.recordPath !== publicRecordPath || right.recordPath !== publicRecordPath ||

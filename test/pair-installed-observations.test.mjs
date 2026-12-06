@@ -41,6 +41,89 @@ function fixture() {
     path.join(folder, 'pair.json'), 'docs/java-navigation-paired-review.md'], { encoding: 'utf8' });
   return { folder, fixtureId, reference, rocketbrain, run };
 }
+function linkedFixture() {
+  const item = fixture();
+  const completedAtUtc = new Date(Date.now() - 5000).toISOString();
+  const recordedAtUtc = new Date(Date.now() - 4000).toISOString();
+  const clickBeforeAtUtc = new Date(Date.now() - 1000).toISOString();
+  const beforeWindow = { hwnd: 42, title: 'Synthetic.java', class: 'SyntheticFrame',
+    rect: { x: 10, y: 20, width: 1379, height: 982 } };
+  const hoverAction = { kind: 'controlHover', intent: 'Inspect method link',
+    screenX: 200, screenY: 240, modifiers: ['Control'], hoverMillis: 700 };
+  const slots = [];
+  for (const [name, source] of [['reference', item.reference], ['rocketbrain', item.rocketbrain]]) {
+    const clickDir = path.join(item.folder, name + '-click');
+    const hoverDir = path.join(item.folder, name + '-hover');
+    fs.mkdirSync(clickDir);
+    fs.mkdirSync(hoverDir);
+    const base = JSON.parse(fs.readFileSync(source, 'utf8'));
+    for (const directory of [clickDir, hoverDir]) {
+      for (const file of ['before.png', 'after.png', 'before-craft-ui.json',
+        'after-craft-ui.json']) fs.copyFileSync(path.join(item.folder, file), path.join(directory, file));
+    }
+    fs.writeFileSync(path.join(hoverDir, 'hover.png'), 'synthetic hover pixels');
+    fs.writeFileSync(path.join(hoverDir, 'hover-craft-ui.json'), '{}');
+    const part = file => ({ path: file,
+      sha256: createHash('sha256').update(fs.readFileSync(path.join(hoverDir, file))).digest('hex') });
+    const hoverCapture = { image: part('hover.png'), craftUi: part('hover-craft-ui.json') };
+    const pid = name === 'reference' ? 101 : 202;
+    const processPath = name === 'reference' ? 'C:\\Synthetic\\idea64.exe' :
+      'C:\\Synthetic\\Rocketbrain.exe';
+    const start = new Date(Date.now() - 3600_000).toISOString();
+    const hoverBefore = { pid, hwnd: 42, product: base.product, fixtureId: base.fixtureId,
+      fixturePath: base.fixturePath, beforeWindow, action: hoverAction, processStartUtc: start };
+    const hoverInput = { schemaVersion: 1, kind: 'controlHover',
+      actionOutcome: 'unreviewed', product: base.product, fixtureId: base.fixtureId,
+      fixturePath: base.fixturePath, expectedPid: pid, expectedWindowHandle: 42,
+      expectedProcessPath: processPath, expectedProcessStartUtc: start,
+      inputEventsSent: 3, inputEventsExpected: 3, foregroundPidAfter: pid,
+      watchdogFired: false, exactTargetMaintained: true, controlReleased: true,
+      hoverCapture, action: hoverAction, completedAtUtc };
+    const inputPath = path.join(hoverDir, 'input.json');
+    const beforePath = path.join(hoverDir, 'before-state.json');
+    fs.writeFileSync(beforePath, JSON.stringify(hoverBefore));
+    fs.writeFileSync(inputPath, JSON.stringify(hoverInput));
+    const hoverManifest = { ...base, action: hoverAction, beforeWindow,
+      inputEventsSent: 3, inputEventsExpected: 3, hoverCapture,
+      capture: { before: part('before.png'), after: part('after.png') },
+      craftUi: { before: part('before-craft-ui.json'), after: part('after-craft-ui.json') },
+      beforeStateSha256: createHash('sha256').update(fs.readFileSync(beforePath)).digest('hex'),
+      inputLogSha256: createHash('sha256').update(fs.readFileSync(inputPath)).digest('hex'),
+      recordedAtUtc };
+    const hoverPath = path.join(hoverDir, 'observation.json');
+    fs.writeFileSync(hoverPath, JSON.stringify(hoverManifest));
+    const priorHoverEvidence = { path: hoverPath,
+      sha256: createHash('sha256').update(fs.readFileSync(hoverPath)).digest('hex'),
+      completedAtUtc, recordedAtUtc };
+    const clickAction = { kind: 'click', intent: 'Go to declaration',
+      screenX: 200, screenY: 240, modifiers: ['Control'], requireHover: true,
+      priorHoverObservationPath: hoverPath };
+    const clickBeforePath = path.join(clickDir, 'before-state.json');
+    const clickInputPath = path.join(clickDir, 'input.json');
+    fs.writeFileSync(clickBeforePath, JSON.stringify({ capturedAtUtc: clickBeforeAtUtc,
+      pid, hwnd: 42, beforeWindow }));
+    const clickInput = { kind: 'click', actionOutcome: 'unreviewed',
+      product: base.product, fixtureId: base.fixtureId, fixturePath: base.fixturePath,
+      expectedPid: pid, expectedWindowHandle: 42, expectedProcessPath: processPath,
+      expectedProcessStartUtc: start, action: clickAction, priorHoverEvidence,
+      inputEventsSent: 5, inputEventsExpected: 5,
+      recoveryEventsSent: 0, recoveryEventsExpected: 0,
+      targetMatchedImmediatelyBefore: true, foregroundPidAfter: pid };
+    fs.writeFileSync(clickInputPath, JSON.stringify(clickInput));
+    const clickManifest = { ...base, action: clickAction, beforeWindow,
+      beforeCapturedAtUtc: clickBeforeAtUtc, priorHoverEvidence,
+      beforeStateSha256: createHash('sha256').update(fs.readFileSync(clickBeforePath)).digest('hex'),
+      inputLogSha256: createHash('sha256').update(fs.readFileSync(clickInputPath)).digest('hex') };
+    const clickPath = path.join(clickDir, 'observation.json');
+    fs.writeFileSync(clickPath, JSON.stringify(clickManifest));
+    slots.push({ clickPath, clickDir, hoverPath, hoverDir, hoverManifest, clickManifest,
+      hoverInput, clickInput, inputPath, clickInputPath, priorHoverEvidence });
+  }
+  const run = () => spawnSync(process.execPath, [script, slots[0].clickPath,
+    slots[1].clickPath, path.join(item.folder, 'linked-pair.json'),
+    'docs/java-navigation-paired-review.md'], { encoding: 'utf8' });
+  return { ...item, slots, run };
+}
 test('same-fixture captures become an unreviewed pair, never an accepted gate', t => {
   const item = fixture();
   t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
@@ -51,6 +134,23 @@ test('same-fixture captures become an unreviewed pair, never an accepted gate', 
   assert.equal(pair.pairedSameConditionsAccepted, false);
   assert.equal(pair.requirementId, 'P0-SCREEN-046');
   assert.equal(pair.fixtureId, item.fixtureId);
+});
+
+test('different resulting window bounds retain the same initial viewport pair', t => {
+  const item = fixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  for (const [manifest, width] of [[item.reference, 1200], [item.rocketbrain, 1250]]) {
+    const data = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    data.afterWindow = { hwnd: 42, title: 'After.java', class: 'SyntheticFrame',
+      rect: { x: 15, y: 25, width, height: 850 } };
+    data.capture.after.width = width;
+    data.capture.after.height = 850;
+    fs.writeFileSync(manifest, JSON.stringify(data));
+  }
+  const result = item.run();
+  assert.equal(result.status, 0, result.stderr);
+  const pair = JSON.parse(fs.readFileSync(path.join(item.folder, 'pair.json'), 'utf8'));
+  assert.deepEqual(pair.viewport, { width: 1379, height: 982 });
 });
 test('different fixture and viewport cannot be paired', t => {
   const item = fixture();
@@ -114,4 +214,58 @@ test('Control hover pair requires screen pixels and Craft UI evidence', t => {
   fs.rmSync(path.join(item.folder, 'pair.json'));
   fs.writeFileSync(path.join(item.folder, 'hover.png'), 'changed pixels');
   assert.notEqual(item.run().status, 0);
+});
+
+test('Ctrl+click pair requires a sealed, recent Control hover link on both sides', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const result = item.run();
+  assert.equal(result.status, 0, result.stderr);
+  const pair = JSON.parse(fs.readFileSync(path.join(item.folder, 'linked-pair.json'), 'utf8'));
+  assert.equal(pair.assessment, 'unreviewed');
+  assert.equal(pair.pairedSameConditionsAccepted, false);
+});
+
+test('Ctrl+click pair rejects an absent prior hover', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const slot = item.slots[0];
+  delete slot.clickManifest.priorHoverEvidence;
+  fs.writeFileSync(slot.clickPath, JSON.stringify(slot.clickManifest));
+  const result = item.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /lacks its sealed prior Control hover link/);
+});
+
+test('Ctrl+click pair rejects a prior hover that was stale at click time', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const slot = item.slots[0];
+  slot.hoverInput.completedAtUtc = new Date(Date.now() - 180_000).toISOString();
+  slot.hoverManifest.recordedAtUtc = new Date(Date.now() - 179_000).toISOString();
+  fs.writeFileSync(slot.inputPath, JSON.stringify(slot.hoverInput));
+  slot.hoverManifest.inputLogSha256 = createHash('sha256').update(
+    fs.readFileSync(slot.inputPath)).digest('hex');
+  fs.writeFileSync(slot.hoverPath, JSON.stringify(slot.hoverManifest));
+  slot.priorHoverEvidence.sha256 = createHash('sha256').update(
+    fs.readFileSync(slot.hoverPath)).digest('hex');
+  slot.priorHoverEvidence.completedAtUtc = slot.hoverInput.completedAtUtc;
+  slot.priorHoverEvidence.recordedAtUtc = slot.hoverManifest.recordedAtUtc;
+  fs.writeFileSync(slot.clickInputPath, JSON.stringify(slot.clickInput));
+  slot.clickManifest.inputLogSha256 = createHash('sha256').update(
+    fs.readFileSync(slot.clickInputPath)).digest('hex');
+  fs.writeFileSync(slot.clickPath, JSON.stringify(slot.clickManifest));
+  const result = item.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /hover was stale at click time/);
+});
+
+test('Ctrl+click pair rejects tampered hover pixels', t => {
+  const item = linkedFixture();
+  t.after(() => fs.rmSync(item.folder, { recursive: true, force: true }));
+  const slot = item.slots[0];
+  fs.writeFileSync(path.join(slot.hoverDir, 'hover.png'), 'changed pixels');
+  const result = item.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Recorded evidence changed/);
 });

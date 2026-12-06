@@ -7,6 +7,7 @@ const { reviewNewProject, createNewProject } = require('./new-project-core');
 const { listProjectTemplates, saveProjectTemplate, reviewTemplateProject,
   createTemplateProject, deleteProjectTemplate } = require('./project-templates');
 const { desktopJavaHome, discoverDesktopJdk } = require('./desktop-runtime');
+const { configuredProjectParent, existingProjectDirectoryUri } = require('./project-directory-default');
 
 const COMMANDS = Object.freeze({
   review: 'rocketbrain.java.newProject.review',
@@ -94,9 +95,12 @@ function registerNewProject(vscode, options = {}) {
     state = { phase: 'cancel-requested' };
     return { status: 'cancel-requested' };
   });
-  register(COMMANDS.pickParent, async () => {
+  register(COMMANDS.pickParent, async currentParent => {
+    const defaultUri = existingProjectDirectoryUri(vscode, currentParent) ||
+      existingProjectDirectoryUri(vscode);
     const selection = await vscode.window.showOpenDialog({ title: 'New Project Location', openLabel: 'Select Parent Folder',
-      canSelectFolders: true, canSelectFiles: false, canSelectMany: false });
+      canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
+      ...(defaultUri && { defaultUri }) });
     return selection?.[0]?.fsPath;
   });
   register(COMMANDS.pickJdk, async () => {
@@ -111,10 +115,8 @@ function registerNewProject(vscode, options = {}) {
     let parent = home;
     try { if ((await fs.stat(projects)).isDirectory()) parent = projects; } catch { /* Use the home folder. */ }
     const newProjectSettings = vscode.workspace?.getConfiguration?.('rocketbrain.java.newProject');
-    const configuredParent = newProjectSettings?.get?.('defaultParent', '');
-    if (typeof configuredParent === 'string' && path.isAbsolute(configuredParent.trim())) {
-      parent = path.resolve(configuredParent.trim());
-    }
+    const configuredParent = configuredProjectParent(vscode);
+    if (configuredParent) parent = configuredParent;
     const configuredBuildSystem = newProjectSettings?.get?.('defaultBuildSystem', 'intellij');
     const configuredGradleDsl = newProjectSettings?.get?.('defaultGradleDsl', 'kotlin');
     const configuredGroupId = newProjectSettings?.get?.('defaultGroupId', 'org.example');

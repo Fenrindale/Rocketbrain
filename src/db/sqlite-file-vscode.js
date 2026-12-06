@@ -157,6 +157,7 @@ function registerSqliteFile(context, vscode, database) {
 
   const api = { open, close, source: () => vscode.workspace.isTrusted && selected?.source ? { ...selected.source } : null,
     file: () => vscode.workspace.isTrusted ? selected?.file || null : null,
+    sessionGeneration: () => vscode.workspace.isTrusted && selected?.source ? generation : null,
     refresh: options => open(active().file, options), catalog: options => use(session => session.catalog(options)),
     describe, prepare, run, discard, readTable };
   api.editing = require('./sqlite-edit-vscode').registerSqliteCellEditor(context, vscode, { fileApi: api, currentSnapshot() {

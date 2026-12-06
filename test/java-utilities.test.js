@@ -16,6 +16,18 @@ const custom = {
 };
 const service = listFileTemplates().find(template => template.name === 'Spring service');
 
+class EventEmitter {
+  constructor() {
+    this.handlers = new Set();
+    this.event = handler => {
+      this.handlers.add(handler);
+      return { dispose: () => this.handlers.delete(handler) };
+    };
+  }
+  fire() { for (const handler of this.handlers) handler(); }
+  dispose() { this.handlers.clear(); }
+}
+
 async function ownedDirectory(t) {
   const temp = await fs.realpath(os.tmpdir());
   const directory = await fs.mkdtemp(path.join(temp, 'rocketbrain-java-utilities-'));
@@ -34,6 +46,7 @@ test('Project folder action anchors source and package choices to the selected d
   const commands = new Map(), errors = [];
   let selectedPackage, selectedRoot;
   const vscode = {
+    EventEmitter,
     Uri: {file},
     workspace: {
       isTrusted: true, workspaceFolders: [folder],
@@ -72,6 +85,77 @@ test('Project folder action anchors source and package choices to the selected d
   await invoke(path.join(selected, 'deleted'));
   assert.equal(selectedPackage, undefined);
   assert.equal(errors.length, 1);
+});
+
+test('Project New Java Class uses the selected source directory and one qualified-name prompt', async t => {
+  const root = await ownedDirectory(t);
+  const source = path.join(root, 'src', 'main', 'java');
+  const selected = path.join(source, 'demo', 'chosen');
+  const unrelated = path.join(root, 'src', 'test', 'java', 'other');
+  await Promise.all([fs.mkdir(selected, {recursive:true}), fs.mkdir(unrelated, {recursive:true})]);
+  const file = fsPath => ({scheme:'file', fsPath, toString:() => fsPath});
+  const folder = {uri:file(root), name:'fixture'};
+  const commands = new Map(), errors = [], prompts = [], answers = ['org.sample.Alpha','Beta','Beta',undefined];
+  const vscode = {
+    EventEmitter, Uri:{file},
+    workspace:{isTrusted:true, workspaceFolders:[folder], textDocuments:[],
+      getWorkspaceFolder:() => folder, findFiles:async () => [],
+      getConfiguration:() => ({get:(_key,fallback) => fallback}),
+      openTextDocument:async uri => ({uri,isClosed:false})},
+    window:{activeTextEditor:{document:{uri:file(path.join(unrelated,'OtherTest.java'))}},
+      createOutputChannel:() => ({dispose(){}}),
+      showQuickPick:async () => { throw Error('Direct Java Class must not reopen source or template pickers.'); },
+      showInputBox:async options => { prompts.push(options.title); return answers.shift(); },
+      showTextDocument:async document => document,
+      showErrorMessage:async message => { errors.push(message); }},
+    commands:{registerCommand(id,handler){commands.set(id,handler);return {dispose(){commands.delete(id);}};}}
+  };
+  const utilities = registerJavaUtilities({globalStorageUri:file(root)},vscode,{java:{}});
+  t.after(() => utilities.dispose());
+  const invoke = () => commands.get(COMMANDS.newFile)({contextValue:'rocketbrain.project.directory',
+    resourceUri:file(selected),directJavaClass:true});
+  const qualified = await invoke();
+  const qualifiedPath = path.join(source,'org','sample','Alpha.java');
+  assert.equal(qualified.uri.fsPath,qualifiedPath);
+  assert.match(await fs.readFile(qualifiedPath,'utf8'),/^package org\.sample;\n\npublic class Alpha/);
+  const local = await invoke();
+  const localPath = path.join(selected,'Beta.java');
+  const sourceText = await fs.readFile(localPath,'utf8');
+  assert.equal(local.uri.fsPath,localPath);
+  assert.match(sourceText,/^package demo\.chosen;\n\npublic class Beta/);
+  assert.equal(await invoke(),null);
+  assert.equal(await fs.readFile(localPath,'utf8'),sourceText);
+  assert.match(errors.at(-1),/already exists/);
+  assert.equal(await invoke(),undefined);
+  assert.deepEqual(prompts,['New Java Class','New Java Class','New Java Class','New Java Class']);
+});
+
+test('Java scratch listing exposes physical .jsh files and updates after creation or removal', async t => {
+  const root = await ownedDirectory(t);
+  const file = fsPath => ({ scheme: 'file', fsPath, toString: () => fsPath });
+  const vscode = {
+    EventEmitter, Uri: { file },
+    workspace: { isTrusted: true, async openTextDocument(uri) { return { uri }; } },
+    window: { createOutputChannel: () => ({ dispose() {} }),
+      async showTextDocument() {} },
+    commands: { registerCommand: () => ({ dispose() {} }) }
+  };
+  const utilities = registerJavaUtilities({ globalStorageUri: file(root) }, vscode, { java: {} });
+  t.after(() => utilities.dispose());
+  assert.deepEqual(await utilities.listScratchFiles(), []);
+  let changes = 0;
+  const subscription = utilities.onDidChangeScratch(() => { changes++; });
+  t.after(() => subscription.dispose());
+  const created = await utilities.openScratch({ name: 'Probe' });
+  assert.equal(changes, 1);
+  assert.deepEqual((await utilities.listScratchFiles()).map(uri => uri.fsPath), [created.uri.fsPath]);
+  const directory = path.dirname(created.uri.fsPath);
+  await fs.writeFile(path.join(directory, 'invalid name.jsh'), '1 + 1;\n');
+  await fs.writeFile(path.join(directory, 'note.txt'), 'note\n');
+  await fs.mkdir(path.join(directory, 'Folder.jsh'));
+  assert.deepEqual((await utilities.listScratchFiles()).map(uri => uri.fsPath), [created.uri.fsPath]);
+  await fs.rm(created.uri.fsPath);
+  assert.deepEqual(await utilities.listScratchFiles(), []);
 });
 
 test('Java file templates render Spring, JUnit and workspace-defined Java with safe file names and package substitutions', () => {

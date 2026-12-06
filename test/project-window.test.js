@@ -228,7 +228,7 @@ test('Project header option groups use existing choices and persist only a compl
 
   h.selection.push(items => {
     assert.deepEqual(items.map(item => item.name),
-      ['members', 'excludedFiles', 'fileDetails', 'fileNesting', 'foldersOnTop']);
+      ['members', 'excludedFiles', 'scratchesAndConsoles', 'fileDetails', 'fileNesting', 'foldersOnTop']);
     return items.find(item => item.name === 'fileDetails');
   });
   await h.commands.get(COMMANDS.options)('appearance');
@@ -262,7 +262,16 @@ test('Project option submenu commands expose live scoped values and reject stale
   assert.deepEqual(initial.groups.behavior.map(row => row.label),
     ['Enable Preview Tab', 'Open Files with Single Click', 'Always Select Opened File']);
   assert.deepEqual(initial.groups.appearance.map(row => row.id),
-    ['members', 'excludedFiles', 'fileDetails']);
+    ['members', 'excludedFiles', 'scratchesAndConsoles', 'fileDetails']);
+  assert.equal(initial.groups.appearance.find(row => row.id === 'scratchesAndConsoles').checked, true);
+  const hidden = await apply({ group: 'appearance', id: 'scratchesAndConsoles',
+    expectedViewMode: 'project', expectedChecked: true });
+  assert.equal(hidden.groups.appearance.find(row => row.id === 'scratchesAndConsoles').checked, false);
+  assert.equal(h.stored.get('rocketbrain.project.window.v1').options.scratchesAndConsoles, false);
+  const restarted = new ProjectTree(h.vscode);
+  restarted.restoreState(h.stored.get('rocketbrain.project.window.v1'));
+  assert.equal(restarted.options.scratchesAndConsoles, false);
+  restarted.dispose();
   assert.deepEqual(initial.groups.sortBy.map(row => row.checked), [true, false, false, false, true]);
   const quickPicksBefore = h.quickPicks.length;
   const preview = await apply({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project',
@@ -649,7 +658,7 @@ test('New offers package only under a source root and creates only the selected 
   assert.equal(h.contextKeys.get('rocketbrain.project.directorySelected'), true);
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
   assert.deepEqual((await newActions(h.project, sourceRoot)).map(item => item.kind),
-    ['package', 'file', 'directory', 'template']);
+    ['javaClass', 'package', 'file', 'directory', 'template']);
   h.selection.push(items => items.find(item => item.kind === 'package'));
   h.selection.push(() => 'org.sample');
   const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
@@ -669,6 +678,26 @@ test('New offers package only under a source root and creates only the selected 
   assert.deepEqual((await newActions(h.project, workspace)).map(item => item.kind),
     ['file', 'directory', 'module']);
   assert.equal(root.nodeKind, 'sourceRoot');
+});
+
+test('Project New offers Java Class at the selected source root and forwards its direct action', async t => {
+  const h = await host(t);
+  h.project.setViewMode('packages');
+  const [sourceRoot] = await h.project.getChildren();
+  h.projectView.activeItem = sourceRoot;
+  const calls = [];
+  h.commands.set('rocketbrain.java.newFileFromTemplate', async request => {
+    calls.push(request);
+    return { uri: uri(path.join(h.source, 'Example.java')) };
+  });
+  h.selection.push(items => items.find(item => item.kind === 'javaClass'));
+  const created = await h.commands.get(COMMANDS.newItem)(sourceRoot);
+  assert.equal(created.uri.fsPath, path.join(h.source, 'Example.java'));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].resourceUri.fsPath, h.source);
+  assert.equal(calls[0].contextValue, 'rocketbrain.project.directory');
+  assert.equal(calls[0].directJavaClass, true);
+  assert.deepEqual(h.errors, []);
 });
 
 test('Project root New menu routes Module through the existing Alt+Insert/context command', async t => {
@@ -783,6 +812,159 @@ test('Project title, item menu and navigation keys stay in the IntelliJ Project 
     item.command === 'rocketbrain.desktop.showProjectViewList');
   assert.equal(viewList.key, 'alt+down');
   assert.match(viewList.when, /rocketbrain\.project\.groupTabs == false/);
+});
+
+test('Project special files receive keyboard selection and open/rename/delete through their own commands', async t => {
+  const h = await host(t);
+  const scratchPath = path.join(h.root, 'scratch.sql');
+  const consolePath = path.join(h.root, 'query.sql');
+  await fs.writeFile(scratchPath, 'SELECT 1;');
+  await fs.writeFile(consolePath, 'SELECT 2;');
+  const calls = [];
+  const source = { kind: 'consoleSource', id: 'source-1', label: 'Local' };
+  const scratchFolder = { kind: 'scratches', id: 'scratches', label: 'Scratch Files' };
+  const consoleFolder = { kind: 'consoles', id: 'consoles', label: 'Database Consoles' };
+  const scratch = { kind: 'file', id: uri(scratchPath).toString(), label: 'scratch.sql',
+    resourceUri: uri(scratchPath), contextValue: 'rocketbrain.dbFiles.file' };
+  const consoleFile = { kind: 'console', id: uri(consolePath).toString(), label: 'query.sql',
+    resourceUri: uri(consolePath), profileId: 'source-1', contextValue: 'rocketbrain.dbFiles.console' };
+  h.project.setSpecialFilesProvider({
+    onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: async parent => parent.kind === 'special' ? [scratchFolder, consoleFolder] :
+      parent.kind === 'scratches' ? [scratch] : parent.kind === 'consoles' ? [source] :
+        parent.kind === 'consoleSource' ? [consoleFile] : []
+  });
+  for (const id of ['rocketbrain.db.files.openConsole', 'rocketbrain.db.files.renameConsole',
+    'rocketbrain.db.files.deleteConsole']) h.commands.set(id, (...args) => { calls.push({ id, args }); return true; });
+  const root = (await h.project.getChildren()).at(-1);
+  const [scratches, consoles] = await h.project.getChildren(root);
+  const [scratchItem] = await h.project.getChildren(scratches);
+  h.projectView.activeItem = scratchItem;
+  await h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.specialFileSelected'), true);
+  assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
+  await h.commands.get(COMMANDS.activateSpecial)(scratchItem);
+  assert.equal(h.opened.length, 0, 'a first click only selects when single-click opening is disabled');
+  await h.commands.get(COMMANDS.activateSpecial)(scratchItem);
+  assert.equal(h.opened.length, 1, 'the second click opens the file');
+  const openedBeforePreview = h.opened.length;
+  await h.commands.get(COMMANDS.previewSpecial)();
+  assert.equal(h.previews.at(-1).payload.text, 'SELECT 1;');
+  assert.equal(h.opened.length, openedBeforePreview, 'Space uses the transient preview instead of an editor tab');
+  await h.commands.get(COMMANDS.openSpecialRight)();
+  assert.equal(h.opened.at(-1).options.viewColumn, 2);
+  const [sourceItem] = await h.project.getChildren(consoles);
+  const [consoleItem] = await h.project.getChildren(sourceItem);
+  h.projectView.selection = [scratchItem, consoleItem];
+  await h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.comparableSelection'), false,
+    'special files cannot trigger workspace-only Compare');
+  await h.commands.get(COMMANDS.activateSpecial)(consoleItem);
+  assert.equal(calls.length, 0, 'the first console click cannot connect to a database');
+  h.projectView.activeItem = consoleItem;
+  await h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.specialConsoleSelected'), true);
+  const beforePreviewCalls = calls.length;
+  await h.commands.get(COMMANDS.previewSpecial)();
+  assert.equal(h.previews.at(-1).payload.text, 'SELECT 2;');
+  assert.equal(calls.length, beforePreviewCalls, 'console Space never starts a database connection');
+  await h.commands.get(COMMANDS.openSpecial)();
+  await h.commands.get(COMMANDS.renameSpecialConsole)();
+  await h.commands.get(COMMANDS.deleteSpecialConsole)();
+  assert.deepEqual(calls.map(call => call.id), ['rocketbrain.db.files.openConsole',
+    'rocketbrain.db.files.renameConsole', 'rocketbrain.db.files.deleteConsole']);
+  assert.ok(calls.every(call => call.args[0].resourceUri.toString() === uri(consolePath).toString()));
+  h.project.setOption('scratchesAndConsoles', false);
+  assert.equal(await h.commands.get(COMMANDS.openSpecial)(consoleItem), null);
+  assert.match(h.errors.at(-1), /current scratch file or database console/);
+});
+
+test('Project special New chooses scratch or console actions from the selected folder', async t => {
+  const h = await host(t);
+  const calls = [];
+  const folder = { kind: 'scratches', id: 'scratches', label: 'Scratch Files',
+    contextValue: 'rocketbrain.dbFiles.scratches' };
+  const consoles = { kind: 'consoles', id: 'consoles', label: 'Database Consoles',
+    contextValue: 'rocketbrain.dbFiles.consoles' };
+  h.project.setSpecialFilesProvider({ onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: async parent => parent.kind === 'special' ? [folder, consoles] : [] });
+  h.commands.set('rocketbrain.java.openScratch', item => { calls.push(['java', item]); });
+  h.commands.set('rocketbrain.db.files.newConsole', item => { calls.push(['console', item]); });
+  const special = (await h.project.getChildren()).at(-1);
+  const [scratchNode, consoleNode] = await h.project.getChildren(special);
+  h.projectView.activeItem = scratchNode;
+  await h.activeItems.fire();
+  assert.equal(h.contextKeys.get('rocketbrain.project.specialFolderSelected'), true);
+  h.selection.push(items => items.find(row => row.label === 'Java Scratch File'));
+  await h.commands.get(COMMANDS.newSpecial)();
+  h.projectView.activeItem = consoleNode;
+  h.selection.push(items => items.find(row => row.label === 'Query Console'));
+  await h.commands.get(COMMANDS.newSpecial)();
+  assert.deepEqual(calls.map(row => row[0]), ['java', 'console']);
+  assert.equal(calls[1][1].kind, 'consoles');
+});
+
+test('Project special menus and keys are scoped to IntelliJ Project items', () => {
+  const manifest = require('../package.json');
+  const menu = manifest.contributes.menus['view/item/context'];
+  const keybindings = manifest.contributes.keybindings;
+  const commands = new Map(manifest.contributes.commands.map(row => [row.command, row]));
+  for (const id of ['rocketbrain.db.files.newScratch', 'rocketbrain.db.files.newConsole',
+    'rocketbrain.db.files.openConsole', 'rocketbrain.db.files.renameConsole',
+    'rocketbrain.db.files.deleteConsole']) {
+    assert.match(commands.get(id).enablement, /rocketbrain.workspaceMode == intellij/);
+    assert.ok(menu.some(row => row.command === id || row.command?.startsWith('rocketbrain.project.') &&
+      row.when?.includes('viewItem == rocketbrain.dbFiles.console')));
+  }
+  const project = id => menu.find(row => row.command === id &&
+    row.when.includes('view == rocketbrain.project'));
+  assert.match(project(COMMANDS.openSpecial).when, /rocketbrain.dbFiles.file/);
+  assert.match(project(COMMANDS.renameSpecialConsole).when, /rocketbrain.dbFiles.console/);
+  assert.match(project(COMMANDS.deleteSpecialConsole).when, /rocketbrain.dbFiles.console/);
+  for (const [key, command] of [['enter', COMMANDS.openSpecial], ['space', COMMANDS.previewSpecial],
+    ['shift+enter', COMMANDS.openSpecialRight], ['shift+f6', COMMANDS.renameSpecialConsole],
+    ['delete', COMMANDS.deleteSpecialConsole], ['alt+insert', COMMANDS.newSpecial]]) {
+    assert.ok(keybindings.some(row => row.key === key && row.command === command &&
+      row.when.includes('focusedView == rocketbrain.project')));
+  }
+  assert.match(project(COMMANDS.context).when, /viewItem == rocketbrain.project.file/);
+  assert.match(project('rocketbrain.java.importProject').when, /viewItem == rocketbrain.project.file/);
+  assert.match(project(COMMANDS.newSpecial).when, /rocketbrain.dbFiles.scratches/);
+  assert.match(project(COMMANDS.duplicateSpecialConsole).when, /rocketbrain.dbFiles.console/);
+  assert.match(project(COMMANDS.moveSpecialConsole).when, /rocketbrain.dbFiles.console/);
+  assert.match(project(COMMANDS.compareSelected).when, /rocketbrain.project.comparableSelection/);
+});
+
+test('Project QuickPick option rolls back when saving fails', async t => {
+  const h = await host(t);
+  h.context.workspaceState.update = async () => { throw Error('Cannot save Project state.'); };
+  h.selection.push(items => items.find(item => item.name === 'scratchesAndConsoles'));
+  assert.equal(await h.commands.get(COMMANDS.options)('appearance'), null);
+  assert.equal(h.project.options.scratchesAndConsoles, true);
+  assert.match(h.errors.at(-1), /Cannot save Project state/);
+});
+
+test('Project discards pending special-file children after view or provider changes', async t => {
+  const h = await host(t);
+  let resolveRows;
+  const provider = { onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: parent => parent.kind === 'special' ? [{ kind: 'scratches', label: 'Scratch Files' }] :
+      new Promise(resolve => { resolveRows = resolve; }) };
+  h.project.setSpecialFilesProvider(provider);
+  const root = (await h.project.getChildren()).at(-1);
+  const [scratches] = await h.project.getChildren(root);
+  const pending = h.project.getChildren(scratches);
+  h.project.setViewMode('packages');
+  resolveRows([{ kind: 'file', label: 'stale.sql', resourceUri: uri(h.file) }]);
+  assert.deepEqual(await pending, []);
+  h.project.setViewMode('project');
+  const current = (await h.project.getChildren()).at(-1);
+  const [currentScratches] = await h.project.getChildren(current);
+  const next = h.project.getChildren(currentScratches);
+  h.project.setSpecialFilesProvider({ onDidChangeTreeData: () => ({ dispose() {} }),
+    getChildren: async () => [] });
+  resolveRows([{ kind: 'file', label: 'stale.sql', resourceUri: uri(h.file) }]);
+  assert.deepEqual(await next, []);
 });
 
 test('Project context Compare Files opens the selected pair; Compare With cancellation is inert', async t => {

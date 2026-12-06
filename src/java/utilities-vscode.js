@@ -7,6 +7,8 @@ const {
   validIdentifier, checkPackage, writeTemplateFile, contained, physicalDirectory
 } = require('./file-templates');
 const { runJavaScratch } = require('./scratch-engine');
+const { SCRATCH_NAME, storagePaths, regularScratch, migratedScratchPath, migrateLegacyScratchFiles } =
+  require('./scratch-storage');
 
 const COMMANDS = Object.freeze({
   newFile: 'rocketbrain.java.newFileFromTemplate',
@@ -15,7 +17,6 @@ const COMMANDS = Object.freeze({
 });
 const SOURCE_SEARCH_EXCLUDE = '**/{.git,.gradle,.metadata,node_modules,target,build,dist,out}/**';
 const BUILD_FILES = '**/{pom.xml,build.gradle,build.gradle.kts}';
-const SCRATCH_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 const INITIAL_SCRATCH = '// Enter Java statements or expressions here. Run with Rocketbrain: Run Java Scratch.\n';
 
 function localUri(uri) {
@@ -106,16 +107,35 @@ function defaultPackage(vscode, source, contextUri) {
   try { return checkPackage(value); } catch { return ''; }
 }
 
+function javaClassName(value, basePackage) {
+  if (typeof value !== 'string' || !value || value.length > 421) return null;
+  const parts = value.split('.');
+  if (!parts.every(validIdentifier)) return null;
+  const packageName = parts.length > 1 ? parts.slice(0, -1).join('.') : basePackage;
+  try { checkPackage(packageName); } catch { return null; }
+  return { name: parts.at(-1), packageName };
+}
+
 function registerJavaUtilities(context, vscode, { java }) {
   const output = vscode.window.createOutputChannel('Rocketbrain Java Scratch');
-  const baseStorage = (context.storageUri || context.globalStorageUri).fsPath;
-  const scratchDirectory = path.join(baseStorage, 'java-scratch');
-  const runDirectory = path.join(baseStorage, 'java-scratch-runs');
+  const scratchChanges = new vscode.EventEmitter();
+  const { scratchDirectory, legacyDirectory, runDirectory } = storagePaths(context);
   const scratchProjects = new Map();
   let activeRun, disposed = false, disposal;
+  let migrationQueue = Promise.resolve();
 
   function trusted() {
     if (!vscode.workspace.isTrusted || disposed) throw Error('Trust the workspace before creating Java files or running scratch code.');
+  }
+
+  const sameFile = (left, right) => path.normalize(left).toLowerCase() === path.normalize(right).toLowerCase();
+  const isOpen = file => (vscode.workspace.textDocuments || []).some(document =>
+    localUri(document.uri) && sameFile(document.uri.fsPath, file) && !document.isClosed);
+  function migrateScratches() {
+    const work = migrationQueue.then(() => migrateLegacyScratchFiles({ legacyDirectory, scratchDirectory,
+      isOpen, assertTrusted: trusted }));
+    migrationQueue = work.catch(() => {});
+    return work;
   }
 
   function choicesFor(source) {
@@ -160,7 +180,7 @@ function registerJavaUtilities(context, vscode, { java }) {
     return { ...result, uri, projectTool:source.tool,copyrightProfile:profile?.name??null };
   }
 
-  async function createInteractive(contextUri) {
+  async function createInteractive(contextUri, { directJavaClass = false } = {}) {
     const sources = await sourceRoots(vscode, java);
     if (!sources.length) throw Error('Open a workspace with a local Java source folder.');
     const active = localUri(contextUri) ? contextUri : vscode.window.activeTextEditor?.document.uri;
@@ -171,25 +191,38 @@ function registerJavaUtilities(context, vscode, { java }) {
       picked: localUri(active) && contained(source.path, active.fsPath), source
     }));
     choices.sort((a, b) => Number(b.picked) - Number(a.picked));
-    const target = await vscode.window.showQuickPick(choices, { title: 'Java File Template · Source Root' });
+    const target = directJavaClass ? choices.filter(item => localUri(contextUri) &&
+      !item.source.create && contained(item.source.path, contextUri.fsPath))
+      .sort((a, b) => b.source.path.length - a.source.path.length)[0] :
+      await vscode.window.showQuickPick(choices, { title: 'Java File Template · Source Root' });
+    if (directJavaClass && !target) throw Error('Select a Java source or test directory to create a class.');
     if (!target) return;
     const {templates,profiles,defaultProfile}=choicesFor(target.source);
-    const choice = await vscode.window.showQuickPick(templates.map(template => ({
+    const choice = directJavaClass ? {template:templates.find(template => template.name === 'Java class')} :
+      await vscode.window.showQuickPick(templates.map(template => ({
       label: template.name, template
     })), { title: 'Java File Template · Type' });
+    if (directJavaClass && !choice.template) throw Error('Java class template is not available in this source root.');
     if (!choice) return;
-    const name = await vscode.window.showInputBox({
-      title: 'Java File Template · Type Name', prompt: 'Enter a Java type name',
-      validateInput: value => validIdentifier(value) ? undefined : 'Enter a valid type name without the .java extension.'
+    const basePackage = defaultPackage(vscode, target.source, contextUri);
+    const enteredName = await vscode.window.showInputBox({
+      title: directJavaClass ? 'New Java Class' : 'Java File Template · Type Name',
+      prompt: directJavaClass ? 'Enter a class name or fully qualified class name' : 'Enter a Java type name',
+      validateInput: value => directJavaClass ?
+        (javaClassName(value, basePackage) ? undefined : 'Enter a valid Java class or fully qualified name.') :
+        (validIdentifier(value) ? undefined : 'Enter a valid type name without the .java extension.')
     });
-    if (name === undefined) return;
-    const packageName = await vscode.window.showInputBox({
-      title: 'Java File Template · Package', value: defaultPackage(vscode, target.source, contextUri),
+    if (enteredName === undefined) return;
+    const parsed = directJavaClass ? javaClassName(enteredName, basePackage) : null;
+    if (directJavaClass && !parsed) throw Error('Enter a valid Java class or fully qualified name.');
+    const name = parsed?.name ?? enteredName;
+    const packageName = directJavaClass ? parsed.packageName : await vscode.window.showInputBox({
+      title: 'Java File Template · Package', value: basePackage,
       validateInput: value => { try { checkPackage(value); } catch (error) { return error.message; } }
     });
     if (packageName === undefined) return;
-    let profile;
-    if(profiles.length) {
+    let profile = directJavaClass ? defaultProfile : undefined;
+    if(!directJavaClass && profiles.length) {
       const items=[{label:'No copyright header'},...profiles.map(profile=>({label:profile.name,profile}))];
       if(defaultProfile)items.sort((a,b)=>Number(b.profile===defaultProfile)-Number(a.profile===defaultProfile));
       const selection=await vscode.window.showQuickPick(items,{title:'Java File Template · Copyright Profile'});
@@ -211,9 +244,19 @@ function registerJavaUtilities(context, vscode, { java }) {
   async function openScratch({ name } = {}) {
     trusted();
     if (typeof name !== 'string' || !SCRATCH_NAME.test(name)) throw Error('Use a scratch name with letters, digits, underscores or hyphens.');
+    await migrateScratches();
+    await fs.mkdir(path.dirname(scratchDirectory), { recursive: true });
+    await physicalDirectory(path.dirname(scratchDirectory));
     await fs.mkdir(scratchDirectory, { recursive: true });
     await physicalDirectory(scratchDirectory);
-    const file = path.join(scratchDirectory, name + '.jsh');
+    let file = path.join(scratchDirectory, name + '.jsh');
+    const oldFile = legacyDirectory && path.join(legacyDirectory, name + '.jsh');
+    const migrated = await migratedScratchPath(oldFile, scratchDirectory);
+    if (migrated) file = migrated;
+    if (oldFile && isOpen(oldFile)) {
+      try { if (await regularScratch(oldFile)) file = oldFile; }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
     const origin = vscode.window.activeTextEditor?.document.uri;
     const workspace = localUri(origin) && vscode.workspace.getWorkspaceFolder(origin);
     trusted();
@@ -225,7 +268,21 @@ function registerJavaUtilities(context, vscode, { java }) {
     const uri = vscode.Uri.file(file);
     if (workspace) scratchProjects.set(file, workspace.uri.fsPath);
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    scratchChanges.fire();
     return { name, uri };
+  }
+
+  async function listScratchFiles() {
+    try {
+      await physicalDirectory(scratchDirectory);
+      const rows = await fs.readdir(scratchDirectory, { withFileTypes: true });
+      return rows.filter(row => row.isFile() && row.name.endsWith('.jsh') &&
+        SCRATCH_NAME.test(path.basename(row.name, '.jsh')))
+        .map(row => vscode.Uri.file(path.join(scratchDirectory, row.name)));
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
   }
 
   async function openInteractiveScratch() {
@@ -238,11 +295,13 @@ function registerJavaUtilities(context, vscode, { java }) {
   }
 
   async function scratchDocument(uri) {
-    if (!localUri(uri) || path.relative(scratchDirectory, path.dirname(uri.fsPath)) ||
+    const directory = localUri(uri) && [scratchDirectory, legacyDirectory].find(candidate =>
+      candidate && sameFile(candidate, path.dirname(uri.fsPath)));
+    if (!directory ||
         !uri.fsPath.endsWith('.jsh') || !SCRATCH_NAME.test(path.basename(uri.fsPath, '.jsh'))) {
       throw Error('Open a Rocketbrain Java scratch file first.');
     }
-    await physicalDirectory(scratchDirectory);
+    await physicalDirectory(directory);
     if (!(await fs.lstat(uri.fsPath)).isFile() || path.relative(await fs.realpath(uri.fsPath), uri.fsPath)) {
       throw Error('A Java scratch must be a physical file in scratch storage.');
     }
@@ -363,7 +422,7 @@ function registerJavaUtilities(context, vscode, { java }) {
         throw Error('Choose a local directory in the Project view.');
       }
       await physicalDirectory(folder.fsPath);
-      return createInteractive(folder);
+      return createInteractive(folder, { directJavaClass: value.directJavaClass === true });
     }),
     command(COMMANDS.openScratch, value => value?.name ? openScratch(value) : openInteractiveScratch()),
     command(COMMANDS.runScratch, value => value?.uri ? runScratch(value) : runInteractiveScratch())
@@ -372,13 +431,15 @@ function registerJavaUtilities(context, vscode, { java }) {
     subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => activeRun?.cancel()));
   }
   return {
-    createFile, openScratch, runScratch,
+    createFile, openScratch, runScratch, migrateScratches, listScratchFiles,
+    onDidChangeScratch: scratchChanges.event,
     dispose() {
       if (disposal) return disposal;
       disposed = true;
       activeRun?.cancel();
       disposal = Promise.allSettled(activeRun ? [activeRun.task] : []).then(() => {
         for (const subscription of subscriptions) subscription.dispose();
+        scratchChanges.dispose();
         output.dispose();
       });
       return disposal;

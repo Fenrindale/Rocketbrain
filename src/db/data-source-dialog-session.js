@@ -13,6 +13,7 @@ const {h2Profile,h2JdbcUrl}=require('./h2-jdbc-route');
 const {hsqldbJdbcUrl}=require('./hsqldb-jdbc-route');
 const {cockroachJdbcUrl}=require('./cockroach-jdbc-route');
 const {firebirdJdbcUrl}=require('./firebird-jdbc-route');
+const {clickhouseJdbcUrl}=require('./clickhouse-jdbc-route');
 const {dynamoDbLocalUrl}=require('./dynamodb-local-dialog-adapter');
 const {createDataSourceAdapterRegistry}=require('./data-source-adapter-registry');
 const {safeJdbcError}=require('./jdbc-safe-error');
@@ -32,6 +33,7 @@ const hsqldbEditable=new Set(['name','host','port','database','path','user','jar
 const derbyEditable=new Set(['name','host','port','database','path','user','jar','connectionType']);
 const cockroachEditable=new Set(['name','host','port','database','schema','user','jar','connectionType','authMode','tlsMode','ca']);
 const firebirdEditable=new Set(['name','host','port','database','user','jar','connectionType']);
+const clickhouseEditable=new Set(['name','host','port','database','user','authMode','jar','connectionType']);
 const dynamoDbLocalEditable=new Set(['name','host','port','region','connectionType','authMode']);
 const customJdbcEditable=new Set(['name','driverId','jdbcUrl','user']);
 const passwordPolicies=new Set(['never','forSession','untilRestart','forever']);
@@ -67,12 +69,14 @@ const newProfile=(provider,id)=>provider.dialogAdapter==='postgresql'
    authMode:'no-auth',tlsMode:'loopback'}
  :provider.dialogAdapter==='firebird'?{id,name:'New Firebird Data Source',host:'127.0.0.1',port:3050,
    user:'SYSDBA',database:'',jar:'',connectionType:'default'}
+ :provider.dialogAdapter==='clickhouse'?{id,name:'New ClickHouse Data Source',host:'127.0.0.1',port:8123,
+   user:'default',authMode:'user-password',database:'default',jar:'',connectionType:'default'}
  :{id,name:'@localhost',group:'',color:'none',host:'localhost',port:3306,user:'',database:'',
    provider:provider.dialogAdapter,connectionType:'default',tls:{mode:'disabled'},ssh:null,
    sessionControl:'single-shared'};
 const legacyProvider=saved=>{
  if(saved.profile?.provider)return saved.profile.provider;
- if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','localdb','h2','hsqldb','derby','cockroach','firebird','dynamodb-local','custom-jdbc'].includes(saved.engine))return saved.engine;
+ if(['mysql','mariadb','oracle','postgresql','sqlite','duckdb','sqlserver','localdb','h2','hsqldb','derby','cockroach','firebird','clickhouse','dynamodb-local','custom-jdbc'].includes(saved.engine))return saved.engine;
  const version=typeof saved.observed?.serverVersion==='string'?saved.observed.serverVersion:'';
  return /mariadb/i.test(version)?'mariadb':/mysql/i.test(version)?'mysql':'mysql-family';
 };
@@ -139,7 +143,7 @@ function editMysqlProfile(row,patch){
 }
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,clipboardProfile,
- jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,dynamoDbLocalAdapter,
+ jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,
  templateAdapter,schemaCatalog,database}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
@@ -149,7 +153,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  const schemaDrafts=new Map(),schemaIssues=new Map();
  const registry=createDataSourceAdapterRegistry(manager,{postgresql:jdbcAdapter,sqlite:sqliteAdapter,
   duckdb:duckDbAdapter,sqlserver:sqlServerAdapter,localdb:localDbAdapter,oracle:oracleAdapter,h2:h2Adapter,
-  hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,
+  hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter,
   'dynamodb-local':dynamoDbLocalAdapter,'custom-jdbc':customJdbcAdapter});
  let section='Data Sources',tab='General',selected=selectedId||manager.list()[0]?.id||null;
  let driverId=null,selectedDriverId=null,selectedTemplateId=null,closed=false,busy=false,dialogProblem=null,
@@ -318,6 +322,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    try{profile.jdbcUrl=firebirdJdbcUrl(profile);}catch{profile.jdbcUrl='';}
    return profile;
   }
+  if(row.engine==='clickhouse'){
+   try{profile.jdbcUrl=clickhouseJdbcUrl(profile);}catch{profile.jdbcUrl='';}
+   return profile;
+  }
   if(row.engine==='postgresql'){
    profile.connectionType=profile.connectionType==='url-only'?'url-only':'default';
    if(profile.connectionType==='default'){
@@ -355,7 +363,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     provider.name==='Microsoft SQL Server LocalDB'&&!localDbAdapter||
      provider.name==='Oracle'&&!oracleAdapter||provider.name==='H2'&&!h2Adapter||
      provider.name==='HSQLDB'&&!hsqldbAdapter||provider.name==='CockroachDB'&&!cockroachAdapter
-     ||provider.name==='Firebird'&&!firebirdAdapter||provider.name==='Amazon DynamoDB'&&!dynamoDbLocalAdapter
+     ||provider.name==='Firebird'&&!firebirdAdapter||provider.name==='ClickHouse'&&!clickhouseAdapter||
+     provider.name==='Amazon DynamoDB'&&!dynamoDbLocalAdapter
     ?{...provider,dialogAdapter:null,rocketbrainDialogStatus:'separate-flow'}:
     userJdbcEntryAvailable(provider,driverAdapter,customJdbcAdapter)
     ?{...provider,rocketbrainDialogStatus:'user-jdbc-entry'}:provider),
@@ -470,6 +479,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     provider.dialogAdapter==='hsqldb'&&!hsqldbAdapter||
     provider.dialogAdapter==='cockroach'&&!cockroachAdapter||
     provider.dialogAdapter==='firebird'&&!firebirdAdapter||
+    provider.dialogAdapter==='clickhouse'&&!clickhouseAdapter||
     provider.dialogAdapter==='dynamodb-local'&&!dynamoDbLocalAdapter)
     throw dialogFail('The database driver for this template is unavailable.');
    const id=randomUUID(),engine=template.engine;
@@ -660,6 +670,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
        current()?.engine==='derby'?derbyEditable:
        current()?.engine==='cockroach'?cockroachEditable:
        current()?.engine==='firebird'?firebirdEditable:
+       current()?.engine==='clickhouse'?clickhouseEditable:
        current()?.engine==='dynamodb-local'?dynamoDbLocalEditable:
       current()?.engine==='custom-jdbc'?customJdbcEditable:editable).has(key))||
       JSON.stringify(request.values).length>16384)throw Error('The data source edit contains unsupported or oversized fields.');
@@ -756,6 +767,25 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     throw dialogFail('This Firebird route supports a default TCP connection only.');
    if(row.engine==='firebird'&&Object.hasOwn(values,'jdbcUrl'))
     throw dialogFail('The Firebird JDBC URL is computed from the connection fields.');
+   if(row.engine==='clickhouse'&&Object.hasOwn(values,'connectionType')&&values.connectionType!=='default')
+    throw dialogFail('This ClickHouse route supports its default HTTP connection only.');
+   if(row.engine==='clickhouse'&&Object.hasOwn(values,'jdbcUrl'))
+    throw dialogFail('The ClickHouse JDBC URL is computed from the connection fields.');
+    if(row.engine==='clickhouse'){
+     const authMode=values.authMode??row.profile.authMode??'user-password';
+     if(!['user-password','no-auth'].includes(authMode))
+      throw dialogFail('Choose User & Password or No auth for ClickHouse.');
+     if(Object.hasOwn(values,'authMode')&&authMode==='no-auth'){
+      if(Object.hasOwn(values,'user')&&values.user!=='')
+       throw dialogFail('No auth does not use a ClickHouse user name.');
+      values.user='';
+     }
+     if(Object.hasOwn(values,'authMode')&&authMode==='user-password'&&
+        (row.profile.authMode??'user-password')==='no-auth'&&!Object.hasOwn(values,'user'))
+      values.user='default';
+     if(authMode==='no-auth'&&Object.hasOwn(values,'user')&&values.user!=='')
+      throw dialogFail('No auth does not use a ClickHouse user name.');
+    }
    if(row.engine==='dynamodb-local'){
     if(Object.hasOwn(values,'jdbcUrl'))throw dialogFail('The DynamoDB Local endpoint is computed from Host and Port.');
     if(values.connectionType&&values.connectionType!=='default')throw dialogFail('Only the default local endpoint is supported.');
@@ -766,7 +796,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(row.engine==='duckdb'&&row.profile.connectionType!=='url-only')delete row.profile.jdbcUrl;
    if(clearComment)delete row.profile.comment;
    if(row.engine==='postgresql'&&row.profile.connectionType==='default')delete row.profile.jdbcUrl;
-    if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
+    if(!['postgresql','sqlite','duckdb','sqlserver','h2','hsqldb','derby','cockroach','firebird','clickhouse'].includes(row.engine)&&row.profile.auth?.kind==='password-free')row.passwordPolicy='never';
    row.dirty=true;
    if(row.engine==='custom-jdbc'){
     delete row.driverStatus;
@@ -792,6 +822,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     if(row.engine==='derby'&&request.value!=='never')throw dialogFail('Derby passwords are not stored by this dialog.');
    if(row.engine==='cockroach'&&request.value!=='never')throw dialogFail('CockroachDB passwords are not stored by this dialog.');
    if(row.engine==='firebird'&&request.value!=='never')throw dialogFail('Firebird passwords are not stored by this dialog.');
+   if(row.engine==='clickhouse'&&request.value!=='never')throw dialogFail('ClickHouse passwords are not stored by this dialog.');
    if(row.engine==='custom-jdbc'&&request.value!=='never')
     throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
    if(row.profile.auth?.kind==='password-free'&&request.value!=='never')
@@ -893,6 +924,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
        throw dialogFail('DynamoDB Local does not store a password. Choose Never.');
       if(row.engine==='firebird'&&row.passwordPolicy!=='never')
        throw dialogFail('Firebird passwords are not stored by this dialog. Choose Never.');
+      if(row.engine==='clickhouse'&&row.passwordPolicy!=='never')
+       throw dialogFail('ClickHouse passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.passwordPolicy!=='never')
       throw dialogFail('Custom JDBC passwords are not stored by this dialog. Choose Never.');
      if(row.engine==='custom-jdbc'&&row.rebindDriver===true&&

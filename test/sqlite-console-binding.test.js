@@ -156,8 +156,14 @@ test('SQLite F4 consoles never execute on another selected or reopened owned fil
   assert.deepEqual((await vscode.commands.executeCommand('rocketbrain.sqlite.run')).rows, [['from-b']]);
   assert.equal(results.length, 2);
 
+  const previousGeneration = sqlite.sessionGeneration();
+  const previousSha = sqlite.source().snapshotSha256;
   await sqlite.close();
+  assert.equal(sqlite.sessionGeneration(), null);
   await sqlite.open(file('source-b'));
+  assert.equal(sqlite.source().snapshotSha256, previousSha);
+  assert.ok(sqlite.sessionGeneration() > previousGeneration,
+    'reopening the same file must give a new session generation even when its SHA is unchanged');
   await vscode.window.showTextDocument(bDocument);
   assert.equal(await vscode.commands.executeCommand('rocketbrain.sqlite.run'), undefined);
   assert.equal(results.length, 2, 'a reopened snapshot must require a new console');

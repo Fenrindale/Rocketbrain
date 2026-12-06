@@ -521,6 +521,39 @@ test('Home Open requests the observed Windows project chooser and cancel leaves 
   } finally { importer.dispose(); }
 });
 
+test('Java File Open starts in the saved project directory and ignores stale or relative defaults', async t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-open-default-'));
+  t.after(() => {
+    assert.equal(path.dirname(fs.realpathSync.native(parent)), fs.realpathSync.native(os.tmpdir()));
+    assert.match(path.basename(parent), /^rb-open-default-/);
+    fs.rmSync(parent, { recursive: true, force: true });
+  });
+  let configured = parent;
+  const dialogs = [];
+  const vscode = {
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+    workspace: { getConfiguration: section => {
+      assert.equal(section, 'rocketbrain.java.newProject');
+      return { get: key => key === 'defaultParent' ? configured : undefined };
+    } },
+    window: { async showOpenDialog(options) { dialogs.push(options); return undefined; } },
+    commands: { registerCommand() { return { dispose() {} }; } }
+  };
+  const importer = registerProjectImport(vscode, {
+    java: { getState: () => ({}) }, workspaceRoots: () => [], configuredJdks: () => []
+  });
+  try {
+    assert.equal((await importer.openProject()).status, 'cancelled');
+    assert.equal(dialogs.at(-1).defaultUri.fsPath, parent);
+    configured = 'relative/projects';
+    assert.equal((await importer.openProject()).status, 'cancelled');
+    assert.equal('defaultUri' in dialogs.at(-1), false);
+    configured = path.join(parent, 'not-created');
+    assert.equal((await importer.openProject()).status, 'cancelled');
+    assert.equal('defaultUri' in dialogs.at(-1), false);
+  } finally { importer.dispose(); }
+});
+
 test('Project tree context item opens its Java import review from resourceUri', async () => {
   const root = path.join(__dirname, 'fixtures', 'refactoring-v24-maven');
   const dialogs = [];

@@ -7,6 +7,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { commands, viewId, registerDataGripFiles } = require('../src/db/datagrip-files-vscode');
 const { createDefaultProject } = require('../src/db/datagrip-default-project');
+const { ProjectTree } = require('../src/project-tree');
 
 const profileId = '4cd0c83a-629e-4870-852b-98a12f8ca589';
 const secondId = 'a1e0b951-2515-4f48-9fea-894f97e15f23';
@@ -28,13 +29,14 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
   const ownsStorage = !storage;
   const rows = profiles || [{ id: profileId, revision: 1, profile: { name: 'Local', database: 'app' } },
     { id: secondId, revision: 1, profile: { name: 'Second', database: 'other' } }];
-  const calls = { executed: [], shown: [], revealed: [], errors: [], released: [], warnings: [] };
+  const calls = { executed: [], shown: [], shownOptions: [], revealed: [], errors: [], released: [], warnings: [] };
   const handlers = new Map(), openDocuments = [];
   const events = { changed: new EventEmitter(), visibility: new EventEmitter(),
     activeItem: new EventEmitter(), activeEditor: new EventEmitter() };
   let pick = choose;
   const vscode = {
     EventEmitter, TreeItem, ThemeIcon: class { constructor(id) { this.id = id; } },
+    ViewColumn: { Beside: 2 },
     TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 }, FileType: { File: 1, Directory: 2 },
     Uri: { file: uri, joinPath(base, ...parts) { return uri(path.join(base.fsPath, ...parts)); } },
     workspace: { isTrusted: true, workspaceFolders: blank ? [] : [{ uri: uri(project), name: 'project' }], textDocuments: openDocuments,
@@ -74,8 +76,9 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
       async showQuickPick(items) { return pick ? items.find(row => row.label === pick) : items[0]; },
       async showInputBox(options) { return options.value || 'Reports'; },
       async showWarningMessage(message, _options, label) { calls.warnings.push(message); return label; },
-      async showTextDocument(document) {
+      async showTextDocument(document, options) {
         calls.shown.push(document.uri.toString());
+        calls.shownOptions.push(options);
         vscode.window.activeTextEditor = { document };
         vscode.window.tabGroups.all = [{ tabs: [{ input: { uri: document.uri } }] }];
       },
@@ -364,6 +367,130 @@ test('Files keeps real per-source console files after restart and opens them wit
       assert.equal(restarted.calls.executed.at(-1).argument.fileUri, created.toString());
     } finally { await restarted.dispose(); }
   } finally { await first.dispose(); }
+});
+
+test('Project Appearance shows shared scratches and consoles alongside Java scratch files', async () => {
+  let h;
+  h = await host({ onCommand: async (id, argument) => {
+    if (id === 'vscode.open') {
+      const document = await h.vscode.workspace.openTextDocument(argument);
+      await h.vscode.window.showTextDocument(document);
+    }
+  } });
+  const projectTree = new ProjectTree(h.vscode);
+  try {
+    const javaScratch = path.join(h.root, 'java-scratch', 'JavaProbe.jsh');
+    await fs.mkdir(path.dirname(javaScratch));
+    await fs.writeFile(javaScratch, '1 + 1;\n');
+    let refreshes = 0;
+    const subscription = projectTree.onDidChangeTreeData(() => { refreshes++; });
+    projectTree.setSpecialFilesProvider(h.api.projectProvider);
+    projectTree.setJavaScratchSource({ listScratchFiles: async () => {
+      try { await fs.stat(javaScratch); return [uri(javaScratch)]; }
+      catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    } });
+    const roots = await projectTree.getChildren();
+    assert.deepEqual(roots.map(row => row.label), ['project', 'Scratches and Consoles']);
+    const [scratchFolder, consoleFolder] = await projectTree.getChildren(roots[1]);
+    assert.deepEqual([scratchFolder.label, consoleFolder.label], ['Scratch Files', 'Database Consoles']);
+    assert.equal(projectTree.getParent(scratchFolder), roots[1]);
+    const sqlScratch = await h.api.newScratch();
+    const scratchFiles = await projectTree.getChildren(scratchFolder);
+    assert.deepEqual(scratchFiles.map(row => row.resourceUri.fsPath).sort(),
+      [javaScratch, sqlScratch.fsPath].sort());
+    assert.ok(scratchFiles.every(row => row.command.command === 'rocketbrain.project.activateSpecial' &&
+      projectTree.getParent(row) === scratchFolder));
+    assert.ok(scratchFiles.every(row => row.command.arguments[0] === row));
+    const sources = await projectTree.getChildren(consoleFolder);
+    assert.deepEqual(sources.map(row => row.label), ['Local', 'Second']);
+    assert.equal(projectTree.getParent(sources[0]), consoleFolder);
+    const consoleUri = await h.api.newConsole(sources[0]);
+    const [consoleFile] = await projectTree.getChildren(sources[0]);
+    assert.equal(consoleFile.resourceUri.fsPath, consoleUri.fsPath);
+    assert.equal(consoleFile.command.arguments[0], consoleFile);
+    await h.api.openConsole(consoleFile.command.arguments[0]);
+    assert.equal(h.calls.executed.at(-1).id, 'rocketbrain.connections.openDedicatedConsole');
+    assert.equal(h.calls.executed.at(-1).argument.fileUri, consoleUri.toString());
+    projectTree.setOption('scratchesAndConsoles', false);
+    assert.deepEqual((await projectTree.getChildren()).map(row => row.label), ['project']);
+    assert.deepEqual(await projectTree.getChildren(roots[1]), [], 'the old root cannot repopulate after hiding');
+    assert.deepEqual(await projectTree.getChildren(scratchFolder), [], 'old scratch children stay hidden');
+    projectTree.setViewMode('packages');
+    projectTree.setOption('scratchesAndConsoles', true);
+    assert.ok(!(await projectTree.getChildren()).some(row => row.label === 'Scratches and Consoles'));
+    assert.deepEqual(await projectTree.getChildren(consoleFolder), [], 'old console children stay hidden in Packages');
+    await h.api.deleteConsole(consoleFile);
+    await fs.rm(sqlScratch.fsPath);
+    await fs.rm(javaScratch);
+    const beforeRefresh = refreshes;
+    h.api.refresh();
+    projectTree.setViewMode('project');
+    assert.ok(refreshes > beforeRefresh);
+    assert.deepEqual(await projectTree.getChildren(scratchFolder), []);
+    assert.deepEqual(await projectTree.getChildren(sources[0]), []);
+    subscription.dispose();
+  } finally { projectTree.dispose(); await h.dispose(); }
+});
+
+test('Project consoles show only data sources in the current project, even with shared app storage', async () => {
+  const first = await host();
+  try {
+    const created = await first.api.newConsole({ kind: 'consoleSource', profileId });
+    const second = await host({ storage: first.root, profiles: [
+      { id: '3d62a560-6fb9-4e6b-8385-a77d385f2531', revision: 1,
+        profile: { name: 'Other project', database: 'separate' } }
+    ] });
+    try {
+      const special = (await second.api.projectProvider.getChildren()).at(-1);
+      const consoles = (await second.api.projectProvider.getChildren(special))[1];
+      assert.deepEqual((await second.api.projectProvider.getChildren(consoles)).map(row => row.label),
+        ['Other project']);
+      assert.ok((await second.api.provider.getChildren(consoles)).some(row =>
+        row.label.startsWith('Unassigned data source')), 'DataGrip recovery view keeps removed sources');
+      assert.equal((await fs.stat(created.fsPath)).isFile(), true, 'filtering never deletes saved files');
+    } finally { await second.dispose(); }
+  } finally { await first.dispose(); }
+});
+
+test('Project right split request reaches the managed console session path', async () => {
+  const h = await host();
+  try {
+    const source = (await h.api.projectProvider.getChildren((await h.api.projectProvider.getChildren(
+      (await h.api.projectProvider.getChildren()).at(-1)))[1]))[0];
+    const file = await h.api.newConsole(source);
+    const item = { kind: 'console', resourceUri: file, profileId };
+    await h.api.openConsole(item, { right: true });
+    assert.equal(h.calls.shownOptions.at(-1).viewColumn, 2);
+    assert.equal(h.calls.executed.at(-1).id, 'rocketbrain.connections.openDedicatedConsole');
+    assert.equal(h.calls.executed.at(-1).argument.right, true);
+    h.database.managedConsoleSession = () => ({ sessionId: 'profile-console-1', profileId });
+    await h.api.openConsole(item, { right: true });
+    assert.equal(h.calls.executed.at(-1).id, 'rocketbrain.connections.revealSession');
+    assert.equal(h.calls.executed.at(-1).argument.right, true);
+  } finally { await h.dispose(); }
+});
+
+test('managed console opens once in the requested group and keeps the file editable after connection error', async () => {
+  const opened = await host({ onCommand: id => id === 'rocketbrain.connections.openDedicatedConsole' ?
+    { sessionId: 'profile-console-1' } : undefined });
+  try {
+    const file = uri(await opened.api.managed.createConsole(profileId));
+    await opened.api.openConsole({ kind: 'console', resourceUri: file, profileId },
+      { right: true, preview: true });
+    assert.equal(opened.calls.shown.length, 0, 'the database session owns the one editor opening');
+    assert.equal(opened.calls.executed.at(-1).argument.right, true);
+    assert.equal(opened.calls.executed.at(-1).argument.preview, true);
+  } finally { await opened.dispose(); }
+  const failed = await host({ onCommand: id => {
+    if (id === 'rocketbrain.connections.openDedicatedConsole') throw Error('connection unavailable');
+  } });
+  try {
+    const file = uri(await failed.api.managed.createConsole(profileId));
+    await assert.rejects(failed.api.openConsole({ kind: 'console', resourceUri: file, profileId },
+      { right: true }), /connection unavailable/);
+    assert.deepEqual(failed.calls.shown, [file.toString()]);
+    assert.equal(failed.calls.shownOptions[0].viewColumn, 2);
+  } finally { await failed.dispose(); }
 });
 
 test('Rename, duplicate, move and delete act on stored SQL files and release sessions before relocation', async () => {
