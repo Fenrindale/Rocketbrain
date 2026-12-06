@@ -91,13 +91,23 @@ test('DataGrip XML rejects malformed, duplicate, oversized and linked source met
   await fs.writeFile(path.join(idea, 'dataSources.xml'), document(
     source(2, 'Safe', 'jdbc:mysql://localhost:3306/safe')));
   const sourcePath = path.join(idea, 'dataSources.xml');
+  const physicalSourcePath = await fs.realpath(sourcePath);
+  let linkedSourceObserved = false;
   const linkedFileSystem = { ...fs, async lstat(value) {
     const result = await fs.lstat(value);
-    if (value === sourcePath) return { ...result, isFile: () => true, isSymbolicLink: () => true };
+    const physicalValue = await fs.realpath(value);
+    const sameFile = process.platform === 'win32'
+      ? physicalValue.toLowerCase() === physicalSourcePath.toLowerCase()
+      : physicalValue === physicalSourcePath;
+    if (sameFile) {
+      linkedSourceObserved = true;
+      return { ...result, isFile: () => true, isSymbolicLink: () => true };
+    }
     return result;
   } };
   await assert.rejects(createDataGripProjectProfileState({ projectRoot: project,
     storageDirectory, workspaceState, fileSystem: linkedFileSystem }), /physical file/i);
+  assert.equal(linkedSourceObserved, true);
 });
 
 test('legacy and existing Rocketbrain records take precedence over matching DataGrip XML sources', async t => {
