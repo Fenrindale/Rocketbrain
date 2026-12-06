@@ -1,5 +1,5 @@
 {
-  "version": "0.297.0",
+  "version": "0.298.0",
   "asOf": "2026-12-06",
   "total": 216,
   "fullProductParityVerified": false,
@@ -21,10 +21,12 @@
   },
   "source149Cohort": {
     "date": "2026-12-06",
-    "status": "source-tested-original-and-installed-input-pending",
+    "status": "isolated-package-ready-original-and-installed-input-pending",
     "branch": "codex/source-149-integrate",
     "baseDesktopVersion": "0.147.0",
     "baseExtensionVersion": "0.297.0",
+    "candidateDesktopVersion": "0.148.0",
+    "candidateExtensionVersion": "0.298.0",
     "sourceChanges": [
       "Saved SQLite and DuckDB View Options filter observed Tables and Views with stale-menu protection",
       "IntelliJ Project Scratches and Consoles connects tree, menus, click policy, preview popup and keyboard actions",
@@ -36,11 +38,13 @@
     "enterpriseHeadlessLive": { "cloneAndJavaContinuationPassed": 1, "managedJdtIndexPassed": 1, "trackedJavaFiles": 670, "reviewedGradleMembers": 3, "installedGuiAccepted": 0 },
     "baseline216RowStatusesChanged": 0,
     "pairedOriginalAndInstalledAccepted": 0,
-    "installedPackageProduced": false,
+    "installedPackageProduced": true,
+    "isolatedQaInstallVerified": true,
+    "fullOfflineTests": { "passed": 3988, "skipped": 327, "failed": 0 },
     "evidence": ["docs/datagrip-view-options-saved-providers-source-149.md",
       "docs/project-scratches-and-consoles-source-149.md", "docs/java-global-scratch-source-150.md",
       "docs/source-149-managed-console-live-20261206.md", "docs/source-149-enterprise-headless-20261206.md",
-      "docs/census-closure-status-151.md"]
+      "docs/census-closure-status-151.md", "docs/desktop-01480-package-candidate-20261206.md"]
   },
   "desktop01480SourceCandidate": {
     "date": "2026-12-06",
